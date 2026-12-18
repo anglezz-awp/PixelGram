@@ -1,0 +1,518 @@
+package org.pixelgram.ui;
+
+import android.content.Context;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.pixelgram.PixelGramConfig;
+import org.pixelgram.proxy.WsProxyServer;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.HeaderCell;
+import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+
+/**
+ * Dedicated WS-Proxy configuration screen with automatic VPN coexistence
+ * and PRO-level transport tuning.
+ */
+public class PixelGramProxyActivity extends BaseFragment {
+
+    private static final int TYPE_HEADER = 0;
+    private static final int TYPE_CHECK = 1;
+    private static final int TYPE_SETTINGS = 2;
+    private static final int TYPE_INFO = 3;
+
+    private RecyclerListView listView;
+    private ListAdapter listAdapter;
+
+    private int rowCount;
+    private int mainHeaderRow;
+    private int enableRow;
+    private int autoDisableVpnRow;
+    private int statusRow;
+    private int restartRow;
+    private int tgProxyListRow;
+    private int mainInfoRow;
+
+    private int proHeaderRow;
+    private int preferKwsRow;
+    private int customDomainRow;
+    private int portRow;
+    private int timeoutRow;
+    private int tlsRow;
+    private int secretRow;
+    private int copyLinkRow;
+    private int proInfoRow;
+
+    @Override
+    public boolean onFragmentCreate() {
+        super.onFragmentCreate();
+        rowCount = 0;
+        mainHeaderRow = rowCount++;
+        enableRow = rowCount++;
+        autoDisableVpnRow = rowCount++;
+        statusRow = rowCount++;
+        restartRow = rowCount++;
+        tgProxyListRow = rowCount++;
+        mainInfoRow = rowCount++;
+
+        proHeaderRow = rowCount++;
+        preferKwsRow = rowCount++;
+        customDomainRow = rowCount++;
+        portRow = rowCount++;
+        timeoutRow = rowCount++;
+        tlsRow = rowCount++;
+        secretRow = rowCount++;
+        copyLinkRow = rowCount++;
+        proInfoRow = rowCount++;
+        return true;
+    }
+
+    @Override
+    public View createView(Context context) {
+        boolean ru = PixelGramUiHelper.isRu();
+        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        actionBar.setAllowOverlayTitle(true);
+        actionBar.setTitle(ru ? "Прокси" : "Proxy");
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == -1) {
+                    finishFragment();
+                }
+            }
+        });
+
+        fragmentView = new FrameLayout(context);
+        PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
+
+        listView = new RecyclerListView(context);
+        listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
+        listView.setVerticalScrollBarEnabled(false);
+        listAdapter = new ListAdapter(context);
+        listView.setAdapter(listAdapter);
+        ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        listView.setOnItemClickListener((view, position) -> onRowClick(view, position));
+        listView.setOnItemLongClickListener((view, position) -> {
+            showProxyInfo(position);
+            return true;
+        });
+        return fragmentView;
+    }
+
+    private void showProxyInfo(int position) {
+        android.app.Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        String title = null, desc = null;
+        if (position == enableRow) {
+            title = ru ? "Встроенный WS-Прокси" : "Built-in WS-Proxy";
+            desc = ru ? "Запускает локальный WebSocket-прокси внутри приложения для обхода блокировок Telegram без стороннего VPN." : "Runs a local WebSocket proxy inside PixelGram.";
+        } else if (position == autoDisableVpnRow) {
+            title = ru ? "Авто-пауза при VPN" : "Auto-pause on VPN";
+            desc = ru ? "Автоматически отключает встроенный прокси, если на устройстве уже активен системный VPN." : "Automatically pauses proxy when a system VPN is active.";
+        } else if (position == statusRow || position == restartRow) {
+            title = ru ? "Статус и перезапуск" : "Status & Restart";
+            desc = ru ? "Показывает текущее состояние прокси-сервера и позволяет перезапустить его в один клик." : "Shows proxy state and allows restarting it.";
+        } else if (position == tgProxyListRow) {
+            title = ru ? "Прокси Telegram" : "Telegram Proxies";
+            desc = ru ? "Открывает стандартный список MTProto/SOCKS5 прокси Telegram." : "Opens standard Telegram proxy list.";
+        } else if (position == preferKwsRow) {
+            title = ru ? "Предпочитать kws" : "Prefer kws";
+            desc = ru ? "Использует оптимизированный маршрут kws-доменов Telegram для более стабильного соединения." : "Prefers kws endpoints for better stability.";
+        } else if (position == customDomainRow) {
+            title = ru ? "Свой домен / хост" : "Custom domain";
+            desc = ru ? "Позволяет указать собственный WebSocket-хост или IP для подключения." : "Specify a custom WebSocket host.";
+        } else if (position == portRow) {
+            title = ru ? "Локальный порт" : "Local port";
+            desc = ru ? "Порт на 127.0.0.1, на котором работает локальный прокси." : "Localhost port used by the proxy.";
+        } else if (position == timeoutRow) {
+            title = ru ? "Таймаут подключения" : "Connect timeout";
+            desc = ru ? "Максимальное время ожидания ответа от сервера перед переподключением." : "Connection timeout before retry.";
+        } else if (position == tlsRow) {
+            title = ru ? "Режим TLS" : "TLS Mode";
+            desc = ru ? "Шифрование соединения через TLS (рекомендуется оставлять включённым)." : "TLS encryption for proxy traffic.";
+        } else if (position == secretRow) {
+            title = ru ? "Секретный ключ" : "Secret";
+            desc = ru ? "Уникальный 32-символьный ключ прокси-сессии." : "32-char proxy secret.";
+        } else if (position == copyLinkRow) {
+            title = ru ? "Копировать ссылку прокси" : "Copy proxy link";
+            desc = ru ? "Копирует локальную ссылку tg://proxy в буфер обмена." : "Copies tg://proxy link to clipboard.";
+        }
+        if (title == null) return;
+        PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
+            float midX = (l + rX) / 2f;
+            float midY = (t + b) / 2f;
+            p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
+            rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
+            c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+            tp.setTextSize(AndroidUtilities.dp(10.5f));
+            tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
+            if (position == autoDisableVpnRow) {
+                c.drawText(after ? (ru ? "VPN ON → Пауза" : "VPN ON → Paused") : (ru ? "Конфликт с VPN" : "VPN conflict"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == preferKwsRow) {
+                c.drawText(after ? "kws.telegram.org ✓" : (ru ? "Обычный маршрут" : "Default route"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == customDomainRow) {
+                c.drawText(after ? "ws.myhost.com" : "auto-host", midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == portRow) {
+                c.drawText(after ? "127.0.0.1:1080" : "port :auto", midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == timeoutRow) {
+                c.drawText(after ? (ru ? "Таймаут: 5 сек" : "Timeout: 5s") : "default", midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == tlsRow) {
+                c.drawText(after ? (ru ? "🔒 TLS шифрование" : "🔒 TLS encrypted") : (ru ? "🔓 Без TLS" : "🔓 Plain"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == secretRow) {
+                c.drawText(after ? "dd00...a1b2 ✓" : "key", midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == copyLinkRow) {
+                c.drawText(after ? "tg://proxy?... 📋" : (ru ? "В буфер" : "To clipboard"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else {
+                c.drawText(after ? "MTProto • 38ms ✓" : (ru ? "Подключение..." : "Connecting..."), midX, midY + AndroidUtilities.dp(4), tp);
+            }
+        });
+    }
+
+    private void onRowClick(View view, int position) {
+        boolean ru = PixelGramUiHelper.isRu();
+        if (position == enableRow) {
+            PixelGramConfig.wsProxyEnabled = !PixelGramConfig.wsProxyEnabled;
+            PixelGramConfig.save();
+            if (PixelGramConfig.wsProxyEnabled) {
+                WsProxyServer.start();
+            } else {
+                WsProxyServer.stop();
+            }
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyEnabled);
+            updateStatusCell();
+        } else if (position == autoDisableVpnRow) {
+            PixelGramConfig.wsProxyAutoDisableOnVpn = !PixelGramConfig.wsProxyAutoDisableOnVpn;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyAutoDisableOnVpn);
+            WsProxyServer.onAutoDisableSettingChanged(PixelGramConfig.wsProxyAutoDisableOnVpn);
+            updateStatusCell();
+        } else if (position == restartRow) {
+            WsProxyServer.restart();
+            updateStatusCell();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                    ru ? "WS-Proxy перезапущен" : "WS-Proxy restarted").show();
+        } else if (position == tgProxyListRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            presentFragment(new org.telegram.ui.ProxyListActivity());
+        } else if (position == preferKwsRow) {
+            PixelGramConfig.wsProxyPreferKws = !PixelGramConfig.wsProxyPreferKws;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyPreferKws);
+            if (PixelGramConfig.wsProxyEnabled) {
+                WsProxyServer.restart();
+            }
+            updateStatusCell();
+        } else if (position == customDomainRow) {
+            showDomainDialog();
+        } else if (position == portRow) {
+            showPortDialog();
+        } else if (position == timeoutRow) {
+            String[] labels = new String[]{"3 000 ms (Быстро)", "4 500 ms (По умолчанию)", "8 000 ms (Стабильно)", "12 000 ms (Слабая сеть)"};
+            int[] values = new int[]{3000, 4500, 8000, 12000};
+            int sel = 1;
+            for (int i = 0; i < values.length; i++) {
+                if (PixelGramConfig.wsProxyConnectTimeoutMs == values[i]) {
+                    sel = i;
+                    break;
+                }
+            }
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(),
+                    ru ? "Таймаут WS-соединения" : "WS Connect Timeout", labels, sel, idx -> {
+                        PixelGramConfig.wsProxyConnectTimeoutMs = values[idx];
+                        PixelGramConfig.save();
+                        PixelGramUiHelper.updateSettingsValueAt(listView, timeoutRow,
+                                ru ? "Таймаут подключения" : "Connect Timeout",
+                                PixelGramConfig.wsProxyConnectTimeoutMs + " ms", true);
+                    });
+        } else if (position == tlsRow) {
+            PixelGramConfig.wsProxyDisableTls = !PixelGramConfig.wsProxyDisableTls;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyDisableTls);
+            if (PixelGramConfig.wsProxyEnabled) {
+                WsProxyServer.restart();
+            }
+            updateStatusCell();
+        } else if (position == secretRow) {
+            if (getParentActivity() == null) return;
+            new AlertDialog.Builder(getParentActivity())
+                    .setTitle(ru ? "Секрет MTProto" : "MTProto Secret")
+                    .setMessage(WsProxyServer.getFullSecret())
+                    .setPositiveButton(ru ? "Новый секрет" : "Regenerate", (d, w) -> {
+                        PixelGramConfig.wsProxySecret = PixelGramConfig.generateRandomSecret();
+                        PixelGramConfig.save();
+                        if (PixelGramConfig.wsProxyEnabled) {
+                            WsProxyServer.restart();
+                        }
+                        PixelGramUiHelper.updateSettingsValueAt(listView, secretRow,
+                                ru ? "Секрет (нажмите для замены)" : "Secret",
+                                shortSecret(), true);
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                ru ? "Секрет обновлён" : "Secret regenerated").show();
+                    })
+                    .setNeutralButton(ru ? "Копировать" : "Copy", (d, w) ->
+                            AndroidUtilities.addToClipboard(WsProxyServer.getFullSecret()))
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                    .show();
+        } else if (position == copyLinkRow) {
+            String link = "https://t.me/proxy?server=127.0.0.1&port=" + WsProxyServer.getActivePort()
+                    + "&secret=" + WsProxyServer.getFullSecret();
+            AndroidUtilities.addToClipboard(link);
+            BulletinFactory.of(this).createCopyBulletin(ru ? "Прокси-ссылка скопирована" : "Proxy link copied").show();
+        }
+    }
+
+    private void updateStatusCell() {
+        boolean ru = PixelGramUiHelper.isRu();
+        String vpnNote = WsProxyServer.isVpnActive() ? (ru ? " · VPN активен" : " · VPN active") : "";
+        String val = WsProxyServer.getStatusText() + " · " + WsProxyServer.getActiveSessionCount() + vpnNote;
+        PixelGramUiHelper.updateSettingsValueAt(listView, statusRow,
+                ru ? "Состояние и сессии" : "Status & Sessions", val, true);
+    }
+
+    private String shortSecret() {
+        String s = WsProxyServer.getFullSecret();
+        return s.length() > 14 ? s.substring(0, 6) + "..." + s.substring(s.length() - 6) : s;
+    }
+
+    private void showDomainDialog() {
+        if (getParentActivity() == null) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        String[] domains = WsProxyServer.getCfDomains();
+        String[] options = new String[domains.length + 2];
+        options[0] = ru ? "Автоматический перебор (все CF-зеркала)" : "Auto failover (all CF mirrors)";
+        options[1] = ru ? "Ввести свой домен..." : "Enter custom domain...";
+        for (int i = 0; i < domains.length; i++) {
+            options[i + 2] = domains[i];
+        }
+        PixelGramUiHelper.showChoiceDialog(getParentActivity(),
+                ru ? "Домен Cloudflare для PRO" : "PRO Cloudflare Domain", options, -1, idx -> {
+                    if (idx == 0) {
+                        PixelGramConfig.wsProxyCustomDomain = "";
+                        PixelGramConfig.save();
+                        if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                        PixelGramUiHelper.updateSettingsValueAt(listView, customDomainRow,
+                                ru ? "Домен зеркала CF" : "Custom CF Mirror",
+                                ru ? "Авто" : "Auto", true);
+                    } else if (idx == 1) {
+                        showCustomDomainInputDialog();
+                    } else {
+                        PixelGramConfig.wsProxyCustomDomain = domains[idx - 2];
+                        PixelGramConfig.save();
+                        if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                        PixelGramUiHelper.updateSettingsValueAt(listView, customDomainRow,
+                                ru ? "Домен зеркала CF" : "Custom CF Mirror",
+                                PixelGramConfig.wsProxyCustomDomain, true);
+                    }
+                });
+    }
+
+    private void showCustomDomainInputDialog() {
+        if (getParentActivity() == null) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        EditText edit = new EditText(getParentActivity());
+        edit.setHint("example.co.uk");
+        edit.setText(PixelGramConfig.wsProxyCustomDomain);
+        edit.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        int pad = AndroidUtilities.dp(20);
+        FrameLayout container = new FrameLayout(getParentActivity());
+        container.setPadding(pad, AndroidUtilities.dp(8), pad, 0);
+        container.addView(edit, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        new AlertDialog.Builder(getParentActivity())
+                .setTitle(ru ? "Свой домен WS-Proxy" : "Custom WS-Proxy Domain")
+                .setView(container)
+                .setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> {
+                    PixelGramConfig.wsProxyCustomDomain = edit.getText().toString().trim();
+                    PixelGramConfig.save();
+                    if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                    PixelGramUiHelper.updateSettingsValueAt(listView, customDomainRow,
+                            ru ? "Домен зеркала CF" : "Custom CF Mirror",
+                            TextUtils.isEmpty(PixelGramConfig.wsProxyCustomDomain) ? (ru ? "Авто" : "Auto") : PixelGramConfig.wsProxyCustomDomain,
+                            true);
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void showPortDialog() {
+        if (getParentActivity() == null) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        EditText edit = new EditText(getParentActivity());
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        edit.setText(String.valueOf(PixelGramConfig.wsProxyPort));
+        edit.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+        int pad = AndroidUtilities.dp(20);
+        FrameLayout container = new FrameLayout(getParentActivity());
+        container.setPadding(pad, AndroidUtilities.dp(8), pad, 0);
+        container.addView(edit, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        new AlertDialog.Builder(getParentActivity())
+                .setTitle(ru ? "Порт локального WS-Proxy" : "Local WS-Proxy Port")
+                .setView(container)
+                .setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> {
+                    try {
+                        int port = Integer.parseInt(edit.getText().toString().trim());
+                        if (port >= 1024 && port <= 65535) {
+                            PixelGramConfig.wsProxyPort = port;
+                            PixelGramConfig.save();
+                            if (PixelGramConfig.wsProxyEnabled) {
+                                WsProxyServer.restart();
+                            }
+                            PixelGramUiHelper.updateSettingsValueAt(listView, portRow,
+                                    ru ? "Локальный порт" : "Local Port",
+                                    String.valueOf(port), true);
+                            updateStatusCell();
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private boolean isFirstInCard(int pos) {
+        return pos == mainHeaderRow || pos == proHeaderRow;
+    }
+
+    private boolean isLastInCard(int pos) {
+        return pos == tgProxyListRow || pos == copyLinkRow;
+    }
+
+    private class ListAdapter extends RecyclerListView.SelectionAdapter {
+        private final Context mContext;
+
+        ListAdapter(Context context) {
+            mContext = context;
+        }
+
+        @Override
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            int t = holder.getItemViewType();
+            return t == TYPE_CHECK || t == TYPE_SETTINGS;
+        }
+
+        @Override
+        public int getItemCount() {
+            return rowCount;
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            if (position == mainHeaderRow || position == proHeaderRow) return TYPE_HEADER;
+            if (position == mainInfoRow || position == proInfoRow) return TYPE_INFO;
+            if (position == enableRow || position == autoDisableVpnRow || position == preferKwsRow || position == tlsRow) {
+                return TYPE_CHECK;
+            }
+            return TYPE_SETTINGS;
+        }
+
+        @NonNull
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view;
+            switch (viewType) {
+                case TYPE_HEADER:
+                    view = new HeaderCell(mContext);
+                    break;
+                case TYPE_SETTINGS:
+                    view = new TextSettingsCell(mContext);
+                    break;
+                case TYPE_INFO:
+                    view = new TextInfoPrivacyCell(mContext);
+                    break;
+                case TYPE_CHECK:
+                default:
+                    view = new TextCheckCell(mContext);
+                    break;
+            }
+            view.setLayoutParams(new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return new RecyclerListView.Holder(view);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            boolean ru = PixelGramUiHelper.isRu();
+            int type = holder.getItemViewType();
+            if (type == TYPE_HEADER || type == TYPE_CHECK || type == TYPE_SETTINGS) {
+                PixelGramUiHelper.styleCardItem(holder.itemView, isFirstInCard(position), isLastInCard(position));
+            }
+            boolean div = !isLastInCard(position);
+
+            if (type == TYPE_HEADER) {
+                HeaderCell cell = (HeaderCell) holder.itemView;
+                if (position == mainHeaderRow) cell.setText(ru ? "Работа WS-Proxy и VPN" : "WS-Proxy & VPN");
+                else if (position == proHeaderRow) cell.setText(ru ? "Для PRO (Тонкая настройка)" : "PRO Settings");
+            } else if (type == TYPE_CHECK) {
+                TextCheckCell cell = (TextCheckCell) holder.itemView;
+                if (position == enableRow) {
+                    cell.setTextAndCheck(ru ? "Включить встроенный WS-Proxy" : "Enable WS-Proxy",
+                            PixelGramConfig.wsProxyEnabled, div);
+                } else if (position == autoDisableVpnRow) {
+                    cell.setTextAndCheck(ru ? "Отключать с VPN" : "Disable with VPN",
+                            PixelGramConfig.wsProxyAutoDisableOnVpn, div);
+                } else if (position == preferKwsRow) {
+                    cell.setTextAndCheck(ru ? "Приоритет официального kws*.web.telegram.org" : "Prefer direct kws*.web.telegram.org",
+                            PixelGramConfig.wsProxyPreferKws, div);
+                } else if (position == tlsRow) {
+                    cell.setTextAndCheck(ru ? "Отключить TLS для CF-зеркал (ws://)" : "Disable TLS for CF mirrors (ws://)",
+                            PixelGramConfig.wsProxyDisableTls, div);
+                }
+            } else if (type == TYPE_SETTINGS) {
+                TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+                if (position == statusRow) {
+                    String vpnNote = WsProxyServer.isVpnActive() ? (ru ? " · VPN активен" : " · VPN active") : "";
+                    cell.setTextAndValue(ru ? "Состояние и сессии" : "Status & Sessions",
+                            WsProxyServer.getStatusText() + " · " + WsProxyServer.getActiveSessionCount() + vpnNote, div);
+                } else if (position == restartRow) {
+                    cell.setText(ru ? "Перезапустить прокси сейчас" : "Restart proxy now", div);
+                } else if (position == tgProxyListRow) {
+                    cell.setText(ru ? "Список прокси Telegram" : "Telegram Proxy List", div);
+                } else if (position == customDomainRow) {
+                    String val = TextUtils.isEmpty(PixelGramConfig.wsProxyCustomDomain) ? (ru ? "Авто" : "Auto") : PixelGramConfig.wsProxyCustomDomain;
+                    cell.setTextAndValue(ru ? "Домен зеркала CF" : "Custom CF Mirror", val, div);
+                } else if (position == portRow) {
+                    cell.setTextAndValue(ru ? "Локальный порт" : "Local Port", String.valueOf(PixelGramConfig.wsProxyPort), div);
+                } else if (position == timeoutRow) {
+                    cell.setTextAndValue(ru ? "Таймаут подключения" : "Connect Timeout", PixelGramConfig.wsProxyConnectTimeoutMs + " ms", div);
+                } else if (position == secretRow) {
+                    cell.setTextAndValue(ru ? "Секрет (нажмите для замены)" : "Secret", shortSecret(), div);
+                } else if (position == copyLinkRow) {
+                    cell.setTextAndValue(ru ? "Скопировать ссылку tg://proxy" : "Copy tg://proxy link", "127.0.0.1:" + WsProxyServer.getActivePort(), div);
+                }
+            } else if (type == TYPE_INFO) {
+                TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
+                if (position == mainInfoRow) {
+                    cell.setText(ru
+                            ? "Когда на телефоне включается системный VPN (например Pixelflow), WS-Proxy автоматически ставится на паузу, чтобы не делать двойной туннель. После выключения VPN прокси запускается снова."
+                            : "Automatically pauses local WS-Proxy while a system VPN is active, and resumes once the VPN disconnects.");
+                } else if (position == proInfoRow) {
+                    cell.setText(ru
+                            ? "PRO-настройки позволяют выбрать конкретный домен зеркала Cloudflare, таймаут рукопожатия или приоритет прямого шлюза Telegram."
+                            : "PRO settings allow overriding the Cloudflare mirror domain, handshake timeout, and proxy secret.");
+                }
+            }
+        }
+    }
+}

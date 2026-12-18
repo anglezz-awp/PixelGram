@@ -1,0 +1,336 @@
+package org.pixelgram.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.text.InputType;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.pixelgram.PixelGramConfig;
+import org.pixelgram.pixel.PixelHaptics;
+import org.pixelgram.pixel.PixelMotion;
+import org.pixelgram.pixel.PixelSoundEngine;
+import org.pixelgram.proxy.WsProxyServer;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.HeaderCell;
+import org.telegram.ui.Cells.TextInfoPrivacyCell;
+import org.telegram.ui.Cells.TextSettingsCell;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * PixelGram Configs & Reset subscreen.
+ */
+public class PixelGramConfigsActivity extends BaseFragment {
+
+    private static final int REQ_EXPORT = 7401;
+    private static final int REQ_IMPORT = 7402;
+
+    private static final int TYPE_HEADER = 0;
+    private static final int TYPE_SETTINGS = 1;
+    private static final int TYPE_INFO = 2;
+
+    private RecyclerListView listView;
+    private ListAdapter listAdapter;
+
+    private int headerRow;
+    private int exportFileRow;
+    private int shareTextRow;
+    private int importFileRow;
+    private int importTextRow;
+    private int resetRow;
+    private int infoRow;
+    private int rowCount;
+
+    @Override
+    public boolean onFragmentCreate() {
+        super.onFragmentCreate();
+        rowCount = 0;
+        headerRow = rowCount++;
+        exportFileRow = rowCount++;
+        shareTextRow = rowCount++;
+        importFileRow = rowCount++;
+        importTextRow = rowCount++;
+        resetRow = rowCount++;
+        infoRow = rowCount++;
+        return true;
+    }
+
+    @Override
+    public View createView(Context context) {
+        boolean ru = PixelGramUiHelper.isRu();
+        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        actionBar.setAllowOverlayTitle(true);
+        actionBar.setTitle(ru ? "Конфиги настроек" : "Settings Configs");
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == -1) {
+                    finishFragment();
+                }
+            }
+        });
+
+        fragmentView = new FrameLayout(context);
+        PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
+
+        listView = new RecyclerListView(context);
+        PixelGramUiHelper.configureListView(listView);
+        listView.setLayoutManager(new LinearLayoutManager(context));
+        listAdapter = new ListAdapter(context);
+        listView.setAdapter(listAdapter);
+        ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        listView.setOnItemClickListener((v, pos) -> onRowClick(v, pos));
+        listView.setOnItemLongClickListener((v, pos) -> {
+            showConfigInfo(pos);
+            return true;
+        });
+        return fragmentView;
+    }
+
+    private void showConfigInfo(int pos) {
+        android.app.Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        String title = null, desc = null;
+        if (pos == exportFileRow) {
+            title = ru ? "Экспорт в файл (.json)" : "Export to file (.json)";
+            desc = ru ? "Сохраняет все настройки PixelGram (темы, цвета, прокси, призрак, шпион) в JSON-файл на устройстве." : "Saves all PixelGram settings to a JSON file.";
+        } else if (pos == shareTextRow) {
+            title = ru ? "Скопировать конфиг" : "Copy config JSON";
+            desc = ru ? "Копирует полный конфиг настроек в буфер обмена для быстрой передачи или бэкапа." : "Copies settings JSON to clipboard.";
+        } else if (pos == importFileRow) {
+            title = ru ? "Импорт из файла" : "Import from file";
+            desc = ru ? "Загружает и применяет настройки PixelGram из ранее сохранённого JSON-файла." : "Imports PixelGram settings from a JSON file.";
+        } else if (pos == importTextRow) {
+            title = ru ? "Импорт из буфера" : "Import from clipboard";
+            desc = ru ? "Читает JSON-конфиг из буфера обмена и сразу применяет настройки." : "Imports JSON config from clipboard.";
+        } else if (pos == resetRow) {
+            title = ru ? "Сбросить настройки" : "Reset settings";
+            desc = ru ? "Возвращает все параметры PixelGram к заводским значениям по умолчанию." : "Resets all PixelGram settings to defaults.";
+        }
+        if (title == null) return;
+        PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
+            float midX = (l + rX) / 2f;
+            float midY = (t + b) / 2f;
+            p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
+            rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
+            c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+            tp.setTextSize(AndroidUtilities.dp(10.5f));
+            tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
+            if (pos == exportFileRow) {
+                c.drawText(after ? "pixelgram.json ↑" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (pos == shareTextRow) {
+                c.drawText(after ? "{ json } → 📋" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (pos == importFileRow) {
+                c.drawText(after ? (ru ? "Применено ✓" : "Applied ✓") : "pixelgram.json ↓", midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (pos == importTextRow) {
+                c.drawText(after ? (ru ? "Применено ✓" : "Applied ✓") : "📋 → { json }", midX, midY + AndroidUtilities.dp(4), tp);
+            } else {
+                c.drawText(after ? (ru ? "↺ Заводские" : "↺ Defaults") : (ru ? "Кастомные" : "Custom"), midX, midY + AndroidUtilities.dp(4), tp);
+            }
+        });
+    }
+
+    private void onRowClick(View view, int position) {
+        boolean ru = PixelGramUiHelper.isRu();
+        if (position == exportFileRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            String stamp = new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date());
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("application/json");
+            intent.putExtra(Intent.EXTRA_TITLE, "pixelgram_config_" + stamp + ".json");
+            try {
+                startActivityForResult(intent, REQ_EXPORT);
+            } catch (Throwable e) {
+                AndroidUtilities.addToClipboard(PixelGramConfig.exportConfigJson());
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                        ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
+            }
+        } else if (position == shareTextRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(Intent.EXTRA_TEXT, PixelGramConfig.exportConfigJson());
+            getParentActivity().startActivity(Intent.createChooser(share, ru ? "Поделиться конфигом PixelGram" : "Share PixelGram Config"));
+        } else if (position == importFileRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType("*/*");
+            startActivityForResult(intent, REQ_IMPORT);
+        } else if (position == importTextRow) {
+            PixelGramUiHelper.showInputDialog(getParentActivity(),
+                    ru ? "Импорт конфига из JSON" : "Import Config JSON",
+                    "{ \"format\": \"pixelgram-config\", ... }", "",
+                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+                    this::applyImportedConfig);
+        } else if (position == resetRow) {
+            PixelHaptics.warning();
+            new AlertDialog.Builder(getParentActivity())
+                    .setTitle(ru ? "Сбросить настройки PixelGram?" : "Reset PixelGram Settings?")
+                    .setMessage(ru ? "Все визуальные, прокси и приватные параметры вернутся к стандартным."
+                            : "All visual, proxy, and privacy settings will be restored to defaults.")
+                    .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
+                        PixelGramConfig.resetToDefaults();
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        Theme.refreshThemeColors();
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, false);
+                        PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
+                        if (listAdapter != null) listAdapter.notifyDataSetChanged();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
+                                ru ? "Настройки сброшены" : "Settings reset to defaults").show();
+                    })
+                    .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                    .show();
+        }
+    }
+
+    private void applyImportedConfig(String json) {
+        boolean ru = PixelGramUiHelper.isRu();
+        if (PixelGramConfig.importConfigJson(json)) {
+            PixelHaptics.success();
+            PixelSoundEngine.playSuccess();
+            if (PixelGramConfig.wsProxyEnabled) WsProxyServer.start();
+            else WsProxyServer.stop();
+            Theme.refreshThemeColors();
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, false);
+            PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
+                    ru ? "Конфиг применён!" : "Config applied!").show();
+        } else {
+            PixelHaptics.warning();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                    ru ? "Неверный формат конфига" : "Invalid config format").show();
+        }
+    }
+
+    @Override
+    public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null || getParentActivity() == null) {
+            return;
+        }
+        Uri uri = data.getData();
+        boolean ru = PixelGramUiHelper.isRu();
+        if (requestCode == REQ_EXPORT) {
+            try (OutputStream os = getParentActivity().getContentResolver().openOutputStream(uri)) {
+                if (os != null) {
+                    os.write(PixelGramConfig.exportConfigJson().getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                    PixelHaptics.success();
+                    PixelSoundEngine.playSuccess();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
+                            ru ? "Конфиг сохранён" : "Config saved").show();
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        } else if (requestCode == REQ_IMPORT) {
+            Utilities.globalQueue.postRunnable(() -> {
+                StringBuilder sb = new StringBuilder();
+                try (InputStream is = getParentActivity().getContentResolver().openInputStream(uri);
+                     BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        sb.append(line).append('\n');
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+                String payload = sb.toString();
+                AndroidUtilities.runOnUIThread(() -> applyImportedConfig(payload));
+            });
+        }
+    }
+
+    private class ListAdapter extends RecyclerListView.SelectionAdapter {
+        private final Context mContext;
+
+        ListAdapter(Context context) {
+            mContext = context;
+        }
+
+        @Override
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return holder.getItemViewType() == TYPE_SETTINGS;
+        }
+
+        @Override
+        public int getItemCount() {
+            return rowCount;
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            if (position == headerRow) return TYPE_HEADER;
+            if (position == infoRow) return TYPE_INFO;
+            return TYPE_SETTINGS;
+        }
+
+        @NonNull
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View v;
+            if (viewType == TYPE_HEADER) v = new HeaderCell(mContext);
+            else if (viewType == TYPE_INFO) v = new TextInfoPrivacyCell(mContext);
+            else {
+                v = new TextSettingsCell(mContext);
+                PixelMotion.attachPressSpring(v);
+            }
+            v.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return new RecyclerListView.Holder(v);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            boolean ru = PixelGramUiHelper.isRu();
+            int t = holder.getItemViewType();
+            if (t != TYPE_INFO) {
+                PixelGramUiHelper.styleCardItem(holder.itemView, position == headerRow, position == resetRow);
+            }
+            if (t == TYPE_HEADER) {
+                ((HeaderCell) holder.itemView).setText(ru ? "Перенос и резервные копии" : "Backup & Portability");
+            } else if (t == TYPE_SETTINGS) {
+                TextSettingsCell sc = (TextSettingsCell) holder.itemView;
+                if (position == exportFileRow) sc.setTextAndValue(ru ? "Экспорт конфига в файл" : "Export Config to File", ".json", true);
+                else if (position == shareTextRow) sc.setText(ru ? "Поделиться конфигом (JSON)" : "Share Config (JSON)", true);
+                else if (position == importFileRow) sc.setText(ru ? "Импорт конфига из файла" : "Import Config from File", true);
+                else if (position == importTextRow) sc.setText(ru ? "Вставить JSON конфига" : "Paste Config JSON", true);
+                else if (position == resetRow) sc.setText(ru ? "Сбросить настройки PixelGram" : "Reset PixelGram Settings", false);
+            } else if (t == TYPE_INFO) {
+                ((TextInfoPrivacyCell) holder.itemView).setText(ru
+                        ? "Конфиг включает палитру Material You, цвета кнопок и элементов, настройки прокси, призрака, шпиона и LinkGuard."
+                        : "Config exports Material You palette, per-element colors, proxy, ghost, spy, and LinkGuard preferences.");
+            }
+        }
+    }
+}

@@ -1,0 +1,1161 @@
+package org.pixelgram;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.telegram.messenger.ApplicationLoader;
+
+import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+public final class PixelGramConfig {
+
+    private static final String PREFS_NAME = "pixelgram_prefs";
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    // WS-Proxy & VPN auto-pause
+    public static boolean wsProxyEnabled = true;
+    public static int wsProxyPort = 10808;
+    public static String wsProxySecret = "";
+    public static boolean wsProxyDisableTls = true;
+    public static boolean wsProxyAutoDisableOnVpn = true;
+    public static boolean proxyPausedByVpn = false;
+    public static boolean wsProxyPreferKws = false;
+    public static String wsProxyCustomDomain = "";
+    public static int wsProxyConnectTimeoutMs = 6000;
+
+    // LinkGuard & In-App Browser Safety
+    public static boolean linkGuardEnabled = true;
+    public static boolean linkGuardCleanOnOpen = true;
+    public static boolean linkGuardCleanOutgoing = false;
+    public static boolean linkGuardAggressive = false;
+    public static boolean linkGuardExpandShort = true;
+    public static boolean linkGuardCheckAge = false;
+    public static int linkGuardShowMode = 0; // 0 = Suspicious, 1 = Always
+    public static boolean linkGuardUseDatabase = true;
+    public static boolean forceInAppBrowser = true;
+    public static boolean browserBlockDangerousRedirects = true;
+    public static Set<String> linkGuardWhitelist = new HashSet<>();
+    public static long linkGuardStatsCleaned = 0L;
+    public static long linkGuardStatsWarned = 0L;
+    public static String linkGuardDbBuilt = "";
+    public static int linkGuardDbEntries = 0;
+
+    // Ghost Mode
+    public static boolean ghostMode = false;
+    public static boolean dontReadMessages = false;
+    public static boolean dontReadStories = false;
+    public static boolean askGhostOnStoryView = true;
+    public static boolean dontSendOnline = false;
+    public static boolean dontSendTyping = false;
+    public static boolean markReadAfterAction = true;
+
+    // Spy Mode (Anti-Delete, Revisions, Secret TTL Media, Activity Logs & Privacy)
+    public static boolean antiDelete = true;
+    public static int antiDeleteMark = 0; // 0 = Text, 1 = Emoji, 2 = Hidden, 3 = Custom
+    public static String antiDeleteCustomMark = "удалено";
+    public static int antiDeleteMarkColor = 0; // 0 = Default time color
+    public static boolean bypassForwardProtection = true;
+    public static boolean saveMessageRevisions = true;
+    public static boolean saveSecretMedia = true;
+    public static boolean saveSecretChats = true;
+    public static boolean keepSecretMediaOnExpire = true;
+    public static boolean allowSecretScreenshots = true;
+    public static boolean saveReadHistoryTime = true;
+    public static boolean saveLastSeenHistory = true;
+    public static boolean showPeerId = true;
+    public static boolean disableAds = true;
+    public static boolean freeLocalTranscription = true;
+    public static boolean confirmStickers = false;
+    public static boolean confirmVoice = false;
+    public static boolean confirmRound = false;
+
+    // Material You, Shapes, Transparency & Custom UI
+    public static int uiInterfaceStyle = 0; // 0=Pixel, 1=Yougram
+    public static boolean liquidGlassEnabled = false;
+    public static boolean m3Enabled = true;
+    public static boolean m3UseSystemAccent = false;
+    public static int m3SeedColor = 0xFF917BBD;
+    public static int m3Variant = 0; // 0..9
+    public static float m3ContrastLevel = 0.0f;
+    public static int uiTransparency = 28; // 0 (opaque) .. 100 (liquid glass)
+    public static int avatarShape = 1; // 0=Custom,1=Circle,2=Squircle,3=Cookie,4=Sunflower,5=Clover,6=Hexagon
+    public static int avatarCornerRadius = 50;
+
+    // Pixel Aesthetics, Haptics, Sounds & Motion
+    public static int uiCardRadiusDp = 24;
+    public static int uiCardMarginDp = 12;
+    public static int uiCardGapDp = 2;
+    public static boolean uiCompactRows = false;
+    public static boolean uiLargePixelHeader = true;
+    public static boolean yougramChatGrid = false;
+    public static boolean yougramSnowfall = false;
+    public static boolean snowEverywhere = false;
+    public static int pixelHapticMode = 0; // 0=Crisp, 1=Soft, 2=Off
+    public static boolean pixelRecordHaptics = true;
+    public static boolean pixelSoundsEnabled = true;
+    public static boolean pixelSwipeCancelSound = false;
+    public static int pixelSoundVolume = 75; // 10..100
+    public static boolean pixelMotionEnabled = true;
+    public static int pixelMotionSpeed = 100; // 70, 100, 135
+    public static boolean customCameraEnabled = true;
+    public static boolean roundKeepZoom = true;
+    public static boolean uiThemedIcon = false;
+
+    // Chat Background & Other Tweaks (21+ options & Camera)
+    public static int chatBgMode = 0; // 0=Default, 1=Grid, 2=Gradient, 3=Solid, 4=Dots, 5=Diagonal, 6=Waves, 7=Image
+    public static String chatBgImagePath = "";
+    public static boolean dontRoundNumbers = false;
+    public static int downloadPathMode = 0; // 0=Default, 1=Downloads/PixelGram, 2=AppFiles
+    public static int mapProvider = 0; // 0=Ask/System, 1=Google, 2=Yandex, 3=2GIS
+    public static boolean centerActionBarTitle = false;
+    public static boolean hideFloatingButton = true;
+    public static boolean hideSearchBar = false;
+    public static boolean showDownloadBadge = true;
+    public static int tabViewMode = 0; // 0=Icons+Labels, 1=Icons only, 2=Labels only
+    public static boolean tabIndicatorStroke = false;
+    public static boolean hideUnreadCount = false;
+    public static boolean foldersAtBottom = false;
+    public static int folderViewMode = 2; // 0=Icons+Labels, 1=Icons only, 2=Labels only
+    public static boolean folderIndicatorStroke = false;
+    public static boolean folderHideUnread = false;
+    public static boolean hideAllChatsTab = false;
+    public static boolean openArchiveOnPullDown = false;
+    public static boolean hideContactsTab = false;
+    public static boolean hideCallsTab = false;
+    public static boolean hideSettingsTab = false;
+    public static boolean hideProfileTab = false;
+    public static boolean drawerShowGroups = true;
+    public static boolean drawerShowContacts = true;
+    public static boolean drawerShowCalls = true;
+    public static boolean drawerShowSaved = true;
+    public static boolean menuShowDayNight = true;
+    public static boolean menuShowPixelGram = true;
+    public static boolean menuShowGhost = true;
+    public static boolean menuShowProxy = true;
+    public static boolean monochromeUiIcons = false;
+    public static boolean ghostHeaderIcon = true;
+    public static int ghostListMode = 0; // 0 = exclude selected, 1 = only for selected
+    public static boolean confirmCalls = false;
+    public static int spyAutoCleanDays = 0; // 0=Off
+    public static int spyAutoCleanMask = 15; // bitmask: 1=deleted, 2=edited, 4=ttl, 8=activity logs
+    public static boolean localPremium = false;
+    public static boolean hideBubbleTail = false;
+    public static boolean showOnlineStatusInDialogs = false;
+    public static boolean timeWithSeconds = false;
+    public static int doubleTapInAction = 0; // 0=Reaction, 1=Reply, 2=Copy, 3=Forward, 4=Translate, 5=None
+    public static int doubleTapOutAction = 0; // 0=Reaction, 1=Reply, 2=Copy, 3=Forward, 4=Edit, 5=Delete, 6=None
+    public static boolean alwaysSendHdPhotos = false;
+    public static boolean boostNetworkSpeed = false;
+    public static boolean cameraAdvanced = false;
+    public static boolean cameraSeamlessSwitch = true;
+    public static boolean cameraExtendedFps = true;
+    public static boolean cameraStabilization = true;
+    public static int cameraRoundDefault = 0; // 0=Front, 1=Back, 2=Last
+    public static boolean cameraInAttachBar = false;
+    public static boolean cameraRememberLast = false;
+    public static final Set<Long> spyExcludedChats = new HashSet<>();
+    public static final Set<Long> ghostExcludedChats = new HashSet<>();
+
+    public static boolean isSpyExcluded(long dialogId) {
+        load();
+        return dialogId != 0 && spyExcludedChats.contains(dialogId);
+    }
+
+    public static boolean isGhostExcluded(long dialogId) {
+        load();
+        if (dialogId == 0) return false;
+        if (ghostListMode == 1) {
+            return !ghostExcludedChats.contains(dialogId);
+        }
+        return ghostExcludedChats.contains(dialogId);
+    }
+
+    public static void toggleSpyExcluded(long dialogId) {
+        load();
+        if (spyExcludedChats.contains(dialogId)) spyExcludedChats.remove(dialogId);
+        else spyExcludedChats.add(dialogId);
+        save();
+    }
+
+    public static void toggleGhostExcluded(long dialogId) {
+        load();
+        if (ghostExcludedChats.contains(dialogId)) ghostExcludedChats.remove(dialogId);
+        else ghostExcludedChats.add(dialogId);
+        save();
+    }
+
+    public static void setSpyExcludedChats(java.util.Collection<Long> ids) {
+        load();
+        spyExcludedChats.clear();
+        if (ids != null) {
+            for (Long id : ids) {
+                if (id != null && id != 0) spyExcludedChats.add(id);
+            }
+        }
+        save();
+    }
+
+    public static void setGhostExcludedChats(java.util.Collection<Long> ids) {
+        load();
+        ghostExcludedChats.clear();
+        if (ids != null) {
+            for (Long id : ids) {
+                if (id != null && id != 0) ghostExcludedChats.add(id);
+            }
+        }
+        save();
+    }
+
+    // Per-Element Custom Color Overrides (0 = Auto Material You)
+    public static int customColorPrimary = 0;
+    public static int customColorActionBarBg = 0;
+    public static int customColorActionBarFg = 0;
+    public static int customColorCardBg = 0;
+    public static int customColorOutBubble = 0;
+    public static int customColorOutBubbleText = 0;
+    public static int customColorInBubble = 0;
+    public static int customColorComposerBg = 0;
+    public static int customColorComposerBtn = 0;
+    public static int customColorBadge = 0;
+
+    private static final class StyleProfile {
+        boolean m3Enabled;
+        boolean m3UseSystemAccent;
+        int m3SeedColor;
+        int m3Variant;
+        float m3ContrastLevel;
+        int uiTransparency;
+        int avatarShape;
+        int avatarCornerRadius;
+        int bubbleRadius;
+        int uiCardRadiusDp;
+        int uiCardMarginDp;
+        int uiCardGapDp;
+        boolean uiCompactRows;
+        boolean uiLargePixelHeader;
+        boolean yougramChatGrid;
+        boolean yougramSnowfall;
+        boolean snowEverywhere;
+        int customColorPrimary;
+        int customColorActionBarBg;
+        int customColorActionBarFg;
+        int customColorCardBg;
+        int customColorOutBubble;
+        int customColorOutBubbleText;
+        int customColorInBubble;
+        int customColorComposerBg;
+        int customColorComposerBtn;
+        int customColorBadge;
+    }
+
+    private static final StyleProfile pixelProfile = createDefaultProfile(0);
+    private static final StyleProfile yougramProfile = createDefaultProfile(1);
+
+    private static volatile boolean loaded = false;
+
+    private PixelGramConfig() {
+    }
+
+    private static StyleProfile createDefaultProfile(int style) {
+        StyleProfile sp = new StyleProfile();
+        sp.m3Enabled = true;
+        sp.m3UseSystemAccent = false;
+        sp.m3ContrastLevel = 0.0f;
+        sp.uiTransparency = 28;
+        sp.avatarCornerRadius = 50;
+        sp.uiCardRadiusDp = 24;
+        sp.uiCardMarginDp = 12;
+        sp.uiCardGapDp = 2;
+        sp.uiCompactRows = false;
+        sp.uiLargePixelHeader = true;
+        if (style == 1) {
+            sp.m3SeedColor = 0xFF5FA8EA;
+            sp.m3Variant = 0;
+            sp.avatarShape = 3; // Cookie 9-sided
+            sp.bubbleRadius = 18;
+            sp.yougramChatGrid = true;
+            sp.yougramSnowfall = true;
+        } else {
+            sp.m3SeedColor = 0xFF917BBD;
+            sp.m3Variant = 0;
+            sp.avatarShape = 1; // Circle
+            sp.bubbleRadius = 17;
+            sp.yougramChatGrid = false;
+            sp.yougramSnowfall = false;
+        }
+        return sp;
+    }
+
+    private static StyleProfile activeProfile() {
+        return uiInterfaceStyle == 1 ? yougramProfile : pixelProfile;
+    }
+
+    private static void captureLiveToProfile(StyleProfile sp) {
+        sp.m3Enabled = m3Enabled;
+        sp.m3UseSystemAccent = m3UseSystemAccent;
+        sp.m3SeedColor = m3SeedColor;
+        sp.m3Variant = m3Variant;
+        sp.m3ContrastLevel = m3ContrastLevel;
+        sp.uiTransparency = uiTransparency;
+        sp.avatarShape = avatarShape;
+        sp.avatarCornerRadius = avatarCornerRadius;
+        sp.uiCardRadiusDp = uiCardRadiusDp;
+        sp.uiCardMarginDp = uiCardMarginDp;
+        sp.uiCardGapDp = uiCardGapDp;
+        sp.uiCompactRows = uiCompactRows;
+        sp.uiLargePixelHeader = uiLargePixelHeader;
+        sp.yougramChatGrid = yougramChatGrid;
+        sp.yougramSnowfall = yougramSnowfall;
+        sp.snowEverywhere = snowEverywhere;
+        sp.customColorPrimary = customColorPrimary;
+        sp.customColorActionBarBg = customColorActionBarBg;
+        sp.customColorActionBarFg = customColorActionBarFg;
+        sp.customColorCardBg = customColorCardBg;
+        sp.customColorOutBubble = customColorOutBubble;
+        sp.customColorOutBubbleText = customColorOutBubbleText;
+        sp.customColorInBubble = customColorInBubble;
+        sp.customColorComposerBg = customColorComposerBg;
+        sp.customColorComposerBtn = customColorComposerBtn;
+        sp.customColorBadge = customColorBadge;
+    }
+
+    private static void applyProfileToLive(StyleProfile sp) {
+        m3Enabled = sp.m3Enabled;
+        m3UseSystemAccent = sp.m3UseSystemAccent;
+        m3SeedColor = sp.m3SeedColor;
+        m3Variant = sp.m3Variant;
+        m3ContrastLevel = sp.m3ContrastLevel;
+        uiTransparency = sp.uiTransparency;
+        avatarShape = sp.avatarShape;
+        avatarCornerRadius = sp.avatarCornerRadius;
+        uiCardRadiusDp = sp.uiCardRadiusDp;
+        uiCardMarginDp = sp.uiCardMarginDp;
+        uiCardGapDp = sp.uiCardGapDp;
+        uiCompactRows = false;
+        uiLargePixelHeader = true;
+        yougramChatGrid = sp.yougramChatGrid;
+        yougramSnowfall = sp.yougramSnowfall;
+        snowEverywhere = sp.snowEverywhere;
+        customColorPrimary = sp.customColorPrimary;
+        customColorActionBarBg = sp.customColorActionBarBg;
+        customColorActionBarFg = sp.customColorActionBarFg;
+        customColorCardBg = sp.customColorCardBg;
+        customColorOutBubble = sp.customColorOutBubble;
+        customColorOutBubbleText = sp.customColorOutBubbleText;
+        customColorInBubble = sp.customColorInBubble;
+        customColorComposerBg = sp.customColorComposerBg;
+        customColorComposerBtn = sp.customColorComposerBtn;
+        customColorBadge = sp.customColorBadge;
+    }
+
+    private static void loadProfileFromPrefs(SharedPreferences p, String prefix, StyleProfile sp, StyleProfile def) {
+        sp.m3Enabled = p.getBoolean(prefix + "m3Enabled", def.m3Enabled);
+        sp.m3UseSystemAccent = false;
+        sp.m3SeedColor = p.getInt(prefix + "m3SeedColor", def.m3SeedColor);
+        sp.m3Variant = p.getInt(prefix + "m3Variant", def.m3Variant);
+        sp.m3ContrastLevel = p.getFloat(prefix + "m3ContrastLevel", def.m3ContrastLevel);
+        sp.uiTransparency = Math.max(0, Math.min(100, p.getInt(prefix + "uiTransparency", def.uiTransparency)));
+        sp.avatarShape = p.getInt(prefix + "avatarShape", def.avatarShape);
+        sp.avatarCornerRadius = p.getInt(prefix + "avatarCornerRadius", def.avatarCornerRadius);
+        sp.bubbleRadius = p.getInt(prefix + "bubbleRadius", def.bubbleRadius);
+        sp.uiCardRadiusDp = p.getInt(prefix + "uiCardRadiusDp", def.uiCardRadiusDp);
+        sp.uiCardMarginDp = p.getInt(prefix + "uiCardMarginDp", def.uiCardMarginDp);
+        sp.uiCardGapDp = p.getInt(prefix + "uiCardGapDp", def.uiCardGapDp);
+        sp.uiCompactRows = p.getBoolean(prefix + "uiCompactRows", def.uiCompactRows);
+        sp.uiLargePixelHeader = p.getBoolean(prefix + "uiLargePixelHeader", def.uiLargePixelHeader);
+        sp.yougramChatGrid = p.getBoolean(prefix + "yougramChatGrid", def.yougramChatGrid);
+        sp.yougramSnowfall = p.getBoolean(prefix + "yougramSnowfall", def.yougramSnowfall);
+        sp.snowEverywhere = p.getBoolean(prefix + "snowEverywhere", def.snowEverywhere);
+        sp.customColorPrimary = p.getInt(prefix + "customColorPrimary", 0);
+        sp.customColorActionBarBg = p.getInt(prefix + "customColorActionBarBg", 0);
+        sp.customColorActionBarFg = p.getInt(prefix + "customColorActionBarFg", 0);
+        sp.customColorCardBg = p.getInt(prefix + "customColorCardBg", 0);
+        sp.customColorOutBubble = p.getInt(prefix + "customColorOutBubble", 0);
+        sp.customColorOutBubbleText = p.getInt(prefix + "customColorOutBubbleText", 0);
+        sp.customColorInBubble = p.getInt(prefix + "customColorInBubble", 0);
+        sp.customColorComposerBg = p.getInt(prefix + "customColorComposerBg", 0);
+        sp.customColorComposerBtn = p.getInt(prefix + "customColorComposerBtn", 0);
+        sp.customColorBadge = p.getInt(prefix + "customColorBadge", 0);
+    }
+
+    private static void writeProfileToPrefs(SharedPreferences.Editor ed, String prefix, StyleProfile sp) {
+        ed.putBoolean(prefix + "m3Enabled", sp.m3Enabled)
+                .putBoolean(prefix + "m3UseSystemAccent", sp.m3UseSystemAccent)
+                .putInt(prefix + "m3SeedColor", sp.m3SeedColor)
+                .putInt(prefix + "m3Variant", sp.m3Variant)
+                .putFloat(prefix + "m3ContrastLevel", sp.m3ContrastLevel)
+                .putInt(prefix + "uiTransparency", sp.uiTransparency)
+                .putInt(prefix + "avatarShape", sp.avatarShape)
+                .putInt(prefix + "avatarCornerRadius", sp.avatarCornerRadius)
+                .putInt(prefix + "bubbleRadius", sp.bubbleRadius)
+                .putInt(prefix + "uiCardRadiusDp", sp.uiCardRadiusDp)
+                .putInt(prefix + "uiCardMarginDp", sp.uiCardMarginDp)
+                .putInt(prefix + "uiCardGapDp", sp.uiCardGapDp)
+                .putBoolean(prefix + "uiCompactRows", sp.uiCompactRows)
+                .putBoolean(prefix + "uiLargePixelHeader", sp.uiLargePixelHeader)
+                .putBoolean(prefix + "yougramChatGrid", sp.yougramChatGrid)
+                .putBoolean(prefix + "yougramSnowfall", sp.yougramSnowfall)
+                .putBoolean(prefix + "snowEverywhere", sp.snowEverywhere)
+                .putInt(prefix + "customColorPrimary", sp.customColorPrimary)
+                .putInt(prefix + "customColorActionBarBg", sp.customColorActionBarBg)
+                .putInt(prefix + "customColorActionBarFg", sp.customColorActionBarFg)
+                .putInt(prefix + "customColorCardBg", sp.customColorCardBg)
+                .putInt(prefix + "customColorOutBubble", sp.customColorOutBubble)
+                .putInt(prefix + "customColorOutBubbleText", sp.customColorOutBubbleText)
+                .putInt(prefix + "customColorInBubble", sp.customColorInBubble)
+                .putInt(prefix + "customColorComposerBg", sp.customColorComposerBg)
+                .putInt(prefix + "customColorComposerBtn", sp.customColorComposerBtn)
+                .putInt(prefix + "customColorBadge", sp.customColorBadge);
+    }
+
+    public static float getGlassAlpha() {
+        int t = Math.max(0, Math.min(100, uiTransparency));
+        return 1.0f - (t / 100.0f) * 0.74f;
+    }
+
+    public static synchronized void setUiInterfaceStyle(int newStyle) {
+        load();
+        int target = (newStyle == 1) ? 1 : 0;
+        StyleProfile current = activeProfile();
+        captureLiveToProfile(current);
+        current.bubbleRadius = org.telegram.messenger.SharedConfig.bubbleRadius;
+        uiInterfaceStyle = target;
+        StyleProfile next = activeProfile();
+        applyProfileToLive(next);
+        org.telegram.messenger.SharedConfig.bubbleRadius = next.bubbleRadius;
+        if (ApplicationLoader.applicationContext != null) {
+            org.telegram.messenger.MessagesController.getGlobalMainSettings()
+                    .edit().putInt("bubbleRadius", next.bubbleRadius).apply();
+        }
+        org.pixelgram.ui.AvatarShapeHelper.clearCache();
+        save();
+    }
+
+    public static synchronized void setBubbleRadius(int radiusDp) {
+        load();
+        int r = Math.max(4, Math.min(28, radiusDp));
+        org.telegram.messenger.SharedConfig.bubbleRadius = r;
+        if (ApplicationLoader.applicationContext != null) {
+            org.telegram.messenger.MessagesController.getGlobalMainSettings()
+                    .edit().putInt("bubbleRadius", r).apply();
+        }
+        activeProfile().bubbleRadius = r;
+        save();
+    }
+
+    private static SharedPreferences prefs() {
+        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static synchronized void load() {
+        if (loaded || ApplicationLoader.applicationContext == null) {
+            return;
+        }
+        loaded = true;
+        SharedPreferences p = prefs();
+
+        wsProxyEnabled = p.getBoolean("wsProxyEnabled", true);
+        wsProxyPort = p.getInt("wsProxyPort", 10808);
+        wsProxySecret = p.getString("wsProxySecret", "");
+        wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", true);
+        wsProxyAutoDisableOnVpn = p.getBoolean("wsProxyAutoDisableOnVpn", true);
+        proxyPausedByVpn = p.getBoolean("proxyPausedByVpn", false);
+        wsProxyPreferKws = p.getBoolean("wsProxyPreferKws", false);
+        wsProxyCustomDomain = p.getString("wsProxyCustomDomain", "");
+        wsProxyConnectTimeoutMs = p.getInt("wsProxyConnectTimeoutMs", 6000);
+        if (wsProxySecret == null || wsProxySecret.length() != 32) {
+            wsProxySecret = generateRandomSecret();
+            p.edit().putString("wsProxySecret", wsProxySecret).apply();
+        }
+
+        linkGuardEnabled = p.getBoolean("linkGuardEnabled", true);
+        linkGuardCleanOnOpen = p.getBoolean("linkGuardCleanOnOpen", true);
+        linkGuardCleanOutgoing = p.getBoolean("linkGuardCleanOutgoing", false);
+        linkGuardAggressive = p.getBoolean("linkGuardAggressive", false);
+        linkGuardExpandShort = p.getBoolean("linkGuardExpandShort", true);
+        linkGuardCheckAge = p.getBoolean("linkGuardCheckAge", false);
+        linkGuardShowMode = p.getInt("linkGuardShowMode", 0);
+        linkGuardUseDatabase = p.getBoolean("linkGuardUseDatabase", true);
+        forceInAppBrowser = p.getBoolean("forceInAppBrowser", true);
+        browserBlockDangerousRedirects = p.getBoolean("browserBlockDangerousRedirects", true);
+        linkGuardWhitelist = new HashSet<>(p.getStringSet("linkGuardWhitelist", Collections.emptySet()));
+        linkGuardStatsCleaned = p.getLong("linkGuardStatsCleaned", 0L);
+        linkGuardStatsWarned = p.getLong("linkGuardStatsWarned", 0L);
+        linkGuardDbBuilt = p.getString("linkGuardDbBuilt", "");
+        linkGuardDbEntries = p.getInt("linkGuardDbEntries", 0);
+
+        ghostMode = p.getBoolean("ghostMode", false);
+        dontReadMessages = p.getBoolean("dontReadMessages", false);
+        dontReadStories = p.getBoolean("dontReadStories", false);
+        askGhostOnStoryView = p.getBoolean("askGhostOnStoryView", true);
+        dontSendOnline = p.getBoolean("dontSendOnline", false);
+        dontSendTyping = p.getBoolean("dontSendTyping", false);
+        markReadAfterAction = p.getBoolean("markReadAfterAction", true);
+
+        antiDelete = p.getBoolean("antiDelete", true);
+        antiDeleteMark = p.getInt("antiDeleteMark", 0);
+        antiDeleteCustomMark = p.getString("antiDeleteCustomMark", "удалено");
+        antiDeleteMarkColor = p.getInt("antiDeleteMarkColor", 0);
+        bypassForwardProtection = p.getBoolean("bypassForwardProtection", true);
+        saveMessageRevisions = p.getBoolean("saveMessageRevisions", true);
+        saveSecretMedia = p.getBoolean("saveSecretMedia", true);
+        saveSecretChats = p.getBoolean("saveSecretChats", true);
+        keepSecretMediaOnExpire = p.getBoolean("keepSecretMediaOnExpire", true);
+        allowSecretScreenshots = p.getBoolean("allowSecretScreenshots", true);
+        saveReadHistoryTime = p.getBoolean("saveReadHistoryTime", true);
+        saveLastSeenHistory = p.getBoolean("saveLastSeenHistory", true);
+        showPeerId = p.getBoolean("showPeerId", true);
+        disableAds = p.getBoolean("disableAds", true);
+        freeLocalTranscription = p.getBoolean("freeLocalTranscription", true);
+        confirmStickers = p.getBoolean("confirmStickers", false);
+        confirmVoice = p.getBoolean("confirmVoice", false);
+        confirmRound = p.getBoolean("confirmRound", false);
+
+        uiInterfaceStyle = (p.getInt("uiInterfaceStyle", 0) == 1) ? 1 : 0;
+        liquidGlassEnabled = false;
+        StyleProfile defPixel = createDefaultProfile(0);
+        StyleProfile defYougram = createDefaultProfile(1);
+        if (p.getBoolean("styleProfilesInit_v1", false)) {
+            loadProfileFromPrefs(p, "pixel_", pixelProfile, defPixel);
+            loadProfileFromPrefs(p, "yg_", yougramProfile, defYougram);
+        } else {
+            loadProfileFromPrefs(p, "pixel_", pixelProfile, defPixel);
+            loadProfileFromPrefs(p, "yg_", yougramProfile, defYougram);
+            loadProfileFromPrefs(p, "", activeProfile(), uiInterfaceStyle == 1 ? defYougram : defPixel);
+            if (uiInterfaceStyle == 0) {
+                pixelProfile.yougramChatGrid = false;
+                pixelProfile.yougramSnowfall = false;
+            }
+            activeProfile().bubbleRadius = org.telegram.messenger.MessagesController.getGlobalMainSettings()
+                    .getInt("bubbleRadius", activeProfile().bubbleRadius);
+            p.edit().putBoolean("styleProfilesInit_v1", true).apply();
+        }
+        applyProfileToLive(activeProfile());
+
+        pixelHapticMode = p.getInt("pixelHapticMode", 0);
+        pixelRecordHaptics = p.getBoolean("pixelRecordHaptics", true);
+        pixelSoundsEnabled = p.getBoolean("pixelSoundsEnabled", true);
+        pixelSwipeCancelSound = false;
+        pixelSoundVolume = p.getInt("pixelSoundVolume", 75);
+        pixelMotionEnabled = p.getBoolean("pixelMotionEnabled", true);
+        pixelMotionSpeed = p.getInt("pixelMotionSpeed", 100);
+        customCameraEnabled = p.getBoolean("customCameraEnabled", true);
+        roundKeepZoom = p.getBoolean("roundKeepZoom", true);
+        uiThemedIcon = p.getBoolean("uiThemedIcon", false);
+        chatBgMode = p.getInt("chatBgMode", yougramChatGrid ? 1 : 0);
+        chatBgImagePath = p.getString("chatBgImagePath", "");
+        dontRoundNumbers = p.getBoolean("dontRoundNumbers", false);
+        downloadPathMode = p.getInt("downloadPathMode", 0);
+        mapProvider = p.getInt("mapProvider", 0);
+        centerActionBarTitle = p.getBoolean("centerActionBarTitle", false);
+        hideFloatingButton = p.getBoolean("hideFloatingButton", true);
+        hideSearchBar = p.getBoolean("hideSearchBar", false);
+        showDownloadBadge = p.getBoolean("showDownloadBadge", true);
+        tabViewMode = p.getInt("tabViewMode", 0);
+        tabIndicatorStroke = p.getBoolean("tabIndicatorStroke", false);
+        hideUnreadCount = p.getBoolean("hideUnreadCount", false);
+        foldersAtBottom = p.getBoolean("foldersAtBottom", false);
+        folderViewMode = p.getInt("folderViewMode", 2);
+        folderIndicatorStroke = p.getBoolean("folderIndicatorStroke", false);
+        folderHideUnread = p.getBoolean("folderHideUnread", false);
+        hideAllChatsTab = p.getBoolean("hideAllChatsTab", false);
+        openArchiveOnPullDown = p.getBoolean("openArchiveOnPullDown", false);
+        hideContactsTab = p.getBoolean("hideContactsTab", false);
+        hideCallsTab = p.getBoolean("hideCallsTab", false);
+        hideSettingsTab = p.getBoolean("hideSettingsTab", false);
+        hideProfileTab = p.getBoolean("hideProfileTab", false);
+        drawerShowGroups = p.getBoolean("drawerShowGroups", true);
+        drawerShowContacts = p.getBoolean("drawerShowContacts", true);
+        drawerShowCalls = p.getBoolean("drawerShowCalls", true);
+        drawerShowSaved = p.getBoolean("drawerShowSaved", true);
+        menuShowDayNight = p.getBoolean("menuShowDayNight", true);
+        menuShowPixelGram = p.getBoolean("menuShowPixelGram", true);
+        menuShowGhost = p.getBoolean("menuShowGhost", true);
+        menuShowProxy = p.getBoolean("menuShowProxy", true);
+        monochromeUiIcons = p.getBoolean("monochromeUiIcons", false);
+        ghostHeaderIcon = p.getBoolean("ghostHeaderIcon_v2", true);
+        ghostListMode = Math.max(0, Math.min(1, p.getInt("ghostListMode", 0)));
+        confirmCalls = p.getBoolean("confirmCalls", false);
+        spyAutoCleanDays = Math.max(0, p.getInt("spyAutoCleanDays", 0));
+        spyAutoCleanMask = p.getInt("spyAutoCleanMask", 15);
+        localPremium = p.getBoolean("localPremium", false);
+        hideBubbleTail = p.getBoolean("hideBubbleTail", false);
+        showOnlineStatusInDialogs = p.getBoolean("showOnlineStatusInDialogs", false);
+        timeWithSeconds = p.getBoolean("timeWithSeconds", false);
+        doubleTapInAction = p.getInt("doubleTapInAction", 0);
+        doubleTapOutAction = p.getInt("doubleTapOutAction", 0);
+        alwaysSendHdPhotos = p.getBoolean("alwaysSendHdPhotos", false);
+        boostNetworkSpeed = p.getBoolean("boostNetworkSpeed", false);
+        cameraAdvanced = p.getBoolean("cameraAdvanced", false);
+        cameraSeamlessSwitch = p.getBoolean("cameraSeamlessSwitch", true);
+        cameraExtendedFps = p.getBoolean("cameraExtendedFps", true);
+        cameraStabilization = p.getBoolean("cameraStabilization", true);
+        cameraRoundDefault = p.getInt("cameraRoundDefault", 0);
+        cameraInAttachBar = p.getBoolean("cameraInAttachBar", false);
+        cameraRememberLast = p.getBoolean("cameraRememberLast", false);
+        spyExcludedChats.clear();
+        for (String s : p.getStringSet("spyExcludedChats", new HashSet<>())) {
+            try { spyExcludedChats.add(Long.parseLong(s)); } catch (Throwable ignored) {}
+        }
+        ghostExcludedChats.clear();
+        for (String s : p.getStringSet("ghostExcludedChats", new HashSet<>())) {
+            try { ghostExcludedChats.add(Long.parseLong(s)); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static synchronized void save() {
+        if (ApplicationLoader.applicationContext == null) {
+            return;
+        }
+        captureLiveToProfile(activeProfile());
+        SharedPreferences.Editor ed = prefs().edit()
+                .putBoolean("styleProfilesInit_v1", true)
+                .putBoolean("wsProxyEnabled", wsProxyEnabled)
+                .putInt("wsProxyPort", wsProxyPort)
+                .putString("wsProxySecret", wsProxySecret)
+                .putBoolean("wsProxyDisableTls", wsProxyDisableTls)
+                .putBoolean("wsProxyAutoDisableOnVpn", wsProxyAutoDisableOnVpn)
+                .putBoolean("proxyPausedByVpn", proxyPausedByVpn)
+                .putBoolean("wsProxyPreferKws", wsProxyPreferKws)
+                .putString("wsProxyCustomDomain", wsProxyCustomDomain != null ? wsProxyCustomDomain : "")
+                .putInt("wsProxyConnectTimeoutMs", wsProxyConnectTimeoutMs)
+                .putBoolean("linkGuardEnabled", linkGuardEnabled)
+                .putBoolean("linkGuardCleanOnOpen", linkGuardCleanOnOpen)
+                .putBoolean("linkGuardCleanOutgoing", linkGuardCleanOutgoing)
+                .putBoolean("linkGuardAggressive", linkGuardAggressive)
+                .putBoolean("linkGuardExpandShort", linkGuardExpandShort)
+                .putBoolean("linkGuardCheckAge", linkGuardCheckAge)
+                .putInt("linkGuardShowMode", linkGuardShowMode)
+                .putBoolean("linkGuardUseDatabase", linkGuardUseDatabase)
+                .putBoolean("forceInAppBrowser", forceInAppBrowser)
+                .putBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects)
+                .putStringSet("linkGuardWhitelist", new HashSet<>(linkGuardWhitelist))
+                .putLong("linkGuardStatsCleaned", linkGuardStatsCleaned)
+                .putLong("linkGuardStatsWarned", linkGuardStatsWarned)
+                .putString("linkGuardDbBuilt", linkGuardDbBuilt)
+                .putInt("linkGuardDbEntries", linkGuardDbEntries)
+                .putBoolean("ghostMode", ghostMode)
+                .putBoolean("dontReadMessages", dontReadMessages)
+                .putBoolean("dontReadStories", dontReadStories)
+                .putBoolean("askGhostOnStoryView", askGhostOnStoryView)
+                .putBoolean("dontSendOnline", dontSendOnline)
+                .putBoolean("dontSendTyping", dontSendTyping)
+                .putBoolean("markReadAfterAction", markReadAfterAction)
+                .putBoolean("antiDelete", antiDelete)
+                .putInt("antiDeleteMark", antiDeleteMark)
+                .putString("antiDeleteCustomMark", antiDeleteCustomMark)
+                .putInt("antiDeleteMarkColor", antiDeleteMarkColor)
+                .putBoolean("bypassForwardProtection", bypassForwardProtection)
+                .putBoolean("saveMessageRevisions", saveMessageRevisions)
+                .putBoolean("saveSecretMedia", saveSecretMedia)
+                .putBoolean("saveSecretChats", saveSecretChats)
+                .putBoolean("keepSecretMediaOnExpire", keepSecretMediaOnExpire)
+                .putBoolean("allowSecretScreenshots", allowSecretScreenshots)
+                .putBoolean("saveReadHistoryTime", saveReadHistoryTime)
+                .putBoolean("saveLastSeenHistory", saveLastSeenHistory)
+                .putBoolean("showPeerId", showPeerId)
+                .putBoolean("disableAds", disableAds)
+                .putBoolean("freeLocalTranscription", freeLocalTranscription)
+                .putBoolean("confirmStickers", confirmStickers)
+                .putBoolean("confirmVoice", confirmVoice)
+                .putBoolean("confirmRound", confirmRound)
+                .putInt("uiInterfaceStyle", uiInterfaceStyle)
+                .putBoolean("liquidGlassEnabled", liquidGlassEnabled)
+                .putInt("pixelHapticMode", pixelHapticMode)
+                .putBoolean("pixelRecordHaptics", pixelRecordHaptics)
+                .putBoolean("pixelSoundsEnabled", pixelSoundsEnabled)
+                .putBoolean("pixelSwipeCancelSound", pixelSwipeCancelSound)
+                .putInt("pixelSoundVolume", pixelSoundVolume)
+                .putBoolean("pixelMotionEnabled", pixelMotionEnabled)
+                .putInt("pixelMotionSpeed", pixelMotionSpeed)
+                .putBoolean("customCameraEnabled", customCameraEnabled)
+                .putBoolean("roundKeepZoom", roundKeepZoom)
+                .putBoolean("uiThemedIcon", uiThemedIcon)
+                .putInt("chatBgMode", chatBgMode)
+                .putString("chatBgImagePath", chatBgImagePath != null ? chatBgImagePath : "")
+                .putBoolean("dontRoundNumbers", dontRoundNumbers)
+                .putInt("downloadPathMode", downloadPathMode)
+                .putInt("mapProvider", mapProvider)
+                .putBoolean("centerActionBarTitle", centerActionBarTitle)
+                .putBoolean("hideFloatingButton", hideFloatingButton)
+                .putBoolean("hideSearchBar", hideSearchBar)
+                .putBoolean("showDownloadBadge", showDownloadBadge)
+                .putInt("tabViewMode", tabViewMode)
+                .putBoolean("tabIndicatorStroke", tabIndicatorStroke)
+                .putBoolean("hideUnreadCount", hideUnreadCount)
+                .putBoolean("foldersAtBottom", foldersAtBottom)
+                .putInt("folderViewMode", folderViewMode)
+                .putBoolean("folderIndicatorStroke", folderIndicatorStroke)
+                .putBoolean("folderHideUnread", folderHideUnread)
+                .putBoolean("hideAllChatsTab", hideAllChatsTab)
+                .putBoolean("openArchiveOnPullDown", openArchiveOnPullDown)
+                .putBoolean("hideContactsTab", hideContactsTab)
+                .putBoolean("hideCallsTab", hideCallsTab)
+                .putBoolean("hideSettingsTab", hideSettingsTab)
+                .putBoolean("hideProfileTab", hideProfileTab)
+                .putBoolean("drawerShowGroups", drawerShowGroups)
+                .putBoolean("drawerShowContacts", drawerShowContacts)
+                .putBoolean("drawerShowCalls", drawerShowCalls)
+                .putBoolean("drawerShowSaved", drawerShowSaved)
+                .putBoolean("menuShowDayNight", menuShowDayNight)
+                .putBoolean("menuShowPixelGram", menuShowPixelGram)
+                .putBoolean("menuShowGhost", menuShowGhost)
+                .putBoolean("menuShowProxy", menuShowProxy)
+                .putBoolean("monochromeUiIcons", monochromeUiIcons)
+                .putBoolean("ghostHeaderIcon_v2", ghostHeaderIcon)
+                .putInt("ghostListMode", ghostListMode)
+                .putBoolean("confirmCalls", confirmCalls)
+                .putInt("spyAutoCleanDays", spyAutoCleanDays)
+                .putInt("spyAutoCleanMask", spyAutoCleanMask)
+                .putBoolean("localPremium", localPremium)
+                .putBoolean("hideBubbleTail", hideBubbleTail)
+                .putBoolean("showOnlineStatusInDialogs", showOnlineStatusInDialogs)
+                .putBoolean("timeWithSeconds", timeWithSeconds)
+                .putInt("doubleTapInAction", doubleTapInAction)
+                .putInt("doubleTapOutAction", doubleTapOutAction)
+                .putBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos)
+                .putBoolean("boostNetworkSpeed", boostNetworkSpeed)
+                .putBoolean("cameraAdvanced", cameraAdvanced)
+                .putBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch)
+                .putBoolean("cameraExtendedFps", cameraExtendedFps)
+                .putBoolean("cameraStabilization", cameraStabilization)
+                .putInt("cameraRoundDefault", cameraRoundDefault)
+                .putBoolean("cameraInAttachBar", cameraInAttachBar)
+                .putBoolean("cameraRememberLast", cameraRememberLast);
+        Set<String> spyEx = new HashSet<>();
+        for (Long id : spyExcludedChats) spyEx.add(String.valueOf(id));
+        Set<String> ghostEx = new HashSet<>();
+        for (Long id : ghostExcludedChats) ghostEx.add(String.valueOf(id));
+        ed.putStringSet("spyExcludedChats", spyEx);
+        ed.putStringSet("ghostExcludedChats", ghostEx);
+        writeProfileToPrefs(ed, "", activeProfile());
+        writeProfileToPrefs(ed, "pixel_", pixelProfile);
+        writeProfileToPrefs(ed, "yg_", yougramProfile);
+        ed.apply();
+    }
+
+    public static void setMasterGhostMode(boolean enabled) {
+        load();
+        ghostMode = enabled;
+        dontReadMessages = enabled;
+        dontReadStories = enabled;
+        dontSendOnline = enabled;
+        dontSendTyping = enabled;
+        save();
+        if (enabled) {
+            org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(org.telegram.messenger.UserConfig.selectedAccount);
+        } else {
+            org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(org.telegram.messenger.UserConfig.selectedAccount);
+        }
+    }
+
+    public static int activeGhostCount() {
+        load();
+        int c = 0;
+        if (dontReadMessages) c++;
+        if (dontReadStories) c++;
+        if (dontSendOnline) c++;
+        if (dontSendTyping) c++;
+        return c;
+    }
+
+    public static String ensureSecret() {
+        load();
+        if (wsProxySecret == null || wsProxySecret.length() != 32
+                || "00000000000000000000000000000001".equals(wsProxySecret)
+                || "00000000000000000000000000000000".equals(wsProxySecret)) {
+            wsProxySecret = generateRandomSecret();
+            save();
+        }
+        return wsProxySecret;
+    }
+
+    public static String generateRandomSecret() {
+        byte[] bytes = new byte[16];
+        RANDOM.nextBytes(bytes);
+        StringBuilder sb = new StringBuilder(32);
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b & 0xFF));
+        }
+        return sb.toString();
+    }
+
+    public static synchronized void resetToDefaults() {
+        if (ApplicationLoader.applicationContext != null) {
+            prefs().edit().clear().apply();
+        }
+        loaded = false;
+        wsProxyEnabled = true;
+        wsProxyPort = 10808;
+        wsProxySecret = generateRandomSecret();
+        wsProxyDisableTls = true;
+        wsProxyAutoDisableOnVpn = true;
+        proxyPausedByVpn = false;
+        wsProxyPreferKws = false;
+        wsProxyCustomDomain = "";
+        wsProxyConnectTimeoutMs = 6000;
+
+        linkGuardEnabled = true;
+        linkGuardCleanOnOpen = true;
+        linkGuardCleanOutgoing = false;
+        linkGuardAggressive = false;
+        linkGuardExpandShort = true;
+        linkGuardCheckAge = false;
+        linkGuardShowMode = 0;
+        linkGuardUseDatabase = true;
+        forceInAppBrowser = true;
+        browserBlockDangerousRedirects = true;
+
+        ghostMode = false;
+        dontReadMessages = false;
+        dontReadStories = false;
+        askGhostOnStoryView = true;
+        dontSendOnline = false;
+        dontSendTyping = false;
+        markReadAfterAction = true;
+
+        antiDelete = true;
+        antiDeleteMark = 0;
+        bypassForwardProtection = true;
+        saveMessageRevisions = true;
+        saveSecretMedia = true;
+        keepSecretMediaOnExpire = true;
+        allowSecretScreenshots = true;
+        saveReadHistoryTime = true;
+        saveLastSeenHistory = true;
+        showPeerId = true;
+        disableAds = true;
+        freeLocalTranscription = true;
+        confirmStickers = false;
+        confirmVoice = false;
+        confirmRound = false;
+
+        StyleProfile defPixel = createDefaultProfile(0);
+        StyleProfile defYougram = createDefaultProfile(1);
+        copyProfile(defPixel, pixelProfile);
+        copyProfile(defYougram, yougramProfile);
+
+        uiInterfaceStyle = 0;
+        liquidGlassEnabled = false;
+        applyProfileToLive(pixelProfile);
+        org.telegram.messenger.SharedConfig.bubbleRadius = pixelProfile.bubbleRadius;
+        if (ApplicationLoader.applicationContext != null) {
+            org.telegram.messenger.MessagesController.getGlobalMainSettings()
+                    .edit().putInt("bubbleRadius", pixelProfile.bubbleRadius).apply();
+        }
+        pixelHapticMode = 0;
+        pixelRecordHaptics = true;
+        pixelSoundsEnabled = true;
+        pixelSwipeCancelSound = false;
+        pixelSoundVolume = 75;
+        pixelMotionEnabled = true;
+        pixelMotionSpeed = 100;
+
+        loaded = true;
+        save();
+    }
+
+    private static void copyProfile(StyleProfile src, StyleProfile dst) {
+        dst.m3Enabled = src.m3Enabled;
+        dst.m3UseSystemAccent = src.m3UseSystemAccent;
+        dst.m3SeedColor = src.m3SeedColor;
+        dst.m3Variant = src.m3Variant;
+        dst.m3ContrastLevel = src.m3ContrastLevel;
+        dst.uiTransparency = src.uiTransparency;
+        dst.avatarShape = src.avatarShape;
+        dst.avatarCornerRadius = src.avatarCornerRadius;
+        dst.bubbleRadius = src.bubbleRadius;
+        dst.uiCardRadiusDp = src.uiCardRadiusDp;
+        dst.uiCardMarginDp = src.uiCardMarginDp;
+        dst.uiCardGapDp = src.uiCardGapDp;
+        dst.uiCompactRows = src.uiCompactRows;
+        dst.uiLargePixelHeader = src.uiLargePixelHeader;
+        dst.yougramChatGrid = src.yougramChatGrid;
+        dst.yougramSnowfall = src.yougramSnowfall;
+        dst.snowEverywhere = src.snowEverywhere;
+        dst.customColorPrimary = src.customColorPrimary;
+        dst.customColorActionBarBg = src.customColorActionBarBg;
+        dst.customColorActionBarFg = src.customColorActionBarFg;
+        dst.customColorCardBg = src.customColorCardBg;
+        dst.customColorOutBubble = src.customColorOutBubble;
+        dst.customColorOutBubbleText = src.customColorOutBubbleText;
+        dst.customColorInBubble = src.customColorInBubble;
+        dst.customColorComposerBg = src.customColorComposerBg;
+        dst.customColorComposerBtn = src.customColorComposerBtn;
+        dst.customColorBadge = src.customColorBadge;
+    }
+
+    public static String exportConfigJson() {
+        load();
+        try {
+            JSONObject root = new JSONObject();
+            root.put("format", "pixelgram-config");
+            root.put("version", 2);
+            root.put("exportedAt", System.currentTimeMillis());
+
+            JSONObject proxy = new JSONObject();
+            proxy.put("wsProxyEnabled", wsProxyEnabled);
+            proxy.put("wsProxyPort", wsProxyPort);
+            proxy.put("wsProxyDisableTls", wsProxyDisableTls);
+            proxy.put("wsProxyAutoDisableOnVpn", wsProxyAutoDisableOnVpn);
+            proxy.put("wsProxyPreferKws", wsProxyPreferKws);
+            proxy.put("wsProxyCustomDomain", wsProxyCustomDomain != null ? wsProxyCustomDomain : "");
+            proxy.put("wsProxyConnectTimeoutMs", wsProxyConnectTimeoutMs);
+            root.put("proxy", proxy);
+
+            JSONObject ghost = new JSONObject();
+            ghost.put("ghostMode", ghostMode);
+            ghost.put("dontReadMessages", dontReadMessages);
+            ghost.put("dontReadStories", dontReadStories);
+            ghost.put("askGhostOnStoryView", askGhostOnStoryView);
+            ghost.put("dontSendOnline", dontSendOnline);
+            ghost.put("dontSendTyping", dontSendTyping);
+            ghost.put("markReadAfterAction", markReadAfterAction);
+            ghost.put("confirmStickers", confirmStickers);
+            ghost.put("confirmVoice", confirmVoice);
+            ghost.put("confirmRound", confirmRound);
+            root.put("ghost", ghost);
+
+            JSONObject spy = new JSONObject();
+            spy.put("antiDelete", antiDelete);
+            spy.put("antiDeleteMark", antiDeleteMark);
+            spy.put("bypassForwardProtection", bypassForwardProtection);
+            spy.put("saveMessageRevisions", saveMessageRevisions);
+            spy.put("saveSecretMedia", saveSecretMedia);
+            spy.put("keepSecretMediaOnExpire", keepSecretMediaOnExpire);
+            spy.put("allowSecretScreenshots", allowSecretScreenshots);
+            spy.put("saveReadHistoryTime", saveReadHistoryTime);
+            spy.put("saveLastSeenHistory", saveLastSeenHistory);
+            spy.put("showPeerId", showPeerId);
+            spy.put("disableAds", disableAds);
+            spy.put("freeLocalTranscription", freeLocalTranscription);
+            root.put("spy", spy);
+
+            JSONObject linkGuard = new JSONObject();
+            linkGuard.put("enabled", linkGuardEnabled);
+            linkGuard.put("cleanOnOpen", linkGuardCleanOnOpen);
+            linkGuard.put("cleanOutgoing", linkGuardCleanOutgoing);
+            linkGuard.put("aggressive", linkGuardAggressive);
+            linkGuard.put("expandShort", linkGuardExpandShort);
+            linkGuard.put("checkAge", linkGuardCheckAge);
+            linkGuard.put("showMode", linkGuardShowMode);
+            linkGuard.put("useDatabase", linkGuardUseDatabase);
+            linkGuard.put("forceInAppBrowser", forceInAppBrowser);
+            linkGuard.put("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
+            JSONArray wl = new JSONArray();
+            for (String s : linkGuardWhitelist) {
+                wl.put(s);
+            }
+            linkGuard.put("whitelist", wl);
+            root.put("linkGuard", linkGuard);
+
+            JSONObject visual = new JSONObject();
+            visual.put("uiInterfaceStyle", uiInterfaceStyle);
+            visual.put("liquidGlassEnabled", liquidGlassEnabled);
+            visual.put("m3Enabled", m3Enabled);
+            visual.put("m3UseSystemAccent", m3UseSystemAccent);
+            visual.put("m3SeedColor", String.format("#%06X", m3SeedColor & 0xFFFFFF));
+            visual.put("m3Variant", m3Variant);
+            visual.put("m3ContrastLevel", m3ContrastLevel);
+            visual.put("uiTransparency", uiTransparency);
+            visual.put("avatarShape", avatarShape);
+            visual.put("avatarCornerRadius", avatarCornerRadius);
+            visual.put("uiCardRadiusDp", uiCardRadiusDp);
+            visual.put("uiCardMarginDp", uiCardMarginDp);
+            visual.put("uiCardGapDp", uiCardGapDp);
+            visual.put("uiCompactRows", uiCompactRows);
+            visual.put("uiLargePixelHeader", uiLargePixelHeader);
+            visual.put("yougramChatGrid", yougramChatGrid);
+            visual.put("yougramSnowfall", yougramSnowfall);
+            visual.put("snowEverywhere", snowEverywhere);
+            visual.put("pixelHapticMode", pixelHapticMode);
+            visual.put("pixelRecordHaptics", pixelRecordHaptics);
+            visual.put("pixelSoundsEnabled", pixelSoundsEnabled);
+            visual.put("pixelSwipeCancelSound", pixelSwipeCancelSound);
+            visual.put("pixelSoundVolume", pixelSoundVolume);
+            visual.put("pixelMotionEnabled", pixelMotionEnabled);
+            visual.put("pixelMotionSpeed", pixelMotionSpeed);
+            visual.put("customColorPrimary", customColorPrimary);
+            visual.put("customColorActionBarBg", customColorActionBarBg);
+            visual.put("customColorActionBarFg", customColorActionBarFg);
+            visual.put("customColorCardBg", customColorCardBg);
+            visual.put("customColorOutBubble", customColorOutBubble);
+            visual.put("customColorOutBubbleText", customColorOutBubbleText);
+            visual.put("customColorInBubble", customColorInBubble);
+            visual.put("customColorComposerBg", customColorComposerBg);
+            visual.put("customColorComposerBtn", customColorComposerBtn);
+            visual.put("customColorBadge", customColorBadge);
+            visual.put("monochromeUiIcons", monochromeUiIcons);
+            visual.put("hideContactsTab", hideContactsTab);
+            visual.put("hideCallsTab", hideCallsTab);
+            visual.put("hideSettingsTab", hideSettingsTab);
+            visual.put("hideProfileTab", hideProfileTab);
+            visual.put("menuShowDayNight", menuShowDayNight);
+            visual.put("menuShowPixelGram", menuShowPixelGram);
+            visual.put("menuShowGhost", menuShowGhost);
+            visual.put("menuShowProxy", menuShowProxy);
+            visual.put("drawerShowGroups", drawerShowGroups);
+            visual.put("drawerShowContacts", drawerShowContacts);
+            visual.put("drawerShowCalls", drawerShowCalls);
+            visual.put("drawerShowSaved", drawerShowSaved);
+            visual.put("ghostHeaderIcon", ghostHeaderIcon);
+            visual.put("confirmCalls", confirmCalls);
+            visual.put("spyAutoCleanDays", spyAutoCleanDays);
+            visual.put("spyAutoCleanMask", spyAutoCleanMask);
+            visual.put("folderViewMode", folderViewMode);
+            visual.put("folderIndicatorStroke", folderIndicatorStroke);
+            visual.put("folderHideUnread", folderHideUnread);
+            visual.put("hideAllChatsTab", hideAllChatsTab);
+            root.put("visual", visual);
+
+            return root.toString(2);
+        } catch (Throwable e) {
+            return "{}";
+        }
+    }
+
+    public static boolean importConfigJson(String jsonText) {
+        if (jsonText == null || jsonText.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            load();
+            JSONObject root = new JSONObject(jsonText);
+            if (!"pixelgram-config".equals(root.optString("format"))) {
+                return false;
+            }
+            JSONObject proxy = root.optJSONObject("proxy");
+            if (proxy != null) {
+                wsProxyEnabled = proxy.optBoolean("wsProxyEnabled", wsProxyEnabled);
+                wsProxyPort = Math.max(1024, Math.min(65535, proxy.optInt("wsProxyPort", wsProxyPort)));
+                wsProxyDisableTls = proxy.optBoolean("wsProxyDisableTls", wsProxyDisableTls);
+                wsProxyAutoDisableOnVpn = proxy.optBoolean("wsProxyAutoDisableOnVpn", wsProxyAutoDisableOnVpn);
+                wsProxyPreferKws = proxy.optBoolean("wsProxyPreferKws", wsProxyPreferKws);
+                wsProxyCustomDomain = proxy.optString("wsProxyCustomDomain", wsProxyCustomDomain);
+                wsProxyConnectTimeoutMs = Math.max(2000, Math.min(20000, proxy.optInt("wsProxyConnectTimeoutMs", wsProxyConnectTimeoutMs)));
+            }
+            JSONObject ghost = root.optJSONObject("ghost");
+            if (ghost != null) {
+                ghostMode = ghost.optBoolean("ghostMode", ghostMode);
+                dontReadMessages = ghost.optBoolean("dontReadMessages", dontReadMessages);
+                dontReadStories = ghost.optBoolean("dontReadStories", dontReadStories);
+                askGhostOnStoryView = ghost.optBoolean("askGhostOnStoryView", askGhostOnStoryView);
+                dontSendOnline = ghost.optBoolean("dontSendOnline", dontSendOnline);
+                dontSendTyping = ghost.optBoolean("dontSendTyping", dontSendTyping);
+                markReadAfterAction = ghost.optBoolean("markReadAfterAction", markReadAfterAction);
+                confirmStickers = ghost.optBoolean("confirmStickers", confirmStickers);
+                confirmVoice = ghost.optBoolean("confirmVoice", confirmVoice);
+                confirmRound = ghost.optBoolean("confirmRound", confirmRound);
+            }
+            JSONObject spy = root.optJSONObject("spy");
+            if (spy != null) {
+                antiDelete = spy.optBoolean("antiDelete", antiDelete);
+                antiDeleteMark = spy.optInt("antiDeleteMark", antiDeleteMark);
+                bypassForwardProtection = spy.optBoolean("bypassForwardProtection", bypassForwardProtection);
+                saveMessageRevisions = spy.optBoolean("saveMessageRevisions", saveMessageRevisions);
+                saveSecretMedia = spy.optBoolean("saveSecretMedia", saveSecretMedia);
+                keepSecretMediaOnExpire = spy.optBoolean("keepSecretMediaOnExpire", keepSecretMediaOnExpire);
+                allowSecretScreenshots = spy.optBoolean("allowSecretScreenshots", allowSecretScreenshots);
+                saveReadHistoryTime = spy.optBoolean("saveReadHistoryTime", saveReadHistoryTime);
+                saveLastSeenHistory = spy.optBoolean("saveLastSeenHistory", saveLastSeenHistory);
+                showPeerId = spy.optBoolean("showPeerId", showPeerId);
+                disableAds = spy.optBoolean("disableAds", disableAds);
+                freeLocalTranscription = spy.optBoolean("freeLocalTranscription", freeLocalTranscription);
+            }
+            JSONObject lg = root.optJSONObject("linkGuard");
+            if (lg != null) {
+                linkGuardEnabled = lg.optBoolean("enabled", linkGuardEnabled);
+                linkGuardCleanOnOpen = lg.optBoolean("cleanOnOpen", linkGuardCleanOnOpen);
+                linkGuardCleanOutgoing = lg.optBoolean("cleanOutgoing", linkGuardCleanOutgoing);
+                linkGuardAggressive = lg.optBoolean("aggressive", linkGuardAggressive);
+                linkGuardExpandShort = lg.optBoolean("expandShort", linkGuardExpandShort);
+                linkGuardCheckAge = lg.optBoolean("checkAge", linkGuardCheckAge);
+                linkGuardShowMode = lg.optInt("showMode", linkGuardShowMode);
+                linkGuardUseDatabase = lg.optBoolean("useDatabase", linkGuardUseDatabase);
+                forceInAppBrowser = lg.optBoolean("forceInAppBrowser", forceInAppBrowser);
+                browserBlockDangerousRedirects = lg.optBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
+                JSONArray wl = lg.optJSONArray("whitelist");
+                if (wl != null) {
+                    linkGuardWhitelist.clear();
+                    for (int i = 0; i < wl.length(); i++) {
+                        linkGuardWhitelist.add(wl.optString(i));
+                    }
+                }
+            }
+            JSONObject visual = root.optJSONObject("visual");
+            if (visual != null) {
+                uiInterfaceStyle = Math.max(0, Math.min(3, visual.optInt("uiInterfaceStyle", uiInterfaceStyle)));
+                liquidGlassEnabled = false;
+                m3Enabled = visual.optBoolean("m3Enabled", m3Enabled);
+                m3UseSystemAccent = visual.optBoolean("m3UseSystemAccent", m3UseSystemAccent);
+                String seedHex = visual.optString("m3SeedColor", "");
+                if (!seedHex.isEmpty()) {
+                    try {
+                        m3SeedColor = android.graphics.Color.parseColor(seedHex);
+                    } catch (IllegalArgumentException ignored) {
+                    }
+                }
+                m3Variant = Math.max(0, Math.min(9, visual.optInt("m3Variant", m3Variant)));
+                m3ContrastLevel = (float) visual.optDouble("m3ContrastLevel", m3ContrastLevel);
+                uiTransparency = Math.max(0, Math.min(100, visual.optInt("uiTransparency", uiTransparency)));
+                avatarShape = Math.max(0, Math.min(6, visual.optInt("avatarShape", avatarShape)));
+                avatarCornerRadius = Math.max(0, Math.min(50, visual.optInt("avatarCornerRadius", avatarCornerRadius)));
+                uiCardRadiusDp = Math.max(4, Math.min(32, visual.optInt("uiCardRadiusDp", uiCardRadiusDp)));
+                uiCardMarginDp = Math.max(0, Math.min(20, visual.optInt("uiCardMarginDp", uiCardMarginDp)));
+                uiCardGapDp = Math.max(0, Math.min(8, visual.optInt("uiCardGapDp", uiCardGapDp)));
+                uiCompactRows = visual.optBoolean("uiCompactRows", uiCompactRows);
+                uiLargePixelHeader = visual.optBoolean("uiLargePixelHeader", uiLargePixelHeader);
+                yougramChatGrid = visual.optBoolean("yougramChatGrid", yougramChatGrid);
+                yougramSnowfall = visual.optBoolean("yougramSnowfall", yougramSnowfall);
+                snowEverywhere = visual.optBoolean("snowEverywhere", snowEverywhere);
+                pixelHapticMode = Math.max(0, Math.min(2, visual.optInt("pixelHapticMode", pixelHapticMode)));
+                pixelRecordHaptics = visual.optBoolean("pixelRecordHaptics", pixelRecordHaptics);
+                pixelSoundsEnabled = visual.optBoolean("pixelSoundsEnabled", pixelSoundsEnabled);
+                pixelSwipeCancelSound = visual.optBoolean("pixelSwipeCancelSound", pixelSwipeCancelSound);
+                pixelSoundVolume = Math.max(10, Math.min(100, visual.optInt("pixelSoundVolume", pixelSoundVolume)));
+                pixelMotionEnabled = visual.optBoolean("pixelMotionEnabled", pixelMotionEnabled);
+                pixelMotionSpeed = Math.max(50, Math.min(200, visual.optInt("pixelMotionSpeed", pixelMotionSpeed)));
+                customColorPrimary = visual.optInt("customColorPrimary", customColorPrimary);
+                customColorActionBarBg = visual.optInt("customColorActionBarBg", customColorActionBarBg);
+                customColorActionBarFg = visual.optInt("customColorActionBarFg", customColorActionBarFg);
+                customColorCardBg = visual.optInt("customColorCardBg", customColorCardBg);
+                customColorOutBubble = visual.optInt("customColorOutBubble", customColorOutBubble);
+                customColorOutBubbleText = visual.optInt("customColorOutBubbleText", customColorOutBubbleText);
+                customColorInBubble = visual.optInt("customColorInBubble", customColorInBubble);
+                customColorComposerBg = visual.optInt("customColorComposerBg", customColorComposerBg);
+                customColorComposerBtn = visual.optInt("customColorComposerBtn", customColorComposerBtn);
+                customColorBadge = visual.optInt("customColorBadge", customColorBadge);
+                monochromeUiIcons = visual.optBoolean("monochromeUiIcons", monochromeUiIcons);
+                hideContactsTab = visual.optBoolean("hideContactsTab", hideContactsTab);
+                hideCallsTab = visual.optBoolean("hideCallsTab", hideCallsTab);
+                hideSettingsTab = visual.optBoolean("hideSettingsTab", hideSettingsTab);
+                hideProfileTab = visual.optBoolean("hideProfileTab", hideProfileTab);
+                menuShowDayNight = visual.optBoolean("menuShowDayNight", menuShowDayNight);
+                menuShowPixelGram = visual.optBoolean("menuShowPixelGram", menuShowPixelGram);
+                menuShowGhost = visual.optBoolean("menuShowGhost", menuShowGhost);
+                menuShowProxy = visual.optBoolean("menuShowProxy", menuShowProxy);
+                drawerShowGroups = visual.optBoolean("drawerShowGroups", drawerShowGroups);
+                drawerShowContacts = visual.optBoolean("drawerShowContacts", drawerShowContacts);
+                drawerShowCalls = visual.optBoolean("drawerShowCalls", drawerShowCalls);
+                drawerShowSaved = visual.optBoolean("drawerShowSaved", drawerShowSaved);
+                ghostHeaderIcon = visual.optBoolean("ghostHeaderIcon", ghostHeaderIcon);
+                confirmCalls = visual.optBoolean("confirmCalls", confirmCalls);
+                spyAutoCleanDays = Math.max(0, visual.optInt("spyAutoCleanDays", spyAutoCleanDays));
+                folderViewMode = Math.max(0, Math.min(2, visual.optInt("folderViewMode", folderViewMode)));
+                folderIndicatorStroke = visual.optBoolean("folderIndicatorStroke", folderIndicatorStroke);
+                folderHideUnread = visual.optBoolean("folderHideUnread", folderHideUnread);
+                hideAllChatsTab = visual.optBoolean("hideAllChatsTab", hideAllChatsTab);
+                spyAutoCleanMask = visual.optInt("spyAutoCleanMask", spyAutoCleanMask);
+            }
+            save();
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+}

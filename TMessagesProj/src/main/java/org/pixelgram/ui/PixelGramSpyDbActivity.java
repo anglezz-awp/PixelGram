@@ -1,0 +1,1111 @@
+package org.pixelgram.ui;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import org.pixelgram.ghost.GhostStore;
+import org.pixelgram.pixel.PixelHaptics;
+import org.pixelgram.pixel.PixelMotion;
+import org.pixelgram.pixel.PixelSoundEngine;
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
+import org.telegram.ui.ActionBar.ActionBar;
+import org.telegram.ui.ActionBar.ActionBarMenu;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ChatActivity;
+import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.RecyclerListView;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Displays all captured deleted messages, edit revisions, and TTL secret media from Spy DB.
+ */
+public class PixelGramSpyDbActivity extends BaseFragment {
+
+    private RecyclerListView listView;
+    private SpyDbAdapter adapter;
+    private TextView emptyView;
+    private final List<GhostStore.SpyDbItem> allItems = new ArrayList<>();
+    private final List<GhostStore.SpyDbItem> items = new ArrayList<>();
+    private String currentFilter = "all"; // "all", "deleted", "edited", "ttl"
+    private Long onlyChatId = null;
+    private String onlyChatName = "";
+    private final java.util.HashSet<Long> excludedChatIds = new java.util.HashSet<>();
+    private boolean selectionMode = false;
+    private final java.util.HashSet<String> selectedKeys = new java.util.HashSet<>();
+    private org.telegram.ui.ActionBar.ActionBarMenuItem saveSelectedMenuItem;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem deleteSelectedMenuItem;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem filterMenuItem;
+    private TextView chatAvatarSubtitle;
+    private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache = new android.util.LruCache<>(40);
+
+    private static String itemKey(GhostStore.SpyDbItem it) {
+        return it.kind + ":" + it.account + ":" + it.dialogId + ":" + it.msgId + ":" + it.timestampSec;
+    }
+
+    public PixelGramSpyDbActivity() {
+        super();
+    }
+
+    public PixelGramSpyDbActivity(long dialogId, String dialogTitle) {
+        super();
+        if (dialogId != 0) {
+            this.currentFilter = "all";
+            this.onlyChatId = dialogId;
+            this.onlyChatName = dialogTitle != null ? dialogTitle : ("ID " + dialogId);
+        }
+    }
+
+    @Override
+    public boolean onFragmentCreate() {
+        super.onFragmentCreate();
+        reloadData();
+        return true;
+    }
+
+    private void reloadData() {
+        Utilities.globalQueue.postRunnable(() -> {
+            List<GhostStore.SpyDbItem> loaded = GhostStore.getSpyDatabaseItemsSync(currentAccount, currentFilter, 500);
+            AndroidUtilities.runOnUIThread(() -> {
+                allItems.clear();
+                allItems.addAll(loaded);
+                applyChatFilters();
+            });
+        });
+    }
+
+    private void applyChatFilters() {
+        items.clear();
+        for (GhostStore.SpyDbItem it : allItems) {
+            if (onlyChatId != null && it.dialogId != onlyChatId) {
+                continue;
+            }
+            if (excludedChatIds.contains(it.dialogId)) {
+                continue;
+            }
+            items.add(it);
+        }
+        if (onlyChatId != null) {
+            java.util.Collections.sort(items, (a, b) -> Long.compare(a.timestampSec, b.timestampSec));
+        }
+        if (adapter != null) adapter.notifyDataSetChanged();
+        if (emptyView != null) {
+            emptyView.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        updateSubtitle();
+    }
+
+    private void updateSubtitle() {
+        if (actionBar == null) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        if (selectionMode) {
+            String selText = ru ? ("Выбрано: " + selectedKeys.size()) : ("Selected: " + selectedKeys.size());
+            if (onlyChatId != null && chatAvatarSubtitle != null) {
+                chatAvatarSubtitle.setText(selText);
+                chatAvatarSubtitle.setTextColor(PixelGramUiHelper.getRoles().primary);
+                actionBar.setSubtitle(null);
+            } else {
+                actionBar.setSubtitle(selText);
+            }
+            if (filterMenuItem != null) {
+                filterMenuItem.setVisibility(View.GONE);
+            }
+            if (saveSelectedMenuItem != null) {
+                saveSelectedMenuItem.setVisibility(selectedKeys.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+            if (deleteSelectedMenuItem != null) {
+                deleteSelectedMenuItem.setVisibility(selectedKeys.isEmpty() ? View.GONE : View.VISIBLE);
+            }
+            return;
+        }
+        if (filterMenuItem != null) {
+            filterMenuItem.setVisibility(View.VISIBLE);
+        }
+        if (saveSelectedMenuItem != null) {
+            saveSelectedMenuItem.setVisibility(View.GONE);
+        }
+        if (deleteSelectedMenuItem != null) {
+            deleteSelectedMenuItem.setVisibility(View.GONE);
+        }
+        if (onlyChatId != null) {
+            String sub = org.telegram.messenger.LocaleController.formatPluralString("Messages", items.size());
+            if (chatAvatarSubtitle != null) {
+                chatAvatarSubtitle.setText(sub);
+                chatAvatarSubtitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubtitle));
+            } else {
+                actionBar.setSubtitle(sub);
+            }
+            return;
+        }
+        String label;
+        if ("deleted".equals(currentFilter)) {
+            label = ru ? "Удалённые" : "Deleted";
+        } else if ("edited".equals(currentFilter)) {
+            label = ru ? "Изменённые" : "Edited";
+        } else if ("ttl".equals(currentFilter)) {
+            label = ru ? "Таймер (TTL)" : "TTL Media";
+        } else {
+            label = ru ? "Все записи" : "All records";
+        }
+        if (!excludedChatIds.isEmpty()) {
+            label += ru ? (" • искл. " + excludedChatIds.size()) : (" • excl. " + excludedChatIds.size());
+        }
+        actionBar.setSubtitle(label + " • " + items.size());
+    }
+
+    @Override
+    public View createView(Context context) {
+        boolean ru = PixelGramUiHelper.isRu();
+        actionBar.setBackButtonImage(R.drawable.ic_ab_back);
+        actionBar.setAllowOverlayTitle(true);
+        if (onlyChatId != null) {
+            actionBar.setTitle(null);
+            LinearLayout headerBox = new LinearLayout(context);
+            headerBox.setOrientation(LinearLayout.HORIZONTAL);
+            headerBox.setGravity(Gravity.CENTER_VERTICAL);
+
+            org.telegram.ui.Components.BackupImageView avView = new org.telegram.ui.Components.BackupImageView(context);
+            avView.setRoundRadius(AndroidUtilities.dp(20));
+            org.telegram.ui.Components.AvatarDrawable ad = new org.telegram.ui.Components.AvatarDrawable();
+            if (onlyChatId > 0) {
+                org.telegram.tgnet.TLRPC.User u = getMessagesController().getUser(onlyChatId);
+                if (u != null) {
+                    ad.setInfo(currentAccount, u);
+                    avView.setForUserOrChat(u, ad);
+                } else {
+                    ad.setInfo(onlyChatId, onlyChatName, null);
+                    avView.setImageDrawable(ad);
+                }
+            } else {
+                org.telegram.tgnet.TLRPC.Chat ch = getMessagesController().getChat(-onlyChatId);
+                if (ch != null) {
+                    ad.setInfo(currentAccount, ch);
+                    avView.setForUserOrChat(ch, ad);
+                } else {
+                    ad.setInfo(onlyChatId, onlyChatName, null);
+                    avView.setImageDrawable(ad);
+                }
+            }
+            headerBox.addView(avView, LayoutHelper.createLinear(38, 38, Gravity.CENTER_VERTICAL, 0, 0, 10, 0));
+
+            LinearLayout titlesCol = new LinearLayout(context);
+            titlesCol.setOrientation(LinearLayout.VERTICAL);
+            TextView titleTv = new TextView(context);
+            titleTv.setText(onlyChatName);
+            titleTv.setTextSize(17.5f);
+            titleTv.setTypeface(AndroidUtilities.bold());
+            titleTv.setSingleLine(true);
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            titleTv.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultTitle));
+            titlesCol.addView(titleTv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            chatAvatarSubtitle = new TextView(context);
+            chatAvatarSubtitle.setTextSize(13f);
+            chatAvatarSubtitle.setSingleLine(true);
+            chatAvatarSubtitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubtitle));
+            titlesCol.addView(chatAvatarSubtitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            headerBox.addView(titlesCol, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+            actionBar.addView(headerBox, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 56, 0, 56, 0));
+        } else {
+            actionBar.setTitle(ru ? "База Шпиона" : "Spy Database");
+        }
+        updateSubtitle();
+
+        ActionBarMenu menu = actionBar.createMenu();
+        saveSelectedMenuItem = menu.addItem(3, R.drawable.msg_download);
+        saveSelectedMenuItem.setVisibility(View.GONE);
+        deleteSelectedMenuItem = menu.addItem(2, R.drawable.msg_delete);
+        deleteSelectedMenuItem.setVisibility(View.GONE);
+        filterMenuItem = menu.addItem(1, R.drawable.ic_ab_other);
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
+            @Override
+            public void onItemClick(int id) {
+                if (id == -1) {
+                    if (selectionMode) {
+                        exitSelectionMode();
+                    } else {
+                        finishFragment();
+                    }
+                } else if (id == 1) {
+                    showFilterMenu();
+                } else if (id == 2) {
+                    deleteSelectedItems();
+                } else if (id == 3) {
+                    saveSelectedMediaItems();
+                }
+            }
+        });
+
+        fragmentView = new FrameLayout(context);
+        PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
+        if (onlyChatId != null) {
+            android.graphics.drawable.Drawable wp = org.telegram.ui.ActionBar.Theme.getCachedWallpaper();
+            if (wp != null) {
+                fragmentView.setBackground(wp);
+            }
+        }
+
+        HorizontalScrollView chipsScroll = new HorizontalScrollView(context);
+        chipsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout chipsBar = new LinearLayout(context);
+        chipsBar.setOrientation(LinearLayout.HORIZONTAL);
+        chipsBar.setGravity(Gravity.CENTER_VERTICAL);
+        chipsBar.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
+        chipsScroll.addView(chipsBar, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
+        final String[] filterKeys = {"all", "deleted", "edited", "ttl"};
+        final String[] filterLabels = ru
+                ? new String[]{"Все", "Удалённые", "Изменённые", "TTL"}
+                : new String[]{"All", "Deleted", "Edited", "TTL"};
+        final TextView[] chipViews = new TextView[filterKeys.length];
+        Runnable updateChipStyles = () -> {
+            M3SchemeGenerator.Roles r = PixelGramUiHelper.getRoles();
+            for (int i = 0; i < filterKeys.length; i++) {
+                boolean active = filterKeys[i].equals(currentFilter);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(active ? r.primary : r.surfaceContainerHigh);
+                bg.setCornerRadius(AndroidUtilities.dp(16));
+                chipViews[i].setBackground(bg);
+                chipViews[i].setTextColor(active ? r.onPrimary : r.onSurface);
+            }
+        };
+        for (int i = 0; i < filterKeys.length; i++) {
+            final int idx = i;
+            TextView tv = new TextView(context);
+            tv.setText(filterLabels[i]);
+            tv.setSingleLine(true);
+            tv.setTextSize(13);
+            tv.setGravity(Gravity.CENTER);
+            tv.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
+            tv.setOnClickListener(v -> {
+                PixelHaptics.tick(v);
+                currentFilter = filterKeys[idx];
+                updateChipStyles.run();
+                reloadData();
+            });
+            chipViews[i] = tv;
+            chipsBar.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
+        }
+        updateChipStyles.run();
+        ((FrameLayout) fragmentView).addView(chipsScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP));
+
+        listView = new RecyclerListView(context);
+        PixelGramUiHelper.configureListView(listView);
+        LinearLayoutManager lm = new LinearLayoutManager(context);
+        if (onlyChatId != null) {
+            lm.setStackFromEnd(true);
+        }
+        listView.setLayoutManager(lm);
+        adapter = new SpyDbAdapter(context);
+        listView.setAdapter(adapter);
+        ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 48, 0, 0));
+
+        emptyView = new TextView(context);
+        emptyView.setText(ru
+                ? "Записей пока нет.\nЗдесь появятся все удалённые сообщения, истории редактирования и медиа с таймером."
+                : "No records yet.\nDeleted messages, edit histories, and TTL media will appear here.");
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setTextSize(15);
+        emptyView.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
+        emptyView.setTextColor(PixelGramUiHelper.getRoles().onSurfaceVariant);
+        emptyView.setVisibility(items.isEmpty() ? View.VISIBLE : View.GONE);
+        ((FrameLayout) fragmentView).addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+        return fragmentView;
+    }
+
+    @Override
+    public boolean onBackPressed(boolean invoked) {
+        if (selectionMode) {
+            if (invoked) exitSelectionMode();
+            return false;
+        }
+        return super.onBackPressed(invoked);
+    }
+
+    private void toggleItemSelection(GhostStore.SpyDbItem it) {
+        String k = itemKey(it);
+        if (selectedKeys.contains(k)) {
+            selectedKeys.remove(k);
+            if (selectedKeys.isEmpty()) {
+                selectionMode = false;
+            }
+        } else {
+            selectedKeys.add(k);
+        }
+        PixelHaptics.tick(listView);
+        updateSubtitle();
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private void exitSelectionMode() {
+        selectionMode = false;
+        selectedKeys.clear();
+        updateSubtitle();
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private void saveSelectedMediaItems() {
+        if (selectedKeys.isEmpty()) return;
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        final List<String> paths = new ArrayList<>();
+        for (GhostStore.SpyDbItem it : items) {
+            if (selectedKeys.contains(itemKey(it)) && !TextUtils.isEmpty(it.savedPath)) {
+                paths.add(it.savedPath);
+            }
+        }
+        if (paths.isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                    ru ? "В выбранных нет сохранённых медиафайлов" : "No cached media files in selection").show();
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            int saved = 0;
+            for (String p : paths) {
+                if (saveFileToDownloads(act, p)) saved++;
+            }
+            final int count = saved;
+            AndroidUtilities.runOnUIThread(() -> {
+                PixelHaptics.success();
+                PixelSoundEngine.playSuccess();
+                exitSelectionMode();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                        ru ? ("Сохранено в Загрузки/Галерею: " + count) : ("Saved to Downloads/Gallery: " + count)).show();
+            });
+        });
+    }
+
+    private boolean saveFileToDownloads(Context ctx, String srcPath) {
+        if (ctx == null || TextUtils.isEmpty(srcPath)) return false;
+        java.io.File src = new java.io.File(srcPath);
+        if (!src.exists() || src.length() <= 0) return false;
+        try {
+            java.io.File dir = new java.io.File(
+                    android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "PixelGram");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File dst = new java.io.File(dir, src.getName());
+            try (java.io.FileInputStream in = new java.io.FileInputStream(src);
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
+                byte[] buf = new byte[8192];
+                int r;
+                while ((r = in.read(buf)) != -1) {
+                    out.write(buf, 0, r);
+                }
+            }
+            android.media.MediaScannerConnection.scanFile(ctx, new String[]{dst.getAbsolutePath()}, null, null);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private void deleteSelectedItems() {
+        if (selectedKeys.isEmpty()) return;
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        final List<GhostStore.SpyDbItem> toDelete = new ArrayList<>();
+        for (GhostStore.SpyDbItem it : items) {
+            if (selectedKeys.contains(itemKey(it))) {
+                toDelete.add(it);
+            }
+        }
+        if (toDelete.isEmpty()) return;
+        new AlertDialog.Builder(act)
+                .setTitle(ru ? "Удалить выбранные?" : "Delete selected?")
+                .setMessage(ru ? ("Будет удалено записей: " + toDelete.size()) : ("Records to delete: " + toDelete.size()))
+                .setPositiveButton(ru ? "Удалить" : "Delete", (d, w) -> {
+                    PixelHaptics.warning();
+                    Utilities.globalQueue.postRunnable(() -> {
+                        for (GhostStore.SpyDbItem it : toDelete) {
+                            GhostStore.deleteSpyDbItemSync(it.kind, it.account, it.dialogId, it.msgId);
+                        }
+                        AndroidUtilities.runOnUIThread(() -> {
+                            allItems.removeAll(toDelete);
+                            exitSelectionMode();
+                            applyChatFilters();
+                        });
+                    });
+                })
+                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .show();
+    }
+
+    private void onItemClicked(GhostStore.SpyDbItem item) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+
+        if ("ttl".equals(item.kind)) {
+            presentFragment(new PixelGramSecretArchiveActivity());
+            return;
+        }
+
+        String dt = item.timestampSec > 0
+                ? new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(item.timestampSec * 1000L))
+                : "";
+        String kindLabel = "edited".equals(item.kind)
+                ? (ru ? "Предыдущая редакция" : "Previous Revision")
+                : (ru ? "Удалённое сообщение" : "Deleted Message");
+
+        final boolean hasMediaFile = !TextUtils.isEmpty(item.savedPath) && new java.io.File(item.savedPath).exists();
+        java.util.ArrayList<String> labelsList = new java.util.ArrayList<>();
+        java.util.ArrayList<Integer> codesList = new java.util.ArrayList<>();
+        if (hasMediaFile) {
+            labelsList.add(ru ? "Открыть медиа" : "Open Media");
+            codesList.add(10);
+            labelsList.add(ru ? "Сохранить в загрузки / галерею" : "Save to Downloads / Gallery");
+            codesList.add(11);
+        }
+        if (item.dialogId != 0) {
+            labelsList.add(ru ? "Перейти в чат" : "Open Chat");
+            codesList.add(0);
+        }
+        labelsList.add(ru ? "Переслать" : "Forward");
+        codesList.add(1);
+        labelsList.add(ru ? "Копировать текст" : "Copy Text");
+        codesList.add(2);
+        labelsList.add(ru ? "Удалить из базы" : "Delete from DB");
+        codesList.add(3);
+        String[] actionLabels = labelsList.toArray(new String[0]);
+
+        new AlertDialog.Builder(act)
+                .setTitle(kindLabel + (TextUtils.isEmpty(item.peerName) ? "" : " • " + item.peerName))
+                .setMessage((TextUtils.isEmpty(dt) ? "" : dt + "\n\n") + item.text)
+                .setItems(actionLabels, (d, which) -> {
+                    int actIdx = codesList.get(which);
+                    if (actIdx == 10) {
+                        openSpyMediaViewer(item, item.savedPath);
+                    } else if (actIdx == 11) {
+                        Utilities.globalQueue.postRunnable(() -> {
+                            boolean ok = saveFileToDownloads(act, item.savedPath);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (ok) {
+                                    PixelHaptics.success();
+                                    PixelSoundEngine.playSuccess();
+                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                            ru ? "Сохранено в Загрузки/PixelGram" : "Saved to Downloads/PixelGram").show();
+                                } else {
+                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                                            ru ? "Не удалось сохранить" : "Failed to save").show();
+                                }
+                            });
+                        });
+                    } else if (actIdx == 0) {
+                        Bundle args = new Bundle();
+                        if (item.dialogId > 0) args.putLong("user_id", item.dialogId);
+                        else args.putLong("chat_id", -item.dialogId);
+                        if (item.msgId > 0) args.putInt("message_id", item.msgId);
+                        presentFragment(new ChatActivity(args));
+                    } else if (actIdx == 1) {
+                        Bundle fArgs = new Bundle();
+                        fArgs.putBoolean("onlySelect", true);
+                        fArgs.putInt("dialogsType", org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD);
+                        org.telegram.ui.DialogsActivity da = new org.telegram.ui.DialogsActivity(fArgs);
+                        da.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+                            for (int i = 0; i < dids.size(); i++) {
+                                long targetDid = dids.get(i).dialogId;
+                                org.telegram.messenger.SendMessagesHelper.getInstance(currentAccount).sendMessage(
+                                        org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(
+                                                item.text, targetDid, null, null, null, true, null, null, null, true, 0, 0, null, false));
+                            }
+                            fragment.finishFragment();
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.forward,
+                                    ru ? "Переслано" : "Forwarded").show();
+                            return true;
+                        });
+                        presentFragment(da);
+                    } else if (actIdx == 2) {
+                        AndroidUtilities.addToClipboard(item.text);
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                                ru ? "Текст скопирован" : "Text copied").show();
+                    } else if (actIdx == 3) {
+                        PixelHaptics.warning();
+                        Utilities.globalQueue.postRunnable(() -> {
+                            GhostStore.deleteSpyDbItemSync(item.kind, item.account, item.dialogId, item.msgId);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                allItems.remove(item);
+                                applyChatFilters();
+                            });
+                        });
+                    }
+                })
+                .setNegativeButton(ru ? "Закрыть" : "Close", null)
+                .show();
+    }
+
+    private void openSpyMediaViewer(GhostStore.SpyDbItem item, String fallbackPath) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing() || item == null) return;
+        Utilities.globalQueue.postRunnable(() -> {
+            org.telegram.messenger.MessageObject msgObj = GhostStore.getMessageObjectSync(
+                    item.account, item.dialogId, item.msgId, fallbackPath, item.timestampSec);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (msgObj != null && msgObj.messageOwner != null && msgObj.messageOwner.media != null) {
+                    try {
+                        org.telegram.ui.PhotoViewer.getInstance().setParentActivity(this);
+                        org.telegram.ui.PhotoViewer.getInstance().openPhoto(
+                                msgObj, item.dialogId, 0, 0,
+                                new org.telegram.ui.PhotoViewer.EmptyPhotoViewerProvider(), false);
+                        return;
+                    } catch (Throwable ignored) {}
+                }
+                openFullPhotoPreview(fallbackPath);
+            });
+        });
+    }
+
+    private void openFullPhotoPreview(String path) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing() || TextUtils.isEmpty(path)) return;
+        java.io.File file = new java.io.File(path);
+        if (!file.exists()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        try {
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(path, opts);
+            int sample = 1;
+            while (opts.outWidth / sample > 2048 || opts.outHeight / sample > 2048) {
+                sample *= 2;
+            }
+            opts.inJustDecodeBounds = false;
+            opts.inSampleSize = sample;
+            android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(path, opts);
+            if (bmp == null) return;
+
+            FrameLayout root = new FrameLayout(act);
+            root.setBackgroundColor(0xEE000000);
+            ImageView fullImg = new ImageView(act);
+            fullImg.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            fullImg.setImageBitmap(bmp);
+            root.addView(fullImg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+
+            TextView saveBtn = new TextView(act);
+            saveBtn.setText(ru ? "Сохранить" : "Save");
+            saveBtn.setTextColor(0xFFFFFFFF);
+            saveBtn.setTextSize(14);
+            saveBtn.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
+            android.graphics.drawable.GradientDrawable sbg = new android.graphics.drawable.GradientDrawable();
+            sbg.setColor(0x88000000);
+            sbg.setCornerRadius(AndroidUtilities.dp(20));
+            saveBtn.setBackground(sbg);
+            root.addView(saveBtn, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 28));
+
+            android.app.Dialog dlg = new android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+            dlg.setContentView(root);
+            saveBtn.setOnClickListener(v -> {
+                PixelHaptics.tick(v);
+                Utilities.globalQueue.postRunnable(() -> {
+                    boolean ok = saveFileToDownloads(act, path);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (ok) {
+                            PixelHaptics.success();
+                            PixelSoundEngine.playSuccess();
+                            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                    ru ? "Сохранено в Загрузки/PixelGram" : "Saved to Downloads/PixelGram").show();
+                        }
+                    });
+                });
+            });
+            fullImg.setOnClickListener(v -> dlg.dismiss());
+            root.setOnClickListener(v -> dlg.dismiss());
+            dlg.show();
+        } catch (Throwable ignore) {}
+    }
+
+    private void showFilterMenu() {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        boolean hasChatFilter = onlyChatId != null || !excludedChatIds.isEmpty();
+        String[] opts = ru
+                ? (hasChatFilter
+                ? new String[]{"Все записи", "Только удалённые", "Только изменённые", "Только с таймером (TTL)", "Выбрать конкретный чат...", "Исключить чат...", "Сбросить фильтр чатов"}
+                : new String[]{"Все записи", "Только удалённые", "Только изменённые", "Только с таймером (TTL)", "Выбрать конкретный чат...", "Исключить чат..."})
+                : (hasChatFilter
+                ? new String[]{"All records", "Deleted only", "Edited only", "TTL media only", "Select specific chat...", "Exclude chat...", "Reset chat filter"}
+                : new String[]{"All records", "Deleted only", "Edited only", "TTL media only", "Select specific chat...", "Exclude chat..."});
+        new AlertDialog.Builder(act)
+                .setTitle(ru ? "Фильтр базы Шпиона" : "Filter Spy Database")
+                .setItems(opts, (d, which) -> {
+                    PixelHaptics.tick(listView);
+                    if (which == 0) {
+                        currentFilter = "all";
+                        reloadData();
+                    } else if (which == 1) {
+                        currentFilter = "deleted";
+                        reloadData();
+                    } else if (which == 2) {
+                        currentFilter = "edited";
+                        reloadData();
+                    } else if (which == 3) {
+                        currentFilter = "ttl";
+                        reloadData();
+                    } else if (which == 4) {
+                        showChatPickerDialog(false);
+                    } else if (which == 5) {
+                        showChatPickerDialog(true);
+                    } else {
+                        onlyChatId = null;
+                        onlyChatName = "";
+                        excludedChatIds.clear();
+                        applyChatFilters();
+                    }
+                })
+                .show();
+    }
+
+    private void showChatPickerDialog(boolean excludeMode) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        java.util.LinkedHashMap<Long, String> chatNames = new java.util.LinkedHashMap<>();
+        java.util.HashMap<Long, Integer> chatCounts = new java.util.HashMap<>();
+        for (GhostStore.SpyDbItem it : allItems) {
+            if (it.dialogId == 0) continue;
+            if (!chatNames.containsKey(it.dialogId)) {
+                chatNames.put(it.dialogId, TextUtils.isEmpty(it.peerName) ? ("ID " + it.dialogId) : it.peerName);
+            }
+            Integer prev = chatCounts.get(it.dialogId);
+            chatCounts.put(it.dialogId, prev == null ? 1 : prev + 1);
+        }
+        if (chatNames.isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                    ru ? "В текущей выборке нет чатов" : "No chats in current list").show();
+            return;
+        }
+        final List<Long> ids = new ArrayList<>(chatNames.keySet());
+        String[] labels = new String[ids.size()];
+        for (int i = 0; i < ids.size(); i++) {
+            long id = ids.get(i);
+            String name = chatNames.get(id);
+            int cnt = chatCounts.get(id);
+            String mark = "";
+            if (excludeMode && excludedChatIds.contains(id)) {
+                mark = ru ? " [исключён]" : " [excluded]";
+            } else if (!excludeMode && onlyChatId != null && onlyChatId == id) {
+                mark = " ✓";
+            }
+            labels[i] = name + " (" + cnt + ")" + mark;
+        }
+        new AlertDialog.Builder(act)
+                .setTitle(excludeMode
+                        ? (ru ? "Исключить / вернуть чат" : "Exclude / Restore Chat")
+                        : (ru ? "Выбрать конкретный чат" : "Select Specific Chat"))
+                .setItems(labels, (d, which) -> {
+                    PixelHaptics.tick(listView);
+                    long id = ids.get(which);
+                    if (excludeMode) {
+                        if (excludedChatIds.contains(id)) {
+                            excludedChatIds.remove(id);
+                        } else {
+                            excludedChatIds.add(id);
+                            if (onlyChatId != null && onlyChatId == id) {
+                                onlyChatId = null;
+                                onlyChatName = "";
+                            }
+                        }
+                    } else {
+                        onlyChatId = id;
+                        onlyChatName = chatNames.get(id);
+                        excludedChatIds.remove(id);
+                    }
+                    applyChatFilters();
+                })
+                .setNegativeButton(ru ? "Назад" : "Back", null)
+                .show();
+    }
+
+    private class SpyDbAdapter extends RecyclerListView.SelectionAdapter {
+        private final Context context;
+        private final SimpleDateFormat fmt = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
+        private final SimpleDateFormat timeOnlyFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+        private final SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM", Locale.getDefault());
+
+        SpyDbAdapter(Context context) {
+            this.context = context;
+        }
+
+        @Override
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return true;
+        }
+
+        @Override
+        public int getItemCount() {
+            return items.size();
+        }
+
+        @Override
+        public int getItemViewType(int position) {
+            return onlyChatId != null ? 1 : 0;
+        }
+
+        @NonNull
+        @Override
+        public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            if (viewType == 1) {
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(2), AndroidUtilities.dp(12), AndroidUtilities.dp(4));
+                row.setLayoutParams(new RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                TextView datePill = new TextView(context);
+                datePill.setTextSize(12);
+                datePill.setTypeface(AndroidUtilities.bold());
+                datePill.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(4));
+                LinearLayout.LayoutParams dlp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL);
+                dlp.topMargin = AndroidUtilities.dp(6);
+                dlp.bottomMargin = AndroidUtilities.dp(6);
+                row.addView(datePill, dlp);
+
+                LinearLayout contentRow = new LinearLayout(context);
+                contentRow.setOrientation(LinearLayout.HORIZONTAL);
+                contentRow.setGravity(Gravity.CENTER_VERTICAL);
+                row.addView(contentRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+                TextView checkCircle = new TextView(context);
+                checkCircle.setGravity(Gravity.CENTER);
+                checkCircle.setTextSize(13f);
+                checkCircle.setTypeface(AndroidUtilities.bold());
+                checkCircle.setVisibility(View.GONE);
+                LinearLayout.LayoutParams clp = LayoutHelper.createLinear(22, 22, Gravity.CENTER_VERTICAL);
+                clp.rightMargin = AndroidUtilities.dp(10);
+                contentRow.addView(checkCircle, clp);
+
+                FrameLayout bubbleSlot = new FrameLayout(context);
+                contentRow.addView(bubbleSlot, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+                LinearLayout bubbleWrap = new LinearLayout(context);
+                bubbleWrap.setOrientation(LinearLayout.VERTICAL);
+                bubbleWrap.setPadding(AndroidUtilities.dp(13), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(7));
+                PixelMotion.attachPressSpring(bubbleWrap);
+                FrameLayout.LayoutParams blp = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT);
+                blp.rightMargin = AndroidUtilities.dp(48);
+                bubbleSlot.addView(bubbleWrap, blp);
+
+                ImageView mediaThumb = new ImageView(context);
+                mediaThumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                mediaThumb.setClipToOutline(true);
+                mediaThumb.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                    @Override
+                    public void getOutline(View view, android.graphics.Outline outline) {
+                        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(10));
+                    }
+                });
+                mediaThumb.setVisibility(View.GONE);
+                LinearLayout.LayoutParams ilp = LayoutHelper.createLinear(210, 170);
+                ilp.bottomMargin = AndroidUtilities.dp(6);
+                bubbleWrap.addView(mediaThumb, ilp);
+
+                TextView body = new TextView(context);
+                body.setTextSize(15);
+                body.setTextIsSelectable(false);
+                bubbleWrap.addView(body, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+                TextView meta = new TextView(context);
+                meta.setTextSize(11.5f);
+                meta.setPadding(0, AndroidUtilities.dp(3), 0, 0);
+                LinearLayout.LayoutParams mlp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.RIGHT);
+                bubbleWrap.addView(meta, mlp);
+
+                return new RecyclerListView.Holder(row);
+            }
+
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(12));
+            RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(AndroidUtilities.dp(12), AndroidUtilities.dp(4), AndroidUtilities.dp(12), AndroidUtilities.dp(4));
+            card.setLayoutParams(lp);
+            PixelMotion.attachPressSpring(card);
+
+            LinearLayout top = new LinearLayout(context);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+
+            TextView badge = new TextView(context);
+            badge.setTextSize(12);
+            badge.setSingleLine(true);
+            badge.setTypeface(AndroidUtilities.bold());
+            top.addView(badge, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+            TextView time = new TextView(context);
+            time.setTextSize(12);
+            time.setSingleLine(true);
+            top.addView(time, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+            card.addView(top, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            TextView body = new TextView(context);
+            body.setTextSize(14.5f);
+            body.setMaxLines(4);
+            body.setEllipsize(TextUtils.TruncateAt.END);
+            body.setPadding(0, AndroidUtilities.dp(4), 0, 0);
+            card.addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            return new RecyclerListView.Holder(card);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
+            GhostStore.SpyDbItem e = items.get(position);
+            M3SchemeGenerator.Roles r = PixelGramUiHelper.getRoles();
+            boolean ru = PixelGramUiHelper.isRu();
+
+            holder.itemView.setOnClickListener(v -> {
+                if (selectionMode) {
+                    toggleItemSelection(e);
+                } else {
+                    onItemClicked(e);
+                }
+            });
+            holder.itemView.setOnLongClickListener(v -> {
+                if (!selectionMode) {
+                    selectionMode = true;
+                }
+                toggleItemSelection(e);
+                return true;
+            });
+
+            if (holder.getItemViewType() == 1) {
+                LinearLayout row = (LinearLayout) holder.itemView;
+                TextView datePill = (TextView) row.getChildAt(0);
+                LinearLayout contentRow = (LinearLayout) row.getChildAt(1);
+                TextView checkCircle = (TextView) contentRow.getChildAt(0);
+                FrameLayout bubbleSlot = (FrameLayout) contentRow.getChildAt(1);
+                LinearLayout bubbleWrap = (LinearLayout) bubbleSlot.getChildAt(0);
+                ImageView mediaThumb = (ImageView) bubbleWrap.getChildAt(0);
+                TextView body = (TextView) bubbleWrap.getChildAt(1);
+                TextView meta = (TextView) bubbleWrap.getChildAt(2);
+
+                bubbleWrap.setOnClickListener(v -> {
+                    if (selectionMode) {
+                        toggleItemSelection(e);
+                    } else {
+                        onItemClicked(e);
+                    }
+                });
+                bubbleWrap.setOnLongClickListener(v -> {
+                    if (!selectionMode) {
+                        selectionMode = true;
+                    }
+                    toggleItemSelection(e);
+                    return true;
+                });
+
+                String dayStr = e.timestampSec > 0 ? dayFmt.format(new Date(e.timestampSec * 1000L)) : "";
+                boolean showDay = !TextUtils.isEmpty(dayStr);
+                if (showDay && position > 0) {
+                    GhostStore.SpyDbItem prev = items.get(position - 1);
+                    String prevDay = prev.timestampSec > 0 ? dayFmt.format(new Date(prev.timestampSec * 1000L)) : "";
+                    if (dayStr.equals(prevDay)) showDay = false;
+                }
+                datePill.setVisibility(showDay ? View.VISIBLE : View.GONE);
+                if (showDay) {
+                    datePill.setText(dayStr);
+                    datePill.setTextColor(r.onSurface);
+                    android.graphics.drawable.GradientDrawable dbg = new android.graphics.drawable.GradientDrawable();
+                    dbg.setColor(r.surfaceContainerHigh);
+                    dbg.setCornerRadius(AndroidUtilities.dp(12));
+                    datePill.setBackground(dbg);
+                }
+
+                FrameLayout.LayoutParams blp = (FrameLayout.LayoutParams) bubbleWrap.getLayoutParams();
+                blp.gravity = e.isOut ? Gravity.RIGHT : Gravity.LEFT;
+                blp.leftMargin = e.isOut ? AndroidUtilities.dp(40) : 0;
+                blp.rightMargin = e.isOut ? 0 : AndroidUtilities.dp(40);
+                bubbleWrap.setLayoutParams(blp);
+
+                boolean isSelected = selectionMode && selectedKeys.contains(itemKey(e));
+                row.setBackgroundColor(isSelected
+                        ? androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 52)
+                        : android.graphics.Color.TRANSPARENT);
+
+                if (selectionMode) {
+                    checkCircle.setVisibility(View.VISIBLE);
+                    android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();
+                    cbg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                    if (isSelected) {
+                        cbg.setColor(r.primary);
+                        checkCircle.setText("✓");
+                        checkCircle.setTextColor(r.onPrimary);
+                    } else {
+                        cbg.setColor(android.graphics.Color.TRANSPARENT);
+                        cbg.setStroke(AndroidUtilities.dp(1.5f), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurfaceVariant, 160));
+                        checkCircle.setText("");
+                    }
+                    checkCircle.setBackground(cbg);
+                } else {
+                    checkCircle.setVisibility(View.GONE);
+                }
+
+                android.graphics.drawable.GradientDrawable bbg = new android.graphics.drawable.GradientDrawable();
+                int baseBubble = org.telegram.ui.ActionBar.Theme.getColor(e.isOut
+                        ? org.telegram.ui.ActionBar.Theme.key_chat_outBubble
+                        : org.telegram.ui.ActionBar.Theme.key_chat_inBubble);
+                if (baseBubble == 0) baseBubble = r.surfaceContainerHigh;
+                int bubbleBg = isSelected
+                        ? androidx.core.graphics.ColorUtils.blendARGB(baseBubble, r.primary, 0.28f)
+                        : baseBubble;
+                bbg.setColor(bubbleBg);
+                if (isSelected) {
+                    bbg.setStroke(AndroidUtilities.dp(2f), r.primary);
+                }
+                bbg.setCornerRadius(AndroidUtilities.dp(16));
+                bubbleWrap.setBackground(bbg);
+
+                boolean hasThumb = false;
+                if (!TextUtils.isEmpty(e.savedPath)) {
+                    android.graphics.Bitmap cachedBmp = thumbCache.get(e.savedPath);
+                    if (cachedBmp != null && !cachedBmp.isRecycled()) {
+                        mediaThumb.setImageBitmap(cachedBmp);
+                        mediaThumb.setVisibility(View.VISIBLE);
+                        hasThumb = true;
+                    } else {
+                        java.io.File mf = new java.io.File(e.savedPath);
+                        if (mf.exists() && mf.length() > 0 && !e.savedPath.endsWith(".mp4") && !e.savedPath.endsWith(".ogg")) {
+                            try {
+                                android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                                opts.inJustDecodeBounds = true;
+                                android.graphics.BitmapFactory.decodeFile(e.savedPath, opts);
+                                int sample = 1;
+                                while (opts.outWidth / sample > 640 || opts.outHeight / sample > 640) {
+                                    sample *= 2;
+                                }
+                                opts.inJustDecodeBounds = false;
+                                opts.inSampleSize = sample;
+                                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(e.savedPath, opts);
+                                if (bmp != null) {
+                                    thumbCache.put(e.savedPath, bmp);
+                                    mediaThumb.setImageBitmap(bmp);
+                                    mediaThumb.setVisibility(View.VISIBLE);
+                                    hasThumb = true;
+                                }
+                            } catch (Throwable ignore) {}
+                        }
+                    }
+                }
+                if (!hasThumb) {
+                    mediaThumb.setImageDrawable(null);
+                    mediaThumb.setVisibility(View.GONE);
+                }
+                if (hasThumb && ("[Фото]".equals(e.text) || TextUtils.isEmpty(e.text))) {
+                    body.setVisibility(View.GONE);
+                } else {
+                    body.setVisibility(View.VISIBLE);
+                    body.setText(e.text);
+                    int textClr = org.telegram.ui.ActionBar.Theme.getColor(e.isOut
+                            ? org.telegram.ui.ActionBar.Theme.key_chat_messageTextOut
+                            : org.telegram.ui.ActionBar.Theme.key_chat_messageTextIn);
+                    body.setTextColor(textClr != 0 ? textClr : r.onSurface);
+                }
+                if (hasThumb) {
+                    final String imgPath = e.savedPath;
+                    mediaThumb.setOnClickListener(v -> {
+                        if (selectionMode) {
+                            toggleItemSelection(e);
+                            return;
+                        }
+                        PixelHaptics.tick(v);
+                        openSpyMediaViewer(e, imgPath);
+                    });
+                    mediaThumb.setOnLongClickListener(v -> {
+                        if (!selectionMode) {
+                            selectionMode = true;
+                        }
+                        toggleItemSelection(e);
+                        return true;
+                    });
+                } else {
+                    mediaThumb.setOnClickListener(null);
+                    mediaThumb.setOnLongClickListener(null);
+                }
+
+                String timeStr = e.timestampSec > 0 ? timeOnlyFmt.format(new Date(e.timestampSec * 1000L)) : "";
+                String tag;
+                int tagColor;
+                if ("edited".equals(e.kind)) {
+                    tag = ru ? "✏️ изм. " : "✏️ edit ";
+                    tagColor = r.tertiary;
+                } else if ("ttl".equals(e.kind)) {
+                    tag = "⏱ ";
+                    tagColor = r.secondary;
+                } else {
+                    tag = org.pixelgram.PixelGramConfig.antiDeleteMark == 3
+                            ? (org.pixelgram.PixelGramConfig.antiDeleteCustomMark + " ")
+                            : "🗑 ";
+                    tagColor = org.pixelgram.PixelGramConfig.antiDeleteMarkColor != 0
+                            ? org.pixelgram.PixelGramConfig.antiDeleteMarkColor
+                            : r.primary;
+                }
+                android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(tag + timeStr);
+                sb.setSpan(new android.text.style.ForegroundColorSpan(tagColor), 0, tag.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                meta.setText(sb);
+                meta.setTextColor(r.onSurfaceVariant);
+                return;
+            }
+
+            LinearLayout card = (LinearLayout) holder.itemView;
+            LinearLayout top = (LinearLayout) card.getChildAt(0);
+            TextView badge = (TextView) top.getChildAt(0);
+            TextView time = (TextView) top.getChildAt(1);
+            TextView body = (TextView) card.getChildAt(1);
+
+            PixelGramUiHelper.styleCardItem(card, position == 0, position == items.size() - 1);
+            boolean isSelected = selectionMode && selectedKeys.contains(itemKey(e));
+            if (isSelected && card.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+                android.graphics.drawable.GradientDrawable gd = (android.graphics.drawable.GradientDrawable) card.getBackground().mutate();
+                gd.setColor(androidx.core.graphics.ColorUtils.blendARGB(r.surfaceContainerHigh, r.primary, 0.25f));
+                gd.setStroke(AndroidUtilities.dp(2f), r.primary);
+            }
+            String prefix;
+            int badgeColor;
+            if ("edited".equals(e.kind)) {
+                prefix = ru ? "✏️ Изменено • " : "✏️ Edited • ";
+                badgeColor = r.tertiary;
+            } else if ("ttl".equals(e.kind)) {
+                prefix = ru ? "⏱ Таймер • " : "⏱ TTL • ";
+                badgeColor = r.secondary;
+            } else {
+                prefix = ru ? "🗑 Удалено • " : "🗑 Deleted • ";
+                badgeColor = r.primary;
+            }
+            badge.setText((isSelected ? "✓ " : "") + prefix + e.peerName);
+            badge.setTextColor(badgeColor);
+            time.setText(e.timestampSec > 0 ? fmt.format(new Date(e.timestampSec * 1000L)) : "");
+            time.setTextColor(r.onSurfaceVariant);
+            body.setText(e.text);
+            body.setTextColor(r.onSurface);
+        }
+    }
+}
