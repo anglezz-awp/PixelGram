@@ -969,6 +969,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean historyPreloaded;
     private int migrated_to;
     private boolean firstMessagesLoaded;
+    private org.pixelgram.PixelGramEditDrafts.Draft pendingPixelGramEditDraft;
     private boolean clearOnLoad;
     private boolean clearOnLoadButIsNewTopic;
     private int clearOnLoadAndScrollMessageId = -1, clearOnLoadAndScrollOffset;
@@ -2340,6 +2341,7 @@ public class ChatActivity extends BaseFragment implements
                     getConnectionsManager().cancelRequest(editingMessageObjectReqId, true);
                     editingMessageObjectReqId = 0;
                 }
+                org.pixelgram.PixelGramEditDrafts.clear(currentAccount, dialog_id, editDraftThreadId());
                 updatePinnedMessageView(true);
                 updateBottomOverlay();
                 updateVisibleRows();
@@ -3339,6 +3341,16 @@ public class ChatActivity extends BaseFragment implements
         if (firstMessagesLoaded) {
             return;
         }
+        pendingPixelGramEditDraft = null;
+        if ((chatMode == MODE_DEFAULT || chatMode == MODE_SAVED) && (startLoadFromMessageId == 0 || loadingFromOldPosition)
+                && startLoadFromDate == 0 && startReplyTo == 0 && !isInPreviewMode()) {
+            pendingPixelGramEditDraft = org.pixelgram.PixelGramEditDrafts.load(currentAccount, dialog_id, editDraftThreadId());
+            if (pendingPixelGramEditDraft != null && !historyPreloaded) {
+                startLoadFromMessageId = pendingPixelGramEditDraft.messageId;
+                loadingFromOldPosition = false;
+                startLoadFromMessageOffset = 0;
+            }
+        }
         firstMessagesLoaded = true;
         final Runnable load = () -> {
             waitingForLoad.add(lastLoadIndex);
@@ -3451,6 +3463,7 @@ public class ChatActivity extends BaseFragment implements
         }
         org.telegram.messenger.FeedReports.closeChat(currentAccount, this);
         if (chatActivityEnterView != null) {
+            savePixelGramEditDraft();
             chatActivityEnterView.onDestroy();
         }
         if (avatarContainer != null) {
@@ -23221,6 +23234,7 @@ public class ChatActivity extends BaseFragment implements
         if (chatMode == MODE_SEARCH) {
             updateSearchUpDownButtonVisibility(true);
         }
+        tryRestorePixelGramEditDraft();
         if (startReplyTo != 0) {
             MessageObject msg = messagesDict[0].get(startReplyTo);
             if (msg != null) {
@@ -31566,6 +31580,7 @@ public class ChatActivity extends BaseFragment implements
         pausedDraftSaved = false;
         pausedDraft = null;
         applyDraftMaybe(draftChanged, draftChanged);
+        tryRestorePixelGramEditDraft();
         applyChatLinkMessageMaybe();
         if (bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() != View.VISIBLE && !actionBar.isSearchFieldVisible() && chatMode != MODE_SEARCH && !BaseFragment.hasSheets(this)) {
             chatActivityEnterView.setFieldFocused(true);
@@ -31629,6 +31644,7 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public void saveDraft() {
+        savePixelGramEditDraft();
         if (chatActivityEnterView != null && chatActivityEnterView.isRichDraftActive()) {
             return;
         }
@@ -31932,6 +31948,7 @@ public class ChatActivity extends BaseFragment implements
     private TLRPC.DraftMessage pausedDraft;
     private boolean pausedDraftSaved;
     public void applyDraftMaybe(boolean canClear, boolean forceSet) {
+        if (editingMessageObject != null) return;
         if (chatActivityEnterView == null || chatMode != 0 && chatMode != MODE_SUGGESTIONS && (chatMode != MODE_SAVED || getUserConfig().getClientUserId() != getSavedDialogId())) {
             return;
         }
@@ -36728,6 +36745,33 @@ public class ChatActivity extends BaseFragment implements
 
     public void updateVisibleRows() {
         updateVisibleRows(false);
+    }
+
+    private long editDraftThreadId() {
+        return chatMode == MODE_SAVED ? getSavedDialogId() : threadMessageId;
+    }
+
+    private void savePixelGramEditDraft() {
+        if ((chatMode != MODE_DEFAULT && chatMode != MODE_SAVED) || chatActivityEnterView == null) return;
+        MessageObject edit = chatActivityEnterView.getEditingMessageObject();
+        if (edit == null || edit.getDialogId() != dialog_id || chatActivityEnterView.getEditField() == null) return;
+        org.pixelgram.PixelGramEditDrafts.save(currentAccount, dialog_id, editDraftThreadId(), edit.getId(),
+                chatActivityEnterView.getEditField().getText(), chatActivityEnterView.isEditingCaption());
+    }
+
+    private void tryRestorePixelGramEditDraft() {
+        org.pixelgram.PixelGramEditDrafts.Draft draft = pendingPixelGramEditDraft;
+        if (draft == null || chatActivityEnterView == null || mentionContainer == null || paused
+                || getParentActivity() == null || isInPreviewMode() || chatActivityEnterView.hasAudioToSend()) return;
+        MessageObject message = messagesDict[0].get(draft.messageId);
+        if (message == null) return;
+        pendingPixelGramEditDraft = null;
+        if (editingMessageObject != null || message.getDialogId() != dialog_id || message.messageOwner == null
+                || !message.canEditMessage(currentChat) || message.messageOwner.rich_message != null) return;
+        startEditingMessageObject(message);
+        if (chatActivityEnterView.getEditingMessageObject() == message) {
+            chatActivityEnterView.restoreEditingText(draft.text);
+        }
     }
 
     private void updateVisibleRows(boolean suppressUpdateMessageObject) {

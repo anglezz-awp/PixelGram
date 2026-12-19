@@ -44,21 +44,25 @@ public class PushListenerController {
     public @interface PushType {}
 
     public static final int NOTIFICATION_ID = 1;
-    private static CountDownLatch countDownLatch = new CountDownLatch(1);
 
     public static void sendRegistrationToServer(@PushType int pushType, String token) {
         Utilities.stageQueue.postRunnable(() -> {
             ConnectionsManager.setRegId(token, pushType, SharedConfig.pushStringStatus);
-            if (token == null) {
+            if (TextUtils.isEmpty(token)) {
                 return;
             }
+            SharedConfig.pushStringStatus = "";
             boolean sendStat = false;
             if (SharedConfig.pushStringGetTimeStart != 0 && SharedConfig.pushStringGetTimeEnd != 0 && (!SharedConfig.pushStatSent || !TextUtils.equals(SharedConfig.pushString, token))) {
                 sendStat = true;
                 SharedConfig.pushStatSent = false;
             }
+            boolean changed = pushType != SharedConfig.pushType || !TextUtils.equals(SharedConfig.pushString, token);
             SharedConfig.pushString = token;
             SharedConfig.pushType = pushType;
+            if (changed) {
+                SharedConfig.saveConfig();
+            }
             for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                 UserConfig userConfig = UserConfig.getInstance(a);
                 userConfig.registeredForPush = false;
@@ -98,6 +102,8 @@ public class PushListenerController {
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d(tag + " PRE START PROCESSING");
         }
+        // Each delivery owns its completion signal, even when two accounts receive pushes together.
+        final CountDownLatch countDownLatch = new CountDownLatch(1);
         long receiveTime = SystemClock.elapsedRealtime();
         AndroidUtilities.runOnUIThread(() -> {
             if (BuildVars.LOGS_ENABLED) {
@@ -128,9 +134,9 @@ public class PushListenerController {
                     byte[] inAuthKeyId = new byte[8];
                     buffer.readBytes(inAuthKeyId, true);
                     if (!Arrays.equals(SharedConfig.pushAuthKeyId, inAuthKeyId)) {
-                        onDecryptError();
+                        onDecryptError(countDownLatch);
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(Locale.US, tag + " DECRYPT ERROR 2 k1=%s k2=%s, key=%s", Utilities.bytesToHex(SharedConfig.pushAuthKeyId), Utilities.bytesToHex(inAuthKeyId), Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(tag + " push payload rejected");
                         }
                         return;
                     }
@@ -143,9 +149,9 @@ public class PushListenerController {
 
                     byte[] messageKeyFull = Utilities.computeSHA256(SharedConfig.pushAuthKey, 88 + 8, 32, buffer.buffer, 24, buffer.buffer.limit());
                     if (!Utilities.arraysEquals(messageKey, 0, messageKeyFull, 8)) {
-                        onDecryptError();
+                        onDecryptError(countDownLatch);
                         if (BuildVars.LOGS_ENABLED) {
-                            FileLog.d(String.format(tag + " DECRYPT ERROR 3, key = %s", Utilities.bytesToHex(SharedConfig.pushAuthKey)));
+                            FileLog.d(tag + " push payload rejected");
                         }
                         return;
                     }
@@ -1528,19 +1534,21 @@ public class PushListenerController {
                         ConnectionsManager.getInstance(currentAccount).resumeNetworkMaybe();
                         countDownLatch.countDown();
                     } else {
-                        onDecryptError();
+                        onDecryptError(countDownLatch);
                     }
                     if (BuildVars.LOGS_ENABLED) {
-                        FileLog.e("error in loc_key = " + loc_key + " json " + jsonString);
+                        FileLog.e("error processing push " + loc_key);
                     }
                     FileLog.e(e);
                 }
             });
         });
         try {
-            countDownLatch.await();
-        } catch (Throwable ignore) {
-
+            if (!countDownLatch.await(8, java.util.concurrent.TimeUnit.SECONDS) && BuildVars.LOGS_ENABLED) {
+                FileLog.d(tag + " processing still pending");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
         if (BuildVars.DEBUG_VERSION) {
             FileLog.d("finished " + tag + " service, time = " + (SystemClock.elapsedRealtime() - receiveTime));
@@ -1763,7 +1771,7 @@ public class PushListenerController {
         return null;
     }
 
-    private static void onDecryptError() {
+    private static void onDecryptError(CountDownLatch countDownLatch) {
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
             if (UserConfig.getInstance(a).isClientActivated()) {
                 ConnectionsManager.onInternalPushReceived(a);
@@ -1789,6 +1797,18 @@ public class PushListenerController {
 
         private GooglePushListenerServiceProvider() {}
 
+        private int retryAttempt;
+        private final Runnable retry = this::onRequestPushToken;
+
+        private void registrationFailed() {
+            SharedConfig.pushStringStatus = "__FIREBASE_FAILED__";
+            PushListenerController.sendRegistrationToServer(getPushType(), null);
+            if (retryAttempt < 4) {
+                AndroidUtilities.cancelRunOnUIThread(retry);
+                AndroidUtilities.runOnUIThread(retry, 15000L << retryAttempt++);
+            }
+        }
+
         @Override
         public String getLogTitle() {
             return "Google Play Services";
@@ -1802,18 +1822,9 @@ public class PushListenerController {
         @Override
         public void onRequestPushToken() {
             String pkg = ApplicationLoader.applicationContext != null ? ApplicationLoader.applicationContext.getPackageName() : "";
-            if (!"org.telegram.messenger".equals(pkg) && !"org.telegram.messenger.beta".equals(pkg)) {
+            if (!"org.telegram.messenger".equals(pkg) && !"org.telegram.messenger.beta".equals(pkg)
+                    && !"org.pixelgram.messenger".equals(pkg) && !"org.pixelgram.messenger.beta".equals(pkg)) {
                 return;
-            }
-            String currentPushString = SharedConfig.pushString;
-            if (!TextUtils.isEmpty(currentPushString)) {
-                if (BuildVars.DEBUG_PRIVATE_VERSION && BuildVars.LOGS_ENABLED) {
-                    FileLog.d("FCM regId = " + currentPushString);
-                }
-            } else {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("FCM Registration not found.");
-                }
             }
             Utilities.globalQueue.postRunnable(() -> {
                 try {
@@ -1826,17 +1837,21 @@ public class PushListenerController {
                                     if (BuildVars.LOGS_ENABLED) {
                                         FileLog.d("Failed to get regid");
                                     }
-                                    SharedConfig.pushStringStatus = "__FIREBASE_FAILED__";
-                                    PushListenerController.sendRegistrationToServer(getPushType(), null);
+                                    registrationFailed();
                                     return;
                                 }
                                 String token = task.getResult();
                                 if (!TextUtils.isEmpty(token)) {
+                                    AndroidUtilities.cancelRunOnUIThread(retry);
+                                    retryAttempt = 0;
                                     PushListenerController.sendRegistrationToServer(getPushType(), token);
+                                } else {
+                                    registrationFailed();
                                 }
                             });
-                } catch (Throwable e) {
+                } catch (RuntimeException e) {
                     FileLog.e(e);
+                    AndroidUtilities.runOnUIThread(this::registrationFailed);
                 }
             });
         }

@@ -31,6 +31,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.text.SimpleDateFormat;
@@ -60,6 +61,10 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private org.telegram.ui.ActionBar.ActionBarMenuItem forwardSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem filterMenuItem;
     private TextView chatAvatarSubtitle;
+    private View chatHeader;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem copySelectedMenuItem;
+    private int loadGeneration;
+    private Runnable updateChipStyles;
     private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache = new android.util.LruCache<>(40);
 
     private static String itemKey(GhostStore.SpyDbItem it) {
@@ -87,9 +92,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     }
 
     private void reloadData() {
+        final int generation = ++loadGeneration;
+        final String filter = currentFilter;
+        if (updateChipStyles != null) updateChipStyles.run();
         Utilities.globalQueue.postRunnable(() -> {
-            List<GhostStore.SpyDbItem> loaded = GhostStore.getSpyDatabaseItemsSync(currentAccount, currentFilter, 500);
+            List<GhostStore.SpyDbItem> loaded = GhostStore.getSpyDatabaseItemsSync(currentAccount, onlyChatId, filter, 500);
             AndroidUtilities.runOnUIThread(() -> {
+                if (generation != loadGeneration) return;
                 allItems.clear();
                 allItems.addAll(loaded);
                 applyChatFilters();
@@ -121,6 +130,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private void updateSubtitle() {
         if (actionBar == null) return;
         boolean ru = PixelGramUiHelper.isRu();
+        if (copySelectedMenuItem != null) {
+            copySelectedMenuItem.setVisibility(selectionMode && !selectedKeys.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        if (chatHeader != null) {
+            chatHeader.setVisibility(selectionMode ? View.GONE : View.VISIBLE);
+            actionBar.setTitle(selectionMode ? String.valueOf(selectedKeys.size()) : null);
+        }
         if (selectionMode) {
             String selText = ru ? ("Выбрано: " + selectedKeys.size()) : ("Selected: " + selectedKeys.size());
             if (onlyChatId != null && chatAvatarSubtitle != null) {
@@ -134,7 +150,14 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 filterMenuItem.setVisibility(View.GONE);
             }
             if (saveSelectedMenuItem != null) {
-                saveSelectedMenuItem.setVisibility(selectedKeys.isEmpty() ? View.GONE : View.VISIBLE);
+                boolean hasFile = false;
+                for (GhostStore.SpyDbItem entry : items) {
+                    if (selectedKeys.contains(itemKey(entry)) && !TextUtils.isEmpty(entry.savedPath)) {
+                        hasFile = true;
+                        break;
+                    }
+                }
+                saveSelectedMenuItem.setVisibility(hasFile ? View.VISIBLE : View.GONE);
             }
             if (deleteSelectedMenuItem != null) {
                 deleteSelectedMenuItem.setVisibility(selectedKeys.isEmpty() ? View.GONE : View.VISIBLE);
@@ -157,7 +180,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             forwardSelectedMenuItem.setVisibility(View.GONE);
         }
         if (onlyChatId != null) {
-            String sub = org.telegram.messenger.LocaleController.formatPluralString("Messages", items.size());
+            String sub = org.telegram.messenger.LocaleController.formatPluralString("TaggedMessages", items.size());
             if (chatAvatarSubtitle != null) {
                 chatAvatarSubtitle.setText(sub);
                 chatAvatarSubtitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_actionBarDefaultSubtitle));
@@ -190,6 +213,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         if (onlyChatId != null) {
             actionBar.setTitle(null);
             LinearLayout headerBox = new LinearLayout(context);
+            chatHeader = headerBox;
             headerBox.setOrientation(LinearLayout.HORIZONTAL);
             headerBox.setGravity(Gravity.CENTER_VERTICAL);
 
@@ -235,13 +259,17 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             titlesCol.addView(chatAvatarSubtitle, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
             headerBox.addView(titlesCol, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
-            actionBar.addView(headerBox, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 56, 0, 56, 0));
+            FrameLayout.LayoutParams headerParams = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.BOTTOM, 56, 0, 56, 0);
+            headerParams.height = ActionBar.getCurrentActionBarHeight();
+            actionBar.addView(headerBox, headerParams);
         } else {
             actionBar.setTitle(ru ? "База Шпиона" : "Spy Database");
         }
         updateSubtitle();
 
         ActionBarMenu menu = actionBar.createMenu();
+        copySelectedMenuItem = menu.addItem(5, R.drawable.msg_copy);
+        copySelectedMenuItem.setVisibility(View.GONE);
         saveSelectedMenuItem = menu.addItem(3, R.drawable.msg_download);
         saveSelectedMenuItem.setVisibility(View.GONE);
         deleteSelectedMenuItem = menu.addItem(2, R.drawable.msg_delete);
@@ -266,6 +294,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     saveSelectedMediaItems();
                 } else if (id == 4) {
                     forwardSelectedItems();
+                } else if (id == 5) {
+                    ArrayList<String> texts = new ArrayList<>();
+                    for (GhostStore.SpyDbItem entry : items) {
+                        if (selectedKeys.contains(itemKey(entry)) && !TextUtils.isEmpty(entry.text)) texts.add(entry.text);
+                    }
+                    if (!texts.isEmpty()) copyText(TextUtils.join("\n", texts));
+                    exitSelectionMode();
                 }
             }
         });
@@ -291,7 +326,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 ? new String[]{"Все", "Удалённые", "Изменённые", "TTL"}
                 : new String[]{"All", "Deleted", "Edited", "TTL"};
         final TextView[] chipViews = new TextView[filterKeys.length];
-        Runnable updateChipStyles = () -> {
+        updateChipStyles = () -> {
             M3SchemeGenerator.Roles r = PixelGramUiHelper.getRoles();
             for (int i = 0; i < filterKeys.length; i++) {
                 boolean active = filterKeys[i].equals(currentFilter);
@@ -312,15 +347,15 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             tv.setPadding(AndroidUtilities.dp(11), AndroidUtilities.dp(5), AndroidUtilities.dp(11), AndroidUtilities.dp(5));
             tv.setOnClickListener(v -> {
                 PixelHaptics.tick(v);
+                if (selectionMode) exitSelectionMode();
                 currentFilter = filterKeys[idx];
-                updateChipStyles.run();
                 reloadData();
             });
             chipViews[i] = tv;
             chipsBar.addView(tv, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
         }
         updateChipStyles.run();
-        ((FrameLayout) fragmentView).addView(chipsScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP));
+        if (onlyChatId == null) ((FrameLayout) fragmentView).addView(chipsScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.TOP));
 
         listView = new RecyclerListView(context);
         PixelGramUiHelper.configureListView(listView);
@@ -331,7 +366,12 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         listView.setLayoutManager(lm);
         adapter = new SpyDbAdapter(context);
         listView.setAdapter(adapter);
-        ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, 48, 0, 0));
+        ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, onlyChatId == null ? 48 : 0, 0, 0));
+        listView.setOnItemClickListener((view, position) -> handleMessagePress(view, position, false));
+        listView.setOnItemLongClickListener((view, position) -> {
+            handleMessagePress(view, position, true);
+            return true;
+        });
 
         emptyView = new TextView(context);
         emptyView.setText(ru
@@ -394,6 +434,10 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             final ArrayList<org.telegram.messenger.MessageObject> originals = new ArrayList<>();
             final ArrayList<String> fallbackText = new ArrayList<>();
             for (GhostStore.SpyDbItem it : selected) {
+                if ("edited".equals(it.kind) && !TextUtils.isEmpty(it.text)) {
+                    fallbackText.add(it.text);
+                    continue;
+                }
                 org.telegram.messenger.MessageObject message = GhostStore.getMessageObjectSync(
                         it.account, it.dialogId, it.msgId, it.savedPath, it.timestampSec);
                 if (message != null && message.messageOwner != null
@@ -499,16 +543,19 @@ public class PixelGramSpyDbActivity extends BaseFragment {
 
     private void deleteSelectedItems() {
         if (selectedKeys.isEmpty()) return;
-        Activity act = getParentActivity();
-        if (act == null || act.isFinishing()) return;
-        boolean ru = PixelGramUiHelper.isRu();
         final List<GhostStore.SpyDbItem> toDelete = new ArrayList<>();
         for (GhostStore.SpyDbItem it : items) {
             if (selectedKeys.contains(itemKey(it))) {
                 toDelete.add(it);
             }
         }
-        if (toDelete.isEmpty()) return;
+        confirmDelete(toDelete);
+    }
+
+    private void confirmDelete(List<GhostStore.SpyDbItem> toDelete) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing() || toDelete.isEmpty()) return;
+        boolean ru = PixelGramUiHelper.isRu();
         new AlertDialog.Builder(act)
                 .setTitle(ru ? "Удалить выбранные?" : "Delete selected?")
                 .setMessage(ru ? ("Будет удалено записей: " + toDelete.size()) : ("Records to delete: " + toDelete.size()))
@@ -529,91 +576,82 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 .show();
     }
 
-    private void onItemClicked(GhostStore.SpyDbItem item) {
-        Activity act = getParentActivity();
-        if (act == null || act.isFinishing()) return;
-        boolean ru = PixelGramUiHelper.isRu();
-
-        if ("ttl".equals(item.kind)) {
-            presentFragment(new PixelGramSecretArchiveActivity());
+    private void handleMessagePress(View row, int position, boolean longPress) {
+        if (position < 0 || position >= items.size()) return;
+        GhostStore.SpyDbItem item = items.get(position);
+        if (selectionMode) {
+            toggleItemSelection(item);
             return;
         }
-
-        String dt = item.timestampSec > 0
-                ? new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(item.timestampSec * 1000L))
-                : "";
-        String kindLabel = "edited".equals(item.kind)
-                ? (ru ? "Предыдущая редакция" : "Previous Revision")
-                : (ru ? "Удалённое сообщение" : "Deleted Message");
-
-        final boolean hasMediaFile = !TextUtils.isEmpty(item.savedPath) && new java.io.File(item.savedPath).exists();
-        java.util.ArrayList<String> labelsList = new java.util.ArrayList<>();
-        java.util.ArrayList<Integer> codesList = new java.util.ArrayList<>();
-        if (hasMediaFile) {
-            labelsList.add(ru ? "Открыть медиа" : "Open Media");
-            codesList.add(10);
-            labelsList.add(ru ? "Сохранить в загрузки / галерею" : "Save to Downloads / Gallery");
-            codesList.add(11);
+        if (!longPress && onlyChatId == null && item.dialogId != 0) {
+            presentFragment(new PixelGramSpyDbActivity(item.dialogId, item.peerName));
+            return;
         }
-        if (item.dialogId != 0) {
-            labelsList.add(ru ? "Перейти в чат" : "Open Chat");
-            codesList.add(0);
+        boolean media = !TextUtils.isEmpty(item.savedPath) && new java.io.File(item.savedPath).isFile();
+        if (!longPress && media) {
+            openSpyMediaViewer(item, item.savedPath);
+            return;
         }
-        labelsList.add(ru ? "Переслать" : "Forward");
-        codesList.add(1);
-        labelsList.add(ru ? "Копировать текст" : "Copy Text");
-        codesList.add(2);
-        labelsList.add(ru ? "Удалить из базы" : "Delete from DB");
-        codesList.add(3);
-        String[] actionLabels = labelsList.toArray(new String[0]);
+        boolean ru = PixelGramUiHelper.isRu();
+        View bubble = row.getTag() instanceof View ? (View) row.getTag() : row;
+        ItemOptions options = ItemOptions.makeOptions(this, bubble);
+        boolean hasSource = item.dialogId != 0 && item.msgId > 0;
+        options.addIf(hasSource, R.drawable.menu_reply, ru ? "Ответить" : "Reply", () -> openSource(item, true));
+        options.add(R.drawable.msg_forward, ru ? "Переслать" : "Forward", () ->
+                forwardSpyItems(java.util.Collections.singletonList(item)));
+        options.addIf(!TextUtils.isEmpty(item.text), R.drawable.msg_copy, ru ? "Копировать" : "Copy", () -> copyText(item.text));
+        options.add(R.drawable.msg_select, ru ? "Выбрать" : "Select", () -> {
+            selectionMode = true;
+            toggleItemSelection(item);
+        });
+        options.add(R.drawable.msg_recent, ru ? "История" : "History", () -> showHistory(item));
+        options.addIf(hasSource, R.drawable.msg_message, ru ? "Показать в чате" : "Show in chat", () -> openSource(item, false));
+        options.addIf(media, R.drawable.msg_gallery, ru ? "Открыть медиа" : "Open media", () -> openSpyMediaViewer(item, item.savedPath));
+        options.add(R.drawable.msg_info, ru ? "Сведения" : "Details", () -> {
+            String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(item.timestampSec * 1000L));
+            new AlertDialog.Builder(getParentActivity())
+                    .setTitle(ru ? "Сведения о сообщении" : "Message details")
+                    .setMessage("ID " + item.msgId + "\n" + dt + "\n" + item.peerName + "\n\n" + item.text)
+                    .setPositiveButton("OK", null).show();
+        });
+        options.add(R.drawable.msg_delete, ru ? "Удалить из базы" : "Delete from database", true, () ->
+                confirmDelete(java.util.Collections.singletonList(item)));
+        options.show();
+    }
 
-        new AlertDialog.Builder(act)
-                .setTitle(kindLabel + (TextUtils.isEmpty(item.peerName) ? "" : " • " + item.peerName))
-                .setMessage((TextUtils.isEmpty(dt) ? "" : dt + "\n\n") + item.text)
-                .setItems(actionLabels, (d, which) -> {
-                    int actIdx = codesList.get(which);
-                    if (actIdx == 10) {
-                        openSpyMediaViewer(item, item.savedPath);
-                    } else if (actIdx == 11) {
-                        Utilities.globalQueue.postRunnable(() -> {
-                            boolean ok = saveFileToDownloads(act, item.savedPath);
-                            AndroidUtilities.runOnUIThread(() -> {
-                                if (ok) {
-                                    PixelHaptics.success();
-                                    PixelSoundEngine.playSuccess();
-                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                                            ru ? "Сохранено в Загрузки/PixelGram" : "Saved to Downloads/PixelGram").show();
-                                } else {
-                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                                            ru ? "Не удалось сохранить" : "Failed to save").show();
-                                }
-                            });
-                        });
-                    } else if (actIdx == 0) {
-                        Bundle args = new Bundle();
-                        if (item.dialogId > 0) args.putLong("user_id", item.dialogId);
-                        else args.putLong("chat_id", -item.dialogId);
-                        if (item.msgId > 0) args.putInt("message_id", item.msgId);
-                        presentFragment(new ChatActivity(args));
-                    } else if (actIdx == 1) {
-                        forwardSpyItems(java.util.Collections.singletonList(item));
-                    } else if (actIdx == 2) {
-                        AndroidUtilities.addToClipboard(item.text);
-                        BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                                ru ? "Текст скопирован" : "Text copied").show();
-                    } else if (actIdx == 3) {
-                        PixelHaptics.warning();
-                        Utilities.globalQueue.postRunnable(() -> {
-                            GhostStore.deleteSpyDbItemSync(item.kind, item.account, item.dialogId, item.msgId);
-                            AndroidUtilities.runOnUIThread(() -> {
-                                allItems.remove(item);
-                                applyChatFilters();
-                            });
-                        });
-                    }
-                })
-                .setNegativeButton(ru ? "Закрыть" : "Close", null)
-                .show();
+    private void openSource(GhostStore.SpyDbItem item, boolean reply) {
+        Bundle args = new Bundle();
+        if (item.dialogId > 0) args.putLong("user_id", item.dialogId);
+        else args.putLong("chat_id", -item.dialogId);
+        args.putInt("message_id", item.msgId);
+        if (reply) args.putInt("reply_to", item.msgId);
+        presentFragment(new ChatActivity(args));
+    }
+
+    private void copyText(String text) {
+        AndroidUtilities.addToClipboard(text);
+        BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                PixelGramUiHelper.isRu() ? "Текст скопирован" : "Text copied").show();
+    }
+
+    private void showHistory(GhostStore.SpyDbItem item) {
+        Utilities.globalQueue.postRunnable(() -> {
+            List<GhostStore.Revision> revisions = GhostStore.getRevisionsSync(item.account, item.dialogId, item.msgId);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (getParentActivity() == null) return;
+                boolean ru = PixelGramUiHelper.isRu();
+                SimpleDateFormat format = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault());
+                StringBuilder body = new StringBuilder();
+                for (GhostStore.Revision revision : revisions) {
+                    if (body.length() > 0) body.append("\n\n");
+                    body.append(format.format(new Date(revision.editDate * 1000L))).append("\n").append(revision.text);
+                }
+                new AlertDialog.Builder(getParentActivity())
+                        .setTitle(ru ? "История изменений" : "Edit history")
+                        .setMessage(body.length() > 0 ? body : (ru ? "Нет сохранённых правок" : "No saved edits"))
+                        .setPositiveButton("OK", null).show();
+            });
+        });
     }
 
     private void openSpyMediaViewer(GhostStore.SpyDbItem item, String fallbackPath) {
@@ -701,7 +739,18 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         Activity act = getParentActivity();
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
-        boolean hasChatFilter = onlyChatId != null || !excludedChatIds.isEmpty();
+        if (onlyChatId != null) {
+            String[] filters = {"all", "deleted", "edited", "ttl"};
+            PixelGramUiHelper.showChoiceDialog(act, ru ? "Сообщения" : "Messages",
+                    ru ? new String[]{"Все", "Удалённые", "Изменённые", "С таймером"}
+                            : new String[]{"All", "Deleted", "Edited", "Timed"},
+                    java.util.Arrays.asList(filters).indexOf(currentFilter), index -> {
+                        currentFilter = filters[index];
+                        reloadData();
+                    });
+            return;
+        }
+        boolean hasChatFilter = !excludedChatIds.isEmpty();
         String[] opts = ru
                 ? (hasChatFilter
                 ? new String[]{"Все записи", "Только удалённые", "Только изменённые", "Только с таймером (TTL)", "Выбрать конкретный чат...", "Исключить чат...", "Сбросить фильтр чатов"}
@@ -790,9 +839,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                             }
                         }
                     } else {
-                        onlyChatId = id;
-                        onlyChatName = chatNames.get(id);
-                        excludedChatIds.remove(id);
+                        presentFragment(new PixelGramSpyDbActivity(id, chatNames.get(id)));
+                        return;
                     }
                     applyChatFilters();
                 })
@@ -864,7 +912,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 LinearLayout bubbleWrap = new LinearLayout(context);
                 bubbleWrap.setOrientation(LinearLayout.VERTICAL);
                 bubbleWrap.setPadding(AndroidUtilities.dp(13), AndroidUtilities.dp(8), AndroidUtilities.dp(12), AndroidUtilities.dp(7));
-                PixelMotion.attachPressSpring(bubbleWrap);
+                row.setTag(bubbleWrap);
                 FrameLayout.LayoutParams blp = LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT);
                 blp.rightMargin = AndroidUtilities.dp(48);
                 bubbleSlot.addView(bubbleWrap, blp);
@@ -939,21 +987,6 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             M3SchemeGenerator.Roles r = PixelGramUiHelper.getRoles();
             boolean ru = PixelGramUiHelper.isRu();
 
-            holder.itemView.setOnClickListener(v -> {
-                if (selectionMode) {
-                    toggleItemSelection(e);
-                } else {
-                    onItemClicked(e);
-                }
-            });
-            holder.itemView.setOnLongClickListener(v -> {
-                if (!selectionMode) {
-                    selectionMode = true;
-                }
-                toggleItemSelection(e);
-                return true;
-            });
-
             if (holder.getItemViewType() == 1) {
                 LinearLayout row = (LinearLayout) holder.itemView;
                 TextView datePill = (TextView) row.getChildAt(0);
@@ -964,21 +997,6 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 ImageView mediaThumb = (ImageView) bubbleWrap.getChildAt(0);
                 TextView body = (TextView) bubbleWrap.getChildAt(1);
                 TextView meta = (TextView) bubbleWrap.getChildAt(2);
-
-                bubbleWrap.setOnClickListener(v -> {
-                    if (selectionMode) {
-                        toggleItemSelection(e);
-                    } else {
-                        onItemClicked(e);
-                    }
-                });
-                bubbleWrap.setOnLongClickListener(v -> {
-                    if (!selectionMode) {
-                        selectionMode = true;
-                    }
-                    toggleItemSelection(e);
-                    return true;
-                });
 
                 String dayStr = e.timestampSec > 0 ? dayFmt.format(new Date(e.timestampSec * 1000L)) : "";
                 boolean showDay = !TextUtils.isEmpty(dayStr);
@@ -1086,28 +1104,6 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                             : org.telegram.ui.ActionBar.Theme.key_chat_messageTextIn);
                     body.setTextColor(textClr != 0 ? textClr : r.onSurface);
                 }
-                if (hasThumb) {
-                    final String imgPath = e.savedPath;
-                    mediaThumb.setOnClickListener(v -> {
-                        if (selectionMode) {
-                            toggleItemSelection(e);
-                            return;
-                        }
-                        PixelHaptics.tick(v);
-                        openSpyMediaViewer(e, imgPath);
-                    });
-                    mediaThumb.setOnLongClickListener(v -> {
-                        if (!selectionMode) {
-                            selectionMode = true;
-                        }
-                        toggleItemSelection(e);
-                        return true;
-                    });
-                } else {
-                    mediaThumb.setOnClickListener(null);
-                    mediaThumb.setOnLongClickListener(null);
-                }
-
                 String timeStr = e.timestampSec > 0 ? timeOnlyFmt.format(new Date(e.timestampSec * 1000L)) : "";
                 String tag;
                 int tagColor;
@@ -1128,7 +1124,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(tag + timeStr);
                 sb.setSpan(new android.text.style.ForegroundColorSpan(tagColor), 0, tag.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 meta.setText(sb);
-                meta.setTextColor(r.onSurfaceVariant);
+                meta.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(e.isOut
+                        ? org.telegram.ui.ActionBar.Theme.key_chat_outTimeText
+                        : org.telegram.ui.ActionBar.Theme.key_chat_inTimeText));
                 return;
             }
 

@@ -1589,7 +1589,10 @@ public final class GhostStore extends SQLiteOpenHelper {
         return null;
     }
 
-    public static List<SpyDbItem> getSpyDatabaseItemsSync(int account, String filterType, int limit) {
+    public static List<SpyDbItem> getSpyDatabaseItemsSync(int account, Long dialogId, String filterType, int limit) {
+        String scope = dialogId == null ? " WHERE account=?" : " WHERE account=? AND dialog_id=?";
+        String[] params = dialogId == null ? new String[]{String.valueOf(account)}
+                : new String[]{String.valueOf(account), String.valueOf(dialogId)};
         List<SpyDbItem> out = new ArrayList<>();
         try {
             SQLiteDatabase db = getInstance().getReadableDatabase();
@@ -1603,7 +1606,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             boolean wantTtl = "all".equals(filterType) || "ttl".equals(filterType);
 
             if (wantDeleted) {
-                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, deleted_at FROM deleted_messages ORDER BY deleted_at DESC LIMIT " + limit, null)) {
+                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, deleted_at FROM deleted_messages" + scope + " ORDER BY deleted_at DESC LIMIT " + limit, params)) {
                     while (c.moveToNext()) {
                         int acc = c.getInt(0);
                         long did = c.getLong(1);
@@ -1658,7 +1661,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             }
 
             if (wantEdited) {
-                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text FROM revisions ORDER BY id DESC LIMIT " + limit, null)) {
+                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text FROM revisions" + scope + " ORDER BY id DESC LIMIT " + limit, params)) {
                     while (c.moveToNext()) {
                         int acc = c.getInt(0);
                         long did = c.getLong(1);
@@ -1672,7 +1675,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             }
 
             if (wantTtl) {
-                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, sender_name, media_type, ttl_seconds, saved_path, captured_at FROM secret_media ORDER BY captured_at DESC LIMIT " + limit, null)) {
+                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, sender_name, media_type, ttl_seconds, saved_path, captured_at FROM secret_media" + scope + " ORDER BY captured_at DESC LIMIT " + limit, params)) {
                     while (c.moveToNext()) {
                         int acc = c.getInt(0);
                         long did = c.getLong(1);

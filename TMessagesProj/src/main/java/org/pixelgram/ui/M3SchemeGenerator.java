@@ -677,6 +677,10 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_outFileInfoSelectedText, outInk);
         colors.put(Theme.key_chat_outLoader, outInk);
         colors.put(Theme.key_chat_outLoaderSelected, outInk);
+        // Keep the play/pause glyph visibly distinct from the loader disk in
+        // outgoing voice notes on light schemes.
+        colors.put(Theme.key_chat_outMediaIcon, outBubbleBase);
+        colors.put(Theme.key_chat_outMediaIconSelected, outBubbleBase);
         colors.put(Theme.key_chat_outFileBackground, blend(outBubbleBase, outInk, 0.08f));
         colors.put(Theme.key_chat_outFileBackgroundSelected, blend(outBubbleBase, outInk, 0.15f));
         colors.put(Theme.key_chat_outViaBotNameText, outInk);
@@ -693,8 +697,11 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_outReactionButtonText, outInk);
         colors.put(Theme.key_chat_outFileProgress, outBubbleBase);
         colors.put(Theme.key_chat_outFileProgressSelected, outBubbleBase);
-        colors.put(Theme.key_chat_outAudioProgress, outBubbleBase);
-        colors.put(Theme.key_chat_outAudioSelectedProgress, outBubbleBase);
+        // The play/pause control uses this color for its glyph and progress. Using
+        // the outgoing bubble surface here makes the control look like a solid white disk
+        // on light themes; use the contrasting foreground as Telegram does.
+        colors.put(Theme.key_chat_outAudioProgress, outInk);
+        colors.put(Theme.key_chat_outAudioSelectedProgress, outInk);
         colors.put(Theme.key_chat_outAudioSeekbar, withAlpha(outInk, 80));
         colors.put(Theme.key_chat_outAudioSeekbarSelected, withAlpha(outInk, 80));
         colors.put(Theme.key_chat_outVoiceSeekbarSelected, withAlpha(outInk, 80));

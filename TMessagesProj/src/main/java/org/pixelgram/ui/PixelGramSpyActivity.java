@@ -125,7 +125,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                             ru ? "Архив исчезающих медиа" : "Secret Media Archive",
                             stats[2] + (ru ? " сохр." : " saved"), false);
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbStatsRow,
-                            ru ? "Статистика шпиона" : "Spy Stats",
+                            ru ? "База сообщений" : "Message archive",
                             formatStatsText(ru), true);
                 }
             });
@@ -133,9 +133,7 @@ public class PixelGramSpyActivity extends BaseFragment {
     }
 
     private String formatStatsText(boolean ru) {
-        return ru
-                ? String.format(Locale.US, "Удалено: %d  •  Ред.: %d  •  Таймер: %d", dbStats[0], dbStats[1], dbStats[2])
-                : String.format(Locale.US, "Deleted: %d  •  Edits: %d  •  TTL: %d", dbStats[0], dbStats[1], dbStats[2]);
+        return String.format(Locale.US, "%d / %d / %d", dbStats[0], dbStats[1], dbStats[2]);
     }
 
     private void updateRows() {
@@ -545,7 +543,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 dbStats = stats;
                 if (listAdapter != null) {
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbStatsRow,
-                            ru ? "Статистика шпиона" : "Spy Stats",
+                            ru ? "База сообщений" : "Message archive",
                             formatStatsText(ru), true);
                 }
                 Activity act = getParentActivity();
@@ -561,7 +559,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                         "• Deleted messages: %d\n• Edit revisions: %d\n• TTL media saved: %d\n• Read / Online logs: %d\n• Database size: %s",
                         stats[0], stats[1], stats[2], finalActivity, sizeStr);
                 new AlertDialog.Builder(act)
-                        .setTitle(ru ? "Статистика шпиона" : "Spy Stats")
+                        .setTitle(ru ? "База сообщений" : "Message archive")
                         .setMessage(msg)
                         .setPositiveButton(ru ? "Снимки" : "Snapshots", (d, w) -> showSnapshotsDialog())
                         .setNeutralButton(ru ? "Журнал" : "Activity Log", (d, w) -> presentFragment(new PixelGramSpyLogsActivity()))
@@ -984,7 +982,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                     sc.setTextAndValue(ru ? "История активности" : "Activity History",
                             ru ? "Открыть" : "Open", false);
                 } else if (position == dbStatsRow) {
-                    sc.setTextAndValue(ru ? "Статистика шпиона" : "Spy Stats", formatStatsText(ru), true);
+                    sc.setTextAndValue(ru ? "База сообщений" : "Message archive", formatStatsText(ru), true);
                 } else if (position == dbSnapshotsRow) {
                     sc.setText(ru ? "Снимки удалённых сообщений" : "Deleted text snapshots", true);
                 } else if (position == dbAutoCleanRow) {

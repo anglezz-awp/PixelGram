@@ -292,12 +292,9 @@ public class ConnectionsManager extends BaseController {
     }
 
     public boolean isPushConnectionEnabled() {
-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        if (preferences.contains("pushConnection")) {
-            return preferences.getBoolean("pushConnection", true);
-        } else {
-            return MessagesController.getMainSettings(UserConfig.selectedAccount).getBoolean("backgroundConnection", false);
-        }
+        // The notification screen stores this switch separately for each account.
+        // Keep Telegram's native push transport available even when FCM is unavailable.
+        return MessagesController.getNotificationsSettings(currentAccount).getBoolean("pushConnection", true);
     }
 
     public long getCurrentTimeMillis() {
@@ -722,7 +719,11 @@ public class ConnectionsManager extends BaseController {
         // Server config: the account's sessions run on the Rust MTProto engine (jni/tgnet/EngineHost.h).
         // Read at each account's first init, so a change takes effect after a restart.
         native_setRustEngine(currentAccount, isMtprotoEngineEnabled(currentAccount));
-        native_init(currentAccount, version, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
+        // tgnet uses this version as its initConnection cache key (including the engine
+        // environment). An in-place migration to another Telegram application must also
+        // resend initConnection when the APK versionCode hasn't changed.
+        int initVersion = version * 31 + apiId;
+        native_init(currentAccount, initVersion == 0 ? 1 : initVersion, layer, apiId, deviceModel, systemVersion, appVersion, langCode, systemLangCode, configPath, logPath, regId, cFingerprint, installer, packageId, timezoneOffset, userId, userPremium, enablePushConnection, ApplicationLoader.isNetworkOnline(), ApplicationLoader.getCurrentNetworkType(), SharedConfig.measureDevicePerformanceClass());
         checkConnection();
     }
 

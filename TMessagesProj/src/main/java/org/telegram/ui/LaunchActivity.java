@@ -7314,18 +7314,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         ApplicationLoader.mainInterfacePaused = false;
         MessagesController.getInstance(currentAccount).sortDialogs(null);
         showLanguageAlert(false);
-        try {
-            android.content.SharedPreferences pgPrefs = getSharedPreferences("pixelgram_prefs", Context.MODE_PRIVATE);
-            if (!pgPrefs.getBoolean("pg_battery_prompt_v1", false)
-                    && !org.pixelgram.ui.PixelGramUiHelper.isIgnoringBatteryOptimizations(this)) {
-                pgPrefs.edit().putBoolean("pg_battery_prompt_v1", true).apply();
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (!isFinishing()) {
-                        org.pixelgram.ui.PixelGramUiHelper.showBatteryOptimizationDialog(this);
-                    }
-                }, 1500);
-            }
-        } catch (Throwable ignored) {}
         Utilities.stageQueue.postRunnable(() -> {
             ApplicationLoader.mainInterfacePausedStageQueue = false;
             ApplicationLoader.mainInterfacePausedStageQueueTime = System.currentTimeMillis();
@@ -7662,18 +7650,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             rebuildAllFragments(last);
         } else if (id == NotificationCenter.suggestedLangpack) {
             showLanguageAlert(false);
-        try {
-            android.content.SharedPreferences pgPrefs = getSharedPreferences("pixelgram_prefs", Context.MODE_PRIVATE);
-            if (!pgPrefs.getBoolean("pg_battery_prompt_v1", false)
-                    && !org.pixelgram.ui.PixelGramUiHelper.isIgnoringBatteryOptimizations(this)) {
-                pgPrefs.edit().putBoolean("pg_battery_prompt_v1", true).apply();
-                AndroidUtilities.runOnUIThread(() -> {
-                    if (!isFinishing()) {
-                        org.pixelgram.ui.PixelGramUiHelper.showBatteryOptimizationDialog(this);
-                    }
-                }, 1500);
-            }
-        } catch (Throwable ignored) {}
         } else if (id == NotificationCenter.openArticle) {
             if (mainFragmentsStack.isEmpty()) {
                 return;

@@ -362,7 +362,13 @@ public class MessagesController extends BaseController implements NotificationCe
     private boolean getDifferenceFirstSync = true;
     public boolean updatingState;
     public boolean firstGettingTask;
-    public boolean registeringForPush;
+    public volatile boolean registeringForPush;
+    public volatile boolean pushRegistrationFailed;
+    public volatile String pushRegistrationError;
+    public enum PushAppCheck { NONE, CHECKING, DIFFERENT, MATCH, UNKNOWN }
+    public volatile PushAppCheck pushAppCheck = PushAppCheck.NONE;
+    private int pushRegistrationGeneration;
+    private int pushRetryCount;
     private long lastPushRegisterSendTime;
     private boolean resetingDialogs;
     private TLRPC.TL_messages_peerDialogs resetDialogsPinned;
@@ -4611,6 +4617,12 @@ public class MessagesController extends BaseController implements NotificationCe
         lastStatusUpdateTime = 0;
         offlineSent = false;
         registeringForPush = false;
+        pushRegistrationFailed = false;
+        pushRegistrationError = null;
+        pushAppCheck = PushAppCheck.NONE;
+        pushRegistrationGeneration++;
+        pushRetryCount = 0;
+        lastPushRegisterSendTime = 0;
         getDifferenceFirstSync = true;
         uploadingAvatar = null;
         uploadingWallpaper = null;
@@ -14371,7 +14383,7 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     public void unregistedPush() {
-        if (getUserConfig().registeredForPush && SharedConfig.pushString.length() == 0) {
+        if (getUserConfig().registeredForPush && !TextUtils.isEmpty(SharedConfig.pushString)) {
             TL_account.unregisterDevice req = new TL_account.unregisterDevice();
             req.token = SharedConfig.pushString;
             req.token_type = SharedConfig.pushType;
@@ -14453,6 +14465,11 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
         registeringForPush = true;
+        pushRegistrationFailed = false;
+        pushRegistrationError = null;
+        pushAppCheck = PushAppCheck.NONE;
+        final int generation = ++pushRegistrationGeneration;
+        final long accountId = getUserConfig().getClientUserId();
         lastPushRegisterSendTime = SystemClock.elapsedRealtime();
         if (SharedConfig.pushAuthKey == null) {
             SharedConfig.pushAuthKey = new byte[256];
@@ -14474,18 +14491,70 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
             }
         }
-        getConnectionsManager().sendRequest(req, (response, error) -> {
-            if (response instanceof TLRPC.TL_boolTrue) {
-                if (BuildVars.LOGS_ENABLED) {
-                    FileLog.d("account " + currentAccount + " registered for push, push type: " + pushType);
-                }
-                getUserConfig().registeredForPush = true;
-                SharedConfig.pushString = regid;
-                SharedConfig.pushType = pushType;
-                getUserConfig().saveConfig(false);
+        getConnectionsManager().sendRequest(req, (response, error) -> AndroidUtilities.runOnUIThread(() -> {
+            if (generation != pushRegistrationGeneration || accountId != getUserConfig().getClientUserId()) {
+                return;
             }
-            AndroidUtilities.runOnUIThread(() -> registeringForPush = false);
+            registeringForPush = false;
+            // A token refresh may have raced this RPC. Never acknowledge or restore an obsolete token.
+            if (pushType != SharedConfig.pushType || !regid.equals(SharedConfig.pushString)) {
+                registerForPush(SharedConfig.pushType, SharedConfig.pushString);
+                return;
+            }
+            boolean accepted = response instanceof TLRPC.TL_boolTrue;
+            pushRegistrationFailed = !accepted;
+            if (!accepted && error != null) {
+                // Keep only symbolic RPC errors. Do not retain response payloads or tokens.
+                pushRegistrationError = error.text != null && error.text.matches("[A-Z][A-Z_0-9]{1,63}")
+                        ? error.text : "RPC " + error.code;
+                if ("APP_PUSH_APIKEY_MISSING".equals(pushRegistrationError)) {
+                    checkPushApplication(generation, accountId);
+                }
+            }
+            getUserConfig().registeredForPush = accepted;
+            getUserConfig().saveConfig(false);
+            if (BuildVars.LOGS_ENABLED) {
+                FileLog.d("Push registration account " + currentAccount + (accepted ? " accepted" : " failed"));
+            }
+            if (accepted) {
+                pushRetryCount = 0;
+            } else if (pushRetryCount < 4 && (error == null || error.code < 0 || error.code >= 500)) {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (generation == pushRegistrationGeneration && accountId == getUserConfig().getClientUserId()
+                            && regid.equals(SharedConfig.pushString) && pushType == SharedConfig.pushType) {
+                        registerForPush(pushType, regid);
+                    }
+                }, 15000L << pushRetryCount++);
+            }
+        }));
+    }
+
+    private void checkPushApplication(int generation, long accountId) {
+        pushAppCheck = PushAppCheck.CHECKING;
+        getConnectionsManager().sendRequest(new TL_account.getAuthorizations(), (result, error) -> {
+            PushAppCheck check = PushAppCheck.UNKNOWN;
+            if (result instanceof TL_account.authorizations) {
+                for (TLRPC.TL_authorization session : ((TL_account.authorizations) result).authorizations) {
+                    if (session.current || (session.flags & 1) != 0) {
+                        if (session.api_id > 0) {
+                            check = session.api_id == BuildVars.APP_ID ? PushAppCheck.MATCH : PushAppCheck.DIFFERENT;
+                        }
+                        break;
+                    }
+                }
+            }
+            final PushAppCheck outcome = check;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (generation == pushRegistrationGeneration && accountId == getUserConfig().getClientUserId()) {
+                    pushAppCheck = outcome;
+                }
+            });
         });
+        AndroidUtilities.runOnUIThread(() -> {
+            if (generation == pushRegistrationGeneration && pushAppCheck == PushAppCheck.CHECKING) {
+                pushAppCheck = PushAppCheck.UNKNOWN;
+            }
+        }, 15000);
     }
 
     public void loadCurrentState() {

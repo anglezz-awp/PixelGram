@@ -239,6 +239,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
+                updateAvatarHide();
                 super.dispatchDraw(canvas);
                 if (org.pixelgram.PixelGramConfig.yougramSnowfall && !animatorSearchPageVisible.getValue()) {
                     drawYougramHeaderSnow(canvas);
@@ -263,7 +264,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         leftButtonIsBack = true; // the view may be rebuilt (theme, language): checkUi_menuItems swaps it to QR again
         simpleActionBar.setTitle(getString(R.string.Settings));
-        simpleActionBar.setRoundedSettingsHeader(true);
+        simpleActionBar.setRoundedSettingsHeader(!org.pixelgram.PixelGramConfig.classicTelegramSettings);
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -330,7 +331,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
-        listView.setSections(dp(12), dp(26), false);
+        if (org.pixelgram.PixelGramConfig.classicTelegramSettings) listView.setSections();
+        else listView.setSections(dp(12), dp(26), false);
         listView.setSectionsDrawBackground(true);
         contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
@@ -345,6 +347,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
             }
 
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    snapAvatarHide();
+                }
+            }
         });
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
@@ -584,7 +592,20 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateActionBarVisible(false, true);
     }
     private void updateActionBarVisible(boolean force, boolean animated) {
-        final boolean visible = true;
+        final boolean visible;
+        if (!org.pixelgram.PixelGramConfig.classicTelegramSettings) {
+            visible = true;
+        } else if (searchItem.isSearchFieldVisible2()) {
+            visible = true;
+        } else if (listView.getChildCount() > 0) {
+            final View firstChild = listView.getChildAt(0);
+            visible = (
+                listView.getChildAdapterPosition(firstChild) > 0 ||
+                firstChild.getY() + firstChild.getHeight() < simpleActionBar.getHeight()
+            );
+        } else {
+            visible = false;
+        }
         if (actionBarVisible == visible && !force) return;
 
         actionBarVisible = visible;
@@ -629,9 +650,107 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (avatarGooey == null || avatarContainer == null) {
             return;
         }
-        avatarGooey.setVisibility(View.GONE);
-        avatarContainer.setVisibility(View.GONE);
-        if (cameraButton != null) cameraButton.setVisibility(View.GONE);
+        if (!org.pixelgram.PixelGramConfig.classicTelegramSettings) {
+            avatarGooey.setVisibility(View.GONE);
+            avatarContainer.setVisibility(View.GONE);
+            if (cameraButton != null) {
+                cameraButton.setVisibility(View.GONE);
+            }
+            return;
+        }
+        boolean inSearch = (searchItem != null && searchItem.isSearchFieldVisible2()) || animatorSearchPageVisible.getValue();
+        if (inSearch) {
+            avatarGooey.setVisibility(View.GONE);
+            avatarContainer.setVisibility(View.GONE);
+            if (cameraButton != null) {
+                cameraButton.setVisibility(View.GONE);
+            }
+            return;
+        }
+        if (avatarGooey.getVisibility() != View.VISIBLE) {
+            avatarGooey.setVisibility(View.VISIBLE);
+        }
+        if (avatarContainer.getVisibility() != View.VISIBLE) {
+            avatarContainer.setVisibility(View.VISIBLE);
+        }
+        if (cameraButton != null && cameraButton.getVisibility() != View.VISIBLE) {
+            cameraButton.setVisibility(View.VISIBLE);
+        }
+        if (avatarGooey.getWidth() == 0 || avatarTouchView.getHeight() == 0 || !avatarTouchView.isAttachedToWindow()) {
+            return;
+        }
+        float y = avatarTouchView.getHeight() / 2f;
+        float alpha = 1f;
+        View view = avatarTouchView;
+        while (view != null && view != fragmentView && view.getParent() instanceof View) {
+            y += view.getY();
+            alpha *= view.getAlpha();
+            view = (View) view.getParent();
+        }
+        if (view != fragmentView || !avatarTouchView.isAttachedToWindow() || avatarTouchView.getHeight() == 0) {
+            if (avatarHideShown != 0) {
+                avatarHideShown = 0;
+                avatarGooey.setHideProgress(1f);
+                cameraButton.setAlpha(0f);
+            }
+            return;
+        }
+        // the center of the avatar: with the list at its top, and in the cutout
+        final float shownY = y - getListItemTop(topView) + listView.getPaddingTop();
+        final float hiddenY = avatarGooey.getHiddenAvatarCenterY(-dp(16));
+        // the avatar goes with the list, it must not run into the name below it
+        final float shown = MathUtils.clamp((y - hiddenY) / Math.max(1, shownY - hiddenY), 0f, 1f);
+        final float centerY = Math.max(y, hiddenY);
+        avatarListY = y;
+        avatarShownY = shownY;
+        avatarHiddenY = hiddenY;
+
+        final float size = dp(90);
+        final float scale = AndroidUtilities.lerp(dp(avatarGooey.getHiddenAvatarSizeDp()), size, shown) / size * avatarTouchView.getScaleX();
+        final float translationX = avatarGooey.getWidth() / 2f - size * scale / 2f;
+        if (centerY == avatarHideCenterY && scale == avatarHideScale && shown == avatarHideShown && alpha == avatarGooey.getAlpha() && translationX == avatarContainer.getTranslationX()) {
+            return; // called on each draw: no invalidation without changes
+        }
+        avatarHideCenterY = centerY;
+        avatarHideScale = scale;
+        avatarHideShown = shown;
+        avatarGooey.setAlpha(alpha);
+        avatarContainer.setScaleX(scale);
+        avatarContainer.setScaleY(scale);
+        avatarContainer.setTranslationX(translationX);
+        avatarContainer.setTranslationY(centerY - size * scale / 2f);
+        cameraButton.setAlpha(alpha * MathUtils.clamp(AndroidUtilities.ilerp(shown, 0.75f, 1f), 0f, 1f));
+        cameraButton.setScaleX(scale);
+        cameraButton.setScaleY(scale);
+        cameraButton.setTranslationX(translationX + dp(60) * scale);
+        cameraButton.setTranslationY(centerY - size * scale / 2f + dp(60) * scale);
+        avatarGooey.setHideProgress(1f - shown);
+    }
+
+    private float avatarHideCenterY, avatarHideScale, avatarHideShown = -1;
+    /** The center of the avatar in the list, at the top of the list and in the cutout, from the last update. */
+    private float avatarListY, avatarShownY, avatarHiddenY;
+
+    /** The list does not stop with the avatar half hidden: it scrolls on to the shown or the hidden avatar. */
+    private void snapAvatarHide() {
+        if (avatarGooey == null || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
+            return;
+        }
+        if (avatarHideShown >= 0.5f) {
+            listView.smoothScrollBy(0, (int) -(avatarShownY - avatarListY), CubicBezierInterpolator.EASE_OUT_QUINT);
+        } else {
+            listView.smoothScrollBy(0, (int) Math.ceil(avatarListY - avatarHiddenY), CubicBezierInterpolator.EASE_OUT_QUINT);
+        }
+    }
+
+    /** Top of the list item holding {@code view}, in the list. */
+    private float getListItemTop(View view) {
+        float top = 0;
+        while (view != null && view != listView && view.getParent() instanceof View) {
+            top += view.getY();
+            view = (View) view.getParent();
+        }
+        return top;
     }
 
     private void updateActionBarFadeHeight(int insetTop) {
@@ -672,9 +791,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return 0;
         });
 
-        items.add(UItem.asSpace(dp(66)));
-        items.add(UItem.asCustomShadow(9001, getYougramHeroView()));
-        items.add(UItem.asShadow(null));
+        final boolean classic = org.pixelgram.PixelGramConfig.classicTelegramSettings;
+        if (classic) {
+            items.add(UItem.asCustomShadow(topView, 200 - 12));
+        } else {
+            items.add(UItem.asSpace(dp(66)));
+            items.add(UItem.asCustomShadow(9001, getYougramHeroView()));
+            items.add(UItem.asShadow(null));
+        }
 
         final Set<String> suggestions = getMessagesController().pendingSuggestions;
         if (suggestions.contains("PREMIUM_GRACE")) {
@@ -716,6 +840,14 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
+        if (classic && accountNumbers.size() > 0) {
+            items.add(UItem.asHeader(getString(R.string.SettingsAccounts)));
+            for (int i = 0; i < accountNumbers.size(); ++i) {
+                items.add(AccountCell.Factory.of(i, accountNumbers.get(i)));
+            }
+            items.add(UItem.asShadow(null));
+        }
+
         final boolean walletAbove = getConnectionsManager().getCurrentTime() - 1791538462 < 4 * 7 * 24 * 60 * 60;
         if (walletAbove && getMessagesController().config.walletAvailable.get()) {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
@@ -729,7 +861,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         final int ygSlate = mono ? monoBg : roles.secondaryContainer;
         final boolean useSingleTone = mono;
 
-        {
+        if (classic) {
+            items.add(SettingCell.Factory.of(99, ygBlue, ygBlue, R.drawable.msg_customize, "PixelGram", ru ? "Настройки мода" : "Mod settings"));
+        } else {
             items.add(SettingCell.Factory.of(99, ygBlue, ygBlue, R.drawable.msg_customize,
                     "PixelGram", ru ? "Настройки мода" : "Mod settings",
                     ru ? "Открыть" : "Open"));
@@ -1245,7 +1379,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            titleView.setTypeface(AndroidUtilities.bold());
+            if (!org.pixelgram.PixelGramConfig.classicTelegramSettings) titleView.setTypeface(AndroidUtilities.bold());
             textLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
 
             subtitleView = new TextView(context);
@@ -1295,7 +1429,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             iconBackground.setColor(iconColorTop, iconColorBottom);
             iconView.setImageResource(icon);
-            boolean yougram = hasBackground;
+            boolean yougram = !org.pixelgram.PixelGramConfig.classicTelegramSettings && hasBackground;
             int targetBox = dp(yougram ? 38 : 28);
             ViewGroup.LayoutParams lp = iconLayout.getLayoutParams();
             if (lp != null && (lp.width != targetBox || lp.height != targetBox)) {
@@ -1336,7 +1470,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? 72 : 56), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : org.pixelgram.PixelGramConfig.classicTelegramSettings ? (twoLines ? 60 : 50) : (twoLines ? 72 : 56)), MeasureSpec.EXACTLY)
             );
         }
 
@@ -1368,6 +1502,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 AndroidUtilities.rectTmp.set(getBounds());
                 matrix.reset();
                 matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
+                if (org.pixelgram.PixelGramConfig.classicTelegramSettings) {
+                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
+                    return;
+                }
                 org.pixelgram.ui.AvatarShapeHelper.drawScallopedBadge(canvas,
                         AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY(),
                         Math.min(AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height()) * 0.53f, 9, paint);
@@ -1709,7 +1847,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         final boolean searchOpen = simpleActionBar.isSearchFieldVisible();
-        final boolean showSettingsTitle = !searchOpen;
+        final boolean showSettingsTitle = !org.pixelgram.PixelGramConfig.classicTelegramSettings && !searchOpen;
         simpleActionBar.setLeftAlignTitle(showSettingsTitle);
         simpleActionBar.getBackButton().setVisibility(showSettingsTitle ? View.GONE : View.VISIBLE);
         // the main tab has no back: the left button is the QR code, turning into back while the search is open

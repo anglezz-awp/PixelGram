@@ -44,19 +44,21 @@ public class NotificationsService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        ensureForeground();
         ApplicationLoader.postInitApplication();
     }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        ensureForeground();
+        if (!MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", false) || !ensureForeground()) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         return START_STICKY;
     }
 
-    private void ensureForeground() {
+    private boolean ensureForeground() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            return;
+            return true;
         }
         try {
             PixelGramConfig.load();
@@ -93,10 +95,12 @@ public class NotificationsService extends Service {
                     .setContentIntent(pi);
 
             Notification notification = builder.build();
-            int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0;
+            int type = Build.VERSION.SDK_INT >= 34 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE : 0;
             ServiceCompat.startForeground(this, FOREGROUND_ID, notification, type);
-        } catch (Throwable e) {
+            return true;
+        } catch (RuntimeException e) {
             FileLog.e(e);
+            return false;
         }
     }
 
@@ -104,7 +108,7 @@ public class NotificationsService extends Service {
         if (ctx == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         try {
             SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-            if (preferences.getBoolean("pushService", true)) {
+            if (preferences.getBoolean("pushService", false)) {
                 Intent intent = new Intent(ctx, NotificationsService.class);
                 ContextCompat.startForegroundService(ctx, intent);
             }
@@ -142,14 +146,4 @@ public class NotificationsService extends Service {
         return null;
     }
 
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        if (preferences.getBoolean("pushService", true)) {
-            Intent intent = new Intent("org.telegram.start");
-            intent.setPackage(getPackageName());
-            sendBroadcast(intent);
-        }
-    }
 }

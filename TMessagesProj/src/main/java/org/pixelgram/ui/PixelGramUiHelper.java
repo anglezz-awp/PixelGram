@@ -311,7 +311,9 @@ public final class PixelGramUiHelper {
         }
         canvas.restore();
         if (host != null && (chat || PixelGramConfig.yougramSnowfall)) {
-            host.postInvalidateDelayed(32);
+            // Schedule on the display's next frame instead of a fixed 32 ms timer.
+            // The old delayed invalidation visibly stepped on 60/90 Hz screens.
+            host.postInvalidateOnAnimation();
         }
     }
 

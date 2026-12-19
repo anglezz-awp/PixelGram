@@ -15351,6 +15351,16 @@ public class ChatActivityEnterView extends FrameLayout implements
         return messageEditText.getText();
     }
 
+    public void restoreEditingText(CharSequence text) {
+        if (editingMessageObject == null) return;
+        // Entering edit mode normally posts the original text until the keyboard opens.
+        if (setTextFieldRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(setTextFieldRunnable);
+            setTextFieldRunnable = null;
+        }
+        setFieldText(text, true, true);
+    }
+
     public CharSequence getDraftMessage() {
         if (editingMessageObject != null) {
             return TextUtils.isEmpty(draftMessage) ? null : draftMessage;

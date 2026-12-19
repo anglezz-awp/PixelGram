@@ -78,7 +78,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
     private int m3HeaderRow;
     private int darkModeRow;
-    private int designRow, systemColorRow;
+    private int designRow, settingsLayoutRow, systemColorRow;
     private int m3EnableRow;
     private int m3VariantRow;
     private int m3ContrastRow;
@@ -166,6 +166,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         m3HeaderRow = rowCount++;
         darkModeRow = rowCount++;
         designRow = rowCount++;
+        settingsLayoutRow = rowCount++;
         m3EnableRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
         m3VariantRow = rowCount++;
         m3ContrastRow = rowCount++;
@@ -268,6 +269,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         if (position == darkModeRow) {
             title = ru ? "Тёмный режим" : "Dark Mode";
             desc = ru ? "Переключает светлую и тёмную тему оформления приложения (отключая системное авто-переключение)." : "Toggles light and dark theme.";
+        } else if (position == settingsLayoutRow) {
+            title = ru ? "Вид настроек" : "Settings layout";
+            desc = ru ? "Меняет главную вкладку настроек Telegram. Выберите обычный список или карточки PixelGram." : "Choose the standard list or PixelGram cards for the main Telegram Settings tab.";
         } else if (position == designRow) {
             title = ru ? "Дизайн" : "Design";
             desc = ru ? "Обычный дизайн сохраняет эффекты Telegram. Полный Material Design использует однотонный фон, скруглённые сообщения и непрозрачные панели без стекла. При возврате восстановятся прежние настройки."
@@ -395,7 +399,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
         wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
-        if (position != designRow && position != systemColorRow) {
+        if (position != designRow && position != settingsLayoutRow && position != systemColorRow) {
             View previewGraphic = new CustomSettingPreviewView(act, position, ru);
             wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 148, 0, 0, 0, 12));
         }
@@ -783,6 +787,15 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             }
             PixelGramUiHelper.animateSwitch(view, targetDark);
             AndroidUtilities.runOnUIThread(this::syncThemeUi, 120);
+        } else if (position == settingsLayoutRow) {
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(), ru ? "Вид настроек" : "Settings layout",
+                    new String[]{"Telegram", "PixelGram"}, PixelGramConfig.classicTelegramSettings ? 0 : 1, index -> {
+                        if (PixelGramConfig.classicTelegramSettings == (index == 0)) return;
+                        PixelGramConfig.classicTelegramSettings = index == 0;
+                        PixelGramConfig.save();
+                        syncThemeUi();
+                        if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
+                    });
         } else if (position == designRow) {
             String[] options = ru ? new String[]{"Обычный дизайн", "Полный Material Design"}
                     : new String[]{"Regular design", "Full Material Design"};
@@ -2152,6 +2165,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == m3ContrastRow) {
                     String c = String.format(Locale.US, "%.1f", PixelGramConfig.m3ContrastLevel);
                     cell.setTextAndValue(ru ? "Контрастность M3" : "M3 Contrast", c, div);
+                } else if (position == settingsLayoutRow) {
+                    cell.setTextAndValue(ru ? "Вид настроек" : "Settings layout",
+                            PixelGramConfig.classicTelegramSettings ? "Telegram" : "PixelGram", div);
                 } else if (position == designRow) {
                     cell.setTextAndValue(ru ? "Дизайн" : "Design", PixelGramConfig.fullMaterialDesign
                             ? (ru ? "Полный Material Design" : "Full Material Design")

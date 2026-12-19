@@ -147,6 +147,7 @@ public class NotificationsController extends BaseController implements Notificat
     public boolean showBadgeMessages;
 
     private Runnable notificationDelayRunnable;
+    private long notificationDueAt;
     private PowerManager.WakeLock notificationDelayWakelock;
 
     private long lastSoundPlay;
@@ -255,6 +256,7 @@ public class NotificationsController extends BaseController implements Notificat
         }
 
         notificationDelayRunnable = () -> {
+            notificationDueAt = 0;
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("delay reached");
             }
@@ -263,7 +265,7 @@ public class NotificationsController extends BaseController implements Notificat
                 delayedPushMessages.clear();
             }
             try {
-                if (notificationDelayWakelock.isHeld()) {
+                if (notificationDelayWakelock != null && notificationDelayWakelock.isHeld()) {
                     notificationDelayWakelock.release();
                 }
             } catch (Exception e) {
@@ -478,7 +480,7 @@ public class NotificationsController extends BaseController implements Notificat
             notifyCheck = false;
             lastBadgeCount = 0;
             try {
-                if (notificationDelayWakelock.isHeld()) {
+                if (notificationDelayWakelock != null && notificationDelayWakelock.isHeld()) {
                     notificationDelayWakelock.release();
                 }
             } catch (Exception e) {
@@ -3481,9 +3483,18 @@ public class NotificationsController extends BaseController implements Notificat
             if (BuildVars.LOGS_ENABLED) {
                 FileLog.d("delay notification start, onlineReason = " + onlineReason);
             }
-            notificationDelayWakelock.acquire(10000);
+            // Bound batching to the first message even when new updates keep arriving.
+            long delay = onlineReason ? 3000 : 350;
+            long dueAt = SystemClock.uptimeMillis() + delay;
+            if (notificationDueAt != 0 && notificationDueAt <= dueAt) {
+                return;
+            }
+            if (notificationDelayWakelock != null) {
+                notificationDelayWakelock.acquire(10000);
+            }
             notificationsQueue.cancelRunnable(notificationDelayRunnable);
-            notificationsQueue.postRunnable(notificationDelayRunnable, (onlineReason ? 3 * 1000 : 1000));
+            notificationDueAt = dueAt;
+            notificationsQueue.postRunnable(notificationDelayRunnable, delay);
         } catch (Exception e) {
             FileLog.e(e);
             showOrUpdateNotification(notifyCheck);

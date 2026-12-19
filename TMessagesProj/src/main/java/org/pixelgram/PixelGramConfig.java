@@ -76,6 +76,7 @@ public final class PixelGramConfig {
 
     // Material You, Shapes, Transparency & Custom UI
     public static int uiInterfaceStyle = 0; // 0=Pixel, 1=Yougram
+    public static boolean classicTelegramSettings = true;
     // Layout is global. Pixel and Yougram keep their own saved palette and background.
     public static volatile boolean fullMaterialDesign;
     public static boolean usesMaterialColors() { return fullMaterialDesign || m3Enabled; }
@@ -525,6 +526,7 @@ public final class PixelGramConfig {
         confirmRound = p.getBoolean("confirmRound", false);
 
         fullMaterialDesign = p.getBoolean("fullMaterialDesign", false);
+        classicTelegramSettings = p.getBoolean("classicTelegramSettings", true);
         uiInterfaceStyle = (p.getInt("uiInterfaceStyle", 0) == 1) ? 1 : 0;
         liquidGlassEnabled = false;
         StyleProfile defPixel = createDefaultProfile(0);
@@ -675,6 +677,7 @@ public final class PixelGramConfig {
                 .putBoolean("confirmVoice", confirmVoice)
                 .putBoolean("confirmRound", confirmRound)
                 .putBoolean("fullMaterialDesign", fullMaterialDesign)
+                .putBoolean("classicTelegramSettings", classicTelegramSettings)
                 .putInt("uiInterfaceStyle", uiInterfaceStyle)
                 .putBoolean("liquidGlassEnabled", liquidGlassEnabled)
                 .putInt("pixelHapticMode", pixelHapticMode)
@@ -853,6 +856,7 @@ public final class PixelGramConfig {
         copyProfile(defYougram, yougramProfile);
 
         fullMaterialDesign = false;
+        classicTelegramSettings = true;
         chatSnowfall = false;
         chatBgMode = 0;
         uiInterfaceStyle = 0;
@@ -970,6 +974,7 @@ public final class PixelGramConfig {
             root.put("linkGuard", linkGuard);
 
             JSONObject visual = new JSONObject();
+            visual.put("classicTelegramSettings", classicTelegramSettings);
             visual.put("fullMaterialDesign", fullMaterialDesign);
             visual.put("uiInterfaceStyle", uiInterfaceStyle);
             visual.put("liquidGlassEnabled", liquidGlassEnabled);
@@ -1107,6 +1112,7 @@ public final class PixelGramConfig {
             }
             JSONObject visual = root.optJSONObject("visual");
             if (visual != null) {
+                classicTelegramSettings = visual.optBoolean("classicTelegramSettings", classicTelegramSettings);
                 fullMaterialDesign = visual.optBoolean("fullMaterialDesign", fullMaterialDesign);
                 uiInterfaceStyle = Math.max(0, Math.min(1, visual.optInt("uiInterfaceStyle", uiInterfaceStyle)));
                 liquidGlassEnabled = false;

@@ -274,12 +274,65 @@ public class PixelGramSettingsActivity extends BaseFragment {
         return position == spyRow || position == configsRow;
     }
 
+    private String notificationStatus(boolean ru) {
+        android.app.Activity activity = getParentActivity();
+        if (activity != null && !androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
+            return ru ? "Отключены в Android" : "Disabled in Android";
+        }
+        String status = org.telegram.messenger.SharedConfig.pushStringStatus;
+        if ("__NO_GOOGLE_PLAY_SERVICES__".equals(status)) {
+            return ru ? "Нет Google Play Services" : "No Google Play services";
+        }
+        if ("__FIREBASE_FAILED__".equals(status)) {
+            return ru ? "Ошибка Firebase" : "Firebase error";
+        }
+        if (getMessagesController().pushRegistrationFailed) {
+            switch (getMessagesController().pushAppCheck) {
+                case CHECKING: return ru ? "Проверка сеанса…" : "Checking session…";
+                case DIFFERENT: return ru ? "Другой API ID сеанса" : "Different session API ID";
+                case MATCH: return ru ? "Telegram не видит ключ FCM" : "FCM key unavailable to Telegram";
+                default: return ru ? "Ошибка регистрации в Telegram" : "Telegram registration failed";
+            }
+        }
+        if (getUserConfig().registeredForPush && !getMessagesController().registeringForPush
+                && android.text.TextUtils.isEmpty(status)
+                && !android.text.TextUtils.isEmpty(org.telegram.messenger.SharedConfig.pushString)) {
+            return ru ? "Push зарегистрирован" : "Push registered";
+        }
+        return ru ? "Регистрация push…" : "Registering push…";
+    }
+
+    private String notificationDetails(boolean ru) {
+        String status = notificationStatus(ru);
+        String error = getMessagesController().pushRegistrationError;
+        if (error == null) {
+            return status + "\n\n" + (ru
+                    ? "Для push через Firebase постоянное уведомление не требуется. Если push не работает, можно включить резервную службу."
+                    : "Firebase push works without a persistent notification. Enable the backup service if push is unavailable.");
+        }
+        String details = status + "\n" + error;
+        switch (getMessagesController().pushAppCheck) {
+            case DIFFERENT:
+                return details + "\n\n" + (ru
+                        ? "Telegram связывает этот сеанс с прежним приложением. Для проверки добавьте другой аккаунт в обновлённую версию. Выходить из текущего аккаунта не нужно."
+                        : "Telegram links this session to a different app. Try adding another account in the updated version without signing out.");
+            case MATCH:
+                return details + "\n\n" + (ru
+                        ? "API ID сеанса совпадает. Сервер Telegram пока не видит ключ FCM приложения. Повторите регистрацию позже."
+                        : "The session API ID matches. Telegram cannot find the app’s FCM key yet. Retry later.");
+            case UNKNOWN:
+                return details + "\n\n" + (ru ? "Не удалось сверить API ID сеанса." : "Could not verify the session API ID.");
+            default:
+                return details;
+        }
+    }
+
     private void showNotificationsControlDialog() {
         android.app.Activity act = getParentActivity();
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
         android.content.SharedPreferences prefs = org.telegram.messenger.MessagesController.getGlobalNotificationsSettings();
-        boolean pushOn = prefs.getBoolean("pushService", true);
+        boolean pushOn = prefs.getBoolean("pushService", false);
 
         android.widget.LinearLayout box = new android.widget.LinearLayout(act);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -289,26 +342,23 @@ public class PixelGramSettingsActivity extends BaseFragment {
         android.widget.TextView infoTv = new android.widget.TextView(act);
         infoTv.setTextSize(13.5f);
         infoTv.setTextColor(PixelGramUiHelper.getRoles().onSurfaceVariant);
-        infoTv.setText(ru
-                ? "«Скрыть Ожидание уведомлений» отключает висящую службу в шторке. Чтобы сообщения при этом приходили быстро, оставьте «Фоновое соединение» включённым и отключите ограничение батареи для PixelGram."
-                : "\"Hide Waiting for notifications\" stops the persistent keep-alive shade card. Keep Background Connection enabled and battery optimization unrestricted for fast delivery.");
+        infoTv.setText(notificationDetails(ru));
         infoTv.setPadding(0, 0, 0, AndroidUtilities.dp(10));
         box.addView(infoTv);
 
         final org.telegram.ui.ActionBar.AlertDialog[] dlgRef = new org.telegram.ui.ActionBar.AlertDialog[1];
-        boolean batOk = PixelGramUiHelper.isIgnoringBatteryOptimizations(act);
         String[] opts = ru
                 ? new String[]{
-                (pushOn ? "Скрыть «Ожидание уведомлений» (сейчас Вкл)" : "Показывать «Ожидание уведомлений» (сейчас Выкл)"),
+                pushOn ? "Отключить резервную службу" : "Включить резервную службу",
                 "Настройки уведомлений Telegram",
                 "Каналы уведомлений Android",
-                batOk ? "Оптимизация батареи: Не ограничено ✓" : "Отключить оптимизацию батареи (рекомендуется)"
+                "Повторить регистрацию push"
         }
                 : new String[]{
-                (pushOn ? "Hide \"Waiting for notifications\" (currently On)" : "Show \"Waiting for notifications\" (currently Off)"),
-                "Telegram Notification Settings",
-                "Android Notification Channels",
-                batOk ? "Battery optimization: Unrestricted ✓" : "Disable battery optimization (recommended)"
+                pushOn ? "Disable backup service" : "Enable backup service",
+                "Telegram notification settings",
+                "Android notification channels",
+                "Retry push registration"
         };
 
         M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
@@ -318,12 +368,12 @@ public class PixelGramSettingsActivity extends BaseFragment {
             btn.setText(opts[i]);
             btn.setTextSize(14.5f);
             btn.setSingleLine(false);
-            btn.setTextColor(which == 3 && !batOk ? roles.onPrimaryContainer : roles.onSurface);
+            btn.setTextColor(which == 3 ? roles.onPrimaryContainer : roles.onSurface);
             int hPad = AndroidUtilities.dp(14);
             int vPad = AndroidUtilities.dp(12);
             btn.setPadding(hPad, vPad, hPad, vPad);
             android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(which == 3 && !batOk ? roles.primaryContainer : roles.surfaceContainerHigh);
+            bg.setColor(which == 3 ? roles.primaryContainer : roles.surfaceContainerHigh);
             bg.setCornerRadius(AndroidUtilities.dp(12));
             btn.setBackground(bg);
             PixelMotion.attachPressSpring(btn);
@@ -331,8 +381,8 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 String eTitle = opts[which];
                 String eDesc;
                 if (which == 0) {
-                    eDesc = ru ? "Скрывает постоянное уведомление «Ожидание уведомлений» в шторке. При наличии Google Play Services или отключённой оптимизации батареи сообщения продолжат приходить."
-                               : "Hides the persistent Keep-Alive notification in the shade.";
+                    eDesc = ru ? "Резервная служба оставляет постоянное уведомление и помогает поддерживать фоновое соединение."
+                               : "The backup service shows a persistent notification to help maintain a background connection.";
                 } else if (which == 1) {
                     eDesc = ru ? "Открывает стандартные настройки уведомлений для личных чатов, групп, каналов и фонового соединения."
                                : "Opens standard Telegram notification settings.";
@@ -340,8 +390,8 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     eDesc = ru ? "Открывает системные каналы уведомлений Android — там можно свернуть канал или настроить звук."
                                : "Opens Android system notification channels.";
                 } else {
-                    eDesc = ru ? "Отключает системное энергосбережение для PixelGram, чтобы фоновое соединение не засыпало и уведомления приходили мгновенно."
-                               : "Disables battery optimization so background connection stays instant.";
+                    eDesc = ru ? "Запрашивает токен Firebase и повторно регистрирует его в Telegram."
+                               : "Requests a Firebase token and registers it with Telegram again.";
                 }
                 PixelGramUiHelper.showCustomExplainDialog(act, eTitle, eDesc, (c, after, l, t, rX, b, r2, p, tp, rect) -> {
                     float midX = (l + rX) / 2f;
@@ -352,7 +402,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     tp.setTextSize(AndroidUtilities.dp(10.5f));
                     tp.setColor(after ? r2.onPrimaryContainer : r2.onSurfaceVariant);
                     if (which == 0) {
-                        c.drawText(after ? (ru ? "Шторка чистая ✓" : "Clean shade ✓") : (ru ? "🔔 Ожидание..." : "🔔 Waiting..."), midX, midY + AndroidUtilities.dp(4), tp);
+                        c.drawText(after ? (ru ? "Резервная служба" : "Backup service") : "Push", midX, midY + AndroidUtilities.dp(4), tp);
                     } else if (which == 3) {
                         c.drawText(after ? (ru ? "⚡ 0–1 сек ✓" : "⚡ Instant ✓") : (ru ? "⏱ Сон 10–20с" : "⏱ Doze 10–20s"), midX, midY + AndroidUtilities.dp(4), tp);
                     } else {
@@ -366,12 +416,11 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 if (dlgRef[0] != null) dlgRef[0].dismiss();
                 if (which == 0) {
                     boolean next = !pushOn;
-                    prefs.edit().putBoolean("pushService", next).putBoolean("pushConnection", true).apply();
-                    org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).setPushConnectionEnabled(true);
+                    prefs.edit().putBoolean("pushService", next).apply();
                     org.telegram.messenger.ApplicationLoader.startPushService();
                     PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
                             ru ? "Уведомления и Push-служба" : "Notifications & Push",
-                            next ? (ru ? "Служба Вкл" : "Push On") : (ru ? "Служба Выкл" : "Push Off"), true);
+                            notificationStatus(ru), true);
                 } else if (which == 1) {
                     presentFragment(new org.telegram.ui.NotificationsSettingsActivity());
                 } else if (which == 2) {
@@ -389,7 +438,20 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     } catch (Throwable ignored) {
                     }
                 } else {
-                    PixelGramUiHelper.showBatteryOptimizationDialog(act);
+                    org.telegram.messenger.PushListenerController.IPushListenerServiceProvider provider =
+                            org.telegram.messenger.ApplicationLoader.getPushProvider();
+                    if (provider.hasServices()) {
+                        provider.onRequestPushToken();
+                        android.widget.Toast.makeText(act, ru ? "Запрошена регистрация push" : "Push registration requested",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    } else {
+                        android.widget.Toast.makeText(act, notificationStatus(ru), android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (listAdapter != null && getParentActivity() != null) {
+                            listAdapter.notifyItemChanged(notificationsRow);
+                        }
+                    }, 2500);
                 }
             });
             android.widget.LinearLayout.LayoutParams blp = LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT);
@@ -402,6 +464,18 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 .setView(box)
                 .setNegativeButton(org.telegram.messenger.LocaleController.getString(R.string.Cancel), null)
                 .show();
+        infoTv.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!infoTv.isAttachedToWindow() || getParentActivity() == null) return;
+                String details = notificationDetails(ru);
+                if (!android.text.TextUtils.equals(details, infoTv.getText())) {
+                    infoTv.setText(details);
+                    if (listAdapter != null) listAdapter.notifyItemChanged(notificationsRow);
+                }
+                infoTv.postDelayed(this, 1000);
+            }
+        }, 1000);
     }
 
     private void showEasterEggVideo() {
@@ -635,9 +709,8 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     cell.setTextAndValue(ru ? "Расшифровка входящих ГС" : "Transcribe Incoming Voice",
                             ready ? (ru ? "Без Premium" : "Ready (Free)") : (ru ? "Скачать язык" : "Setup language"), div);
                 } else if (position == notificationsRow) {
-                    boolean pushOn = org.telegram.messenger.MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", true);
                     cell.setTextAndValue(ru ? "Уведомления и Push-служба" : "Notifications & Push",
-                            pushOn ? (ru ? "Служба Вкл" : "Push On") : (ru ? "Служба Выкл" : "Push Off"), div);
+                            notificationStatus(ru), div);
                 } else if (position == otherSettingsRow) {
                     cell.setTextAndValue(ru ? "Прочее" : "Other",
                             ru ? "Чаты, камера, звонки" : "Chats, camera, calls", div);

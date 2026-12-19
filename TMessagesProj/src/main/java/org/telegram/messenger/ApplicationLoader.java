@@ -409,7 +409,7 @@ public class ApplicationLoader extends Application {
 
     public static void startPushService() {
         SharedPreferences preferences = MessagesController.getGlobalNotificationsSettings();
-        boolean enabled = preferences.getBoolean("pushService", true);
+        boolean enabled = preferences.getBoolean("pushService", false);
         if (enabled) {
             try {
                 Intent intent = new Intent(applicationContext, NotificationsService.class);
@@ -418,8 +418,8 @@ public class ApplicationLoader extends Application {
                 } else {
                     applicationContext.startService(intent);
                 }
-            } catch (Throwable ignore) {
-
+            } catch (RuntimeException error) {
+                FileLog.e(error);
             }
         } else {
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
@@ -484,9 +484,33 @@ public class ApplicationLoader extends Application {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     if (networkCallback == null) {
                         networkCallback = new ConnectivityManager.NetworkCallback() {
+                            private Network current;
+                            private boolean offline;
+                            private final Runnable recover = () -> {
+                                if (!isNetworkOnline()) return;
+                                for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                    if (!UserConfig.getInstance(a).isClientActivated()) continue;
+                                    ConnectionsManager manager = ConnectionsManager.getInstance(a);
+                                    manager.checkConnection();
+                                    if (mainInterfacePaused && manager.isPushConnectionEnabled()) {
+                                        manager.resumeNetworkMaybe();
+                                        MessagesController.getInstance(a).getDifference();
+                                    }
+                                }
+                            };
+
                             @Override
                             public void onAvailable(@NonNull Network network) {
+                                boolean restored = offline || (current != null && !network.equals(current));
+                                current = network;
+                                offline = false;
                                 lastKnownNetworkType = -1;
+                                currentNetworkInfo = null;
+                                Utilities.stageQueue.cancelRunnable(recover);
+                                if (restored) {
+                                    // Coalesce rapid handovers and let Android finish selecting routes.
+                                    Utilities.stageQueue.postRunnable(recover, 1000);
+                                }
                                 Utilities.stageQueue.postRunnable(() -> {
                                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
                                         if (UserConfig.getInstance(a).isClientActivated()) {
@@ -503,7 +527,19 @@ public class ApplicationLoader extends Application {
 
                             @Override
                             public void onLost(@NonNull Network network) {
+                                if (!network.equals(current)) return;
+                                current = null;
+                                offline = true;
+                                currentNetworkInfo = null;
                                 lastKnownNetworkType = -1;
+                                Utilities.stageQueue.cancelRunnable(recover);
+                                Utilities.stageQueue.postRunnable(() -> {
+                                    for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                                        if (UserConfig.getInstance(a).isClientActivated()) {
+                                            ConnectionsManager.getInstance(a).checkConnection();
+                                        }
+                                    }
+                                });
                             }
                         };
                         connectivityManager.registerDefaultNetworkCallback(networkCallback);

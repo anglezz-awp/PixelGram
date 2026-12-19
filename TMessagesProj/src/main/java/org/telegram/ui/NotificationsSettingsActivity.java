@@ -570,9 +570,9 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 title = getString("PinnedMessages", R.string.PinnedMessages);
                 desc = ru ? "Уведомлять о закреплённых сообщениях в чатах и группах." : "Notify about pinned messages.";
             } else if (position == notificationsServiceRow) {
-                title = ru ? "Уведомление ожидания" : "Keep-Alive Notification";
-                desc = ru ? "Висящее уведомление «PixelGram — Ожидание уведомлений». Нужна только если без неё пуши не доходят (нет Google Play Services)."
-                          : "Persistent \"Waiting for notifications\" notification. Needed only on devices without Google Play Services.";
+                title = ru ? "Резервная служба" : "Backup notification service";
+                desc = ru ? "Для устройств без рабочих push-уведомлений. Оставляет постоянное уведомление в шторке."
+                          : "For devices without working push notifications. Shows a persistent notification.";
             } else if (position == notificationsServiceConnectionRow) {
                 title = getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection);
                 desc = getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo);
@@ -833,7 +833,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 getNotificationsController().updateBadge();
             } else if (position == notificationsServiceConnectionRow) {
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
-                enabled = preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get());
+                enabled = preferences.getBoolean("pushConnection", true);
                 SharedPreferences.Editor editor = preferences.edit();
                 editor.putBoolean("pushConnection", !enabled);
                 editor.commit();
@@ -862,7 +862,7 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                 }
             } else if (position == notificationsServiceRow) {
                 SharedPreferences globalPrefs = MessagesController.getGlobalNotificationsSettings();
-                enabled = globalPrefs.getBoolean("pushService", getMessagesController().config.keepAliveService.get());
+                enabled = globalPrefs.getBoolean("pushService", false);
                 globalPrefs.edit().putBoolean("pushService", !enabled).commit();
                 SharedPreferences preferences = MessagesController.getNotificationsSettings(currentAccount);
                 preferences.edit().putBoolean("pushService", !enabled).commit();
@@ -1130,13 +1130,13 @@ public class NotificationsSettingsActivity extends BaseFragment implements Notif
                         checkCell.setTextAndCheck("Android Auto", preferences.getBoolean("EnableAutoNotifications", false), true);
                     } else if (position == notificationsServiceRow) {
                         boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
-                        boolean keepAlive = MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", getMessagesController().config.keepAliveService.get());
+                        boolean keepAlive = MessagesController.getGlobalNotificationsSettings().getBoolean("pushService", false);
                         checkCell.setTextAndValueAndCheck(
-                                ru ? "Уведомление ожидания" : getString("NotificationsService", R.string.NotificationsService),
-                                ru ? "Показывать висящее уведомление «Ожидание уведомлений» (зажмите для подробностей)" : getString("NotificationsServiceInfo", R.string.NotificationsServiceInfo),
+                                ru ? "Резервная служба" : "Backup notification service",
+                                ru ? "Постоянное уведомление для устройств без push" : "Persistent notification for devices without push",
                                 keepAlive, true, true);
                     } else if (position == notificationsServiceConnectionRow) {
-                        checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", getMessagesController().config.backgroundConnection.get()), true, true);
+                        checkCell.setTextAndValueAndCheck(getString("NotificationsServiceConnection", R.string.NotificationsServiceConnection), getString("NotificationsServiceConnectionInfo", R.string.NotificationsServiceConnectionInfo), preferences.getBoolean("pushConnection", true), true, true);
                     } else if (position == badgeNumberShowRow) {
                         checkCell.setTextAndCheck(getString("BadgeNumberShow", R.string.BadgeNumberShow), getNotificationsController().showBadgeNumber, true);
                     } else if (position == badgeNumberMutedRow) {

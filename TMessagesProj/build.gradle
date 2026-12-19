@@ -159,6 +159,18 @@ android {
     defaultConfig {
         minSdk 23
 
+        // Use the Telegram application linked to this build's FCM project.
+        def credentials = new Properties()
+        def credentialsFile = new File(System.getProperty("user.home"), ".pixelgram/telegram.properties")
+        if (credentialsFile.isFile()) {
+            credentialsFile.withInputStream { credentials.load(it) }
+            if (!(credentials.apiId ==~ /[1-9][0-9]{0,9}/) || !(credentials.apiHash ==~ /[a-fA-F0-9]{32}/)) {
+                throw new GradleException("Invalid Telegram application settings in ~/.pixelgram/telegram.properties")
+            }
+        }
+        buildConfigField "int", "PIXELGRAM_API_ID", credentials.getProperty("apiId", "0")
+        buildConfigField "String", "PIXELGRAM_API_HASH", '"' + credentials.getProperty("apiHash", "") + '"'
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         multiDexEnabled true

@@ -171,3 +171,13 @@ telegramApp {
 }
 
 apply plugin: 'com.google.gms.google-services'
+// Only the Android client configuration belongs in an APK. Server credentials stay on my.telegram.org.
+def pixelGramFirebase = new File(System.getProperty("user.home"), ".pixelgram/google-services.json")
+if (pixelGramFirebase.isFile()) {
+    // The Google plugin sets the default inputs when it registers each variant.
+    afterEvaluate {
+        tasks.withType(com.google.gms.googleservices.GoogleServicesTask).configureEach {
+            googleServicesJsonFiles.set([pixelGramFirebase])
+        }
+    }
+}
