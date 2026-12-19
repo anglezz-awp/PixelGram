@@ -98,7 +98,17 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
         adjustPanLayoutHelper = createAdjustPanLayoutHelper();
     }
 
+    protected boolean supportsChatSnow() { return false; }
+
     private class BackgroundView extends View {
+        @Override
+        public void draw(Canvas canvas) {
+            super.draw(canvas);
+            if (!skipBackgroundDrawing && PixelGramConfig.chatSnowfall && supportsChatSnow()) {
+                org.pixelgram.ui.PixelGramUiHelper.drawSnow(this, canvas, getWidth(), getHeight(), Theme.isCurrentThemeDark(), true);
+            }
+        }
+
         public BackgroundView(Context context) {
             super(context);
         }
@@ -673,6 +683,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
             && ((MotionBackgroundDrawable) backgroundDrawable).isStatic()
             && parallaxEffect == null
             && oldBackgroundDrawable == null
+            && !(PixelGramConfig.chatSnowfall && supportsChatSnow())
             && snowflakesEffect == null;
         final int type = cache ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE;
         if (backgroundView.getLayerType() != type) {
@@ -810,7 +821,7 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
     private void checkSnowflake(Canvas canvas) {
-        if (backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
+        if (!(PixelGramConfig.chatSnowfall && supportsChatSnow()) && backgroundView != null && Theme.canStartHolidayAnimation() && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BACKGROUND)) {
             if (snowflakesEffect == null) {
                 snowflakesEffect = new SnowflakesEffect(1);
                 snowflakesEffect.setForcedColor(0xFFFFFFFF);

@@ -476,11 +476,15 @@ public class PixelGramSettingsActivity extends BaseFragment {
 
             M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
             int margin = AndroidUtilities.dp(Math.max(4, PixelGramConfig.uiCardMarginDp));
-            float radius = AndroidUtilities.dp(Math.max(10, Math.min(32, PixelGramConfig.uiCardRadiusDp)));
+            float radius = PixelGramConfig.fullMaterialDesign ? AndroidUtilities.dp(24) : AndroidUtilities.dp(Math.max(10, Math.min(32, PixelGramConfig.uiCardRadiusDp)));
             rect.set(margin, AndroidUtilities.dp(8), w - margin, h);
 
-            paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
-                    roles.primaryContainer, roles.surfaceContainerHigh, Shader.TileMode.CLAMP));
+            if (PixelGramConfig.fullMaterialDesign) {
+                paint.setColor(roles.primaryContainer);
+            } else {
+                paint.setShader(new LinearGradient(rect.left, rect.top, rect.right, rect.bottom,
+                        roles.primaryContainer, roles.surfaceContainerHigh, Shader.TileMode.CLAMP));
+            }
             canvas.drawRoundRect(rect, radius, radius, paint);
             paint.setShader(null);
 
@@ -504,7 +508,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
             String[] pills = new String[]{
                     WsProxyServer.isRunning() ? "Прокси Вкл" : (WsProxyServer.isPausedByVpn() ? "Пауза VPN" : "Прокси Выкл"),
                     PixelGramConfig.saveSecretMedia ? "TTL Архив" : "TTL Выкл",
-                    PixelGramConfig.m3Enabled ? "Material You" : "Classic UI"
+                    PixelGramConfig.fullMaterialDesign ? "Material 3" : PixelGramConfig.m3Enabled ? "Material You" : "Classic UI"
             };
             float px = margin + AndroidUtilities.dp(18);
             float py = AndroidUtilities.dp(78);
@@ -516,7 +520,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 float pw = tw + AndroidUtilities.dp(18);
                 if (px + pw > w - margin - AndroidUtilities.dp(12)) break;
                 rect.set(px, py, px + pw, py + ph);
-                paint.setColor((roles.surface & 0x00FFFFFF) | 0xBB000000);
+                paint.setColor(PixelGramConfig.fullMaterialDesign ? roles.surface : (roles.surface & 0x00FFFFFF) | 0xBB000000);
                 canvas.drawRoundRect(rect, ph * 0.5f, ph * 0.5f, paint);
                 textPaint.setColor(roles.onSurface);
                 canvas.drawText(p, px + AndroidUtilities.dp(9), py + AndroidUtilities.dp(16), textPaint);

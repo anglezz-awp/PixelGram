@@ -137,6 +137,13 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     private int titleColor, subtitleColor, itemsColor, itemsActionModeColor, itemsBackgroundColor, itemsActionModeBackgroundColor;
     private boolean hasCustomTitleColor, hasCustomSubtitleColor, hasCustomItemsColor, hasCustomItemsActionModeColor, hasCustomItemsBackgroundColor, hasCustomItemsActionModeBackgroundColor;
 
+    private boolean roundedSettingsHeader;
+
+    public void setRoundedSettingsHeader(boolean enabled) {
+        roundedSettingsHeader = enabled;
+        invalidate();
+    }
+
     public void setLeftAlignTitle(boolean leftAlign) {
         if (titleLayout != null) {
             titleLayout.setLeftAlign(leftAlign);
@@ -513,6 +520,22 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         animationsAllowed = attached;
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            // The profile draws its own expanding header and does not clip child canvases.
+            if (titlesAlpha > 0f) {
+                if (roundedSettingsHeader) {
+                    int color = getThemedColor(Theme.key_windowBackgroundWhite);
+                    canvas.drawRect(0, 0, getWidth(), getHeight(), Theme.fillingPaint(getThemedColor(Theme.key_windowBackgroundGray)));
+                    canvas.drawRoundRect(0, -dp(24), getWidth(), getHeight(), dp(24), dp(24),
+                            Theme.fillingPaint(Theme.multAlpha(color, titlesAlpha)));
+                } else {
+                    canvas.drawRect(0, 0, getWidth(), getHeight(),
+                            Theme.fillingPaint(Theme.multAlpha(getThemedColor(Theme.key_actionBarDefault), titlesAlpha)));
+                }
+            }
+            super.dispatchDraw(canvas);
+            return;
+        }
 
         final int p = dp(6);
 

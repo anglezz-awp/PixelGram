@@ -252,8 +252,8 @@ public class PixelGramSpyActivity extends BaseFragment {
             title = ru ? "Сохранять дату чтения" : "Save message read date";
             desc = ru ? "Запоминает время прочтения сообщений и показывает его при нажатии на сообщение." : "Saves read timestamps shown on message tap.";
         } else if (position == saveOnlineTimeRow) {
-            title = ru ? "Записывать последний онлайн" : "Log contact last seen time";
-            desc = ru ? "Фиксирует время последнего входа и выхода контактов, даже если статус скрыт." : "Logs when contacts come online and go offline.";
+            title = ru ? "История статусов контактов" : "Contact status history";
+            desc = ru ? "Запоминает обновления статуса, которые Telegram передал приложению. Если точное время скрыто настройками приватности, восстановить его нельзя." : "Stores status updates delivered by Telegram. Exact times hidden by privacy settings cannot be recovered.";
         } else if (position == openActivityLogsRow) {
             title = ru ? "Журнал активности" : "Activity Logs";
             desc = ru ? "Открывает историю зафиксированных входов в сеть и прочтений." : "Opens logged online and read activity.";
@@ -698,7 +698,7 @@ public class PixelGramSpyActivity extends BaseFragment {
 
         CheckBox cbLogs = new CheckBox(act);
         cbLogs.setTextColor(textColor);
-        cbLogs.setText(ru ? "Журнал прочтений и сети" : "Read & online activity log");
+        cbLogs.setText(ru ? "История активности" : "Read & online activity log");
         cbLogs.setChecked((PixelGramConfig.spyAutoCleanMask & GhostStore.CLEAN_MASK_ACTIVITY) != 0);
         box.addView(cbLogs);
 
@@ -948,7 +948,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 } else if (position == saveReadTimeRow) {
                     tc.setTextAndCheck(ru ? "Сохранять дату чтения" : "Save message read date", PixelGramConfig.saveReadHistoryTime, true);
                 } else if (position == saveOnlineTimeRow) {
-                    tc.setTextAndCheck(ru ? "Записывать последний онлайн" : "Log contact last seen time", PixelGramConfig.saveLastSeenHistory, true);
+                    tc.setTextAndCheck(ru ? "История статусов контактов" : "Contact status history", PixelGramConfig.saveLastSeenHistory, true);
                 }
             } else if (type == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
@@ -981,7 +981,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                     sc.setTextAndValue(ru ? "Архив исчезающих медиа" : "Secret Media Archive",
                             dbStats[2] + (ru ? " сохр." : " saved"), false);
                 } else if (position == openActivityLogsRow) {
-                    sc.setTextAndValue(ru ? "Журнал прочтений и сети" : "Read & Online Log",
+                    sc.setTextAndValue(ru ? "История активности" : "Activity History",
                             ru ? "Открыть" : "Open", false);
                 } else if (position == dbStatsRow) {
                     sc.setTextAndValue(ru ? "Статистика шпиона" : "Spy Stats", formatStatsText(ru), true);

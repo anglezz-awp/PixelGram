@@ -60,6 +60,9 @@ public class BlurredBackgroundProviderImpl {
     public static BlurredBackgroundProvider topPanelTabs(Theme.ResourcesProvider resourcesProvider) {
         return new BlurredBackgroundProviderBuilder(resourcesProvider)
             .setBackgroundColor((r, isDark) -> {
+                if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+                    return Theme.getColor(Theme.key_windowBackgroundGray, r);
+                }
                 final float alpha = org.pixelgram.PixelGramConfig.getGlassAlpha();
                 final int colorBg = Theme.getColor(Theme.key_windowBackgroundWhite, r);
                 final int colorTarget = Theme.getColor(Theme.key_glass_targetMainTopPanel, r);
@@ -234,6 +237,9 @@ public class BlurredBackgroundProviderImpl {
                 }
             }
                 .setBackgroundColor((r, isDark) -> {
+                    if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+                        return Theme.getColor(Theme.key_chat_topPanelBackground, r);
+                    }
                     final float alpha = org.pixelgram.PixelGramConfig.getGlassAlpha();
                     if (!checkBlurEnabled(resourcesProvider) || alpha >= 0.99f) {
                         return ColorUtils.setAlphaComponent(Theme.getColor(isDark ?

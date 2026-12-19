@@ -94,6 +94,9 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
     private int transitionThumbX;
     private int separatorsCount;
     private int lineWidthDp = 3;
+    private boolean materialWaveform;
+    private byte[] waveformBytes;
+    private long waveformSeed;
 
     private boolean twoSided;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -198,6 +201,66 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         if (hoverDrawable != null) {
             Theme.setSelectorDrawableColor(hoverDrawable, ColorUtils.setAlphaComponent(outer, 40), true);
         }
+    }
+
+    public void setMaterialWaveform(boolean enabled) {
+        materialWaveform = enabled;
+        invalidate();
+    }
+
+    public void setWaveform(byte[] waveform, long seed) {
+        waveformBytes = waveform;
+        waveformSeed = seed;
+        invalidate();
+    }
+
+    private float waveformAmplitude(int index, int count) {
+        if (waveformBytes != null && waveformBytes.length > 0) {
+            int samples = waveformBytes.length * 8 / 5;
+            if (samples > 0) {
+                int sample = Math.min(samples - 1, (int) (index * (samples / (float) Math.max(1, count))));
+                int bit = sample * 5;
+                int byteIndex = bit >> 3;
+                int bitOffset = bit & 7;
+                int bitsHere = Math.min(5, 8 - bitOffset);
+                int value = (waveformBytes[byteIndex] >> bitOffset) & ((1 << bitsHere) - 1);
+                int remaining = 5 - bitsHere;
+                if (remaining > 0 && byteIndex + 1 < waveformBytes.length) {
+                    value = (value << remaining) | (waveformBytes[byteIndex + 1] & ((1 << remaining) - 1));
+                }
+                return Math.max(0.10f, Math.min(1f, value / 31f));
+            }
+        }
+        float phase = (float) ((waveformSeed & 0x7fffffffL) % 997L) * 0.013f;
+        float x = index / (float) Math.max(1, count);
+        float env = 0.24f + 0.76f * (float) Math.abs(Math.sin(x * 12.7f + phase) * Math.cos(x * 28.3f + phase * .37f));
+        float variation = .82f + .18f * (float) Math.abs(Math.sin(index * 2.17f + phase));
+        return Math.max(.12f, Math.min(1f, env * variation));
+    }
+
+    private void drawMaterialWaveform(Canvas canvas, float left, float right, float centerY, float progress) {
+        final float step = AndroidUtilities.dp(3.2f);
+        final float barWidth = AndroidUtilities.dp(2f);
+        final float maxHeight = Math.min(AndroidUtilities.dp(17f), getMeasuredHeight() * .42f);
+        final int count = Math.max(1, (int) ((right - left) / step));
+        final float playedX = left + (right - left) * Math.max(0f, Math.min(1f, progress));
+        for (int i = 0; i < count; i++) {
+            float cx = left + (i + .5f) * (right - left) / count;
+            float amp = waveformAmplitude(i, count);
+            float h = AndroidUtilities.dp(3f) + amp * maxHeight;
+            rect.set(cx - barWidth / 2f, centerY - h / 2f, cx + barWidth / 2f, centerY + h / 2f);
+            if (cx <= playedX) {
+                outerPaint1.setColor(getThemedColor(Theme.key_player_progress));
+            } else if (cx <= left + (right - left) * bufferedProgress) {
+                outerPaint1.setColor(getThemedColor(Theme.key_player_progressCachedBackground));
+            } else {
+                outerPaint1.setColor(getThemedColor(Theme.key_player_progressBackground));
+            }
+            canvas.drawRoundRect(rect, barWidth, barWidth, outerPaint1);
+        }
+        float dotRadius = AndroidUtilities.dp(3f);
+        outerPaint1.setColor(getThemedColor(Theme.key_player_buttonActive));
+        canvas.drawCircle(playedX, centerY, dotRadius, outerPaint1);
     }
 
     public void setTwoSided(boolean value) {
@@ -468,11 +531,23 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
         float centerY = getMeasuredHeight() / 2f;
         float left = selectorWidth / 2f, right = getMeasuredWidth() - selectorWidth / 2;
-        float top = centerY - AndroidUtilities.dp(lineWidthDp) / 2f, bottom = centerY + AndroidUtilities.dp(lineWidthDp) / 2f;
+        boolean material = android.os.Build.VERSION.SDK_INT >= 26 && org.pixelgram.PixelGramConfig.fullMaterialDesign && !twoSided && lineWidthDp == 3 && (timestamps == null || timestamps.isEmpty());
+        boolean drawWaveform = materialWaveform && org.pixelgram.PixelGramConfig.fullMaterialDesign && !twoSided;
+        float halfTrack = AndroidUtilities.dp(material ? 8 : lineWidthDp) / 2f;
+        float top = centerY - halfTrack, bottom = centerY + halfTrack;
+        if (material) {
+            canvas.save();
+            float gap = AndroidUtilities.dp(6);
+            canvas.clipOutRect(left + thumbX - gap, top, left + thumbX + gap, bottom);
+        }
 
-        rect.set(left, top, right, bottom);
-        drawProgressBar(canvas, rect, innerPaint1);
-        if (bufferedProgress > 0) {
+        if (drawWaveform) {
+            drawMaterialWaveform(canvas, left, right, centerY, getProgress());
+        } else {
+            rect.set(left, top, right, bottom);
+            drawProgressBar(canvas, rect, innerPaint1);
+        }
+        if (bufferedProgress > 0 && !drawWaveform) {
             innerPaint1.setColor(getThemedColor(Theme.key_player_progressCachedBackground));
             rect.set(left, top, selectorWidth / 2f + bufferedProgress * (getMeasuredWidth() - selectorWidth), bottom);
             drawProgressBar(canvas, rect, innerPaint1);
@@ -484,7 +559,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             } else {
                 canvas.drawRect(thumbX + selectorWidth / 2, getMeasuredHeight() / 2 - AndroidUtilities.dp(1), getMeasuredWidth() / 2, getMeasuredHeight() / 2 + AndroidUtilities.dp(1), outerPaint1);
             }
-        } else {
+        } else if (!drawWaveform) {
             if (minProgress >= 0) {
                 rect.set(left + minProgress * (right - left), top, left + thumbX, bottom);
                 drawProgressBar(canvas, rect, outerPaint1);
@@ -499,6 +574,7 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             }
         }
 
+        if (material) canvas.restore();
         if (hoverDrawable != null) {
             int dx = thumbX + selectorWidth / 2 - AndroidUtilities.dp(16);
             int dy = y + thumbSize / 2 - AndroidUtilities.dp(16);
@@ -535,14 +611,19 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             }
         }
 
-        if (transitionProgress < 1f) {
+        if (material) {
+            float x = left + thumbX;
+            float w = AndroidUtilities.dp(pressed ? 1 : 2);
+            float h = Math.min(AndroidUtilities.dp(20), centerY);
+            canvas.drawRoundRect(x - w, centerY - h, x + w, centerY + h, w, w, outerPaint1);
+        } else if (transitionProgress < 1f) {
             final float oldCircleProgress = 1f - Easings.easeInQuad.getInterpolation(Math.min(1f, transitionProgress * 3f));
             final float newCircleProgress = Easings.easeOutQuad.getInterpolation(transitionProgress);
             if (oldCircleProgress > 0f) {
                 canvas.drawCircle(transitionThumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius * oldCircleProgress, outerPaint1);
             }
             canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius * newCircleProgress, outerPaint1);
-        } else {
+        } else if (!drawWaveform) {
             canvas.drawCircle(thumbX + selectorWidth / 2, y + thumbSize / 2, currentRadius, outerPaint1);
         }
 

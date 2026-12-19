@@ -76,6 +76,12 @@ public final class PixelGramConfig {
 
     // Material You, Shapes, Transparency & Custom UI
     public static int uiInterfaceStyle = 0; // 0=Pixel, 1=Yougram
+    // Layout is global. Pixel and Yougram keep their own saved palette and background.
+    public static volatile boolean fullMaterialDesign;
+    public static boolean usesMaterialColors() { return fullMaterialDesign || m3Enabled; }
+    public static boolean useSystemColor() {
+        return usesMaterialColors() && m3UseSystemAccent && android.os.Build.VERSION.SDK_INT >= 31;
+    }
     public static boolean liquidGlassEnabled = false;
     public static boolean m3Enabled = true;
     public static boolean m3UseSystemAccent = false;
@@ -87,7 +93,7 @@ public final class PixelGramConfig {
     public static int avatarCornerRadius = 50;
 
     // Pixel Aesthetics, Haptics, Sounds & Motion
-    public static int uiCardRadiusDp = 24;
+    public static int uiCardRadiusDp = org.pixelgram.ui.M3Tokens.CORNER_MEDIUM;
     public static int uiCardMarginDp = 12;
     public static int uiCardGapDp = 2;
     public static boolean uiCompactRows = false;
@@ -95,6 +101,7 @@ public final class PixelGramConfig {
     public static boolean yougramChatGrid = false;
     public static boolean yougramSnowfall = false;
     public static boolean snowEverywhere = false;
+    public static boolean chatSnowfall;
     public static int pixelHapticMode = 0; // 0=Crisp, 1=Soft, 2=Off
     public static boolean pixelRecordHaptics = true;
     public static boolean pixelSoundsEnabled = true;
@@ -268,7 +275,7 @@ public final class PixelGramConfig {
         sp.m3ContrastLevel = 0.0f;
         sp.uiTransparency = 28;
         sp.avatarCornerRadius = 50;
-        sp.uiCardRadiusDp = 24;
+        sp.uiCardRadiusDp = org.pixelgram.ui.M3Tokens.CORNER_MEDIUM;
         sp.uiCardMarginDp = 12;
         sp.uiCardGapDp = 2;
         sp.uiCompactRows = false;
@@ -355,7 +362,7 @@ public final class PixelGramConfig {
 
     private static void loadProfileFromPrefs(SharedPreferences p, String prefix, StyleProfile sp, StyleProfile def) {
         sp.m3Enabled = p.getBoolean(prefix + "m3Enabled", def.m3Enabled);
-        sp.m3UseSystemAccent = false;
+        sp.m3UseSystemAccent = p.getBoolean(prefix + "m3UseSystemAccent", def.m3UseSystemAccent);
         sp.m3SeedColor = p.getInt(prefix + "m3SeedColor", def.m3SeedColor);
         sp.m3Variant = p.getInt(prefix + "m3Variant", def.m3Variant);
         sp.m3ContrastLevel = p.getFloat(prefix + "m3ContrastLevel", def.m3ContrastLevel);
@@ -414,6 +421,7 @@ public final class PixelGramConfig {
     }
 
     public static float getGlassAlpha() {
+        if (fullMaterialDesign) return 1f;
         int t = Math.max(0, Math.min(100, uiTransparency));
         return 1.0f - (t / 100.0f) * 0.74f;
     }
@@ -516,6 +524,7 @@ public final class PixelGramConfig {
         confirmVoice = p.getBoolean("confirmVoice", false);
         confirmRound = p.getBoolean("confirmRound", false);
 
+        fullMaterialDesign = p.getBoolean("fullMaterialDesign", false);
         uiInterfaceStyle = (p.getInt("uiInterfaceStyle", 0) == 1) ? 1 : 0;
         liquidGlassEnabled = false;
         StyleProfile defPixel = createDefaultProfile(0);
@@ -547,6 +556,7 @@ public final class PixelGramConfig {
         customCameraEnabled = p.getBoolean("customCameraEnabled", true);
         roundKeepZoom = p.getBoolean("roundKeepZoom", true);
         uiThemedIcon = p.getBoolean("uiThemedIcon", false);
+        chatSnowfall = p.getBoolean("chatSnowfall", false);
         chatBgMode = p.getInt("chatBgMode", yougramChatGrid ? 1 : 0);
         chatBgImagePath = p.getString("chatBgImagePath", "");
         dontRoundNumbers = p.getBoolean("dontRoundNumbers", false);
@@ -664,6 +674,7 @@ public final class PixelGramConfig {
                 .putBoolean("confirmStickers", confirmStickers)
                 .putBoolean("confirmVoice", confirmVoice)
                 .putBoolean("confirmRound", confirmRound)
+                .putBoolean("fullMaterialDesign", fullMaterialDesign)
                 .putInt("uiInterfaceStyle", uiInterfaceStyle)
                 .putBoolean("liquidGlassEnabled", liquidGlassEnabled)
                 .putInt("pixelHapticMode", pixelHapticMode)
@@ -676,6 +687,7 @@ public final class PixelGramConfig {
                 .putBoolean("customCameraEnabled", customCameraEnabled)
                 .putBoolean("roundKeepZoom", roundKeepZoom)
                 .putBoolean("uiThemedIcon", uiThemedIcon)
+                .putBoolean("chatSnowfall", chatSnowfall)
                 .putInt("chatBgMode", chatBgMode)
                 .putString("chatBgImagePath", chatBgImagePath != null ? chatBgImagePath : "")
                 .putBoolean("dontRoundNumbers", dontRoundNumbers)
@@ -840,6 +852,9 @@ public final class PixelGramConfig {
         copyProfile(defPixel, pixelProfile);
         copyProfile(defYougram, yougramProfile);
 
+        fullMaterialDesign = false;
+        chatSnowfall = false;
+        chatBgMode = 0;
         uiInterfaceStyle = 0;
         liquidGlassEnabled = false;
         applyProfileToLive(pixelProfile);
@@ -955,6 +970,7 @@ public final class PixelGramConfig {
             root.put("linkGuard", linkGuard);
 
             JSONObject visual = new JSONObject();
+            visual.put("fullMaterialDesign", fullMaterialDesign);
             visual.put("uiInterfaceStyle", uiInterfaceStyle);
             visual.put("liquidGlassEnabled", liquidGlassEnabled);
             visual.put("m3Enabled", m3Enabled);
@@ -973,6 +989,8 @@ public final class PixelGramConfig {
             visual.put("yougramChatGrid", yougramChatGrid);
             visual.put("yougramSnowfall", yougramSnowfall);
             visual.put("snowEverywhere", snowEverywhere);
+            visual.put("chatSnowfall", chatSnowfall);
+            visual.put("chatBgMode", chatBgMode);
             visual.put("pixelHapticMode", pixelHapticMode);
             visual.put("pixelRecordHaptics", pixelRecordHaptics);
             visual.put("pixelSoundsEnabled", pixelSoundsEnabled);
@@ -1089,7 +1107,8 @@ public final class PixelGramConfig {
             }
             JSONObject visual = root.optJSONObject("visual");
             if (visual != null) {
-                uiInterfaceStyle = Math.max(0, Math.min(3, visual.optInt("uiInterfaceStyle", uiInterfaceStyle)));
+                fullMaterialDesign = visual.optBoolean("fullMaterialDesign", fullMaterialDesign);
+                uiInterfaceStyle = Math.max(0, Math.min(1, visual.optInt("uiInterfaceStyle", uiInterfaceStyle)));
                 liquidGlassEnabled = false;
                 m3Enabled = visual.optBoolean("m3Enabled", m3Enabled);
                 m3UseSystemAccent = visual.optBoolean("m3UseSystemAccent", m3UseSystemAccent);
@@ -1112,6 +1131,10 @@ public final class PixelGramConfig {
                 uiLargePixelHeader = visual.optBoolean("uiLargePixelHeader", uiLargePixelHeader);
                 yougramChatGrid = visual.optBoolean("yougramChatGrid", yougramChatGrid);
                 yougramSnowfall = visual.optBoolean("yougramSnowfall", yougramSnowfall);
+                chatSnowfall = visual.optBoolean("chatSnowfall", chatSnowfall);
+                chatBgMode = Math.max(0, Math.min(8, visual.optInt("chatBgMode", chatBgMode)));
+                if (chatBgMode == 7 && (chatBgImagePath == null || !new java.io.File(chatBgImagePath).isFile())) chatBgMode = 0;
+                yougramChatGrid = chatBgMode == 1;
                 snowEverywhere = visual.optBoolean("snowEverywhere", snowEverywhere);
                 pixelHapticMode = Math.max(0, Math.min(2, visual.optInt("pixelHapticMode", pixelHapticMode)));
                 pixelRecordHaptics = visual.optBoolean("pixelRecordHaptics", pixelRecordHaptics);

@@ -2279,6 +2279,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 }
                                 ((DialogCell) view).startOutAnimation();
                                 parentPage.archivePullViewState = ARCHIVE_ITEM_STATE_SHOWED;
+                                if (action == MotionEvent.ACTION_UP && org.pixelgram.PixelGramConfig.openArchiveOnPullDown
+                                        && !onlySelect && !actionBar.isActionModeShowed(null)) {
+                                    post(() -> {
+                                        int pos = getChildAdapterPosition(view);
+                                        if (pos >= 0 && isAttachedToWindow() && view.getParent() == this
+                                                && parentPage.dialogsAdapter.getItem(pos) instanceof TLRPC.TL_dialogFolder) {
+                                            DialogsActivity.this.onItemClick(view, pos, parentPage.dialogsAdapter, 0, 0);
+                                        }
+                                    });
+                                }
                                 if (AndroidUtilities.isAccessibilityScreenReaderEnabled()) {
                                     AndroidUtilities.makeAccessibilityAnnouncement(LocaleController.getString(R.string.AccDescrArchivedChatsShown));
                                 }

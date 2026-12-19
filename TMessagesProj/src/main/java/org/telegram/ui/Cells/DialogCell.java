@@ -8,6 +8,7 @@
 
 package org.telegram.ui.Cells;
 
+import org.pixelgram.ui.M3Tokens;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.LocaleController.getString;
@@ -1311,24 +1312,24 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
 
         if (useForceThreeLines || SharedConfig.useThreeLinesLayout || true) {
-            Theme.dialogs_namePaint[0].setTextSize(dp(17));
-            Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17));
-            Theme.dialogs_messagePaint[0].setTextSize(dp(16));
-            Theme.dialogs_messagePrintingPaint[0].setTextSize(dp(16));
+            Theme.dialogs_namePaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 17)));
+            Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 17)));
+            Theme.dialogs_messagePaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 16)));
+            Theme.dialogs_messagePrintingPaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 16)));
 
-            Theme.dialogs_namePaint[1].setTextSize(dp(16));
-            Theme.dialogs_nameEncryptedPaint[1].setTextSize(dp(16));
-            Theme.dialogs_messagePaint[1].setTextSize(dp(15));
-            Theme.dialogs_messagePrintingPaint[1].setTextSize(dp(15));
+            Theme.dialogs_namePaint[1].setTextSize(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 16)));
+            Theme.dialogs_nameEncryptedPaint[1].setTextSize(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 16)));
+            Theme.dialogs_messagePaint[1].setTextSize(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 15)));
+            Theme.dialogs_messagePrintingPaint[1].setTextSize(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 15)));
 
             Theme.dialogs_messagePaint[1].setColor(Theme.dialogs_messagePaint[1].linkColor = Theme.getColor(Theme.key_chats_message_threeLines, resourcesProvider));
             paintIndex = 1;
             thumbSize = 18;
         } else {
-            Theme.dialogs_namePaint[0].setTextSize(dp(17));
-            Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(17));
-            Theme.dialogs_messagePaint[0].setTextSize(dp(16));
-            Theme.dialogs_messagePrintingPaint[0].setTextSize(dp(16));
+            Theme.dialogs_namePaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 17)));
+            Theme.dialogs_nameEncryptedPaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 17)));
+            Theme.dialogs_messagePaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 16)));
+            Theme.dialogs_messagePrintingPaint[0].setTextSize(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 16)));
 
             Theme.dialogs_messagePaint[0].setColor(Theme.dialogs_messagePaint[0].linkColor = Theme.getColor(Theme.key_chats_message, resourcesProvider));
             paintIndex = 0;

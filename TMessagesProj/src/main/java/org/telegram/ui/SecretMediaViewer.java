@@ -486,7 +486,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 if (org.pixelgram.PixelGramConfig.saveSecretMedia) {
                     org.pixelgram.ghost.GhostStore.captureSecretMediaAsync(currentAccount, currentMessageObject, null);
                 }
-                if (!(org.pixelgram.PixelGramConfig.saveSecretMedia && org.pixelgram.PixelGramConfig.keepSecretMediaOnExpire)) {
+                if (!org.pixelgram.PixelGramConfig.saveSecretMedia) {
                     if (isVideo && !videoWatchedOneTime) {
                         closeVideoAfterWatch = true;
                     } else {
@@ -523,7 +523,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
                 if (org.pixelgram.PixelGramConfig.saveSecretMedia) {
                     org.pixelgram.ghost.GhostStore.captureSecretMediaAsync(currentAccount, currentMessageObject, null);
                 }
-                if (!(org.pixelgram.PixelGramConfig.saveSecretMedia && org.pixelgram.PixelGramConfig.keepSecretMediaOnExpire)) {
+                if (!org.pixelgram.PixelGramConfig.saveSecretMedia) {
                     if (isVideo && !videoWatchedOneTime) {
                         closeVideoAfterWatch = true;
                     } else {

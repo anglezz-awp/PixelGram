@@ -60,11 +60,11 @@ public final class PixelGramUiHelper {
 
     public static void applyActionBarAndCanvas(ActionBar actionBar, View root) {
         M3SchemeGenerator.Roles roles = getRoles();
-        boolean useClassicLayout = !PixelGramConfig.m3Enabled;
+        boolean useClassicLayout = !PixelGramConfig.usesMaterialColors();
         if (actionBar != null && !useClassicLayout) {
-            actionBar.setBackgroundColor(roles.surface);
-            actionBar.setTitleColor(roles.onSurface);
-            actionBar.setItemsColor(roles.onSurface, false);
+            actionBar.setBackgroundColor(roles.actionBar);
+            actionBar.setTitleColor(roles.onActionBar);
+            actionBar.setItemsColor(roles.onActionBar, false);
         } else if (actionBar != null) {
             actionBar.setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault));
             actionBar.setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle));
@@ -103,22 +103,22 @@ public final class PixelGramUiHelper {
 
     public static void styleCardItem(View view, boolean isFirst, boolean isLast) {
         if (view == null) return;
-        boolean useClassicLayout = !PixelGramConfig.m3Enabled;
+        boolean useClassicLayout = !PixelGramConfig.usesMaterialColors();
         if (useClassicLayout) {
             view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         } else {
             ThemeBind.updateTree(view, false);
             M3SchemeGenerator.Roles roles = getRoles();
-            float large = AndroidUtilities.dp(Math.max(4, Math.min(32, PixelGramConfig.uiCardRadiusDp)));
-            float inner = AndroidUtilities.dp(Math.min(10, Math.max(2, PixelGramConfig.uiCardRadiusDp / 5)));
+            float large = AndroidUtilities.dp(PixelGramConfig.fullMaterialDesign ? 20 : Math.max(4, Math.min(32, PixelGramConfig.uiCardRadiusDp)));
+            float inner = AndroidUtilities.dp(Math.min(4, PixelGramConfig.uiCardRadiusDp));
             float top = isFirst ? large : inner;
             float bottom = isLast ? large : inner;
 
-            float alphaFactor = 1f - (Math.max(0, Math.min(100, PixelGramConfig.uiTransparency)) / 100f) * 0.30f;
+            float alphaFactor = PixelGramConfig.fullMaterialDesign ? 1f : 1f - (Math.max(0, Math.min(100, PixelGramConfig.uiTransparency)) / 100f) * 0.30f;
             int cardBg = Theme.multAlpha(roles.surfaceContainer, alphaFactor);
             GradientDrawable gd = new GradientDrawable();
             gd.setColor(cardBg);
-            if (PixelGramConfig.uiTransparency >= 35) {
+            if (!PixelGramConfig.fullMaterialDesign && PixelGramConfig.uiTransparency >= 35) {
                 int borderColor = Theme.isCurrentThemeDark()
                         ? ((roles.outlineVariant & 0x00FFFFFF) | 0x44000000)
                         : ((roles.outlineVariant & 0x00FFFFFF) | 0x55000000);
@@ -134,6 +134,13 @@ public final class PixelGramUiHelper {
             view.setMinimumHeight(AndroidUtilities.dp(52));
         }
         if (view instanceof TextCheckCell || view instanceof TextSettingsCell) {
+            boolean material = PixelGramConfig.fullMaterialDesign;
+            if (material) view.setMinimumHeight(AndroidUtilities.dp(PixelGramConfig.uiCompactRows ? 50 : 56));
+            if (view instanceof TextCheckCell) {
+                ((TextCheckCell) view).setTwoLineTitle(material);
+            } else {
+                ((TextSettingsCell) view).setTwoLineTitle(material);
+            }
             view.setPadding(view.getPaddingLeft(), 0, view.getPaddingRight(), 0);
         }
 
@@ -189,6 +196,10 @@ public final class PixelGramUiHelper {
     }
 
     public static void showChoiceDialog(Activity activity, String title, String[] items, int selected, IntCallback cb) {
+        showChoiceDialog(activity, title, items, selected, null, cb);
+    }
+
+    public static void showChoiceDialog(Activity activity, String title, String[] items, int selected, View footer, IntCallback cb) {
         if (activity == null || activity.isFinishing()) return;
         PixelHaptics.click(null);
         PixelSoundEngine.playTap();
@@ -196,14 +207,15 @@ public final class PixelGramUiHelper {
         for (int i = 0; i < items.length; i++) {
             display[i] = (i == selected ? "✓  " : "    ") + items[i];
         }
-        new AlertDialog.Builder(activity)
-                .setTitle(title)
+        AlertDialog.Builder choices = new AlertDialog.Builder(activity);
+        if (footer != null) choices.setView(footer);
+        choices.setTitle(title)
                 .setItems(display, (d, which) -> {
                     PixelHaptics.tick(null);
                     PixelSoundEngine.playTap();
                     cb.onSelect(which);
                 })
-                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .setNegativeButton(LocaleController.getString(footer == null ? R.string.Cancel : R.string.Done), null)
                 .show();
     }
 
@@ -235,22 +247,7 @@ public final class PixelGramUiHelper {
                 .show();
     }
 
-    private static Paint headerSnowPaint;
-
-    public static void drawHeaderSnow(Canvas canvas, int width, float maxH, boolean isDark) {
-        drawHeaderSnow(null, canvas, width, maxH, isDark);
-    }
-
-    public static void drawHeaderSnow(View host, Canvas canvas, int width, float maxH, boolean isDark) {
-        if (canvas == null || width <= 0 || maxH <= 0) return;
-        if (headerSnowPaint == null) {
-            headerSnowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            headerSnowPaint.setTextAlign(Paint.Align.CENTER);
-        }
-        long nowMs = android.os.SystemClock.uptimeMillis();
-        float tSec = (nowMs % 600000L) / 1000f;
-        int baseTint = isDark ? 0xFFFFFFFF : 0xFF4B7BEC;
-        final float[][] pts = {
+    private static final float[][] snowPoints = {
                 {0.05f, 0.12f, 1.00f, 0.28f}, {0.13f, 0.45f, 0.75f, 0.34f},
                 {0.22f, 0.24f, 1.08f, 0.24f}, {0.31f, 0.68f, 0.85f, 0.31f},
                 {0.40f, 0.18f, 0.92f, 0.27f}, {0.49f, 0.54f, 0.72f, 0.36f},
@@ -260,18 +257,47 @@ public final class PixelGramUiHelper {
                 {0.45f, 0.88f, 0.90f, 0.29f}, {0.72f, 0.46f, 0.78f, 0.32f},
                 {0.88f, 0.80f, 0.86f, 0.30f}, {0.09f, 0.58f, 0.82f, 0.28f}
         };
+
+    public static float snowFade(float y) {
+        float t = Math.max(0f, Math.min(1f, Math.min(y / 0.1f, (1f - y) / 0.22f)));
+        return t * t * (3f - 2f * t);
+    }
+
+    private static Paint headerSnowPaint;
+
+    public static void drawHeaderSnow(Canvas canvas, int width, float maxH, boolean isDark) {
+        drawHeaderSnow(null, canvas, width, maxH, isDark);
+    }
+
+    public static void drawHeaderSnow(View host, Canvas canvas, int width, float maxH, boolean isDark) {
+        drawSnow(host, canvas, width, maxH, isDark, false);
+    }
+
+    public static void drawSnow(View host, Canvas canvas, int width, float maxH, boolean isDark, boolean chat) {
+        if (canvas == null || width <= 0 || maxH <= 0) return;
+        if (headerSnowPaint == null) {
+            headerSnowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            headerSnowPaint.setTextAlign(Paint.Align.CENTER);
+        }
+        long nowMs = android.os.SystemClock.uptimeMillis();
+        float tSec = (nowMs % 600000L) / 1000f;
+        int baseTint = isDark ? 0xFFFFFFFF : 0xFF4B7BEC;
+        float[][] pts = snowPoints;
         canvas.save();
         canvas.clipRect(0, 0, width, maxH);
-        for (int i = 0; i < pts.length; i++) {
-            float xBase = pts[i][0];
-            float yBase = pts[i][1];
-            float s = pts[i][2];
-            float speed = pts[i][3];
-            float yFrac = (yBase + tSec * speed) % 1.15f;
+        for (int i = 0; i < pts.length * (chat ? 3 : 1); i++) {
+            int k = i % pts.length;
+            float xBase = pts[k][0];
+            float yBase = pts[k][1];
+            float s = pts[k][2];
+            float speed = pts[k][3];
+            float yFrac = (yBase + i * 0.137f + tSec * speed * (chat ? 0.22f : 1f)) % 1.15f;
             float sway = (float) Math.sin(tSec * 1.4f + i * 1.3f) * AndroidUtilities.dp(8f);
-            float px = width * xBase + sway;
+            float px = width * ((xBase + (i / pts.length) * 0.327f) % 1f) + sway;
             float py = maxH * yFrac - AndroidUtilities.dp(6f);
             int alpha = isDark ? (i % 2 == 0 ? 0x9E : 0x6A) : (i % 2 == 0 ? 0x8C : 0x58);
+            alpha = Math.round(alpha * snowFade(py / maxH) * (chat ? 0.66f : 1f));
+            if (alpha == 0) continue;
             headerSnowPaint.setColor((baseTint & 0x00FFFFFF) | (alpha << 24));
             if (i % 3 == 0) {
                 headerSnowPaint.setTextSize(AndroidUtilities.dp(12.5f * s));
@@ -284,8 +310,8 @@ public final class PixelGramUiHelper {
             }
         }
         canvas.restore();
-        if (host != null && PixelGramConfig.yougramSnowfall) {
-            host.postInvalidateOnAnimation();
+        if (host != null && (chat || PixelGramConfig.yougramSnowfall)) {
+            host.postInvalidateDelayed(32);
         }
     }
 

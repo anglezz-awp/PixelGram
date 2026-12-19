@@ -77,6 +77,7 @@ public class ProfileActionsView extends View {
 
     private final Set<Integer> allAvailableActions = new HashSet<>();
 
+    public boolean accountCards;
     public int mode = MODE_MY_PROFILE;
     public static final int MODE_USER = 0;
     public static final int MODE_CHANNEL = 1;
@@ -303,6 +304,11 @@ public class ProfileActionsView extends View {
                 action.rect.width() / 2.0f * (1.0f - action.getScale()),
                 action.rect.height() / 2.0f * (1.0f - action.getScale())
             );
+            if (accountCards) {
+                int fill = Theme.getColor(Theme.key_chat_topPanelBackground);
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, Theme.fillingPaint(Theme.multAlpha(fill, action.getAlpha() * alphaFraction1)));
+                continue;
+            }
             if (glassFactory != null) {
                 drawGlass(canvas, AndroidUtilities.rectTmp, r, action.getAlpha() * alphaFraction1);
                 continue;
@@ -374,7 +380,7 @@ public class ProfileActionsView extends View {
         // over the photo the buttons are the dimmed photo on every Android (see ProfileButtonsGlass): white icons there
         final float useFilledWhiteIcon = !isButtonColorLight ? 1 : MathUtils.clamp((parentExpanded - 0.75f) / 0.25f, 0, 1);
 
-        final int textColor = ColorUtils.blendARGB(Color.BLACK, Color.WHITE, useFilledWhiteIcon);
+        final int textColor = accountCards ? Theme.getColor(Theme.key_windowBackgroundWhiteBlueText) : ColorUtils.blendARGB(Color.BLACK, Color.WHITE, useFilledWhiteIcon);
         if (lastColorFilter == null || lastColorFilterColor != textColor) {
             lastColorFilterColor = textColor;
             lastColorFilter = new PorterDuffColorFilter(textColor, PorterDuff.Mode.SRC_IN);
@@ -469,7 +475,7 @@ public class ProfileActionsView extends View {
     }
 
     public float getRoundRadius() {
-        return dp(16);
+        return dp(accountCards ? 22 : 16);
     }
 
     private Action hit = null;

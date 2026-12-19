@@ -94,7 +94,8 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
         themedSelectorColor = selectorColor;
 
         updateBackground();
-        setPadding(dp(18), 0, dp(18), 0);
+        int sidePadding = dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 16 : 18);
+        setPadding(sidePadding, 0, sidePadding, 0);
 
         imageView = new RLottieImageView(context);
         imageView.setScaleType(ImageView.ScaleType.CENTER);
@@ -138,9 +139,10 @@ public class ActionBarMenuSubItem extends FrameLayout implements Theme.Colorable
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         final int insets = edgeInsetTop + edgeInsetBottom;
-        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight) + insets, View.MeasureSpec.EXACTLY));
+        int rowHeight = org.pixelgram.PixelGramConfig.fullMaterialDesign ? Math.max(48, itemHeight) : itemHeight;
+        super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(rowHeight) + insets, View.MeasureSpec.EXACTLY));
         if (expandIfMultiline && textView.getLayout().getLineCount() > 1) {
-            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(itemHeight + 8) + insets, View.MeasureSpec.EXACTLY));
+            super.onMeasure(widthMeasureSpec, View.MeasureSpec.makeMeasureSpec(dp(rowHeight + 8) + insets, View.MeasureSpec.EXACTLY));
         }
     }
 

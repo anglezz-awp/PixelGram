@@ -43,12 +43,15 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
 
         FrameLayout.LayoutParams lp;
 
+        final boolean material = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        final int fieldHeight = material ? 48 : 36;
+        final int fieldTop = material ? 5 : 11;
         searchBackground = new View(context);
-        searchBackground.setBackgroundDrawable(Theme.createRoundRectDrawable(AndroidUtilities.dp(18), getThemedColor(Theme.key_dialogSearchBackground)));
+        searchBackground.setBackgroundDrawable(Theme.createRoundRectDrawable(AndroidUtilities.dp(fieldHeight / 2), getThemedColor(Theme.key_dialogSearchBackground)));
         if (supportRtl) {
-            lp = LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, 36, Gravity.START | Gravity.TOP, horizontalMargin, 11, horizontalMargin, 0);
+            lp = LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, fieldHeight, Gravity.START | Gravity.TOP, horizontalMargin, fieldTop, horizontalMargin, 0);
         } else {
-            lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 36, Gravity.LEFT | Gravity.TOP, horizontalMargin, 11, horizontalMargin, 0);
+            lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, fieldHeight, Gravity.LEFT | Gravity.TOP, horizontalMargin, fieldTop, horizontalMargin, 0);
         }
         addView(searchBackground, lp);
 
@@ -57,9 +60,9 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
         searchIconImageView.setImageResource(R.drawable.smiles_inputsearch);
         ThemeBind.colorFilter(searchIconImageView, Theme.key_dialogSearchIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         if (supportRtl) {
-            lp = LayoutHelper.createFrameRelatively(36, 36, Gravity.START | Gravity.TOP, horizontalMargin + 2, 11, 0, 0);
+            lp = LayoutHelper.createFrameRelatively(fieldHeight, fieldHeight, Gravity.START | Gravity.TOP, horizontalMargin + 2, fieldTop, 0, 0);
         } else {
-            lp = LayoutHelper.createFrame(36, 36, Gravity.LEFT | Gravity.TOP, horizontalMargin + 2, 11, 0, 0);
+            lp = LayoutHelper.createFrame(fieldHeight, fieldHeight, Gravity.LEFT | Gravity.TOP, horizontalMargin + 2, fieldTop, 0, 0);
         }
         addView(searchIconImageView, lp);
 
@@ -76,9 +79,9 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
         clearSearchImageView.setScaleY(0.1f);
         clearSearchImageView.setAlpha(0.0f);
         if (supportRtl) {
-            lp = LayoutHelper.createFrameRelatively(36, 36, Gravity.END | Gravity.TOP, horizontalMargin, 11, horizontalMargin, 0);
+            lp = LayoutHelper.createFrameRelatively(fieldHeight, fieldHeight, Gravity.END | Gravity.TOP, horizontalMargin, fieldTop, horizontalMargin, 0);
         } else {
-            lp = LayoutHelper.createFrame(36, 36, Gravity.RIGHT | Gravity.TOP, horizontalMargin, 11, horizontalMargin, 0);
+            lp = LayoutHelper.createFrame(fieldHeight, fieldHeight, Gravity.RIGHT | Gravity.TOP, horizontalMargin, fieldTop, horizontalMargin, 0);
         }
         addView(clearSearchImageView, lp);
         clearSearchImageView.setOnClickListener(v -> {
@@ -118,9 +121,9 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
         searchEditText.setCursorSize(AndroidUtilities.dp(20));
         searchEditText.setCursorWidth(1.5f);
         if (supportRtl) {
-            lp = LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, 40, Gravity.START | Gravity.TOP, horizontalMargin + 2 + 38, 9, horizontalMargin + 2 + 30, 0);
+            lp = LayoutHelper.createFrameRelatively(LayoutHelper.MATCH_PARENT, 40, Gravity.START | Gravity.TOP, horizontalMargin + (material ? 50 : 40), 9, horizontalMargin + (material ? 48 : 32), 0);
         } else {
-            lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, horizontalMargin + 2 + 38, 9, horizontalMargin + 2 + 30, 0);
+            lp = LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 40, Gravity.LEFT | Gravity.TOP, horizontalMargin + (material ? 50 : 40), 9, horizontalMargin + (material ? 48 : 32), 0);
         }
         addView(searchEditText, lp);
         searchEditText.addTextChangedListener(new TextWatcher() {

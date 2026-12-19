@@ -1770,6 +1770,12 @@ final class RoundVideoCameraController {
                 CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD
         );
         setContinuousVideoAf(builder, selection.characteristics);
+        if (org.pixelgram.PixelGramConfig.cameraAdvanced) {
+            int[] available = selection.characteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+            int mode = org.pixelgram.PixelGramConfig.cameraStabilization
+                    ? CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON : CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF;
+            if (contains(available, mode)) builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, mode);
+        }
         if (selection.fpsRange != null) {
             builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selection.fpsRange);
             if (logConfiguration) {
@@ -1981,12 +1987,16 @@ final class RoundVideoCameraController {
         previewTimestampNonMonotonic = 0L;
     }
 
+    private static boolean useLogicalZoom() {
+        return !org.pixelgram.PixelGramConfig.cameraAdvanced || org.pixelgram.PixelGramConfig.cameraSeamlessSwitch;
+    }
+
     private void applyZoom(@NonNull CaptureRequest.Builder builder) {
         // Zoom is applied only after dual-active ended, see applyZoomRequest().
         float uiRatio = dualActiveMode ? 1f : clamp(currentZoomRatio, minimumZoomRatio, maximumZoomRatio);
         float relRatio = uiRatio;
         float extraGlZoom = 1f;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && useLogicalZoom()) {
             Range<Float> range = characteristics == null
                     ? null
                     : characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
@@ -2395,6 +2405,7 @@ final class RoundVideoCameraController {
     }
 
     private float readMinimumZoomRatio(@NonNull CameraCharacteristics cameraCharacteristics) {
+        if (!useLogicalZoom()) return 1f;
         float minimum = 1f;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = cameraCharacteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
@@ -2484,6 +2495,7 @@ final class RoundVideoCameraController {
     }
 
     private static float readStaticMinimumZoom(@NonNull CameraCharacteristics characteristics) {
+        if (!useLogicalZoom()) return 1f;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Range<Float> range = characteristics.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
             if (range != null && range.getLower() > 0.25f) return range.getLower();

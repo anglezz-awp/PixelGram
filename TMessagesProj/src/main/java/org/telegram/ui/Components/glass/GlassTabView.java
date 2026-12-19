@@ -56,6 +56,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
     private final TextView textView;
     private final RLottieImageView imageView;
     private BackupImageView backupImageView;
+    private boolean profileAvatar;
     private Theme.ResourcesProvider resourcesProvider;
     private final Paint paintCounterBackground = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final AnimatedTextView.AnimatedTextDrawable counter;
@@ -125,6 +126,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (hasVisualWidth) {
             final float offset = (visualWidth - getMeasuredWidth()) / 2f;
             imageView.setTranslationX(offset);
+            if (profileAvatar) backupImageView.setTranslationX(offset);
             textView.setTranslationX(offset);
         }
     }
@@ -155,8 +157,16 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (selectedFactor > 0 && !skipDrawSelector) {
             final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
 
-            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, 0.09f * alpha));
-            tmpRectF.set(0, 0, viewWidth, getHeight());
+            boolean material = isMainNavTab && org.pixelgram.PixelGramConfig.fullMaterialDesign;
+            paintCounterBackground.setColor(Theme.multAlpha(colorSelected, (material ? 0.16f : 0.09f) * alpha));
+            if (material) {
+                float halfWidth = org.pixelgram.PixelGramConfig.tabViewMode == 2 ? viewWidth / 2f : Math.min(dp(32), viewWidth / 2f);
+                float y = org.pixelgram.PixelGramConfig.tabViewMode == 0 ? dp(16) : getHeight() / 2f;
+                float halfHeight = org.pixelgram.PixelGramConfig.tabViewMode == 1 ? Math.min(dp(19), getHeight() / 2f) : dp(16);
+                tmpRectF.set(viewWidth / 2f - halfWidth, y - halfHeight, viewWidth / 2f + halfWidth, y + halfHeight);
+            } else {
+                tmpRectF.set(0, 0, viewWidth, getHeight());
+            }
             final float r = Math.min(tmpRectF.width(), tmpRectF.height()) / 2f;
             final float s = lerp(0.6f, 1, selectedFactor) * MathUtils.clamp(attachScale, 0, 1);
             canvas.save();
@@ -176,14 +186,14 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             int mode = org.pixelgram.PixelGramConfig.tabViewMode;
             if (mode == 1) {
                 if (textView.getVisibility() != GONE) textView.setVisibility(GONE);
-                if (imageView.getVisibility() != VISIBLE) imageView.setVisibility(VISIBLE);
-                imageView.setTranslationY(dp(6));
+                if (!profileAvatar && imageView.getVisibility() != VISIBLE) imageView.setVisibility(VISIBLE);
+                imageView.setTranslationY((getHeight() - imageView.getHeight()) / 2f - imageView.getTop());
             } else if (mode == 2) {
                 if (imageView.getVisibility() != GONE) imageView.setVisibility(GONE);
                 if (textView.getVisibility() != VISIBLE) textView.setVisibility(VISIBLE);
-                textView.setTranslationY(-dp(11));
+                textView.setTranslationY((getHeight() - textView.getHeight()) / 2f - textView.getTop());
             } else {
-                if (imageView.getVisibility() != VISIBLE) imageView.setVisibility(VISIBLE);
+                if (!profileAvatar && imageView.getVisibility() != VISIBLE) imageView.setVisibility(VISIBLE);
                 if (textView.getVisibility() != VISIBLE) textView.setVisibility(VISIBLE);
                 imageView.setTranslationY(0);
                 textView.setTranslationY(0);
@@ -202,7 +212,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
             canvas.save();
 
             final float gap = dpf2(1.33f);
-            final float cx = viewWidth / 2f + dpf2(11);
+            final float cx = viewWidth / 2f + dpf2(isMainNavTab ? 14 : 11);
             final float cy = dpf2(10);
             final float height = dpf2(16);
             final float width = Math.max(height, counter.getCurrentWidth() + dp(8));
@@ -520,6 +530,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         backupImageView.setForUserOrChat(user, avatarDrawable);
         backupImageView.setRoundRadius(dp(11));
         tab.backupImageView = backupImageView;
+        tab.profileAvatar = true;
 
         tab.addView(backupImageView, LayoutHelper.createFrame(22, 22, Gravity.CENTER_HORIZONTAL | Gravity.TOP, 0, 5, 0, 0));
         tab.colorDefault = Theme.getColor(Theme.key_glass_tabUnselected, resourcesProvider);
@@ -602,6 +613,24 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (isMainNavTab) {
+            float scale = attachScale * (org.pixelgram.PixelGramConfig.tabViewMode == 1 ? 1.24f : 1.10f);
+            imageView.setScaleX(scale);
+            imageView.setScaleY(scale);
+        }
+        if (profileAvatar && isMainNavTab) {
+            int mode = org.pixelgram.PixelGramConfig.tabViewMode;
+            boolean iconsOnly = mode == 1;
+            LayoutParams lp = (LayoutParams) backupImageView.getLayoutParams();
+            int size = dp(iconsOnly ? 34 : 25);
+            if (lp.width != size) {
+                lp.width = lp.height = size;
+                lp.gravity = iconsOnly ? Gravity.CENTER : Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                lp.topMargin = iconsOnly ? 0 : dp(3.5f);
+                backupImageView.setRoundRadius(size / 2);
+            }
+            backupImageView.setVisibility(mode == 2 ? GONE : VISIBLE);
+        }
         if (selfMeasure) {
             final int width = (int) (measureAttachTabWidth()) + additionalWidth;
             super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec);

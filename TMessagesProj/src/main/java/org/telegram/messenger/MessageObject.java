@@ -11993,7 +11993,11 @@ public class MessageObject {
     public boolean canForwardMessage() {
         if (isQuickReply()) return false;
         if (type == TYPE_GIFT_STARS || type == TYPE_GIFT_THEME_UPDATE || type == TYPE_SUGGEST_BIRTHDAY || type == TYPE_GIFT_OFFER || type == TYPE_SHARING_OFFER || type == TYPE_COMMUNITY_CHANGED) return false;
-        return !(messageOwner instanceof TLRPC.TL_message_secret) && !needDrawBluredPreview() && !isLiveLocation() && type != MessageObject.TYPE_PHONE_CALL && !isSponsored() && !messageOwner.noforwards;
+        boolean oneTimeMedia = isSecretMedia() && !(messageOwner instanceof TLRPC.TL_message_secret);
+        boolean protectionBypassed = org.pixelgram.ghost.GhostHelper.bypassNoForwards();
+        return !(messageOwner instanceof TLRPC.TL_message_secret) && (!needDrawBluredPreview() || oneTimeMedia) && !isLiveLocation()
+                && type != MessageObject.TYPE_PHONE_CALL && !isSponsored()
+                && (!messageOwner.noforwards || protectionBypassed || oneTimeMedia);
     }
 
     public boolean canEditMedia() {

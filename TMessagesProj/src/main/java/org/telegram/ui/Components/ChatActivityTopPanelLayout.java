@@ -68,14 +68,14 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
 
         clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
 
-        final float r = Math.min(dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+        final float r = org.pixelgram.PixelGramConfig.fullMaterialDesign ? 0 : Math.min(dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
         clipPath.rewind();
         clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
 
         if (backgroundDrawable != null) {
             backgroundDrawable.setAlpha((int) (bgAlpha * 255));
             backgroundDrawable.setBounds(getPaddingLeft() - dp(7), 0, getMeasuredWidth() - getPaddingRight() + dp(7), getPaddingTop() + getPaddingBottom() + (int) bgHeight);
-            backgroundDrawable.setRadius(Math.min(dp(18), bgHeight / 2));
+            backgroundDrawable.setRadius(r);
         }
     }
 
@@ -159,6 +159,7 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
                 continue;
             }
 
+            if (org.pixelgram.PixelGramConfig.fullMaterialDesign) continue;
             final int wasAlpha = Theme.dividerPaint.getAlpha();
             Theme.dividerPaint.setAlpha((int) (wasAlpha * alpha));
             final float offsetL = getPaddingLeft() + dp(16) * (1f - alpha);
@@ -168,6 +169,19 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
         }
 
         super.dispatchDraw(canvas);
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
+            int divider = Theme.multAlpha(Theme.getColor(Theme.key_divider), getMetadata().getTotalVisibility());
+            for (int i = 0; i < getEntriesCount(); i++) {
+                ListAnimator.Entry<AnimatedLinearLayout.Holder> entry = getEntry(i);
+                float y = Math.round(getPaddingTop() + entry.getRectF().top);
+                if (y > clipRectF.top && y < clipRectF.bottom && entry.getVisibility() > 0) {
+                    canvas.drawRect(clipRectF.left, y, clipRectF.right, y + 1,
+                            Theme.fillingPaint(Theme.multAlpha(divider, entry.getVisibility())));
+                }
+            }
+            canvas.drawRect(clipRectF.left, clipRectF.top, clipRectF.right, clipRectF.top + 1, Theme.fillingPaint(divider));
+            canvas.drawRect(clipRectF.left, clipRectF.bottom - 1, clipRectF.right, clipRectF.bottom, Theme.fillingPaint(divider));
+        }
         canvas.restore();
     }
 }

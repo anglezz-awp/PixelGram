@@ -108,7 +108,7 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         emptyView.setTextSize(15);
         emptyView.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
         M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
-        emptyView.setTextColor(PixelGramConfig.m3Enabled ? roles.onSurfaceVariant : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+        emptyView.setTextColor(PixelGramConfig.usesMaterialColors() ? roles.onSurfaceVariant : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
         emptyView.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
         ((FrameLayout) fragmentView).addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -287,11 +287,11 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
                 }
             } else {
                 thumb.setImageResource(R.drawable.msg_gallery);
-                thumb.setColorFilter(PixelGramConfig.m3Enabled ? roles.primary : Color.WHITE);
+                thumb.setColorFilter(PixelGramConfig.usesMaterialColors() ? roles.primary : Color.WHITE);
             }
 
-            title.setTextColor(PixelGramConfig.m3Enabled ? roles.onSurface : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            sub.setTextColor(PixelGramConfig.m3Enabled ? roles.onSurfaceVariant : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
+            title.setTextColor(PixelGramConfig.usesMaterialColors() ? roles.onSurface : Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+            sub.setTextColor(PixelGramConfig.usesMaterialColors() ? roles.onSurfaceVariant : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
 
             String typeTag = isVideo ? "🎬 Видео" : "🖼 Фото";
             String ttl = e.ttlSeconds > 1000000 ? "1x" : e.ttlSeconds + "s";

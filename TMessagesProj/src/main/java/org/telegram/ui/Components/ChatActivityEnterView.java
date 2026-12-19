@@ -4679,7 +4679,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         }
                     }
 
-                    final boolean isYougram = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1;
+                    final boolean isYougram = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 && !org.pixelgram.PixelGramConfig.fullMaterialDesign;
                     final float r = dpf2(19);
                     paint.setColor(getThemedColor(Theme.key_chat_messagePanelSend));
                     final float margin = isYougram ? 0f : dpf2(3);
@@ -8447,7 +8447,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         updateFieldHint(false);
         messageEditText.setSingleLine(false);
         messageEditText.setMaxLines(6);
-        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);
+        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.pixelgram.PixelGramConfig.fullMaterialDesign ? 16 : 18);
         messageEditText.setGravity(Gravity.BOTTOM);
         messageEditText.setPadding(0, dp(9), 0, dp(10));
         messageEditText.setBackgroundDrawable(null);
@@ -9705,7 +9705,7 @@ public class ChatActivityEnterView extends FrameLayout implements
      *  send-button pass showed it under the send button for a few frames on pause) and over an inserted transcript; it
      *  returns animated with the delete / send, as before */
     private boolean attachHiddenBySend(boolean captionNearAttach) {
-        return SystemClock.uptimeMillis() < clipHoldUntil || captionNearAttach || audioToSend != null || isRecordingAudioVideo() || voiceLiveClipActive();
+        return SystemClock.uptimeMillis() < clipHoldUntil || audioToSend != null || isRecordingAudioVideo() || voiceLiveClipActive();
     }
 
     private org.telegram.ui.VoiceLive.VoiceLiveController ensureVoiceLive() {
@@ -12697,16 +12697,19 @@ public class ChatActivityEnterView extends FrameLayout implements
                             attachButtonAnimator = null;
                         }
                         if (sideButtons != null) {
-                            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, captionNearAttach && !voiceLiveClipActive(), true);
+                            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
                             if (attachButton != null) {
                                 animators.add(ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = attachHiddenBySend(captionNearAttach) ? 0.0f : 1.0f));
                                 animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_X, attachHiddenBySend(captionNearAttach) ? 0.5f : 1.0f));
                                 animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, attachHiddenBySend(captionNearAttach) ? 0.5f : 1.0f));
                             }
                         } else if (attachButton != null) {
-                            animators.add(ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = 0.0f));
-                            animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_X, 0.5f));
-                            animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, 0.5f));
+                            // Keep the paperclip in the composer while text is being entered.
+                            // The send button takes its own space; hiding this button here made
+                            // it disappear only on the animated (first keystroke) path.
+                            animators.add(ObjectAnimator.ofFloat(attachButton, View.ALPHA, attachButtonAlpha = attachHiddenBySend(false) ? 0.0f : 1.0f));
+                            animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_X, attachHiddenBySend(false) ? 0.5f : 1.0f));
+                            animators.add(ObjectAnimator.ofFloat(attachButton, View.SCALE_Y, attachHiddenBySend(false) ? 0.5f : 1.0f));
                         }
                         boolean hasScheduled = delegate != null && delegate.hasScheduledMessages();
                         scheduleButtonHidden = true;
@@ -12745,7 +12748,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                             }
                         });
                         runningAnimation2.start();
-                        updateFieldRight(0);
+                        updateFieldRight(1);
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
                         }
@@ -12861,19 +12864,19 @@ public class ChatActivityEnterView extends FrameLayout implements
                         if (delegate != null && getVisibility() == VISIBLE) {
                             delegate.onAttachButtonHidden();
                         }
-                        updateFieldRight(0);
+                        updateFieldRight(1);
 
                         if (sideButtons != null) {
-                            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, captionNearAttach && !voiceLiveClipActive(), true);
+                            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
                             if (attachButton != null) {
                                 attachButton.setAlpha(attachButtonAlpha = attachHiddenBySend(captionNearAttach) ? 0.0f : 1.0f);
                                 attachButton.setScaleX(attachHiddenBySend(captionNearAttach) ? 0.5f : 1.0f);
                                 attachButton.setScaleY(attachHiddenBySend(captionNearAttach) ? 0.5f : 1.0f);
                             }
                         } else if (attachButton != null) {
-                            attachButton.setAlpha(attachButtonAlpha = 0.0f);
-                            attachButton.setScaleX(0.5f);
-                            attachButton.setScaleY(0.5f);
+                            attachButton.setAlpha(attachButtonAlpha = attachHiddenBySend(false) ? 0.0f : 1.0f);
+                            attachButton.setScaleX(attachHiddenBySend(false) ? 0.5f : 1.0f);
+                            attachButton.setScaleY(attachHiddenBySend(false) ? 0.5f : 1.0f);
                         }
                     }
                     scheduleButtonHidden = true;
@@ -12890,7 +12893,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
             } else {
                 if (sideButtons != null) {
-                    sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, captionNearAttach && !voiceLiveClipActive(), true);
+                    sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
                     if (attachButton != null) {
                         if (attachButtonAnimator != null) {
                             attachButtonAnimator.cancel();
@@ -19386,8 +19389,9 @@ public class ChatActivityEnterView extends FrameLayout implements
     int botCommandLastTop;
 
     private boolean isYougramSplitLayout() {
-        return org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1
+        return (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 || org.pixelgram.PixelGramConfig.fullMaterialDesign)
                 && isChat
+                && !isLiveComment
                 && !recordingAudioVideo
                 && !audioVideoButtonContainerForbidden
                 && attachButton != null
@@ -19405,13 +19409,15 @@ public class ChatActivityEnterView extends FrameLayout implements
         final boolean splitLeft = isYougramSplitLayout();
         final org.telegram.ui.Components.chat.ChatInputViewsContainer ic = findInputViewsContainer();
         if (ic != null) {
-            final boolean rightSplit = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 && isChat && !audioVideoButtonContainerForbidden && !isLiveComment && !isStories;
-            ic.setYougramComposerSplit(rightSplit, splitLeft);
+            final boolean rightSplit = (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 || (org.pixelgram.PixelGramConfig.fullMaterialDesign && !recordingAudioVideo && !dictTypingIntoField())) && isChat && !audioVideoButtonContainerForbidden && !isLiveComment && !isStories;
+            ic.setYougramComposerSplit(rightSplit, splitLeft && !org.pixelgram.PixelGramConfig.fullMaterialDesign);
         }
         if (attachButton != null && attachButton.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams alp = (FrameLayout.LayoutParams) attachButton.getLayoutParams();
             int targetGravity = splitLeft ? (Gravity.BOTTOM | Gravity.LEFT) : (Gravity.BOTTOM | Gravity.RIGHT);
-            if (alp.gravity != targetGravity) {
+            int attachWidth = dp(splitLeft && org.pixelgram.PixelGramConfig.fullMaterialDesign ? 38 : DEFAULT_HEIGHT);
+            if (alp.gravity != targetGravity || alp.width != attachWidth) {
+                alp.width = attachWidth;
                 alp.gravity = targetGravity;
                 attachButton.setLayoutParams(alp);
             }
@@ -19442,15 +19448,16 @@ public class ChatActivityEnterView extends FrameLayout implements
                 ((MarginLayoutParams) richDraftPreview.getLayoutParams()).leftMargin = dp(54) + width;
             }
         } else if (splitLeft) {
-            ((MarginLayoutParams) emojiButton.getLayoutParams()).leftMargin = dp(50);
+            boolean material = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+            ((MarginLayoutParams) emojiButton.getLayoutParams()).leftMargin = dp(material ? 31 : 50);
             if (deleteRichDraftButton != null) {
-                ((MarginLayoutParams) deleteRichDraftButton.getLayoutParams()).leftMargin = dp(50);
+                ((MarginLayoutParams) deleteRichDraftButton.getLayoutParams()).leftMargin = dp(material ? 31 : 50);
             }
             if (messageEditText != null) {
-                ((MarginLayoutParams) messageEditText.getLayoutParams()).leftMargin = dp(94);
+                ((MarginLayoutParams) messageEditText.getLayoutParams()).leftMargin = dp(material ? 68 : 94);
             }
             if (richDraftPreview != null) {
-                ((MarginLayoutParams) richDraftPreview.getLayoutParams()).leftMargin = dp(86);
+                ((MarginLayoutParams) richDraftPreview.getLayoutParams()).leftMargin = dp(material ? 68 : 86);
             }
         } else {
             ((MarginLayoutParams) emojiButton.getLayoutParams()).leftMargin = dp(3);
@@ -20676,10 +20683,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             return;
         }
         // the attach layout is hidden by the text: move its button into (or out of) the input
-        final boolean captionNearAttach = sideButtons != null && isCaptionNearAttach();
-        final boolean inInput = sideButtons != null && !captionNearAttach;
+        final boolean inInput = sideButtons != null;
         if (sideButtons != null) {
-            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, captionNearAttach && !voiceLiveClipActive(), true);
+            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
         }
         if (attachButtonAnimator != null) {
             attachButtonAnimator.cancel();

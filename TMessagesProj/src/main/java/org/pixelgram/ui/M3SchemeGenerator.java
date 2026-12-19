@@ -6,6 +6,7 @@ import android.os.Build;
 import android.util.SparseIntArray;
 
 import org.pixelgram.PixelGramConfig;
+import org.pixelgram.m3.contrast.Contrast;
 import org.pixelgram.m3.dynamiccolor.DynamicScheme;
 import org.pixelgram.m3.dynamiccolor.MaterialDynamicColors;
 import org.pixelgram.m3.hct.Hct;
@@ -39,7 +40,19 @@ public final class M3SchemeGenerator {
     public static final int VARIANT_CONTENT = 8;
     public static final int VARIANT_OLED = 9;
 
-    public static final class Roles {
+    public static final class Roles implements Cloneable {
+        private Roles copy() {
+            try {
+                return (Roles) super.clone();
+            } catch (CloneNotSupportedException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+
+        public int accentFill, onAccentFill;
+        public int actionBar, onActionBar;
+        public int inBubble, onInBubble, outBubble, onOutBubble;
+        public int composer, composerIcon, composerSend, badge;
         public int primary;
         public int onPrimary;
         public int primaryContainer;
@@ -77,8 +90,16 @@ public final class M3SchemeGenerator {
     private M3SchemeGenerator() {
     }
 
+    private static int appliedSystemSeed;
+
+    public static void refreshSystemColorIfNeeded() {
+        if (PixelGramConfig.useSystemColor() && resolveEffectiveSeed() != appliedSystemSeed) {
+            Theme.refreshThemeColors(true, false);
+        }
+    }
+
     public static int resolveEffectiveSeed() {
-        if (PixelGramConfig.m3UseSystemAccent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (PixelGramConfig.useSystemColor()) {
             try {
                 Context ctx = ApplicationLoader.applicationContext;
                 if (ctx != null) {
@@ -90,7 +111,7 @@ public final class M3SchemeGenerator {
         return PixelGramConfig.m3SeedColor | 0xFF000000;
     }
 
-    public static Roles generateRoles(int seedArgb, boolean isDark, int variant, double contrast) {
+    private static Roles materialRoles(int seedArgb, boolean isDark, int variant, double contrast) {
         Hct sourceHct = Hct.fromInt(seedArgb | 0xFF000000);
         Roles r = new Roles();
 
@@ -132,7 +153,6 @@ public final class M3SchemeGenerator {
                 } else {
                     SchemeVibrant base = new SchemeVibrant(sourceHct, true, contrast);
                     fillAccentRolesFromScheme(r, base);
-                    adaptPrimaryToSeed(r, sourceHct, true, variant);
                 }
             } else {
                 r.surface = 0xFFFFFFFF;
@@ -170,7 +190,6 @@ public final class M3SchemeGenerator {
                 } else {
                     SchemeVibrant base = new SchemeVibrant(sourceHct, false, contrast);
                     fillAccentRolesFromScheme(r, base);
-                    adaptPrimaryToSeed(r, sourceHct, false, variant);
                 }
             }
             return r;
@@ -209,7 +228,6 @@ public final class M3SchemeGenerator {
         }
 
         fillAccentRolesFromScheme(r, scheme);
-        adaptPrimaryToSeed(r, sourceHct, isDark, variant);
         r.error = MDC.error().getArgb(scheme);
         r.onError = MDC.onError().getArgb(scheme);
         r.errorContainer = MDC.errorContainer().getArgb(scheme);
@@ -246,133 +264,106 @@ public final class M3SchemeGenerator {
         r.inversePrimary = MDC.inversePrimary().getArgb(s);
     }
 
-    private static void adaptPrimaryToSeed(Roles r, Hct sourceHct, boolean isDark, int variant) {
-        if (variant == VARIANT_MONOCHROME || variant == VARIANT_NEUTRAL) {
-            return;
-        }
-        double chroma = sourceHct.getChroma();
-        double tone = sourceHct.getTone();
-        double pChroma = Math.max(8.0, Math.min(84.0, chroma));
-        double pTone = isDark
-                ? Math.max(66.0, Math.min(90.0, 78.0 + (tone - 55.0) * 0.22))
-                : Math.max(28.0, Math.min(58.0, 42.0 + (tone - 55.0) * 0.22));
-        r.primary = Hct.from(sourceHct.getHue(), pChroma, pTone).toInt();
-        r.onPrimary = contrastInkFor(r.primary);
-
-        double cChroma = Math.max(6.0, Math.min(64.0, chroma * 0.72));
-        double cTone = isDark
-                ? Math.max(18.0, Math.min(38.0, 26.0 + (tone - 55.0) * 0.14))
-                : Math.max(80.0, Math.min(95.0, 88.0 + (tone - 55.0) * 0.08));
-        r.primaryContainer = Hct.from(sourceHct.getHue(), cChroma, cTone).toInt();
-        r.onPrimaryContainer = contrastInkFor(r.primaryContainer);
+    public static Roles getCurrentRoles(boolean isDark) {
+        return generateRoles(resolveEffectiveSeed(), isDark, PixelGramConfig.m3Variant, PixelGramConfig.m3ContrastLevel);
     }
 
-    public static Roles getCurrentRoles(boolean isDark) {
-        Roles r = generateRoles(resolveEffectiveSeed(), isDark, PixelGramConfig.m3Variant, PixelGramConfig.m3ContrastLevel);
-        boolean isYougramDark = isDark && PixelGramConfig.uiInterfaceStyle == 1
-                && PixelGramConfig.m3Variant != VARIANT_OLED
-                && PixelGramConfig.m3Variant != VARIANT_MONOCHROME;
-        if (isYougramDark) {
-            // Yougram Dark: crisp slate-navy canvas (#0B0F15) + #151B24 cards + user's chosen theme colors
-            r.surfaceContainerLowest = blend(0xFF070A0E, r.primary, 0.04f);
-            r.surfaceContainerLow = blend(0xFF0B0F15, r.primary, 0.05f);
-            r.surface = blend(0xFF0B0F15, r.primary, 0.05f);
-            r.surfaceDim = blend(0xFF090D12, r.primary, 0.05f);
-            r.surfaceBright = blend(0xFF1A222E, r.primary, 0.08f);
-            r.surfaceContainer = blend(0xFF151B24, r.primary, 0.08f);
-            r.surfaceContainerHigh = blend(0xFF1C2430, r.primary, 0.10f);
-            r.surfaceContainerHighest = blend(0xFF232C3A, r.primary, 0.12f);
-            boolean defaultYougramBlue = (PixelGramConfig.m3SeedColor & 0xFFFFFF) == 0x5FA8EA
-                    && PixelGramConfig.m3Variant == VARIANT_TONAL_SPOT;
-            if (defaultYougramBlue) {
-                r.primary = blend(r.primary, 0xFF72B5F2, 0.42f);
-                r.onPrimary = 0xFF061B2E;
-                r.primaryContainer = blend(0xFF174F7B, r.primary, 0.28f);
-                r.secondaryContainer = blend(0xFF1F3245, r.primary, 0.22f);
-            } else {
-                r.primaryContainer = blend(0xFF151F2B, r.primary, 0.46f);
-                r.secondaryContainer = blend(0xFF18222F, r.secondary, 0.34f);
-                r.onPrimary = contrastInkFor(r.primary);
-            }
-            r.onSurface = 0xFFF2F5FA;
-            r.onSurfaceVariant = 0xFFAAB4C4;
-            r.onPrimaryContainer = 0xFFFFFFFF;
-            r.onSecondaryContainer = 0xFFEAF2FA;
-            r.outline = blend(0xFF2D394A, r.primary, 0.18f);
-            r.outlineVariant = blend(0xFF1E2734, r.primary, 0.14f);
-        } else if (PixelGramConfig.m3Variant != VARIANT_OLED && PixelGramConfig.m3Variant != VARIANT_MONOCHROME) {
-            if (isDark) {
-                // Balanced dark slate + clear accent personality & guaranteed text legibility
-                r.surfaceContainerLowest = blend(0xFF0A0D12, r.primary, 0.06f);
-                r.surfaceContainerLow = blend(0xFF0E1218, r.primary, 0.08f);
-                r.surface = blend(0xFF121720, r.primary, 0.09f);
-                r.surfaceDim = blend(0xFF0C1016, r.primary, 0.07f);
-                r.surfaceBright = blend(0xFF1E2633, r.primary, 0.12f);
-                r.surfaceContainer = blend(0xFF181F2A, r.primary, 0.12f);
-                r.surfaceContainerHigh = blend(0xFF212A37, r.primary, 0.15f);
-                r.surfaceContainerHighest = blend(0xFF2B3544, r.primary, 0.18f);
-                r.primaryContainer = blend(0xFF192434, r.primary, 0.45f);
-                r.onPrimaryContainer = contrastInkFor(r.primaryContainer);
-                r.onPrimary = contrastInkFor(r.primary);
-                r.onSurface = 0xFFF2F5FA;
-                r.onSurfaceVariant = 0xFFAAB4C4;
-            } else {
-                // Crisp Day hierarchy: clean lifted cards over softly tinted canvas (never muddy cream)
-                r.surface = blend(0xFFF6F8FC, r.primary, 0.045f);
-                r.surfaceDim = blend(0xFFE7ECF3, r.primary, 0.08f);
-                r.surfaceBright = 0xFFFFFFFF;
-                r.surfaceContainerLowest = 0xFFFFFFFF;
-                r.surfaceContainerLow = blend(0xFFEEF2F7, r.primary, 0.07f);
-                r.surfaceContainer = blend(0xFFFFFFFF, r.primary, 0.025f);
-                r.surfaceContainerHigh = blend(0xFFF1F5FA, r.primary, 0.085f);
-                r.surfaceContainerHighest = blend(0xFFE3EAF4, r.primary, 0.12f);
-                r.primaryContainer = blend(r.primaryContainer, r.primary, 0.14f);
-                r.onPrimaryContainer = contrastInkFor(r.primaryContainer);
-                r.onPrimary = contrastInkFor(r.primary);
-                r.onSurface = 0xFF141820;
-                r.onSurfaceVariant = 0xFF535D6B;
-            }
-        }
-        if (PixelGramConfig.customColorPrimary != 0) {
-            r.primary = PixelGramConfig.customColorPrimary | 0xFF000000;
+    /** Preview and applied colors must go through the same overrides. */
+    public static Roles generateRoles(int seed, boolean dark, int variant, double contrast) {
+        return resolveRoles(seed, dark, variant, contrast, PixelGramConfig.useSystemColor() ? 0 : PixelGramConfig.customColorPrimary);
+    }
+
+    // Drawing list rows must not recompute the entire HCT scheme on every frame.
+    private static final class PaletteCache {
+        int seed, variant;
+        boolean dark;
+        double contrast;
+        Roles roles;
+    }
+
+    private static final ThreadLocal<PaletteCache> cache = new ThreadLocal<PaletteCache>() {
+        @Override protected PaletteCache initialValue() { return new PaletteCache(); }
+    };
+
+    private static Roles baseRoles(int seed, boolean dark, int variant, double contrast) {
+        Hct hct = Hct.fromInt(seed | 0xff000000);
+        boolean gray = hct.getChroma() < 4.0;
+        Roles r = materialRoles(seed, dark, gray && variant == VARIANT_TONAL_SPOT
+                ? VARIANT_MONOCHROME : variant, contrast);
+        // Keep the exact picker color for filled controls. Text needs a contrasting tone.
+        boolean direct = variant == VARIANT_TONAL_SPOT || variant == VARIANT_FIDELITY
+                || variant == VARIANT_CONTENT || variant == VARIANT_OLED;
+        r.accentFill = direct ? seed | 0xff000000 : r.primary;
+        if (direct && !(variant == VARIANT_OLED && Hct.fromInt(seed).getChroma() < 8)) {
+            double chroma = hct.getChroma();
+            double surfaceTone = Hct.fromInt(dark ? r.surfaceContainerHigh : r.surfaceContainerHighest).getTone();
+            double ratio = contrast < 0 ? 3.2 : 4.6 + contrast * 2.5;
+            double target = dark
+                    ? Math.max(hct.getTone(), Contrast.lighterUnsafe(surfaceTone, ratio))
+                    : Math.min(hct.getTone(), Contrast.darkerUnsafe(surfaceTone, ratio));
+            r.primary = Hct.from(hct.getHue(), chroma, target).toInt();
             r.onPrimary = contrastInkFor(r.primary);
-        }
-        if (PixelGramConfig.customColorActionBarBg != 0) {
-            r.surface = PixelGramConfig.customColorActionBarBg | 0xFF000000;
-        }
-        if (PixelGramConfig.customColorActionBarFg != 0) {
-            r.onSurface = PixelGramConfig.customColorActionBarFg | 0xFF000000;
-        }
-        if (PixelGramConfig.customColorCardBg != 0) {
-            r.surfaceContainer = PixelGramConfig.customColorCardBg | 0xFF000000;
-        }
-        if (PixelGramConfig.customColorOutBubble != 0) {
-            r.primaryContainer = PixelGramConfig.customColorOutBubble | 0xFF000000;
-            r.onPrimaryContainer = PixelGramConfig.customColorOutBubbleText != 0
-                    ? (PixelGramConfig.customColorOutBubbleText | 0xFF000000)
-                    : contrastInkFor(r.primaryContainer);
-        } else if (PixelGramConfig.customColorOutBubbleText != 0) {
-            r.onPrimaryContainer = PixelGramConfig.customColorOutBubbleText | 0xFF000000;
-        }
-        if (PixelGramConfig.customColorInBubble != 0) {
-            r.surfaceContainerHigh = PixelGramConfig.customColorInBubble | 0xFF000000;
+            // Preserve saturation and lightness differences even at the edge of sRGB.
+            float strength = (float) Math.min(1, chroma / 100);
+            float weight = (0.12f + 0.48f * strength) * (float) (1 - Math.max(0, contrast));
+            r.primaryContainer = blend(r.primaryContainer, r.accentFill, weight);
+            r.onPrimaryContainer = contrastInkFor(r.primaryContainer);
         }
         return r;
     }
 
+    static Roles resolveRoles(int seed, boolean dark, int variant, double contrast, int primaryOverride) {
+        PaletteCache entry = cache.get();
+        if (entry.roles == null || entry.seed != seed || entry.dark != dark
+                || entry.variant != variant || entry.contrast != contrast) {
+            entry.roles = baseRoles(seed, dark, variant, contrast);
+            entry.seed = seed;
+            entry.variant = variant;
+            entry.dark = dark;
+            entry.contrast = contrast;
+        }
+        // Never mutate cached roles when applying per-element overrides.
+        Roles r = entry.roles.copy();
+        if (primaryOverride != 0) {
+            r.primary = r.accentFill = primaryOverride | 0xff000000;
+            r.onPrimary = contrastInkFor(r.primary);
+        }
+        r.onAccentFill = contrastInkFor(r.accentFill);
+        // A per-element override must not recolor every component using its base role.
+        r.actionBar = custom(PixelGramConfig.customColorActionBarBg, r.surface);
+        r.onActionBar = custom(PixelGramConfig.customColorActionBarFg,
+                r.actionBar == r.surface ? r.onSurface : contrastInkFor(r.actionBar));
+        r.inBubble = custom(PixelGramConfig.customColorInBubble, r.surfaceContainerHigh);
+        r.onInBubble = r.inBubble == r.surfaceContainerHigh ? r.onSurface : contrastInkFor(r.inBubble);
+        r.outBubble = custom(PixelGramConfig.customColorOutBubble, r.primaryContainer);
+        r.onOutBubble = custom(PixelGramConfig.customColorOutBubbleText,
+                r.outBubble == r.primaryContainer ? r.onPrimaryContainer : contrastInkFor(r.outBubble));
+        r.composer = custom(PixelGramConfig.customColorComposerBg, PixelGramConfig.fullMaterialDesign ? r.surfaceContainerHigh : r.surfaceContainer);
+        r.composerIcon = custom(PixelGramConfig.customColorComposerBtn, r.onSurfaceVariant);
+        r.composerSend = custom(PixelGramConfig.customColorComposerBtn, r.primary);
+        r.badge = custom(PixelGramConfig.customColorBadge, r.accentFill);
+        r.surfaceContainer = custom(PixelGramConfig.customColorCardBg, r.surfaceContainer);
+        return r;
+    }
+
+    private static int custom(int override, int fallback) {
+        return override == 0 ? fallback : override | 0xff000000;
+    }
+
     public static int contrastInkFor(int bgArgb) {
-        double lum = (0.299 * Color.red(bgArgb) + 0.587 * Color.green(bgArgb) + 0.114 * Color.blue(bgArgb)) / 255.0;
-        return lum > 0.58 ? 0xFF111111 : 0xFFFFFFFF;
+        double y = org.pixelgram.m3.utils.ColorUtils.xyzFromArgb(bgArgb)[1] / 100.0;
+        return (y + 0.05) / 0.05 >= 1.05 / (y + 0.05) ? Color.BLACK : Color.WHITE;
     }
 
     public static void applyToThemeColors(SparseIntArray colors, boolean isDark) {
-        if (!PixelGramConfig.m3Enabled) {
+        if (!PixelGramConfig.usesMaterialColors()) {
             return;
         }
         if (colors == null) {
             return;
         }
         Roles r = getCurrentRoles(isDark);
+        appliedSystemSeed = PixelGramConfig.useSystemColor() ? resolveEffectiveSeed() : 0;
         boolean oled = PixelGramConfig.m3Variant == VARIANT_OLED;
 
         // Global Telegram brand & accent keys (eliminates residual Telegram blue)
@@ -413,8 +404,8 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_dialogTextGray2, r.onSurfaceVariant);
         colors.put(Theme.key_dialogTextGray3, r.onSurfaceVariant);
         colors.put(Theme.key_dialogIcon, r.onSurfaceVariant);
-        colors.put(Theme.key_dialogFloatingButton, r.primary);
-        colors.put(Theme.key_dialogFloatingIcon, r.onPrimary);
+        colors.put(Theme.key_dialogFloatingButton, r.accentFill);
+        colors.put(Theme.key_dialogFloatingIcon, r.onAccentFill);
         colors.put(Theme.key_dialogCheckboxSquareBackground, r.primary);
         colors.put(Theme.key_dialogRadioBackgroundChecked, r.primary);
         colors.put(Theme.key_chats_menuBackground, r.surfaceContainerLow);
@@ -450,14 +441,12 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_windowBackgroundWhiteGrayIcon, r.onSurfaceVariant);
         colors.put(Theme.key_windowBackgroundWhiteBlueIcon, r.primary);
         colors.put(Theme.key_windowBackgroundWhiteInputFieldActivated, r.primary);
-        colors.put(Theme.key_divider, withAlpha(r.outlineVariant, 96));
+        colors.put(Theme.key_divider, withAlpha(r.outlineVariant, PixelGramConfig.fullMaterialDesign ? 205 : 96));
         colors.put(Theme.key_listSelector, withAlpha(r.onSurface, 22));
 
         // TopAppBar & Native Navigation Bars
-        int abBg = PixelGramConfig.customColorActionBarBg != 0
-                ? (PixelGramConfig.customColorActionBarBg | 0xFF000000)
-                : r.surface;
-        int abFg = PixelGramConfig.customColorActionBarFg != 0 ? (PixelGramConfig.customColorActionBarFg | 0xFF000000) : r.onSurface;
+        int abBg = r.actionBar;
+        int abFg = r.onActionBar;
         colors.put(Theme.key_actionBarDefault, abBg);
         colors.put(Theme.key_actionBarActionModeDefault, abBg);
         colors.put(Theme.key_actionBarDefaultArchived, abBg);
@@ -482,7 +471,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chats_tabUnreadActiveBackground, r.primary);
         colors.put(Theme.key_chats_tabUnreadUnactiveBackground, r.outline);
 
-        colors.put(Theme.key_glass_targetMainTabs, r.surfaceContainer);
+        colors.put(Theme.key_glass_targetMainTabs, r.surfaceContainerHigh);
         colors.put(Theme.key_glass_targetMainTopPanel, mainSurface);
         colors.put(Theme.key_glass_tabSelected, r.primary);
         colors.put(Theme.key_glass_tabSelectedText, r.primary);
@@ -491,7 +480,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_glass_defaultText, r.onSurfaceVariant);
 
         // Chats List & Navigation Elements
-        int badgeColor = PixelGramConfig.customColorBadge != 0 ? (PixelGramConfig.customColorBadge | 0xFF000000) : r.primary;
+        int badgeColor = r.badge;
         colors.put(Theme.key_chats_name, r.onSurface);
         colors.put(Theme.key_chats_nameArchived, r.onSurface);
         colors.put(Theme.key_chats_message, r.onSurfaceVariant);
@@ -504,9 +493,12 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chats_onlineCircle, r.primary);
         colors.put(Theme.key_chats_sentCheck, r.primary);
         colors.put(Theme.key_chats_sentReadCheck, r.primary);
-        colors.put(Theme.key_chats_actionBackground, PixelGramConfig.customColorPrimary != 0 ? r.primary : r.primaryContainer);
-        colors.put(Theme.key_chats_actionPressedBackground, r.secondaryContainer);
-        colors.put(Theme.key_chats_actionIcon, PixelGramConfig.customColorPrimary != 0 ? r.onPrimary : r.onPrimaryContainer);
+        colors.put(Theme.key_chats_actionBackground, r.accentFill);
+        colors.put(Theme.key_chats_actionPressedBackground, blend(r.accentFill, r.onAccentFill, 0.10f));
+        colors.put(Theme.key_chats_actionIcon, r.onAccentFill);
+        // The archive glyph sits on a neutral archive surface; keep it neutral instead of
+        // inheriting the accent tint used by other action chips.
+        colors.put(Theme.key_chats_archiveIcon, r.onSurfaceVariant);
         colors.put(Theme.key_chats_unreadCounter, badgeColor);
         colors.put(Theme.key_chats_unreadCounterText, contrastInkFor(badgeColor));
         colors.put(Theme.key_chats_archiveBackground, r.surfaceContainerHigh);
@@ -514,10 +506,12 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chats_archiveText, r.onSurfaceVariant);
 
         // Controls (Switches, Checkboxes, Radios, Primary Buttons)
+        colors.put(Theme.key_switchTrackBlueSelector, withAlpha(r.onSurface, 30));
+        colors.put(Theme.key_switchTrackBlueSelectorChecked, withAlpha(r.primary, 30));
         colors.put(Theme.key_switchTrack, r.outline);
-        colors.put(Theme.key_switchTrackChecked, r.primary);
+        colors.put(Theme.key_switchTrackChecked, r.accentFill);
         colors.put(Theme.key_switchTrackBlue, r.outline);
-        colors.put(Theme.key_switchTrackBlueChecked, r.primary);
+        colors.put(Theme.key_switchTrackBlueChecked, r.accentFill);
         colors.put(Theme.key_switch2TrackChecked, r.primary);
         colors.put(Theme.key_checkboxCheck, r.onPrimary);
         colors.put(Theme.key_checkboxSquareBackground, r.primary);
@@ -555,6 +549,10 @@ public final class M3SchemeGenerator {
             wall2 = blend(r.surfaceContainerLowest, r.secondaryContainer, tone * 0.85f);
             wall3 = blend(r.surfaceDim, r.primary, isDark ? 0.22f : 0.14f);
         }
+        if (PixelGramConfig.fullMaterialDesign) {
+            wallBg = r.surface;
+            wall1 = wall2 = wall3 = 0;
+        }
         colors.put(Theme.key_chat_wallpaper, wallBg);
         colors.put(Theme.key_chat_wallpaper_gradient_to1, wall1);
         colors.put(Theme.key_chat_wallpaper_gradient_to2, wall2);
@@ -568,28 +566,26 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_serviceBackgroundSelected, withAlpha(r.primaryContainer, 180));
 
         // Incoming & Outgoing Chat Bubbles
-        int inBubbleBase = (PixelGramConfig.uiInterfaceStyle == 1 && isDark) ? r.surfaceContainer : r.surfaceContainerHigh;
-        int outBubbleBase = r.primaryContainer;
-        int outGrad1 = blend(outBubbleBase, r.secondaryContainer, 0.18f);
-        int outGrad2 = outBubbleBase;
-        int outGrad3 = blend(outBubbleBase, r.primary, isDark ? 0.16f : 0.06f);
+        int inBubbleBase = r.inBubble;
+        int outBubbleBase = r.outBubble;
 
         colors.put(Theme.key_chat_inBubble, inBubbleBase);
-        colors.put(Theme.key_chat_inBubbleSelected, blend(r.surfaceContainerHigh, r.primary, 0.12f));
+        colors.put(Theme.key_chat_inBubbleSelected, blend(inBubbleBase, r.primary, 0.12f));
         colors.put(Theme.key_chat_inBubbleShadow, withAlpha(r.outlineVariant, 48));
         colors.put(Theme.key_chat_outBubble, outBubbleBase);
-        colors.put(Theme.key_chat_outBubbleGradient1, outGrad1);
-        colors.put(Theme.key_chat_outBubbleGradient2, outGrad2);
-        colors.put(Theme.key_chat_outBubbleGradient3, outGrad3);
+        colors.put(Theme.key_chat_outBubbleGradient1, 0);
+        colors.put(Theme.key_chat_outBubbleGradient2, 0);
+        colors.put(Theme.key_chat_outBubbleGradient3, 0);
         colors.put(Theme.key_chat_outBubbleGradientAnimated, 0);
-        colors.put(Theme.key_chat_outBubbleSelected, blend(outBubbleBase, r.primary, 0.16f));
+        colors.put(Theme.key_chat_outBubbleSelected, blend(outBubbleBase, r.onOutBubble, 0.08f));
         colors.put(Theme.key_chat_outBubbleShadow, withAlpha(r.primary, 48));
 
-        int outInk = r.onPrimaryContainer;
-        colors.put(Theme.key_chat_messageTextIn, r.onSurface);
+        int outInk = r.onOutBubble;
+        int inInk = r.onInBubble;
+        colors.put(Theme.key_chat_messageTextIn, inInk);
         colors.put(Theme.key_chat_messageTextOut, outInk);
         colors.put(Theme.key_chat_messageLinkIn, r.primary);
-        colors.put(Theme.key_chat_messageLinkOut, r.primary);
+        colors.put(Theme.key_chat_messageLinkOut, outInk);
         colors.put(Theme.key_chat_inReplyNameText, r.primary);
         colors.put(Theme.key_chat_outReplyNameText, outInk);
         colors.put(Theme.key_chat_inReplyMessageText, r.onSurface);
@@ -603,9 +599,9 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_inTimeSelectedText, r.onSurfaceVariant);
         colors.put(Theme.key_chat_outTimeText, withAlpha(outInk, 195));
         colors.put(Theme.key_chat_outTimeSelectedText, outInk);
-        colors.put(Theme.key_chat_outSentCheck, r.primary);
+        colors.put(Theme.key_chat_outSentCheck, outInk);
         colors.put(Theme.key_chat_outSentCheckSelected, outInk);
-        colors.put(Theme.key_chat_outSentCheckRead, r.primary);
+        colors.put(Theme.key_chat_outSentCheckRead, outInk);
         colors.put(Theme.key_chat_outSentCheckReadSelected, outInk);
         colors.put(Theme.key_chat_outSentClock, withAlpha(outInk, 185));
         colors.put(Theme.key_chat_inReplyLine, r.primary);
@@ -621,14 +617,167 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_outAudioTitleText, outInk);
         colors.put(Theme.key_chat_outAudioPerformerText, outInk);
 
+        colors.put(Theme.key_profile_actionBackground, r.accentFill);
+        colors.put(Theme.key_profile_actionIcon, r.onAccentFill);
+        colors.put(Theme.key_profile_actionPressedBackground, blend(r.accentFill, r.onAccentFill, 0.10f));
+        colors.put(Theme.key_profile_verifiedCheck, r.onPrimary);
+        colors.put(Theme.key_chats_verifiedCheck, r.onPrimary);
+        colors.put(Theme.key_switchTrackBlueThumbChecked, r.onAccentFill);
+        colors.put(Theme.key_switchTrackBlueThumb, contrastInkFor(r.outline));
+        colors.put(Theme.key_chat_inFileProgress, r.onPrimary);
+        colors.put(Theme.key_chat_inFileProgressSelected, r.onPrimary);
+        colors.put(Theme.key_chat_inAudioProgress, r.onPrimary);
+        colors.put(Theme.key_chat_inAudioSelectedProgress, r.onPrimary);
+        colors.put(Theme.key_profile_title, r.onSurface);
+        colors.put(Theme.key_chat_inFileNameText, r.onSurface);
+        colors.put(Theme.key_chat_inAudioPerformerText, r.onSurface);
+        colors.put(Theme.key_chat_inAudioPerformerSelectedText, r.onSurface);
+        colors.put(Theme.key_profile_status, r.onSurfaceVariant);
+        colors.put(Theme.key_profile_tabText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_inFileInfoText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_inFileInfoSelectedText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_inAudioDurationText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_inAudioDurationSelectedText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_emojiPanelIcon, r.onSurfaceVariant);
+        colors.put(Theme.key_profile_tabSelector, withAlpha(r.primary, 30));
+        colors.put(Theme.key_chats_tabletSelectedOverlay, withAlpha(r.primary, 30));
+        colors.put(Theme.key_chat_textSelectBackground, withAlpha(r.primary, 30));
+        colors.put(Theme.key_chats_verifiedBackground, r.primary);
+        colors.put(Theme.key_chats_draft, r.error);
+        colors.put(Theme.key_chats_sentClock, r.primary);
+        colors.put(Theme.key_checkbox, r.primary);
+        colors.put(Theme.key_progressCircle, r.primary);
+        colors.put(Theme.key_contextProgressInner2, r.primary);
+        colors.put(Theme.key_chat_inAudioSeekbarFill, r.primary);
+        colors.put(Theme.key_chat_inLoader, r.primary);
+        colors.put(Theme.key_chat_inLoaderSelected, r.primary);
+        colors.put(Theme.key_chat_inFileBackground, r.surfaceContainerHighest);
+        colors.put(Theme.key_chat_inFileBackgroundSelected, r.secondaryContainer);
+        colors.put(Theme.key_chat_inViaBotNameText, r.primary);
+        colors.put(Theme.key_chat_inForwardedNameText, r.primary);
+        colors.put(Theme.key_chat_inPreviewLine, r.primary);
+        colors.put(Theme.key_chat_inSiteNameText, r.primary);
+        colors.put(Theme.key_chat_inContactNameText, r.primary);
+        colors.put(Theme.key_chat_inContactPhoneText, r.primary);
+        colors.put(Theme.key_chat_inInstant, r.primary);
+        colors.put(Theme.key_chat_inMenu, r.primary);
+        colors.put(Theme.key_chat_inMenuSelected, r.primary);
+        colors.put(Theme.key_chat_emojiPanelStickerSetNameIcon, r.primary);
+        colors.put(Theme.key_chat_emojiPanelBackspace, r.primary);
+        colors.put(Theme.key_chat_emojiPanelTrendingTitle, r.primary);
+        colors.put(Theme.key_chat_addContact, r.primary);
+        colors.put(Theme.key_chat_attachActiveTab, r.primary);
+        colors.put(Theme.key_chat_botButtonText, r.primary);
+        colors.put(Theme.key_chat_inReactionButtonText, r.primary);
+        colors.put(Theme.key_chat_outAudioSeekbarFill, outInk);
+        colors.put(Theme.key_chat_outAudioDurationText, outInk);
+        colors.put(Theme.key_chat_outAudioDurationSelectedText, outInk);
+        colors.put(Theme.key_chat_outFileInfoText, outInk);
+        colors.put(Theme.key_chat_outFileNameText, outInk);
+        colors.put(Theme.key_chat_outFileInfoSelectedText, outInk);
+        colors.put(Theme.key_chat_outLoader, outInk);
+        colors.put(Theme.key_chat_outLoaderSelected, outInk);
+        colors.put(Theme.key_chat_outFileBackground, blend(outBubbleBase, outInk, 0.08f));
+        colors.put(Theme.key_chat_outFileBackgroundSelected, blend(outBubbleBase, outInk, 0.15f));
+        colors.put(Theme.key_chat_outViaBotNameText, outInk);
+        colors.put(Theme.key_chat_outForwardedNameText, outInk);
+        colors.put(Theme.key_chat_outPreviewLine, outInk);
+        colors.put(Theme.key_chat_outSiteNameText, outInk);
+        colors.put(Theme.key_chat_outContactNameText, outInk);
+        colors.put(Theme.key_chat_outContactPhoneText, outInk);
+        colors.put(Theme.key_chat_outInstant, outInk);
+        colors.put(Theme.key_chat_outMenu, outInk);
+        colors.put(Theme.key_chat_outMenuSelected, outInk);
+        colors.put(Theme.key_chat_outAudioPerformerSelectedText, outInk);
+        colors.put(Theme.key_chat_outSentClockSelected, outInk);
+        colors.put(Theme.key_chat_outReactionButtonText, outInk);
+        colors.put(Theme.key_chat_outFileProgress, outBubbleBase);
+        colors.put(Theme.key_chat_outFileProgressSelected, outBubbleBase);
+        colors.put(Theme.key_chat_outAudioProgress, outBubbleBase);
+        colors.put(Theme.key_chat_outAudioSelectedProgress, outBubbleBase);
+        colors.put(Theme.key_chat_outAudioSeekbar, withAlpha(outInk, 80));
+        colors.put(Theme.key_chat_outAudioSeekbarSelected, withAlpha(outInk, 80));
+        colors.put(Theme.key_chat_outVoiceSeekbarSelected, withAlpha(outInk, 80));
+        colors.put(Theme.key_chat_inAudioSeekbar, withAlpha(r.primary, 80));
+        colors.put(Theme.key_chat_inAudioSeekbarSelected, withAlpha(r.primary, 80));
+        colors.put(Theme.key_chat_inVoiceSeekbarSelected, withAlpha(r.primary, 80));
+
+        colors.put(Theme.key_chat_inReactionButtonBackground, r.primary);
+        colors.put(Theme.key_chat_inReactionButtonTextSelected, r.onPrimary);
+        colors.put(Theme.key_chat_outReactionButtonBackground, outInk);
+        colors.put(Theme.key_chat_outReactionButtonTextSelected, outBubbleBase);
+
+        colors.put(Theme.key_dialogLineProgress, r.primary);
+        colors.put(Theme.key_contextProgressOuter1, r.primary);
+        colors.put(Theme.key_chat_inInstantSelected, r.primary);
+        colors.put(Theme.key_chat_unreadMessagesStartText, r.primary);
+        colors.put(Theme.key_chat_emojiPanelNewTrending, r.primary);
+        colors.put(Theme.key_chat_inlineResultIcon, r.primary);
+        colors.put(Theme.key_player_background, r.surfaceContainerHigh);
+        colors.put(Theme.key_player_time, r.onSurfaceVariant);
+        colors.put(Theme.key_player_buttonActive, r.primary);
+        colors.put(Theme.key_files_folderIconBackground, r.primary);
+        colors.put(Theme.key_location_sendLocationBackground, r.primary);
+        colors.put(Theme.key_location_sendLocationText, r.primary);
+        colors.put(Theme.key_location_liveLocationProgress, r.primary);
+        colors.put(Theme.key_location_placeLocationBackground, r.primary);
+        colors.put(Theme.key_location_actionActiveIcon, r.primary);
+        colors.put(Theme.key_dialog_liveLocationProgress, r.primary);
+        colors.put(Theme.key_featuredStickers_removeButtonText, r.primary);
+        colors.put(Theme.key_featuredStickers_unread, r.primary);
+        colors.put(Theme.key_sharedMedia_startStopLoadIcon, r.primary);
+        colors.put(Theme.key_groupcreate_cursor, r.primary);
+        colors.put(Theme.key_login_progressOuter, r.primary);
+        colors.put(Theme.key_picker_enabledButton, r.primary);
+        colors.put(Theme.key_picker_badge, r.primary);
+        colors.put(Theme.key_chat_botSwitchToInlineText, r.primary);
+        colors.put(Theme.key_undo_cancelColor, r.primary);
+        colors.put(Theme.key_dialogInputFieldActivated, r.primary);
+        colors.put(Theme.key_dialogRoundCheckBox, r.primary);
+        colors.put(Theme.key_chat_attachCheckBoxBackground, r.primary);
+        colors.put(Theme.key_chat_status, r.primary);
+        colors.put(Theme.key_chat_inPreviewInstantText, r.primary);
+        colors.put(Theme.key_chat_inContactBackground, r.primary);
+        colors.put(Theme.key_chat_fieldOverlayText, r.primary);
+        colors.put(Theme.key_featuredStickers_addedIcon, r.primary);
+        colors.put(Theme.key_inappPlayerPlayPause, r.primary);
+        colors.put(Theme.key_inappPlayerTitle, r.onSurface);
+        colors.put(Theme.key_inappPlayerPerformer, r.primary);
+        colors.put(Theme.key_inappPlayerClose, r.onSurfaceVariant);
+        colors.put(Theme.key_inappPlayerBackground, r.surfaceContainerHigh);
+        colors.put(Theme.key_player_progress, r.primary);
+        colors.put(Theme.key_player_progressBackground, r.outlineVariant);
+        colors.put(Theme.key_player_progressCachedBackground, withAlpha(r.primary, 105));
+        colors.put(Theme.key_player_button, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_msgIvButtonPrimaryIn, r.primary);
+        colors.put(Theme.key_chat_msgIvButtonPrimaryInPressed, r.primary);
+        colors.put(Theme.key_chat_msgIvButtonDefaultInlineInText, r.primary);
+        colors.put(Theme.key_iv_ab_progress, r.primary);
+        colors.put(Theme.key_botKeyboard_button_primary, r.primary);
+        colors.put(Theme.key_dialogRoundCheckBoxCheck, r.onPrimary);
+        colors.put(Theme.key_chat_attachCheckBoxCheck, r.onPrimary);
+        colors.put(Theme.key_chat_inContactIcon, r.onPrimary);
+        colors.put(Theme.key_picker_badgeText, r.onPrimary);
+        colors.put(Theme.key_chat_inReplyMediaMessageSelectedText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_inAdminSelectedText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_inVenueInfoSelectedText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_outPreviewInstantText, outInk);
+        colors.put(Theme.key_chat_outContactBackground, outInk);
+        colors.put(Theme.key_chat_outInstantSelected, outInk);
+        colors.put(Theme.key_chat_msgIvButtonPrimaryOut, outInk);
+        colors.put(Theme.key_chat_msgIvButtonPrimaryOutPressed, outInk);
+        colors.put(Theme.key_chat_msgIvButtonDefaultInlineOutText, outInk);
+        colors.put(Theme.key_chat_outReplyMediaMessageSelectedText, outInk);
+        colors.put(Theme.key_chat_outAdminSelectedText, outInk);
+        colors.put(Theme.key_chat_outVenueInfoSelectedText, outInk);
+        colors.put(Theme.key_chat_outContactIcon, outBubbleBase);
+
         // Chat Panels, Composer, GoDown & Emoji Panel
-        int compBg = PixelGramConfig.customColorComposerBg != 0
-                ? (PixelGramConfig.customColorComposerBg | 0xFF000000)
-                : r.surfaceContainer;
-        int compBtn = PixelGramConfig.customColorComposerBtn != 0 ? (PixelGramConfig.customColorComposerBtn | 0xFF000000) : r.onSurfaceVariant;
-        int compSend = PixelGramConfig.customColorComposerBtn != 0 ? (PixelGramConfig.customColorComposerBtn | 0xFF000000) : r.primary;
+        int compBg = r.composer;
+        int compBtn = r.composerIcon;
+        int compSend = r.composerSend;
         colors.put(Theme.key_chat_messagePanelBackground, compBg);
-        colors.put(Theme.key_chat_messagePanelText, r.onSurface);
+        colors.put(Theme.key_chat_messagePanelText, PixelGramConfig.customColorComposerBg == 0 ? r.onSurface : contrastInkFor(compBg));
         colors.put(Theme.key_chat_messagePanelHint, r.onSurfaceVariant);
         colors.put(Theme.key_chat_messagePanelIcons, compBtn);
         colors.put(Theme.key_chat_messagePanelSend, compSend);
@@ -639,7 +788,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_recordedVoiceDarkerBackground, r.secondary);
         colors.put(Theme.key_chat_recordedVoicePlayPause, r.onPrimary);
 
-        colors.put(Theme.key_chat_topPanelBackground, mainSurface);
+        colors.put(Theme.key_chat_topPanelBackground, PixelGramConfig.fullMaterialDesign ? r.surfaceContainerHighest : mainSurface);
         colors.put(Theme.key_chat_topPanelTitle, r.primary);
         colors.put(Theme.key_chat_topPanelMessage, r.onSurfaceVariant);
         colors.put(Theme.key_chat_topPanelLine, r.primary);
@@ -656,12 +805,42 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_replyPanelIcons, r.primary);
         colors.put(Theme.key_chat_replyPanelName, r.primary);
 
-        colors.put(Theme.key_chat_compact_background, compBg);
+        colors.put(Theme.key_chat_compact_background, r.surface);
+        colors.put(Theme.key_chat_compact_topicSeparatorText, r.onSurface);
+        colors.put(Theme.key_chat_compact_botButtonText, r.onSurface);
+        colors.put(Theme.key_chat_compact_pullingDownText, r.onSurface);
+        colors.put(Theme.key_chat_compact_topicEmptyText, r.onSurface);
+        colors.put(Theme.key_chat_compact_sideButtonIcon, r.onSurface);
+        colors.put(Theme.key_chat_compact_spokenWord, r.onSurface);
+        colors.put(Theme.key_chat_compact_fadeEdge, r.surface);
+        colors.put(Theme.key_chat_compact_fadeMiddle, withAlpha(r.surface, 163));
+        colors.put(Theme.key_chat_compact_actionBackground, withAlpha(r.onSurface, 18));
+        colors.put(Theme.key_chat_compact_progress, r.primary);
+        colors.put(Theme.key_chat_compact_inWaveform, r.primary);
+        colors.put(Theme.key_chat_compact_inTranscribeButton, r.primary);
+        colors.put(Theme.key_chat_compact_reactionBackgroundSelected, r.primary);
+        colors.put(Theme.key_chat_compact_reactionTextSelected, r.onPrimary);
+        colors.put(Theme.key_chat_compact_reactionBackground, withAlpha(r.primary, 32));
+        colors.put(Theme.key_chat_compact_inTimeText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_compact_replyText, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_compact_inAudioDuration, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_compact_outBackground, outBubbleBase);
+        colors.put(Theme.key_chat_compact_outCheck, outInk);
+        colors.put(Theme.key_chat_compact_outReplyLine, outInk);
+        colors.put(Theme.key_chat_compact_outReplyText, outInk);
+        colors.put(Theme.key_chat_compact_outTranscribeButton, outInk);
+        colors.put(Theme.key_chat_compact_outTimeText, withAlpha(outInk, 204));
+        colors.put(Theme.key_chat_compact_outSecondaryText, withAlpha(outInk, 204));
+        colors.put(Theme.key_chat_compact_outReplyBackground, withAlpha(outInk, 35));
+        colors.put(Theme.key_chat_compact_outAccentLight, withAlpha(outInk, 35));
+        colors.put(Theme.key_chat_compact_outAccentBorder, withAlpha(outInk, 64));
+        colors.put(Theme.key_chat_compact_inWaveformBackground, withAlpha(r.onSurface, 80));
+        colors.put(Theme.key_chat_compact_reactionText, r.onSurface);
         colors.put(Theme.key_chat_compact_actionText, r.onSurface);
         colors.put(Theme.key_chat_compact_actionIcon, r.onSurface);
-        colors.put(Theme.key_chat_compact_outAccent, r.primary);
-        colors.put(Theme.key_chat_compact_outAccentFill, r.primary);
-        colors.put(Theme.key_chat_compact_outAccentIcon, r.onPrimary);
+        colors.put(Theme.key_chat_compact_outAccent, outInk);
+        colors.put(Theme.key_chat_compact_outAccentFill, outInk);
+        colors.put(Theme.key_chat_compact_outAccentIcon, outBubbleBase);
     }
 
     private static int withAlpha(int color, int alpha) {

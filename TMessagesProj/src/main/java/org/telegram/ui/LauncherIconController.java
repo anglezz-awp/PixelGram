@@ -61,7 +61,7 @@ public class LauncherIconController {
             return LauncherIcon.DEFAULT;
         }
         int effectiveColor = seedArgb;
-        if (!org.pixelgram.PixelGramConfig.m3Enabled) {
+        if (!org.pixelgram.PixelGramConfig.usesMaterialColors()) {
             int barColor = org.telegram.ui.ActionBar.Theme.getColor(
                     org.telegram.ui.ActionBar.Theme.key_chats_actionBackground);
             if (barColor == 0) {
@@ -76,12 +76,12 @@ public class LauncherIconController {
         android.graphics.Color.colorToHSV(effectiveColor | 0xFF000000, hsv);
         float hue = hsv[0];
         float sat = hsv[1];
-        if (org.pixelgram.PixelGramConfig.m3Enabled && isDark
+        if (org.pixelgram.PixelGramConfig.usesMaterialColors() && isDark
                 && org.pixelgram.PixelGramConfig.m3Variant == org.pixelgram.ui.M3SchemeGenerator.VARIANT_OLED
                 && sat < 0.14f) {
             return LauncherIcon.THEME_OLED_DARK;
         }
-        if (org.pixelgram.PixelGramConfig.m3Enabled
+        if (org.pixelgram.PixelGramConfig.usesMaterialColors()
                 && org.pixelgram.PixelGramConfig.m3Variant == org.pixelgram.ui.M3SchemeGenerator.VARIANT_MONOCHROME) {
             return isDark ? LauncherIcon.THEME_NEUTRAL_DARK : LauncherIcon.THEME_NEUTRAL_LIGHT;
         }

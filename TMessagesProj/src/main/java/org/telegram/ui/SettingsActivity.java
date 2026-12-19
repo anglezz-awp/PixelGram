@@ -239,8 +239,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         contentView = new SizeNotifierFrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                // the place of the avatar in the list also changes without scroll: item animations, adapter updates
-                updateAvatarHide();
                 super.dispatchDraw(canvas);
                 if (org.pixelgram.PixelGramConfig.yougramSnowfall && !animatorSearchPageVisible.getValue()) {
                     drawYougramHeaderSnow(canvas);
@@ -265,6 +263,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         simpleActionBar.setBackButtonImage(R.drawable.ic_ab_back);
         leftButtonIsBack = true; // the view may be rebuilt (theme, language): checkUi_menuItems swaps it to QR again
         simpleActionBar.setTitle(getString(R.string.Settings));
+        simpleActionBar.setRoundedSettingsHeader(true);
         simpleActionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -331,8 +330,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         listView = new UniversalRecyclerView(this, this::fillItems, this::onClick, this::onLongClick);
         listView.setCaptureSectionsDecoratorAllowed(true);
         listView.adapter.setApplyBackground(false);
-        listView.setSections();
+        listView.setSections(dp(12), dp(26), false);
         listView.setSectionsDrawBackground(true);
+        contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         BaseFragmentSimpleGlass.setListViewParams(listView, 0, 0, dp(12), additionNavigationBarHeight);
         listView.setClipToPadding(false);
         listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -345,12 +345,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 }
             }
 
-            @Override
-            public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
-                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                    snapAvatarHide();
-                }
-            }
         });
         contentView.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL));
 
@@ -553,6 +547,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private int lastNavigationBarColor;
 
     public void updateColors() {
+        if (contentView != null) contentView.setBackgroundColor(getThemedColor(Theme.key_windowBackgroundGray));
         yougramHeroView = null;
         yougramQuickGridView = null;
         titleView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteBlackText));
@@ -589,20 +584,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         updateActionBarVisible(false, true);
     }
     private void updateActionBarVisible(boolean force, boolean animated) {
-        final boolean visible;
-        if (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1) {
-            visible = true;
-        } else if (searchItem.isSearchFieldVisible2()) {
-            visible = true;
-        } else if (listView.getChildCount() > 0) {
-            final View firstChild = listView.getChildAt(0);
-            visible = (
-                listView.getChildAdapterPosition(firstChild) > 0 ||
-                firstChild.getY() + firstChild.getHeight() < simpleActionBar.getHeight()
-            );
-        } else {
-            visible = false;
-        }
+        final boolean visible = true;
         if (actionBarVisible == visible && !force) return;
 
         actionBarVisible = visible;
@@ -647,107 +629,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (avatarGooey == null || avatarContainer == null) {
             return;
         }
-        if (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1) {
-            avatarGooey.setVisibility(View.GONE);
-            avatarContainer.setVisibility(View.GONE);
-            if (cameraButton != null) {
-                cameraButton.setVisibility(View.GONE);
-            }
-            return;
-        }
-        boolean inSearch = (searchItem != null && searchItem.isSearchFieldVisible2()) || animatorSearchPageVisible.getValue();
-        if (inSearch) {
-            avatarGooey.setVisibility(View.GONE);
-            avatarContainer.setVisibility(View.GONE);
-            if (cameraButton != null) {
-                cameraButton.setVisibility(View.GONE);
-            }
-            return;
-        }
-        if (avatarGooey.getVisibility() != View.VISIBLE) {
-            avatarGooey.setVisibility(View.VISIBLE);
-        }
-        if (avatarContainer.getVisibility() != View.VISIBLE) {
-            avatarContainer.setVisibility(View.VISIBLE);
-        }
-        if (cameraButton != null && cameraButton.getVisibility() != View.VISIBLE) {
-            cameraButton.setVisibility(View.VISIBLE);
-        }
-        if (avatarGooey.getWidth() == 0 || avatarTouchView.getHeight() == 0 || !avatarTouchView.isAttachedToWindow()) {
-            return;
-        }
-        float y = avatarTouchView.getHeight() / 2f;
-        float alpha = 1f;
-        View view = avatarTouchView;
-        while (view != null && view != fragmentView && view.getParent() instanceof View) {
-            y += view.getY();
-            alpha *= view.getAlpha();
-            view = (View) view.getParent();
-        }
-        if (view != fragmentView || !avatarTouchView.isAttachedToWindow() || avatarTouchView.getHeight() == 0) {
-            if (avatarHideShown != 0) {
-                avatarHideShown = 0;
-                avatarGooey.setHideProgress(1f);
-                cameraButton.setAlpha(0f);
-            }
-            return;
-        }
-        // the center of the avatar: with the list at its top, and in the cutout
-        final float shownY = y - getListItemTop(topView) + listView.getPaddingTop();
-        final float hiddenY = avatarGooey.getHiddenAvatarCenterY(-dp(16));
-        // the avatar goes with the list, it must not run into the name below it
-        final float shown = MathUtils.clamp((y - hiddenY) / Math.max(1, shownY - hiddenY), 0f, 1f);
-        final float centerY = Math.max(y, hiddenY);
-        avatarListY = y;
-        avatarShownY = shownY;
-        avatarHiddenY = hiddenY;
-
-        final float size = dp(90);
-        final float scale = AndroidUtilities.lerp(dp(avatarGooey.getHiddenAvatarSizeDp()), size, shown) / size * avatarTouchView.getScaleX();
-        final float translationX = avatarGooey.getWidth() / 2f - size * scale / 2f;
-        if (centerY == avatarHideCenterY && scale == avatarHideScale && shown == avatarHideShown && alpha == avatarGooey.getAlpha() && translationX == avatarContainer.getTranslationX()) {
-            return; // called on each draw: no invalidation without changes
-        }
-        avatarHideCenterY = centerY;
-        avatarHideScale = scale;
-        avatarHideShown = shown;
-        avatarGooey.setAlpha(alpha);
-        avatarContainer.setScaleX(scale);
-        avatarContainer.setScaleY(scale);
-        avatarContainer.setTranslationX(translationX);
-        avatarContainer.setTranslationY(centerY - size * scale / 2f);
-        cameraButton.setAlpha(alpha * MathUtils.clamp(AndroidUtilities.ilerp(shown, 0.75f, 1f), 0f, 1f));
-        cameraButton.setScaleX(scale);
-        cameraButton.setScaleY(scale);
-        cameraButton.setTranslationX(translationX + dp(60) * scale);
-        cameraButton.setTranslationY(centerY - size * scale / 2f + dp(60) * scale);
-        avatarGooey.setHideProgress(1f - shown);
-    }
-
-    private float avatarHideCenterY, avatarHideScale, avatarHideShown = -1;
-    /** The center of the avatar in the list, at the top of the list and in the cutout, from the last update. */
-    private float avatarListY, avatarShownY, avatarHiddenY;
-
-    /** The list does not stop with the avatar half hidden: it scrolls on to the shown or the hidden avatar. */
-    private void snapAvatarHide() {
-        if (avatarGooey == null || searchItem != null && searchItem.isSearchFieldVisible2() || avatarHideShown <= 0 || avatarHideShown >= 1) {
-            return;
-        }
-        if (avatarHideShown >= 0.5f) {
-            listView.smoothScrollBy(0, (int) -(avatarShownY - avatarListY), CubicBezierInterpolator.EASE_OUT_QUINT);
-        } else {
-            listView.smoothScrollBy(0, (int) Math.ceil(avatarListY - avatarHiddenY), CubicBezierInterpolator.EASE_OUT_QUINT);
-        }
-    }
-
-    /** Top of the list item holding {@code view}, in the list. */
-    private float getListItemTop(View view) {
-        float top = 0;
-        while (view != null && view != listView && view.getParent() instanceof View) {
-            top += view.getY();
-            view = (View) view.getParent();
-        }
-        return top;
+        avatarGooey.setVisibility(View.GONE);
+        avatarContainer.setVisibility(View.GONE);
+        if (cameraButton != null) cameraButton.setVisibility(View.GONE);
     }
 
     private void updateActionBarFadeHeight(int insetTop) {
@@ -768,7 +652,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
 
-        final boolean yougram = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1;
         final org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
         final boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
 
@@ -789,13 +672,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return 0;
         });
 
-        if (yougram) {
-            items.add(UItem.asSpace(dp(56)));
-            items.add(UItem.asCustom(9001, getYougramHeroView()));
-            items.add(UItem.asShadow(null));
-        } else {
-            items.add(UItem.asCustomShadow(topView, 200 - 12));
-        }
+        items.add(UItem.asSpace(dp(66)));
+        items.add(UItem.asCustomShadow(9001, getYougramHeroView()));
+        items.add(UItem.asShadow(null));
 
         final Set<String> suggestions = getMessagesController().pendingSuggestions;
         if (suggestions.contains("PREMIUM_GRACE")) {
@@ -837,14 +716,6 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        if (!yougram && accountNumbers.size() > 0) {
-            items.add(UItem.asHeader(getString(R.string.SettingsAccounts)));
-            for (int i = 0; i < accountNumbers.size(); ++i) {
-                items.add(AccountCell.Factory.of(i, accountNumbers.get(i)));
-            }
-            items.add(UItem.asShadow(null));
-        }
-
         final boolean walletAbove = getConnectionsManager().getCurrentTime() - 1791538462 < 4 * 7 * 24 * 60 * 60;
         if (walletAbove && getMessagesController().config.walletAvailable.get()) {
             final GramWallet wallet = GramWallet.getInstance(currentAccount);
@@ -852,31 +723,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        final boolean mono = org.pixelgram.PixelGramConfig.monochromeUiIcons;
+        final boolean mono = (org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.monochromeUiIcons);
         final int monoBg = roles.primary;
-        final boolean ygDark = Theme.isCurrentThemeDark();
-        final int ygBlue = mono ? monoBg : (ygDark
-                ? androidx.core.graphics.ColorUtils.blendARGB(0xFF174F7B, roles.primary, 0.22f)
-                : androidx.core.graphics.ColorUtils.blendARGB(0xFF2B6EA3, roles.primary, 0.35f));
-        final int ygSlate = mono ? monoBg : (ygDark
-                ? 0xFF242D3B
-                : androidx.core.graphics.ColorUtils.blendARGB(roles.secondaryContainer, roles.surfaceContainerHigh, 0.35f));
-        final boolean useSingleTone = yougram || mono;
+        final int ygBlue = roles.primary;
+        final int ygSlate = mono ? monoBg : roles.secondaryContainer;
+        final boolean useSingleTone = mono;
 
-        if (yougram) {
+        {
             items.add(SettingCell.Factory.of(99, ygBlue, ygBlue, R.drawable.msg_customize,
-                    "PixelGram", ru ? "Прокси, Призрак, Антиреклама" : "Proxy, Ghost, AdBlock",
+                    "PixelGram", ru ? "Настройки мода" : "Mod settings",
                     ru ? "Открыть" : "Open"));
             items.add(UItem.asShadow(null));
-            items.add(UItem.asCustom(9002, getYougramQuickGridView()));
+            items.add(UItem.asCustomShadow(9002, getYougramQuickGridView()));
             items.add(UItem.asShadow(null));
             items.add(SettingCell.Factory.of(98, ygSlate, ygSlate, R.drawable.msg_secret,
-                    ru ? "Шпион и Призрак" : "Spy & Ghost",
-                    ru ? "Удалёнки, TTL, невидимка, ГС" : "Anti-Delete, TTL, Ghost, Voice"));
+                    ru ? "Шпион" : "Spy",
+                    ru ? "Архив и история сообщений" : "Archive and message history"));
             items.add(UItem.asShadow(null));
             items.add(UItem.asHeader(ru ? "Основные" : "General"));
-        } else {
-            items.add(SettingCell.Factory.of(99, mono ? monoBg : roles.primary, mono ? monoBg : roles.tertiary, R.drawable.msg_customize, "PixelGram", "WS-Proxy, LinkGuard, Ghost Mode, Material You"));
         }
         items.add(SettingCell.Factory.of(1, useSingleTone ? ygBlue : IconBackgroundColors.BLUE.top, useSingleTone ? ygBlue : IconBackgroundColors.BLUE.bottom, R.drawable.settings_account, getString(R.string.SettingsAccount), getString(R.string.SettingsAccountInfo)));
         items.add(SettingCell.Factory.of(2, useSingleTone ? ygBlue : IconBackgroundColors.ORANGE.top, useSingleTone ? ygBlue : IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
@@ -1381,6 +1245,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            titleView.setTypeface(AndroidUtilities.bold());
             textLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
 
             subtitleView = new TextView(context);
@@ -1406,7 +1271,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
             subtitleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText, resourcesProvider));
             valueView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText, resourcesProvider));
-            iconBackground.setDrawBorder(hasBackground && org.pixelgram.PixelGramConfig.uiInterfaceStyle != 1 && (resourcesProvider != null ? resourcesProvider.isDark() : Theme.isCurrentThemeDark()));
+            iconBackground.setDrawBorder(false);
         }
         @Override
         public void addColorKeys(HashSet<Integer> colors) {
@@ -1430,7 +1295,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
             iconBackground.setColor(iconColorTop, iconColorBottom);
             iconView.setImageResource(icon);
-            boolean yougram = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 && hasBackground;
+            boolean yougram = hasBackground;
             int targetBox = dp(yougram ? 38 : 28);
             ViewGroup.LayoutParams lp = iconLayout.getLayoutParams();
             if (lp != null && (lp.width != targetBox || lp.height != targetBox)) {
@@ -1445,12 +1310,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 ivLp.height = targetIcon;
                 iconView.setLayoutParams(ivLp);
             }
-            if (org.pixelgram.PixelGramConfig.monochromeUiIcons) {
+            if ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.monochromeUiIcons)) {
                 org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
                 iconView.setColorFilter(new PorterDuffColorFilter(roles.onPrimary, PorterDuff.Mode.SRC_IN));
                 iconBackground.setDrawBorder(false);
             } else if (yougram) {
-                iconView.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+                iconView.setColorFilter(new PorterDuffColorFilter(org.pixelgram.ui.M3SchemeGenerator.contrastInkFor(iconColorTop), PorterDuff.Mode.SRC_IN));
                 iconBackground.setDrawBorder(false);
             } else {
                 iconView.clearColorFilter();
@@ -1471,7 +1336,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
             super.onMeasure(
                 MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? 60 : 50), MeasureSpec.EXACTLY)
+                MeasureSpec.makeMeasureSpec(dp(mini ? 44 : twoLines ? 72 : 56), MeasureSpec.EXACTLY)
             );
         }
 
@@ -1503,27 +1368,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 AndroidUtilities.rectTmp.set(getBounds());
                 matrix.reset();
                 matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
-                if (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1) {
-                    org.pixelgram.ui.AvatarShapeHelper.drawScallopedBadge(
-                            canvas,
-                            AndroidUtilities.rectTmp.centerX(),
-                            AndroidUtilities.rectTmp.centerY(),
-                            Math.min(AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height()) * 0.54f,
-                            9,
-                            paint
-                    );
-                    return;
-                }
-                canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, paint);
-
-                if (border) {
-                    final float sw = dp(1);
-                    strokePaint.setStrokeWidth(sw);
-                    matrix.reset();
-                    matrix.postTranslate(AndroidUtilities.rectTmp.left, AndroidUtilities.rectTmp.top);
-                    AndroidUtilities.rectTmp.inset(sw / 2.0f, sw / 2.0f);
-                    canvas.drawRoundRect(AndroidUtilities.rectTmp, r, r, strokePaint);
-                }
+                org.pixelgram.ui.AvatarShapeHelper.drawScallopedBadge(canvas,
+                        AndroidUtilities.rectTmp.centerX(), AndroidUtilities.rectTmp.centerY(),
+                        Math.min(AndroidUtilities.rectTmp.width(), AndroidUtilities.rectTmp.height()) * 0.53f, 9, paint);
             }
 
             @Override
@@ -1862,9 +1709,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             return;
         }
         final boolean searchOpen = simpleActionBar.isSearchFieldVisible();
-        final boolean yougramMain = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 && !searchOpen;
-        simpleActionBar.setLeftAlignTitle(yougramMain);
-        simpleActionBar.getBackButton().setVisibility(yougramMain ? View.GONE : View.VISIBLE);
+        final boolean showSettingsTitle = !searchOpen;
+        simpleActionBar.setLeftAlignTitle(showSettingsTitle);
+        simpleActionBar.getBackButton().setVisibility(showSettingsTitle ? View.GONE : View.VISIBLE);
         // the main tab has no back: the left button is the QR code, turning into back while the search is open
         // (the bar swaps the icons inside the glass circle, so the title does not move)
         final boolean back = searchOpen;
@@ -1950,8 +1797,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         final TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(UserConfig.getInstance(currentAccount).getClientUserId());
 
         FrameLayout card = new FrameLayout(context);
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(Theme.createRoundRectDrawable(dp(28), roles.primaryContainer));
+        card.setPadding(dp(14), dp(18), dp(14), dp(18));
+        card.setBackground(Theme.createRoundRectDrawable(dp(34), roles.primaryContainer));
 
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1963,26 +1810,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             ad.setInfo(currentAccount, user);
         }
         BackupImageView av = new BackupImageView(context);
-        av.setRoundRadius(dp(34));
+        av.setRoundRadius(dp(46));
         av.setForUserOrChat(user, ad);
-        avBox.addView(av, LayoutHelper.createFrame(68, 68, Gravity.CENTER));
+        avBox.addView(av, LayoutHelper.createFrame(92, 92, Gravity.CENTER));
 
         FrameLayout camBadge = new FrameLayout(context);
-        int badgeBg = org.pixelgram.ui.M3SchemeGenerator.contrastInkFor(roles.primaryContainer) == 0xFFFFFFFF
-                ? roles.primary : roles.primary;
-        camBadge.setBackground(Theme.createCircleDrawable(dp(24), badgeBg));
+        int badgeBg = roles.primary;
+        camBadge.setBackground(Theme.createCircleDrawable(dp(34), badgeBg));
         ImageView camIv = new ImageView(context);
         camIv.setImageResource(R.drawable.filled_premium_camera);
         camIv.setColorFilter(new PorterDuffColorFilter(roles.onPrimary, PorterDuff.Mode.SRC_IN));
-        camBadge.addView(camIv, LayoutHelper.createFrame(14, 14, Gravity.CENTER));
-        avBox.addView(camBadge, LayoutHelper.createFrame(24, 24, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 0, 0));
+        camBadge.addView(camIv, LayoutHelper.createFrame(18, 18, Gravity.CENTER));
+        avBox.addView(camBadge, LayoutHelper.createFrame(34, 34, Gravity.RIGHT | Gravity.BOTTOM, 0, 0, 0, 0));
         avBox.setOnClickListener(v -> {
             if (user != null && imageUpdater != null) {
                 imageUpdater.openMenu(user.photo != null && user.photo.photo_big != null && !(user.photo instanceof TLRPC.TL_userProfilePhotoEmpty),
                         () -> MessagesController.getInstance(currentAccount).deleteUserPhoto(null), d -> {}, 0);
             }
         });
-        row.addView(avBox, LayoutHelper.createLinear(72, 72, Gravity.CENTER_VERTICAL, 0, 0, 14, 0));
+        row.addView(avBox, LayoutHelper.createLinear(96, 96, Gravity.CENTER_VERTICAL, 0, 0, 12, 0));
 
         LinearLayout infoCol = new LinearLayout(context);
         infoCol.setOrientation(LinearLayout.VERTICAL);
@@ -2030,20 +1876,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         accBtn.setTextColor(pillFg);
         accBtn.setGravity(Gravity.CENTER);
         accBtn.setSingleLine();
-        accBtn.setPadding(dp(10), 0, dp(10), 0);
+        accBtn.setPadding(dp(5), 0, dp(5), 0);
+        accBtn.setEllipsize(TextUtils.TruncateAt.END);
         accBtn.setText((ru ? "Аккаунты (" : "Accounts (") + totalAcc + ")");
-        accBtn.setBackground(Theme.AdaptiveRipple.filledRect(pillBg, 18));
+        accBtn.setBackground(accountButtonBackground(pillBg, true));
         accBtn.setOnClickListener(v -> openYougramAccountsDialog());
-        pillsRow.addView(accBtn, LayoutHelper.createLinear(0, 38, 1f, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+        pillsRow.addView(accBtn, LayoutHelper.createLinear(0, 44, 1f, Gravity.CENTER_VERTICAL, 0, 0, 3, 0));
 
         FrameLayout editBtn = new FrameLayout(context);
-        editBtn.setBackground(Theme.AdaptiveRipple.filledRect(pillBg, 18));
+        editBtn.setBackground(accountButtonBackground(pillBg, false));
+        editBtn.setContentDescription(getString(R.string.Edit));
         ImageView editIv = new ImageView(context);
         editIv.setImageResource(R.drawable.msg_edit);
         editIv.setColorFilter(new PorterDuffColorFilter(pillFg, PorterDuff.Mode.SRC_IN));
-        editBtn.addView(editIv, LayoutHelper.createFrame(18, 18, Gravity.CENTER));
+        editBtn.addView(editIv, LayoutHelper.createFrame(22, 22, Gravity.CENTER));
         editBtn.setOnClickListener(v -> presentSettingFragment(new UserInfoActivity()));
-        pillsRow.addView(editBtn, LayoutHelper.createLinear(42, 38, Gravity.CENTER_VERTICAL));
+        pillsRow.addView(editBtn, LayoutHelper.createLinear(44, 44, Gravity.CENTER_VERTICAL));
 
         infoCol.addView(pillsRow);
         row.addView(infoCol, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, Gravity.CENTER_VERTICAL));
@@ -2056,13 +1904,24 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         return wrap;
     }
 
+    private Drawable accountButtonBackground(int fill, boolean first) {
+        float left = dp(first != LocaleController.isRTL ? 22 : 4);
+        float right = dp(first != LocaleController.isRTL ? 4 : 22);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadii(new float[]{left, left, right, right, right, right, left, left});
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(
+                Theme.multAlpha(org.pixelgram.ui.M3SchemeGenerator.contrastInkFor(fill), 0.14f)), shape, null);
+    }
+
     private void openYougramAccountsDialog() {
         if (getParentActivity() == null) return;
         boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
         ArrayList<Integer> accs = new ArrayList<>();
         accs.add(currentAccount);
         accs.addAll(accountNumbers);
-        CharSequence[] names = new CharSequence[accs.size() + 1];
+        boolean canAdd = UserConfig.getActivatedAccountsCount() < UserConfig.MAX_ACCOUNT_COUNT;
+        CharSequence[] names = new CharSequence[accs.size() + (canAdd ? 1 : 0)];
         for (int i = 0; i < accs.size(); i++) {
             int a = accs.get(i);
             TLRPC.User u = UserConfig.getInstance(a).getCurrentUser();
@@ -2070,7 +1929,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (a == currentAccount) label += ru ? " (текущий)" : " (active)";
             names[i] = label;
         }
-        names[accs.size()] = ru ? "+ Добавить аккаунт" : "+ Add account";
+        if (canAdd) names[accs.size()] = ru ? "+ Добавить аккаунт" : "+ Add account";
         new AlertDialog.Builder(getParentActivity())
                 .setTitle(ru ? "Аккаунты" : "Accounts")
                 .setItems(names, (d, which) -> {
@@ -2104,19 +1963,18 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         grid.setOrientation(LinearLayout.HORIZONTAL);
         grid.setPadding(dp(12), 0, dp(12), 0);
 
-        boolean isDark = Theme.isCurrentThemeDark();
-        int leftAccent = isDark ? 0xFF174F7B : androidx.core.graphics.ColorUtils.blendARGB(roles.primary, 0xFF2B6EA3, 0.35f);
-        int rightAccent = isDark ? 0xFF423B6B : androidx.core.graphics.ColorUtils.blendARGB(roles.tertiary, 0xFF6B53D6, 0.50f);
+        int leftAccent = roles.primaryContainer;
+        int rightAccent = roles.tertiaryContainer;
 
         View leftCard = createYougramGridTile(context, roles, leftAccent, 12,
                 R.drawable.msg_theme,
                 ru ? "Темы и вид" : "Themes & Style",
-                ru ? "Стиль, цвета, сетка" : "Style, M3, grid",
+                ru ? "Цвета, фон чата и анимации" : "Colors, wallpaper and motion",
                 () -> presentSettingFragment(new org.pixelgram.ui.PixelGramThemesActivity()));
         View rightCard = createYougramGridTile(context, roles, rightAccent, 4,
                 R.drawable.msg_customize,
                 ru ? "Плагины" : "Plugins",
-                ru ? "Модули, LinkGuard и защита" : "Modules & LinkGuard",
+                ru ? "Модули и расширения" : "Modules and extensions",
                 () -> presentSettingFragment(new org.pixelgram.ui.PixelGramPluginsActivity()));
 
         grid.addView(leftCard, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 5, 0));
@@ -2130,8 +1988,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                                        String title, String subtitle, Runnable onClick) {
         LinearLayout tile = new LinearLayout(context);
         tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setMinimumHeight(dp(154));
         tile.setPadding(dp(16), dp(14), dp(16), dp(16));
-        tile.setBackground(Theme.AdaptiveRipple.filledRect(roles.surfaceContainer, 22));
+        tile.setBackground(Theme.AdaptiveRipple.filledRect(roles.surfaceContainer, 26));
         tile.setOnClickListener(v -> onClick.run());
 
         int badgeBg = androidx.core.graphics.ColorUtils.blendARGB(roles.surfaceContainer, badgeAccent, 0.72f);
@@ -2145,7 +2004,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 org.pixelgram.ui.AvatarShapeHelper.drawScallopedBadge(canvas, cx, cy, dp(22), lobes, p);
                 if (dr == null) {
                     dr = context.getResources().getDrawable(iconRes).mutate();
-                    dr.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
+                    dr.setColorFilter(new PorterDuffColorFilter(org.pixelgram.ui.M3SchemeGenerator.contrastInkFor(badgeBg), PorterDuff.Mode.SRC_IN));
                 }
                 int sz = dp(20);
                 dr.setBounds((int) (cx - sz * 0.5f), (int) (cy - sz * 0.5f), (int) (cx + sz * 0.5f), (int) (cy + sz * 0.5f));
@@ -2156,16 +2015,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
         TextView t1 = new TextView(context);
         t1.setTypeface(AndroidUtilities.bold());
-        t1.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+        t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         t1.setTextColor(roles.onSurface);
         t1.setSingleLine();
         t1.setText(title);
         tile.addView(t1);
 
         TextView t2 = new TextView(context);
-        t2.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12.5f);
+        t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         t2.setTextColor(roles.onSurfaceVariant);
-        t2.setMaxLines(2);
+        t2.setMaxLines(3);
         t2.setText(subtitle);
         tile.addView(t2, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 

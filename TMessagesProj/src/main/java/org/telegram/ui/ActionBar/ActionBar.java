@@ -2320,6 +2320,15 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
     }
 
+    boolean hasMaterialChatHeader() {
+        return org.pixelgram.PixelGramConfig.fullMaterialDesign && parentFragment instanceof org.telegram.ui.ChatActivity
+                && glassDrawable != null && !glassOnlyBack;
+    }
+
+    int chatActionSurface() {
+        return getThemedColor(Theme.key_chat_topPanelBackground);
+    }
+
     private int getThemedColor(int key) {
         return Theme.getColor(key, resourcesProvider);
     }
@@ -2496,12 +2505,22 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int t = getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
         final int b = t + s + p * 2;
 
+        boolean solidHeader = org.pixelgram.PixelGramConfig.fullMaterialDesign && glassDrawable != null && !glassOnlyBack;
+        if (solidHeader) {
+            int headerKey = parentFragment instanceof org.telegram.ui.ChatActivity && org.pixelgram.PixelGramConfig.customColorActionBarBg == 0
+                    ? Theme.key_glass_targetMainTopPanel : Theme.key_actionBarDefault;
+            int bottom = getHeight() - extraHeight;
+            canvas.drawRect(0, 0, getWidth(), bottom, Theme.fillingPaint(getThemedColor(headerKey)));
+            if (hasMaterialChatHeader()) {
+                canvas.drawRect(0, bottom - 1, getWidth(), bottom, Theme.fillingPaint(getThemedColor(Theme.key_divider)));
+            }
+        }
         if (glassDrawable != null && !glassOnlyBack && drawGlassTitle) {
             if ((centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) && titleTextView[0] != null && titleTextView[0].getVisibility() == View.VISIBLE) {
                 int titleWidth = (int) Math.ceil(titleTextView[0].getTextWidth()) + p * 2 + dp(48);
                 int titleLeft = (getWidth() - titleWidth) / 2 + Math.round(titleTextView[0].getTranslationX());
                 glassDrawable.setBounds(titleLeft, t, titleLeft + titleWidth, b);
-                if (!doNotDrawCenterGlass) {
+                if (!solidHeader && !doNotDrawCenterGlass) {
                     glassDrawable.draw(canvas);
                 }
             } else {
@@ -2529,22 +2548,22 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
 
                 glassDrawable.setBounds(left, t, right, b);
-                if (!doNotDrawCenterGlass) {
+                if (!solidHeader && !doNotDrawCenterGlass) {
                     glassDrawable.draw(canvas);
                 }
             }
         }
-        if (glassDrawableBack != null && hasBackButton) {
+        if (!solidHeader && glassDrawableBack != null && hasBackButton) {
             glassDrawableBack.setBounds(0, t, s + p * 2, b);
             glassDrawableBack.draw(canvas);
         }
-        if (glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay()) {
+        if (!solidHeader && glassDrawableMenu != null && menuWidth > 0 && !glassOnlyBack && !doNotDrawGlassMenu && !isMenuPillInOverlay()) {
             glassDrawableMenu.setBounds(getWidth() - Math.max(s, menuWidth) - p * 2, t, getWidth(), b);
             glassDrawableMenu.setAlpha(hasForcedMenuWidth ? 255 : (int) (255 * animatorHasMenuItems.getFloatValue()));
             glassDrawableMenu.draw(canvas);
         }
 
-        if (blurredBackground && actionBarColor != Color.TRANSPARENT) {
+        if (!solidHeader && blurredBackground && actionBarColor != Color.TRANSPARENT) {
             rectTmp.set(0, 0, getMeasuredWidth(), getMeasuredHeight());
             blurScrimPaint.setColor(actionBarColor);
             blurredBackgroundDrawer.drawBlurRect(canvas, getY(), rectTmp, blurScrimPaint);

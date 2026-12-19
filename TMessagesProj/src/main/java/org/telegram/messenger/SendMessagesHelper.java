@@ -1798,13 +1798,56 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 params.put("parentObject", "sent_" + messageObject.messageOwner.peer_id.channel_id + "_" + messageObject.getId() + "_" + messageObject.getDialogId() + "_" + messageObject.type + "_" + messageObject.getSize());
             }
             if (messageObject.messageOwner.media.photo instanceof TLRPC.TL_photo) {
-                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_photo) messageObject.messageOwner.media.photo, null, did, messageObject.replyMessageObject, null, messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, true, 0, 0, messageObject.messageOwner.media.ttl_seconds, messageObject, false);
+                TLRPC.TL_photo sourcePhoto = (TLRPC.TL_photo) messageObject.messageOwner.media.photo;
+                File localFile = getPathToForwardCopy(messageObject);
+                if (messageObject.isSecretMedia() && localFile == null) {
+                    FileLog.e("PixelGram could not find a preserved local copy for TTL photo forward");
+                    return;
+                }
+                TLRPC.TL_photo photoToSend = sourcePhoto;
+                String localPath = null;
+                if (localFile != null) {
+                    localPath = localFile.getAbsolutePath();
+                    TLRPC.TL_photo uploadedPhoto = generatePhotoSizes(localPath, null);
+                    if (uploadedPhoto != null) {
+                        uploadedPhoto.flags = sourcePhoto.flags;
+                        uploadedPhoto.has_stickers = sourcePhoto.has_stickers;
+                        uploadedPhoto.geo = sourcePhoto.geo;
+                        uploadedPhoto.caption = sourcePhoto.caption;
+                        uploadedPhoto.date = getConnectionsManager().getCurrentTime();
+                        photoToSend = uploadedPhoto;
+                    }
+                }
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(photoToSend, localPath, did, messageObject.replyMessageObject, null, messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, true, 0, 0, 0, null, false);
                 fparams.payStars = payStars;
                 fparams.monoForumPeer = monoForumPeerId;
                 fparams.suggestionParams = suggestionParams;
                 sendMessage(fparams);
             } else if (messageObject.messageOwner.media.document instanceof TLRPC.TL_document) {
-                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of((TLRPC.TL_document) messageObject.messageOwner.media.document, null, messageObject.messageOwner.attachPath, did, messageObject.replyMessageObject, null, messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, true, 0, 0, messageObject.messageOwner.media.ttl_seconds, messageObject, null, false);
+                TLRPC.TL_document sourceDocument = (TLRPC.TL_document) messageObject.messageOwner.media.document;
+                File localFile = getPathToForwardCopy(messageObject);
+                if (messageObject.isSecretMedia() && localFile == null) {
+                    FileLog.e("PixelGram could not find a preserved local copy for TTL document forward");
+                    return;
+                }
+                TLRPC.TL_document documentToSend = sourceDocument;
+                String localPath = messageObject.messageOwner.attachPath;
+                if (localFile != null) {
+                    localPath = localFile.getAbsolutePath();
+                    TLRPC.TL_document uploadedDocument = new TLRPC.TL_document();
+                    uploadedDocument.file_reference = new byte[0];
+                    uploadedDocument.dc_id = Integer.MIN_VALUE;
+                    uploadedDocument.user_id = sourceDocument.user_id;
+                    uploadedDocument.mime_type = sourceDocument.mime_type;
+                    uploadedDocument.file_name = sourceDocument.file_name;
+                    uploadedDocument.file_name_fixed = sourceDocument.file_name_fixed;
+                    uploadedDocument.date = getConnectionsManager().getCurrentTime();
+                    uploadedDocument.size = localFile.length();
+                    uploadedDocument.attributes = sourceDocument.attributes;
+                    uploadedDocument.localPath = localPath;
+                    documentToSend = uploadedDocument;
+                }
+                SendMessagesHelper.SendMessageParams fparams = SendMessagesHelper.SendMessageParams.of(documentToSend, null, localPath, did, messageObject.replyMessageObject, null, messageObject.messageOwner.message, messageObject.messageOwner.entities, null, params, true, 0, 0, 0, null, null, false);
                 fparams.payStars = payStars;
                 fparams.monoForumPeer = monoForumPeerId;
                 fparams.suggestionParams = suggestionParams;
@@ -1864,6 +1907,27 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
             arrayList.add(messageObject);
             sendMessage(arrayList, did, true, false, true, 0, 0, null, -1, payStars, monoForumPeerId, suggestionParams);
         }
+    }
+
+    private File getPathToForwardCopy(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return null;
+        }
+        if (messageObject.isSecretMedia()) {
+            File preservedFile = org.pixelgram.ghost.GhostStore.getForwardableSecretMediaFileSync(currentAccount, messageObject);
+            if (preservedFile != null) {
+                return preservedFile;
+            }
+        }
+        String attachPath = messageObject.messageOwner.attachPath;
+        if (!TextUtils.isEmpty(attachPath)) {
+            File attachedFile = new File(attachPath);
+            if (attachedFile.isFile() && attachedFile.length() > 0) {
+                return attachedFile;
+            }
+        }
+        File cachedFile = FileLoader.getInstance(currentAccount).getPathToMessage(messageObject.messageOwner);
+        return cachedFile != null && cachedFile.isFile() && cachedFile.length() > 0 ? cachedFile : null;
     }
 
     /** Creates the chat placeholder; the wallet RPC remains owned by GramWallet. */

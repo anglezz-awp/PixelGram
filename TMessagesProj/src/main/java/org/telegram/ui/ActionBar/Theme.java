@@ -5890,7 +5890,7 @@ public class Theme {
         applyCalculatedTableColors(currentColorsNoAccent, colors, currentTheme.isDark());
         applyCalculatedArticleCodeColors(currentColorsNoAccent, colors, currentTheme.isDark());
         org.pixelgram.ui.M3SchemeGenerator.applyToThemeColors(colors, currentTheme.isDark());
-        shouldDrawGradientIcons = gradientIcons;
+        shouldDrawGradientIcons = gradientIcons && !org.pixelgram.PixelGramConfig.usesMaterialColors();
         currentColors = colors;
         invalidateTheme();
         if (!messages) {
@@ -8803,7 +8803,7 @@ public class Theme {
                 || key_chat_stickerReplyLine == key || key_chat_stickerReplyNameText == key || key_chat_stickerReplyMessageText == key)) {
             return 0xffffffff;
         }
-        if (currentTheme == defaultTheme && !org.pixelgram.PixelGramConfig.m3Enabled) {
+        if (currentTheme == defaultTheme && !org.pixelgram.PixelGramConfig.usesMaterialColors()) {
             boolean useDefault;
             if (isMyMessagesBubbles(key)) {
                 useDefault = currentTheme.isDefaultMyMessagesBubbles();
@@ -9250,7 +9250,7 @@ public class Theme {
     ) {
         BackgroundDrawableSettings settings = new BackgroundDrawableSettings();
         settings.wallpaper = local ? null : wallpaper;
-        boolean forcePixelGramWallpaper = org.pixelgram.PixelGramConfig.m3Enabled
+        boolean forcePixelGramWallpaper = org.pixelgram.PixelGramConfig.usesMaterialColors()
                 && currentColors != null && currentColors.get(key_chat_wallpaper) != 0;
         boolean overrideTheme = !forcePixelGramWallpaper && (!hasPreviousTheme || isApplyingAccent) && overrideWallpaper != null;
         if (forcePixelGramWallpaper) {

@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import org.pixelgram.ui.M3Tokens;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.ilerp;
@@ -1597,6 +1598,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     /** A card of a list over the screen's background: white, or the background through the colour matrix. */
     private void drawBackdropCard(Canvas canvas, View list, RectF rect, float topRadius, float bottomRadius, float alpha) {
+        if (hasMainTabs) {
+            RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha, resourcesProvider);
+            return;
+        }
         final float colored = getBackdropProgress();
         if (colored < 1f) {
             RecyclerListView.drawBackgroundRect(canvas, rect, topRadius, bottomRadius, alpha * (1f - colored), resourcesProvider);
@@ -1795,7 +1800,18 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             backdropColorProgress = colorProgress;
             backdropProgress = progressToGradient;
             if (y1 != 0) {
-                paint.setColor(currentColor);
+                if (hasMainTabs && !isPulledDown) {
+                    float corner = Math.min(dp(32), y1 / 3f);
+                    canvas.save();
+                    profileClip.rewind();
+                    profileClip.addRoundRect(0, -corner, getMeasuredWidth(), y1, corner, corner, android.graphics.Path.Direction.CW);
+                    canvas.clipPath(profileClip);
+                    if (progressToGradient == 0f) {
+                        canvas.drawRect(0, 0, getMeasuredWidth(), y1, Theme.fillingPaint(getThemedColor(Theme.key_windowBackgroundWhite)));
+                    }
+                }
+                paint.setColor(hasMainTabs && !isPulledDown && progressToGradient == 0f
+                        ? getThemedColor(Theme.key_windowBackgroundWhite) : currentColor);
                 if (progressToGradient < 1) {
                     // the header's colour (faded in by the transition already) only where the profile's colours aren't
                     final float transition = playProfileAnimation == 0 ? 1f : avatarAnimationProgress;
@@ -1844,6 +1860,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         canvas.restoreToCount(restoreCount);
                     }
                 }
+                if (hasMainTabs && !isPulledDown) canvas.restore();
             }
             if (fading) {
                 canvas.restore();
@@ -1869,6 +1886,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
 
+        private final android.graphics.Path profileClip = new android.graphics.Path();
         private final Paint gapPaint = new Paint();
         private final RectF previousMenuRect = new RectF();
 
@@ -4337,6 +4355,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             });
 
             actionsView = new ProfileActionsView(context, dp(74));
+            actionsView.accountCards = hasMainTabs;
             setActionsMode();
             updateNotifications(false);
 
@@ -4649,7 +4668,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         };
         listView.setLegacySections(false);
-        listView.setSections();
+        listView.setSections(dp(12), dp(hasMainTabs ? 26 : 16), false);
         listView.applyPaddingToSections = false;
         // the rows above the list's top go under the header's blur, with their cards
         listView.setSectionsOverscanTop(AndroidUtilities.statusBarHeight + ActionBar.getCurrentActionBarHeight());
@@ -5998,7 +6017,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         nameTextView.setTextColor(getThemedColor(Theme.key_profile_title));
         nameTextView.setPadding(0, AndroidUtilities.dp(6), 0, AndroidUtilities.dp(4));
-        nameTextView.setTextSizePx(dp(17.5f));
+        nameTextView.setTextSizePx(dp(M3Tokens.size(M3Tokens.TITLE_MEDIUM, 17.5f)));
         nameTextView.setGravity(Gravity.LEFT);
         nameTextView.setTypeface(AndroidUtilities.bold());
         nameTextView.setLeftDrawableTopPadding(-AndroidUtilities.dp(1.3f));
@@ -6052,7 +6071,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         };
         onlineTextView.setEllipsizeByGradient(true);
         onlineTextView.setTextColor(applyPeerColor(getThemedColor(Theme.key_actionBarDefaultSubtitle), true, null));
-        onlineTextView.setTextSizePx(dp(13.5f));
+        onlineTextView.setTextSizePx(dp(M3Tokens.size(M3Tokens.BODY_MEDIUM, 13.5f)));
         onlineTextView.setGravity(Gravity.LEFT);
         onlineTextView.setPivotX(dp(8));
         onlineTextView.setPivotY(dp(8));

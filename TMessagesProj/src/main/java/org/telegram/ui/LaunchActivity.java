@@ -576,7 +576,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     if (sy[i] > 1.03f) sy[i] = -0.03f;
                     if (sx[i] < -0.03f) sx[i] = 1.03f;
                     if (sx[i] > 1.03f) sx[i] = -0.03f;
-                    snowPaint.setAlpha(135 + (i % 4) * 28);
+                    snowPaint.setAlpha(Math.round((135 + (i % 4) * 28) * org.pixelgram.ui.PixelGramUiHelper.snowFade(sy[i])));
                     canvas.drawCircle(sx[i] * w, sy[i] * h, sr[i], snowPaint);
                 }
                 postInvalidateOnAnimation();
@@ -7295,6 +7295,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onResume() {
         super.onResume();
+        org.pixelgram.ui.M3SchemeGenerator.refreshSystemColorIfNeeded();
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);
@@ -7468,6 +7469,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         orientationController.update();
         AndroidUtilities.setPreferredMaxRefreshRate(getWindow());
         super.onConfigurationChanged(newConfig);
+        org.pixelgram.ui.M3SchemeGenerator.refreshSystemColorIfNeeded();
         PipCoordinator.getInstance().onConfigurationChanged(newConfig);
         AndroidUtilities.resetTabletFlag();
         invalidateTabletMode();

@@ -4371,7 +4371,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     if (becameEmpty && org.pixelgram.PixelGramConfig.saveSecretMedia) {
                         org.pixelgram.ghost.GhostStore.captureSecretMediaAsync(currentAccount, existMessageObject, null);
                     }
-                    if (!(becameEmpty && org.pixelgram.PixelGramConfig.saveSecretMedia && org.pixelgram.PixelGramConfig.keepSecretMediaOnExpire)) {
+                    if (!(becameEmpty && org.pixelgram.PixelGramConfig.saveSecretMedia)) {
                         existMessageObject.messageOwner.media = MessageObject.getMedia(message);
                         if (becameEmpty) {
                             existMessageObject.setType();
@@ -6433,16 +6433,20 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (checkViewer && viewerObject != null && viewerObject.currentAccount == currentAccount && viewerObject.getDialogId() == dialogId && mids.contains(viewerObject.getId())) {
                             final int id = viewerObject.getId();
                             mids.remove((Integer) id);
-                            viewerObject.forceExpired = true;
+                            if (!org.pixelgram.PixelGramConfig.saveSecretMedia) {
+                                viewerObject.forceExpired = true;
+                            }
                             final long taskId = createDeleteShowOnceTask(dialogId, id);
                             SecretMediaViewer.getInstance().setOnClose(() -> doDeleteShowOnceTask(taskId, dialogId, id));
-                            getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, viewerObject.messageOwner);
+                            if (!org.pixelgram.PixelGramConfig.saveSecretMedia) {
+                                getNotificationCenter().postNotificationName(NotificationCenter.updateMessageMedia, viewerObject.messageOwner);
+                            }
                         }
                         if (!mids.isEmpty()) {
                             if (org.pixelgram.PixelGramConfig.saveSecretMedia) {
                                 org.pixelgram.ghost.GhostStore.captureSecretMediaByIdsAsync(currentAccount, dialogId, mids);
                             }
-                            if (!(org.pixelgram.PixelGramConfig.saveSecretMedia && org.pixelgram.PixelGramConfig.keepSecretMediaOnExpire)) {
+                            if (!org.pixelgram.PixelGramConfig.saveSecretMedia) {
                                 getMessagesStorage().emptyMessagesMedia(dialogId, mids);
                             }
                         }
@@ -12704,7 +12708,7 @@ public class MessagesController extends BaseController implements NotificationCe
         if (org.pixelgram.PixelGramConfig.saveSecretMedia) {
             org.pixelgram.ghost.GhostStore.captureSecretMediaByIdsAsync(currentAccount, dialogId, mids);
         }
-        if (!(org.pixelgram.PixelGramConfig.saveSecretMedia && org.pixelgram.PixelGramConfig.keepSecretMediaOnExpire)) {
+        if (!org.pixelgram.PixelGramConfig.saveSecretMedia) {
             getMessagesStorage().emptyMessagesMedia(dialogId, mids);
         }
     }

@@ -7747,7 +7747,7 @@ public class ChatActivity extends BaseFragment implements
             };
             fragmentContextViewWrapper = new FrameLayout(context);
             topPanelLayout.addView(fragmentContextViewWrapper);
-            topPanelLayout.setPriority(fragmentContextViewWrapper, 5);
+            topPanelLayout.setPriority(fragmentContextViewWrapper, org.pixelgram.PixelGramConfig.fullMaterialDesign ? 1 : 5);
             topPanelLayout.setDebugName(fragmentContextViewWrapper, "fragment context");
             topPanelLayout.setViewVisible(fragmentContextViewWrapper, true, false);
             fragmentContextView = new FragmentContextView(context, this, null, false, themeDelegate) {
@@ -12161,7 +12161,7 @@ public class ChatActivity extends BaseFragment implements
         };
         pinnedMessageView.setTag(1);
         topPanelLayout.addView(pinnedMessageView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-        topPanelLayout.setPriority(pinnedMessageView, 1);
+        topPanelLayout.setPriority(pinnedMessageView, org.pixelgram.PixelGramConfig.fullMaterialDesign ? 0 : 1);
         topPanelLayout.setDebugName(pinnedMessageView, "pinned message view");
         pinnedMessageView.setOnClickListener(v -> {
             wasManualScroll = true;
@@ -12263,7 +12263,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             };
             pinnedMessageImageView[a].setBlurAllowed(true);
-            pinnedMessageImageView[a].setRoundRadius(AndroidUtilities.dp(2));
+            pinnedMessageImageView[a].setRoundRadius(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 7 : 2));
             pinnedMessageView.addView(pinnedMessageImageView[a], LayoutHelper.createFrame(32, 32, Gravity.TOP | Gravity.LEFT, 22, 8, 0, 0));
             if (a == 1) {
                 pinnedNameTextView[a].setVisibility(View.INVISIBLE);
@@ -12840,7 +12840,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         if (topPanelLayout != null) {
-            topPanelLayout.setTranslationY(ty - dp(5) - getTopicTabsSideSize(TopicsTabsView.Position.TOP) * getHashtagTabsShownT());
+            topPanelLayout.setTranslationY(ty - dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 7 : 5) - getTopicTabsSideSize(TopicsTabsView.Position.TOP) * getHashtagTabsShownT());
         }
     }
 
@@ -12923,12 +12923,37 @@ public class ChatActivity extends BaseFragment implements
             for (int i = 0; i < selectedMessagesIds.length; ++i) {
                 for (int j = 0; j < selectedMessagesIds[i].size(); ++j) {
                     MessageObject msg = selectedMessagesIds[i].valueAt(j);
-                    if (msg != null && msg.messageOwner != null && msg.messageOwner.noforwards) {
+                    boolean oneTimeMedia = msg != null && msg.isSecretMedia()
+                            && !(msg.messageOwner instanceof TLRPC.TL_message_secret);
+                    if (msg != null && msg.messageOwner != null && msg.messageOwner.noforwards
+                            && !org.pixelgram.ghost.GhostHelper.bypassNoForwards() && !oneTimeMedia) {
                         return true;
                     }
                 }
             }
         } catch (Exception ignore) {}
+        return false;
+    }
+
+    private boolean isSourceChatProtected(MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null || !org.pixelgram.ghost.GhostHelper.bypassNoForwards()) {
+            return false;
+        }
+        if (messageObject.messageOwner.noforwards) {
+            return true;
+        }
+        long sourceDialogId = messageObject.getDialogId();
+        TLRPC.Chat sourceChat = sourceDialogId < 0 ? getMessagesController().getChat(-sourceDialogId) : null;
+        if (sourceChat == null) {
+            return false;
+        }
+        if (sourceChat.noforwards) {
+            return true;
+        }
+        if (sourceChat.migrated_to != null) {
+            TLRPC.Chat migratedChat = getMessagesController().getChat(sourceChat.migrated_to.channel_id);
+            return migratedChat != null && migratedChat.noforwards;
+        }
         return false;
     }
 
@@ -15209,6 +15234,19 @@ public class ChatActivity extends BaseFragment implements
         if (arrayList == null || arrayList.isEmpty()) {
             return;
         }
+        ArrayList<MessageObject> serverForwardMessages = new ArrayList<>(arrayList);
+        ArrayList<MessageObject> copyForwardMessages = new ArrayList<>();
+        for (int i = serverForwardMessages.size() - 1; i >= 0; i--) {
+            MessageObject candidate = serverForwardMessages.get(i);
+            boolean capturedDeleted = org.pixelgram.ghost.GhostStore.isMessageDeleted(candidate);
+            boolean protectedCopy = isSourceChatProtected(candidate);
+            boolean oneTimeCopy = candidate.isSecretMedia()
+                    && !(candidate.messageOwner instanceof TLRPC.TL_message_secret);
+            if (capturedDeleted || protectedCopy || oneTimeCopy) {
+                copyForwardMessages.add(0, candidate);
+                serverForwardMessages.remove(i);
+            }
+        }
         if (!checkSlowModeAlert()) {
             return;
         }
@@ -15218,7 +15256,19 @@ public class ChatActivity extends BaseFragment implements
                 chatAdapter.checkRemoveBotForumRowsStartThreadRow(true);
             }
         }
-        int result = getSendMessagesHelper().sendMessage(arrayList, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+        int result = serverForwardMessages.isEmpty() ? 0
+                : getSendMessagesHelper().sendMessage(serverForwardMessages, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+        if (scheduleDate == 0) {
+            for (MessageObject copy : copyForwardMessages) {
+                getSendMessagesHelper().processForwardFromMyName(copy, dialog_id, payStars,
+                        getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+            }
+        } else if (!copyForwardMessages.isEmpty()) {
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                    org.pixelgram.ui.PixelGramUiHelper.isRu()
+                            ? "Удалённое сообщение нельзя запланировать как пересылку"
+                            : "A deleted message cannot be scheduled as a forward").show();
+        }
         AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
         if (result != 0) {
             AndroidUtilities.runOnUIThread(() -> {
@@ -16534,8 +16584,11 @@ public class ChatActivity extends BaseFragment implements
             return null;
         }
         final long taskId = getMessagesController().createDeleteShowOnceTask(dialog_id, messageObject.getId());
-        messageObject.forceExpired = true;
-        if (messageObject.isOutOwner() || !messageObject.isRoundOnce() && !messageObject.isVoiceOnce()) {
+        boolean keepLocalMedia = org.pixelgram.PixelGramConfig.saveSecretMedia;
+        if (!keepLocalMedia) {
+            messageObject.forceExpired = true;
+        }
+        if (!keepLocalMedia && (messageObject.isOutOwner() || !messageObject.isRoundOnce() && !messageObject.isVoiceOnce())) {
             ArrayList<MessageObject> msgs = new ArrayList<>();
             msgs.add(messageObject);
             updateMessages(msgs, true);
@@ -18376,6 +18429,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public class ChatActivityFragmentView extends SizeNotifierFrameLayout {
+        @Override
+        protected boolean supportsChatSnow() { return true; }
+
 
         @Override
         public int measureKeyboardHeight() {
@@ -30073,7 +30129,7 @@ public class ChatActivity extends BaseFragment implements
                     if (pinnedMessageObject.isRoundVideo()) {
                         pinnedMessageImageView[1].setRoundRadius(AndroidUtilities.dp(16));
                     } else {
-                        pinnedMessageImageView[1].setRoundRadius(AndroidUtilities.dp(2));
+                        pinnedMessageImageView[1].setRoundRadius(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 7 : 2));
                     }
                     pinnedImageHasBlur = pinnedMessageObject.hasMediaSpoilers();
                     pinnedImageSize = size;
@@ -32594,7 +32650,12 @@ public class ChatActivity extends BaseFragment implements
             allowPin = false;
         }
         allowPin = allowPin && message.getId() > 0 && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION;
-        boolean noforwards = isPeerNoForwards() || message.messageOwner.noforwards || getDialogId() == UserObject.VERIFY;
+        boolean protectionBypassed = org.pixelgram.ghost.GhostHelper.bypassNoForwards();
+        boolean peerNoForwards = isPeerNoForwards();
+        boolean oneTimeForwardAllowed = message.isSecretMedia()
+                && !(message.messageOwner instanceof TLRPC.TL_message_secret);
+        boolean messageNoForwards = message.messageOwner.noforwards && !protectionBypassed && !oneTimeForwardAllowed;
+        boolean noforwards = peerNoForwards || messageNoForwards || getDialogId() == UserObject.VERIFY;
         boolean noforwardsOrPaidMedia = noforwards || message.type == MessageObject.TYPE_PAID_MEDIA;
         boolean allowUnpin = message.getDialogId() != mergeDialogId && allowPin && (pinnedMessageObjects.containsKey(message.getId()) || groupedMessages != null && !groupedMessages.messages.isEmpty() && pinnedMessageObjects.containsKey(groupedMessages.messages.get(0).getId())) && !message.isExpiredStory();
         boolean allowEdit = message.canEditMessage(currentChat) && !chatActivityEnterView.hasAudioToSend() && message.getDialogId() != mergeDialogId && message.type != MessageObject.TYPE_STORY && message.type != MessageObject.TYPE_POLL;
@@ -36205,6 +36266,20 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         }
+        final ArrayList<MessageObject> localCopyMessages = new ArrayList<>();
+        for (int i = fmessages.size() - 1; i >= 0; i--) {
+            MessageObject candidate = fmessages.get(i);
+            boolean capturedDeleted = org.pixelgram.ghost.GhostStore.isMessageDeleted(candidate);
+            boolean protectedCopy = isSourceChatProtected(candidate);
+            boolean oneTimeCopy = candidate.isSecretMedia()
+                    && !(candidate.messageOwner instanceof TLRPC.TL_message_secret);
+            if (capturedDeleted || protectedCopy || oneTimeCopy) {
+                localCopyMessages.add(0, candidate);
+                fmessages.remove(i);
+            }
+        }
+        final ArrayList<MessageObject> messagesForForwardPreview = new ArrayList<>(fmessages);
+        messagesForForwardPreview.addAll(localCopyMessages);
         for (int j = 0; j < dids.size(); j++) {
             TLRPC.Chat chat = getMessagesController().getChat(-dids.get(j).dialogId);
             if (chat != null) {
@@ -36219,7 +36294,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         if (!fragment.isQuote && (dids.size() > 1 || dids.get(0).dialogId == getUserConfig().getClientUserId() || message != null || scheduleDate != 0 || !notify)) {
-            return !AlertsCreator.ensurePaidMessagesMultiConfirmationTopicKeys(currentAccount, dids, fmessages.size() + (TextUtils.isEmpty(message) ? 0 : 1), prices -> {
+            return !AlertsCreator.ensurePaidMessagesMultiConfirmationTopicKeys(currentAccount, dids, fmessages.size() + localCopyMessages.size() + (TextUtils.isEmpty(message) ? 0 : 1), prices -> {
                 if (fragment.resetDelegate) {
                     fragment.setDelegate(null);
                 }
@@ -36251,17 +36326,23 @@ public class ChatActivity extends BaseFragment implements
                         params.suggestionParams = messageSuggestionParams;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    if (!fmessages.isEmpty()) {
+                        getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    }
+                    for (MessageObject copy : localCopyMessages) {
+                        getSendMessagesHelper().processForwardFromMyName(copy, did, price == null ? 0 : price,
+                                getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                    }
                 }
                 fragment.finishFragment();
                 createUndoView();
                 if (undoView != null) {
                     if (dids.size() == 1) {
-                        if (!BulletinFactory.of(ChatActivity.this).showForwardedBulletinWithTag(dids.get(0).dialogId, fmessages.size())) {
-                            undoView.showWithAction(dids.get(0).dialogId, UndoView.ACTION_FWD_MESSAGES, fmessages.size());
+                        if (!BulletinFactory.of(ChatActivity.this).showForwardedBulletinWithTag(dids.get(0).dialogId, fmessages.size() + localCopyMessages.size())) {
+                            undoView.showWithAction(dids.get(0).dialogId, UndoView.ACTION_FWD_MESSAGES, fmessages.size() + localCopyMessages.size());
                         }
                     } else {
-                        undoView.showWithAction(0, UndoView.ACTION_FWD_MESSAGES, fmessages.size(), dids.size(), null, null);
+                        undoView.showWithAction(0, UndoView.ACTION_FWD_MESSAGES, fmessages.size() + localCopyMessages.size(), dids.size(), null, null);
                     }
                 }
             });
@@ -36338,7 +36419,7 @@ public class ChatActivity extends BaseFragment implements
                         };
                         chatActivity.showFieldPanelForReplyQuote(replyingMessageObject, replyingQuote);
                     } else {
-                        chatActivity.showFieldPanelForForward(true, fmessages);
+                        chatActivity.showFieldPanelForForward(true, messagesForForwardPreview);
                     }
                     if (chatActivity.getDialogId() == getDialogId() && !AndroidUtilities.isTablet()) {
                         removeSelfFromStack();
@@ -36366,7 +36447,7 @@ public class ChatActivity extends BaseFragment implements
                 if (fragment.isQuote && replyingMessageObject != null) {
                     showFieldPanelForReplyQuote(replyingMessageObject, replyingQuote);
                 } else {
-                    showFieldPanelForForward(true, fmessages);
+                    showFieldPanelForForward(true, messagesForForwardPreview);
                 }
                 if (AndroidUtilities.isTablet()) {
                     hideActionMode();
@@ -47350,7 +47431,11 @@ public class ChatActivity extends BaseFragment implements
             allowPin = false;
         }
         allowPin = allowPin && message.getId() > 0 && (message.messageOwner.action == null || message.messageOwner.action instanceof TLRPC.TL_messageActionEmpty) && !message.isExpiredStory() && message.type != MessageObject.TYPE_STORY_MENTION;
-        boolean noforwards = isPeerNoForwards() || message.messageOwner.noforwards || getDialogId() == UserObject.VERIFY;
+        boolean protectionBypassed = org.pixelgram.ghost.GhostHelper.bypassNoForwards();
+        boolean oneTimeForwardAllowed = message.isSecretMedia()
+                && !(message.messageOwner instanceof TLRPC.TL_message_secret);
+        boolean messageNoForwards = message.messageOwner.noforwards && !protectionBypassed && !oneTimeForwardAllowed;
+        boolean noforwards = isPeerNoForwards() || messageNoForwards || getDialogId() == UserObject.VERIFY;
         boolean noforwardsOrPaidMedia = noforwards || message.type == MessageObject.TYPE_PAID_MEDIA;
         boolean allowUnpin = !isEphemeral && message.getDialogId() != mergeDialogId && allowPin && (pinnedMessageObjects.containsKey(message.getId()) || groupedMessages != null && !groupedMessages.messages.isEmpty() && pinnedMessageObjects.containsKey(groupedMessages.messages.get(0).getId())) && !message.isExpiredStory();
         boolean allowEdit = !isEphemeral && message.canEditMessage(currentChat) && !chatActivityEnterView.hasAudioToSend() && message.getDialogId() != mergeDialogId && message.type != MessageObject.TYPE_STORY && message.type != MessageObject.TYPE_POLL;
@@ -47791,7 +47876,7 @@ public class ChatActivity extends BaseFragment implements
                 final boolean canForward = !selectedObject.isSponsored()
                     && !isQuickRepliesOrWelcomeMessagesMode()
                     && chatMode != MODE_SCHEDULED
-                    && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview())
+                    && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview() || oneTimeForwardAllowed)
                     && !selectedObject.isLiveLocation()
                     && selectedObject.type != MessageObject.TYPE_PHONE_CALL
                     && !noforwards && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
@@ -48187,7 +48272,8 @@ public class ChatActivity extends BaseFragment implements
                 * (1f - animatorSearchResultAsListVisibility.getFloatValue())
                 * (1f - getHashtagTabsShownT());
 
-            topPanelLayout.setPadding(dp(7) + (int) sideMenu, dp(7), dp(7), dp(7));
+            int inset = org.pixelgram.PixelGramConfig.fullMaterialDesign ? 0 : dp(7);
+            topPanelLayout.setPadding(inset + (int) sideMenu, dp(7), inset, dp(7));
         }
     }
 
@@ -48698,6 +48784,9 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public boolean isPeerNoForwards() {
+        if (org.pixelgram.ghost.GhostHelper.bypassNoForwards()) {
+            return false;
+        }
         return currentChat != null ?
             getMessagesController().isChatNoForwards(currentChat) :
             getMessagesController().isUserNoForwards(userInfo);

@@ -1026,7 +1026,8 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         }
 
         if (playButton != null) {
-            final int playColor = getThemedColor(Theme.key_inappPlayerPlayPause);
+            final int playColor = materialPlayer() ? org.pixelgram.ui.M3SchemeGenerator.contrastInkFor(
+                    getThemedColor(Theme.key_inappPlayerPlayPause)) : getThemedColor(Theme.key_inappPlayerPlayPause);
             if (playButtonFilter == null || playColor != playButtonFilterColor) {
                 playButton.setColorFilter(playButtonFilter = new PorterDuffColorFilter(playButtonFilterColor = playColor, PorterDuff.Mode.MULTIPLY));
             }
@@ -1402,6 +1403,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
                 playbackSpeedButton.setTag(null);
             }
         }
+        configureTransport();
     }
 
     @Override
@@ -1533,7 +1535,19 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, AndroidUtilities.dp2(getStyleHeight()));
+        if (materialPlayer() && rewind != null) {
+            int w = MeasureSpec.getSize(widthMeasureSpec);
+            boolean compact = w < dp(312);
+            int visible = compact ? GONE : VISIBLE;
+            if (rewind.getVisibility() != visible) {
+                rewind.setVisibility(visible);
+                forward.setVisibility(visible);
+            }
+            ((FrameLayout.LayoutParams) playButton.getLayoutParams()).leftMargin = dp(compact ? 4 : 52);
+            ((FrameLayout.LayoutParams) titleTextView.getLayoutParams()).leftMargin = dp(compact ? 56 : 152);
+        }
+        super.onMeasure(widthMeasureSpec, materialPlayer() ? MeasureSpec.makeMeasureSpec(dp(64), MeasureSpec.EXACTLY)
+                : AndroidUtilities.dp2(getStyleHeight()));
     }
 
     @Override
@@ -1631,7 +1645,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     float micAmplitude;
 
     public int getStyleHeight() {
-        return currentStyle == STYLE_INACTIVE_GROUP_CALL ? 48 : 36;
+        return materialPlayer() ? 64 : currentStyle == STYLE_INACTIVE_GROUP_CALL ? 48 : 36;
     }
 
     public boolean isCallTypeVisible() {
@@ -1854,7 +1868,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
         }
         boolean wasVisible = visible;
-        if (messageObject == null || messageObject.getId() == 0 || messageObject.isVideo()) {
+        if (messageObject == null || messageObject.getId() == 0) {
             lastMessageObject = null;
             boolean callAvailable = supportsCalls && VoIPService.getSharedInstance() != null && !VoIPService.getSharedInstance().isHangingUp() && VoIPService.getSharedInstance().getCallState() != VoIPService.STATE_WAITING_INCOMING && !GroupCallPip.isShowing();
             if (!isPlayingVoice() && !callAvailable && chatActivity != null && !GroupCallPip.isShowing()) {
@@ -1982,6 +1996,9 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             } else {
                 playPauseDrawable.setPause(true, !create);
                 playButton.setContentDescription(getString(R.string.AccActionPause));
+            }
+            if (materialPlayer()) {
+                updateTransportLabels(messageObject);
             }
             if (lastMessageObject != messageObject || prevStyle != STYLE_AUDIO_PLAYER) {
                 lastMessageObject = messageObject;
@@ -2653,6 +2670,153 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
         this.collapseProgress = progress;
     }
 
+    private boolean materialPlayer() {
+        return org.pixelgram.PixelGramConfig.fullMaterialDesign && currentStyle == STYLE_AUDIO_PLAYER;
+    }
+
+    private View rewind, forward;
+    private final Paint transportPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path wave = new android.graphics.Path();
+    private final Paint wavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int shownSecond = -1;
+    private String elapsed = "";
+    private long waveTick;
+    private float wavePhase;
+
+    private View transportButton(boolean next) {
+        View button = new View(getContext()) {
+            private final android.graphics.Path glyph = new android.graphics.Path();
+
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float cx = getWidth() / 2f, cy = getHeight() / 2f;
+                canvas.save();
+                canvas.translate(cx, cy);
+                transportPaint.setColor(getThemedColor(Theme.key_buttonNeutralText));
+                if (!next) canvas.scale(-1, 1);
+                glyph.rewind();
+                for (int i = 0; i < 2; i++) {
+                    float x = dp(9) * (i - 1);
+                    glyph.moveTo(x, -dp(7));
+                    glyph.lineTo(x + dp(9), 0);
+                    glyph.lineTo(x, dp(7));
+                    glyph.close();
+                }
+                canvas.drawPath(glyph, transportPaint);
+                canvas.restore();
+            }
+        };
+        button.setBackground(Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(20)));
+        button.setOnClickListener(v -> {
+            MediaController media = MediaController.getInstance();
+            MessageObject track = media.getPlayingMessageObject();
+            if (track == null || !materialPlayer()) return;
+            if (track.isVoice() || track.isRoundVideo()) {
+                double duration = track.getDuration();
+                if (duration > 0) media.seekToProgress(track, (float) Math.max(0, Math.min(1,
+                        track.audioProgress + (next ? 10d : -10d) / duration)));
+            } else if (next) {
+                media.playNextMessage();
+            } else {
+                media.playPreviousMessage();
+            }
+        });
+        addView(button, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP, next ? 100 : 4, 0, 0, 0));
+        return button;
+    }
+
+    private void updateTransportLabels(MessageObject track) {
+        boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+        boolean voice = track.isVoice() || track.isRoundVideo();
+        rewind.setContentDescription(voice ? (ru ? "Назад на 10 секунд" : "Back 10 seconds")
+                : (ru ? "Предыдущий трек" : "Previous track"));
+        forward.setContentDescription(voice ? (ru ? "Вперёд на 10 секунд" : "Forward 10 seconds")
+                : (ru ? "Следующий трек" : "Next track"));
+    }
+
+    private void configureTransport() {
+        boolean enabled = materialPlayer();
+        if (enabled && rewind == null) {
+            rewind = transportButton(false);
+            forward = transportButton(true);
+        }
+        if (rewind == null) return;
+        rewind.setVisibility(enabled ? VISIBLE : GONE);
+        forward.setVisibility(enabled ? VISIBLE : GONE);
+        closeButton.setLayoutParams(LayoutHelper.createFrame(enabled ? 48 : 36, enabled ? 48 : 36,
+                Gravity.RIGHT | Gravity.TOP, 0, 0, enabled ? 0 : 4, 0));
+        if (playbackSpeedButton != null) {
+            playbackSpeedButton.setLayoutParams(LayoutHelper.createFrame(enabled ? 48 : 36, enabled ? 48 : 36,
+                    Gravity.RIGHT | Gravity.TOP, 0, 0, enabled ? 48 : 36, 0));
+        }
+        playButtonFilter = null;
+        updateColors();
+        if (enabled) {
+            playButton.setImageDrawable(playPauseDrawable);
+            playButton.setLayoutParams(LayoutHelper.createFrame(48, 48, Gravity.TOP | Gravity.LEFT, 52, 0, 0, 0));
+            titleTextView.setLayoutParams(LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 28,
+                    Gravity.TOP | Gravity.LEFT, 152, 1, 48, 0));
+            waveTick = 0;
+            shownSecond = -1;
+        }
+    }
+
+    private void drawTransport(Canvas canvas) {
+        // The visible tiles are smaller than their 48dp touch targets.
+        for (int i = 0; i < 3; i++) {
+            View button = i == 0 ? rewind : i == 1 ? playButton : forward;
+            if (button.getVisibility() != VISIBLE) continue;
+            float x = button.getX() + button.getWidth() / 2f;
+            float y = button.getY() + button.getHeight() / 2f;
+            int fill = i == 1 ? getThemedColor(Theme.key_inappPlayerPlayPause) : getThemedColor(Theme.key_buttonNeutral);
+            transportPaint.setColor(fill);
+            float r = dp(i == 1 ? 12 : 9);
+            canvas.drawRoundRect(x - dp(22), y - dp(18), x + dp(22), y + dp(18), r, r, transportPaint);
+        }
+    }
+
+    private void drawPlaybackWave(Canvas canvas, MessageObject track) {
+        float left = dp(14), right = getWidth() - left;
+        if (right <= left) return;
+        int second = Math.max(0, track.audioProgressSec);
+        if (shownSecond != second) {
+            shownSecond = second;
+            elapsed = AndroidUtilities.formatShortDuration(second);
+        }
+        transportPaint.setColor(getThemedColor(Theme.key_inappPlayerClose));
+        transportPaint.setTextSize(dp(12));
+        canvas.drawText(elapsed, titleTextView.getX(), dp(41), transportPaint);
+
+        float progress = Math.max(0f, Math.min(1f, track.audioProgress));
+        float end = left + (right - left) * progress;
+        float y = getHeight() - dp(10);
+        float wavelength = dp(28);
+        boolean running = !MediaController.getInstance().isMessagePaused() && (android.os.Build.VERSION.SDK_INT < 26 || android.animation.ValueAnimator.areAnimatorsEnabled());
+        long now = SystemClock.uptimeMillis();
+        if (running && waveTick > 0) wavePhase = (wavePhase + Math.min(now - waveTick, 64) / 1000f) % 1f;
+        waveTick = running ? now : 0;
+        wavePaint.setStyle(Paint.Style.STROKE);
+        wavePaint.setStrokeWidth(dpf2(3.5f));
+        wavePaint.setStrokeCap(Paint.Cap.ROUND);
+        wavePaint.setStrokeJoin(Paint.Join.ROUND);
+        wavePaint.setColor(getThemedColor(Theme.key_player_progressBackground));
+        float start = Math.min(right, end + (progress > 0 ? dp(8) : 0));
+        if (start < right) canvas.drawLine(start, y, right, y, wavePaint);
+        wavePaint.setColor(getThemedColor(Theme.key_player_progress));
+        if (end > left) {
+            wave.rewind();
+            wave.moveTo(left, y);
+            for (float x = left + dpf2(1.5f); x < end; x += dpf2(1.5f)) {
+                float envelope = Math.min(1f, Math.min(x - left, end - x) / dp(8));
+                float a = dpf2(3.25f) * envelope;
+                wave.lineTo(x, y + a * (float) Math.sin(2 * Math.PI * ((x - left) / wavelength - wavePhase)));
+            }
+            wave.lineTo(end, y);
+            canvas.drawPath(wave, wavePaint);
+        }
+        if (running && isShown()) postInvalidateDelayed(32);
+    }
+
     private final Paint progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     public int getCurrentStyle() {
@@ -2681,11 +2845,14 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
             }
             invalidate();
         }
+        if (materialPlayer() && rewind != null) drawTransport(canvas);
         super.dispatchDraw(canvas);
 
         if (currentStyle == STYLE_AUDIO_PLAYER) {
             MessageObject playingMessageObject = MediaController.getInstance().getPlayingMessageObject();
-            if (playingMessageObject != null) {
+            if (materialPlayer() && playingMessageObject != null) {
+                drawPlaybackWave(canvas, playingMessageObject);
+            } else if (playingMessageObject != null) {
                 final float left = -dpf2(1);
                 final float right = getMeasuredWidth() + dpf2(1);
                 final float p = lerp(left, right, playingMessageObject.audioProgress);

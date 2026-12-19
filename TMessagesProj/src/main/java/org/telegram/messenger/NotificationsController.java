@@ -168,8 +168,8 @@ public class NotificationsController extends BaseController implements Notificat
 
     public static int getThemedNotificationColor() {
         try {
-            if (org.pixelgram.PixelGramConfig.uiThemedIcon || org.pixelgram.PixelGramConfig.m3Enabled) {
-                if (org.pixelgram.PixelGramConfig.m3Enabled) {
+            if (org.pixelgram.PixelGramConfig.uiThemedIcon || org.pixelgram.PixelGramConfig.usesMaterialColors()) {
+                if (org.pixelgram.PixelGramConfig.usesMaterialColors()) {
                     int color = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(
                             org.telegram.ui.ActionBar.Theme.isCurrentThemeDark()).primary;
                     if (color != 0) {

@@ -12,6 +12,7 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.find;
 
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.util.Log;
 import android.view.MotionEvent;
@@ -634,6 +635,22 @@ public class ActionBarMenu extends LinearLayout {
         this.onLayoutListener = listener;
     }
 
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long drawingTime) {
+        if (!isActionMode && parentActionBar != null && parentActionBar.hasMaterialChatHeader()
+                && !parentActionBar.isSearchFieldVisible() && child instanceof ActionBarMenuItem
+                && ((ActionBarMenuItem) child).iconView != null && child.getWidth() <= dp(56)) {
+            // Leave the full Telegram hit area and press feedback above the smaller disc.
+            float radius = Math.min(dp(20), Math.min(child.getWidth(), child.getHeight()) / 2f - dp(2));
+            if (radius > 0 && child.getAlpha() > 0) {
+                canvas.drawCircle(child.getX() + child.getWidth() / 2f, child.getY() + child.getHeight() / 2f,
+                        radius * Math.min(child.getScaleX(), child.getScaleY()),
+                        Theme.fillingPaint(Theme.multAlpha(parentActionBar.chatActionSurface(), child.getAlpha())));
+            }
+        }
+        return super.drawChild(canvas, child, drawingTime);
+    }
+
     public void setGlassMode(boolean glassMode) {
         this.glassMode = glassMode;
     }
@@ -647,8 +664,13 @@ public class ActionBarMenu extends LinearLayout {
                     final ViewGroup.LayoutParams lp = view.getLayoutParams();
                     if (lp instanceof MarginLayoutParams) {
                         MarginLayoutParams mlp = (MarginLayoutParams) lp;
-                        mlp.leftMargin = -dp(5);
-                        mlp.rightMargin = -dp(5);
+                        boolean material = !isActionMode && parentActionBar != null && parentActionBar.hasMaterialChatHeader();
+                        mlp.leftMargin = mlp.rightMargin = material ? 0 : -dp(5);
+                        ActionBarMenuItem item = (ActionBarMenuItem) view;
+                        if (material && item.iconView != null) {
+                            item.iconView.setScaleX(0.84f);
+                            item.iconView.setScaleY(0.84f);
+                        }
                     }
                 }
             }

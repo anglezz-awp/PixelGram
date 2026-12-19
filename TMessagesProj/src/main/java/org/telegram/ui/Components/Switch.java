@@ -382,11 +382,15 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
 
-        int width = AndroidUtilities.dp(31);
-        int thumb = AndroidUtilities.dp(20);
+        // Some compact Telegram controls have a fixed 37x20 slot. Only expand in a full-size row.
+        boolean material = org.pixelgram.PixelGramConfig.fullMaterialDesign
+                && getMeasuredWidth() >= AndroidUtilities.dp(52) && getMeasuredHeight() >= AndroidUtilities.dp(32)
+                && (trackCheckedColorKey == Theme.key_switchTrackChecked || trackCheckedColorKey == Theme.key_switchTrackBlueChecked);
+        int width = AndroidUtilities.dp(material ? 52 : 31);
         int x = (getMeasuredWidth() - width) / 2;
-        float y = (getMeasuredHeight() - AndroidUtilities.dpf2(14)) / 2;
-        int tx = x + AndroidUtilities.dp(7) + (int) (AndroidUtilities.dp(17) * progress);
+        float trackHeight = AndroidUtilities.dpf2(material ? 32 : 14);
+        float y = (getMeasuredHeight() - trackHeight) / 2;
+        int tx = x + AndroidUtilities.dp(material ? 16 : 7) + (int) (AndroidUtilities.dp(material ? 20 : 17) * progress);
         int ty = getMeasuredHeight() / 2;
 
 
@@ -427,7 +431,7 @@ public class Switch extends View implements Theme.Colorable {
                 colorProgress = progress;
             }
 
-            color1 = processColor(Theme.getColor(trackColorKey, resourcesProvider));
+            color1 = processColor(Theme.getColor(material ? Theme.key_windowBackgroundGray : trackColorKey, resourcesProvider));
             color2 = processColor(Theme.getColor(trackCheckedColorKey, resourcesProvider));
             if (a == 0 && iconDrawable != null && lastIconColor != (isChecked ? color2 : color1)) {
                 iconDrawable.setColorFilter(new PorterDuffColorFilter(lastIconColor = (isChecked ? color2 : color1), PorterDuff.Mode.MULTIPLY));
@@ -450,9 +454,20 @@ public class Switch extends View implements Theme.Colorable {
             paint.setColor(color);
             paint2.setColor(color);
 
-            rectF.set(x, y, x + width, y + AndroidUtilities.dpf2(14));
-            canvasToDraw.drawRoundRect(rectF, AndroidUtilities.dpf2(7), AndroidUtilities.dpf2(7), paint);
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            rectF.set(x, y, x + width, y + trackHeight);
+            canvasToDraw.drawRoundRect(rectF, trackHeight / 2, trackHeight / 2, paint);
+            if (!material) {
+                canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(10), paint);
+            } else if (colorProgress < 1f) {
+                float inset = AndroidUtilities.dpf2(1);
+                rectF.inset(inset, inset);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(2 * inset);
+                paint.setColor(Theme.getColor(Theme.key_switchTrack, resourcesProvider));
+                paint.setAlpha(Math.round(255 * (1f - colorProgress)));
+                canvasToDraw.drawRoundRect(rectF, rectF.height() / 2, rectF.height() / 2, paint);
+                paint.setStyle(Paint.Style.FILL);
+            }
 
             if (a == 0 && rippleDrawable != null) {
                 rippleDrawable.setBounds(tx - AndroidUtilities.dp(18), ty - AndroidUtilities.dp(18), tx + AndroidUtilities.dp(18), ty + AndroidUtilities.dp(18));
@@ -482,8 +497,8 @@ public class Switch extends View implements Theme.Colorable {
                 colorProgress = progress;
             }
 
-            color1 = Theme.getColor(thumbColorKey, resourcesProvider);
-            color2 = processColor(Theme.getColor(thumbCheckedColorKey, resourcesProvider));
+            color1 = Theme.getColor(material ? Theme.key_switchTrack : thumbColorKey, resourcesProvider);
+            color2 = processColor(Theme.getColor(material ? Theme.key_switchTrackBlueThumbChecked : thumbCheckedColorKey, resourcesProvider));
             r1 = Color.red(color1);
             r2 = Color.red(color2);
             g1 = Color.green(color1);
@@ -499,7 +514,7 @@ public class Switch extends View implements Theme.Colorable {
             alpha = (int) (a1 + (a2 - a1) * colorProgress);
             paint.setColor(((alpha & 0xff) << 24) | ((red & 0xff) << 16) | ((green & 0xff) << 8) | (blue & 0xff));
 
-            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dp(8), paint);
+            canvasToDraw.drawCircle(tx, ty, AndroidUtilities.dpf2(material ? 8 + 4 * progress : 8), paint);
 
             if (a == 0) {
                 if (iconDrawable != null) {

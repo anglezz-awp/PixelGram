@@ -153,7 +153,10 @@ public class PixelGramColorEditorActivity extends BaseFragment {
 
     private void setSlotColor(int slot, int color) {
         switch (slot) {
-            case 0: PixelGramConfig.customColorPrimary = color; break;
+            case 0:
+                if (color != 0) PixelGramConfig.m3UseSystemAccent = false;
+                PixelGramConfig.customColorPrimary = color;
+                break;
             case 1: PixelGramConfig.customColorActionBarBg = color; break;
             case 2: PixelGramConfig.customColorActionBarFg = color; break;
             case 3: PixelGramConfig.customColorCardBg = color; break;
@@ -209,32 +212,43 @@ public class PixelGramColorEditorActivity extends BaseFragment {
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
         int cur = getSlotColor(slot);
-        String init = cur != 0 ? String.format("#%06X", cur & 0xFFFFFF) : "#6750A4";
+        M3SchemeGenerator.Roles r = PixelGramUiHelper.getRoles();
+        int[] defaults = {r.accentFill, r.actionBar, r.onActionBar, r.surfaceContainer, r.outBubble,
+                r.onOutBubble, r.inBubble, r.composer, r.composerSend, r.badge};
+        String init = String.format("#%06X", (cur != 0 ? cur : defaults[slot]) & 0xFFFFFF);
         EditText edit = new EditText(act);
         edit.setText(init);
-        edit.setHint("#6750A4");
+        edit.setHint("#RRGGBB");
+        edit.setSingleLine(true);
         edit.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         LinearLayout box = new LinearLayout(act);
         box.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), 0);
         box.addView(edit, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        new AlertDialog.Builder(act)
+        AlertDialog dialog = new AlertDialog.Builder(act)
                 .setTitle(getSlotTitle(slot, ru))
                 .setView(box)
                 .setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> {
-                    try {
-                        String raw = edit.getText().toString().trim();
-                        if (!raw.startsWith("#")) raw = "#" + raw;
-                        int parsed = Color.parseColor(raw) | 0xFF000000;
-                        PixelHaptics.success();
-                        PixelSoundEngine.playSuccess();
-                        setSlotColor(slot, parsed);
-                    } catch (Throwable ignored) {
-                    }
+                    String raw = edit.getText().toString().trim();
+                    int parsed = Color.parseColor(raw.startsWith("#") ? raw : "#" + raw);
+                    PixelHaptics.success();
+                    PixelSoundEngine.playSuccess();
+                    setSlotColor(slot, parsed);
                 })
                 .setNeutralButton(ru ? "Авто (M3)" : "Auto (M3)", (d, w) -> setSlotColor(slot, 0))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .show();
+        View apply = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        edit.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                boolean valid = s.toString().trim().matches("#?[0-9a-fA-F]{6}");
+                apply.setEnabled(valid);
+                apply.setAlpha(valid ? 1f : 0.38f);
+                edit.setError(valid ? null : (ru ? "Нужно 6 символов HEX" : "Enter six hex digits"));
+            }
+        });
     }
 
     private static final class ElementsPreviewView extends View {
@@ -266,8 +280,8 @@ public class PixelGramColorEditorActivity extends BaseFragment {
             canvas.drawRoundRect(rect, cardR, cardR, paint);
 
             // Top mini ActionBar
-            int abBg = PixelGramConfig.customColorActionBarBg != 0 ? (PixelGramConfig.customColorActionBarBg | 0xFF000000) : r.surface;
-            int abFg = PixelGramConfig.customColorActionBarFg != 0 ? (PixelGramConfig.customColorActionBarFg | 0xFF000000) : r.onSurface;
+            int abBg = r.actionBar;
+            int abFg = r.onActionBar;
             rect.set(margin, AndroidUtilities.dp(8), w - margin, AndroidUtilities.dp(48));
             paint.setColor(abBg);
             canvas.drawRoundRect(rect, cardR, cardR, paint);
@@ -277,26 +291,26 @@ public class PixelGramColorEditorActivity extends BaseFragment {
             canvas.drawText("←  PixelGram Chat", margin + AndroidUtilities.dp(16), AndroidUtilities.dp(33), textPaint);
 
             // Badge circle in ActionBar right
-            int badge = PixelGramConfig.customColorBadge != 0 ? (PixelGramConfig.customColorBadge | 0xFF000000) : r.primary;
+            int badge = r.badge;
             paint.setColor(badge);
             canvas.drawCircle(w - margin - AndroidUtilities.dp(24), AndroidUtilities.dp(28), AndroidUtilities.dp(10), paint);
 
             // In & Out Bubbles
             rect.set(margin + AndroidUtilities.dp(14), AndroidUtilities.dp(58), w * 0.58f, AndroidUtilities.dp(88));
-            paint.setColor(r.surfaceContainerHigh);
+            paint.setColor(r.inBubble);
             canvas.drawRoundRect(rect, AndroidUtilities.dp(14), AndroidUtilities.dp(14), paint);
 
             rect.set(w * 0.40f, AndroidUtilities.dp(94), w - margin - AndroidUtilities.dp(14), AndroidUtilities.dp(124));
-            paint.setColor(r.primaryContainer);
+            paint.setColor(r.outBubble);
             canvas.drawRoundRect(rect, AndroidUtilities.dp(14), AndroidUtilities.dp(14), paint);
             textPaint.setTypeface(Typeface.DEFAULT);
             textPaint.setTextSize(AndroidUtilities.dp(12));
-            textPaint.setColor(r.onPrimaryContainer);
+            textPaint.setColor(r.onOutBubble);
             canvas.drawText("Свой цвет кнопок и чата", w * 0.43f, AndroidUtilities.dp(113), textPaint);
 
             // Composer bar at bottom + Voice Mic button
-            int compBg = PixelGramConfig.customColorComposerBg != 0 ? (PixelGramConfig.customColorComposerBg | 0xFF000000) : r.surfaceContainer;
-            int compBtn = PixelGramConfig.customColorComposerBtn != 0 ? (PixelGramConfig.customColorComposerBtn | 0xFF000000) : r.primary;
+            int compBg = r.composer;
+            int compBtn = r.composerSend;
             rect.set(margin + AndroidUtilities.dp(10), h - AndroidUtilities.dp(42), w - margin - AndroidUtilities.dp(50), h - AndroidUtilities.dp(12));
             paint.setColor(compBg);
             canvas.drawRoundRect(rect, AndroidUtilities.dp(15), AndroidUtilities.dp(15), paint);

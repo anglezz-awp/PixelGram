@@ -279,9 +279,9 @@ public class ApplicationLoader extends Application {
         BillingController.getInstance().startConnection();
         // PixelGram initialization
         org.pixelgram.PixelGramConfig.load();
-        if (org.pixelgram.PixelGramConfig.m3Enabled) {
+        if (org.pixelgram.PixelGramConfig.usesMaterialColors()) {
             AndroidUtilities.runOnUIThread(() -> {
-                if (org.pixelgram.PixelGramConfig.m3Enabled) {
+                if (org.pixelgram.PixelGramConfig.usesMaterialColors()) {
                     org.telegram.ui.ActionBar.Theme.refreshThemeColors();
                 }
             });

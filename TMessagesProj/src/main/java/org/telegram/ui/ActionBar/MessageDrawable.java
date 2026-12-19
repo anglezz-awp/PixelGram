@@ -358,7 +358,7 @@ public class MessageDrawable extends Drawable {
         } else if (overrideRounding > 0) {
             newRad = 0;
         } else {
-            newRad = dp(SharedConfig.bubbleRadius);
+            newRad = dp((org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius));
         }
         int idx;
         if (isTopNear && isBottomNear) {
@@ -393,7 +393,7 @@ public class MessageDrawable extends Drawable {
 
         boolean drawWithShadow = shadow && gradientShader == null && !isSelected && !isCrossfadeBackground && !isCompact();
         int shadowColor = getColor(isOut ? Theme.key_chat_outBubbleShadow : Theme.key_chat_inBubbleShadow);
-        boolean hideTail = org.pixelgram.PixelGramConfig.hideBubbleTail;
+        boolean hideTail = (org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail);
         if (lastHideBubbleTail != hideTail || lastDrawWithShadow != drawWithShadow || currentBackgroundDrawableRadius[idx2][idx] != newRad || (drawWithShadow && shadowDrawableColor[idx] != shadowColor) || backgroundDrawableColor[idx2][idx] != color) {
             lastHideBubbleTail = hideTail;
             currentBackgroundDrawableRadius[idx2][idx] = newRad;
@@ -484,7 +484,7 @@ public class MessageDrawable extends Drawable {
         if (gradientShader == null && !isSelected && crossfadeFromDrawable == null) {
             return null;
         }
-        int newRad = dp(SharedConfig.bubbleRadius);
+        int newRad = dp((org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius));
         int idx;
         if (isTopNear && isBottomNear) {
             idx = 3;
@@ -610,14 +610,14 @@ public class MessageDrawable extends Drawable {
             rad = overrideRoundRadius;
             nearRad = overrideRoundRadius;
         } else if (overrideRounding > 0) {
-            rad = AndroidUtilities.lerp(dp(SharedConfig.bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
-            nearRad = AndroidUtilities.lerp(dp(Math.min(6, SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            rad = AndroidUtilities.lerp(dp((org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            nearRad = AndroidUtilities.lerp(dp(Math.min(6, (org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius))), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
         } else if (currentType == TYPE_PREVIEW) {
             rad = dp(6);
             nearRad = dp(6);
         } else {
-            rad = dp(SharedConfig.bubbleRadius);
-            nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
+            rad = dp((org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius));
+            nearRad = dp(Math.min(6, (org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius)));
         }
         int smallRad = dp(6);
 
@@ -673,14 +673,14 @@ public class MessageDrawable extends Drawable {
             rad = overrideRoundRadius;
             nearRad = overrideRoundRadius;
         } else if (overrideRounding > 0) {
-            rad = AndroidUtilities.lerp(dp(SharedConfig.bubbleRadius), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
-            nearRad = AndroidUtilities.lerp(dp(Math.min(6, SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            rad = AndroidUtilities.lerp(dp((org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius)), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
+            nearRad = AndroidUtilities.lerp(dp(Math.min(6, (org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius))), Math.min(bounds.width(), bounds.height()) / 2, overrideRounding);
         } else if (currentType == TYPE_PREVIEW) {
             rad = dp(6);
             nearRad = dp(6);
         } else {
-            rad = dp(SharedConfig.bubbleRadius);
-            nearRad = dp(Math.min(6, SharedConfig.bubbleRadius));
+            rad = dp((org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius));
+            nearRad = dp(Math.min(6, (org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : SharedConfig.bubbleRadius)));
         }
         int smallRad = dp(6);
         int top = Math.max(bounds.top, 0);
@@ -716,8 +716,8 @@ public class MessageDrawable extends Drawable {
         if (isOut) {
             // LEFT-BOTTOM <- RIGHT-BOTTOM
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
-                int radToUse = (org.pixelgram.PixelGramConfig.hideBubbleTail ? (isBottomNear || botButtonsBottom) : botButtonsBottom) ? nearRad : rad;
-                if (currentType == TYPE_MEDIA || org.pixelgram.PixelGramConfig.hideBubbleTail) {
+                int radToUse = ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail) ? (isBottomNear || botButtonsBottom) : botButtonsBottom) ? nearRad : rad;
+                if (currentType == TYPE_MEDIA || (org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail)) {
                     path.moveTo(bounds.right - dp(8) - radToUse, bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.right - dp(2.6f), bounds.bottom - padding);
@@ -767,7 +767,7 @@ public class MessageDrawable extends Drawable {
                 } else {
                     path.lineTo(bounds.right - padding, top - topY + currentBackgroundHeight);
                 }
-            } else if (org.pixelgram.PixelGramConfig.hideBubbleTail) {
+            } else if ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail)) {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                     int radToUse = isBottomNear || botButtonsBottom ? nearRad : rad;
                     path.lineTo(bounds.right - dp(8), bounds.bottom - padding - radToUse);
@@ -787,9 +787,9 @@ public class MessageDrawable extends Drawable {
             }
         } else {
             if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
-                int radToUse = (org.pixelgram.PixelGramConfig.hideBubbleTail ? (isBottomNear || botButtonsBottom) : botButtonsBottom) ? nearRad : rad;
+                int radToUse = ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail) ? (isBottomNear || botButtonsBottom) : botButtonsBottom) ? nearRad : rad;
 
-                if (currentType == TYPE_MEDIA || org.pixelgram.PixelGramConfig.hideBubbleTail) {
+                if (currentType == TYPE_MEDIA || (org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail)) {
                     path.moveTo(bounds.left + dp(8) + radToUse, bounds.bottom - padding);
                 } else {
                     path.moveTo(bounds.left + dp(2.6f), bounds.bottom - padding);
@@ -833,7 +833,7 @@ public class MessageDrawable extends Drawable {
                 } else {
                     path.lineTo(bounds.left + padding, top - topY + currentBackgroundHeight);
                 }
-            } else if (org.pixelgram.PixelGramConfig.hideBubbleTail) {
+            } else if ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.hideBubbleTail)) {
                 if (drawFullBubble || currentType == TYPE_PREVIEW || customPaint || drawFullBottom) {
                     int radToUse = isBottomNear || botButtonsBottom ? nearRad : rad;
                     path.lineTo(bounds.left + dp(8), bounds.bottom - padding - radToUse);

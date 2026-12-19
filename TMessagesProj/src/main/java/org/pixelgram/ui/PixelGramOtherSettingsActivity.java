@@ -176,19 +176,19 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             desc = ru ? "Локально разблокирует клиентские функции интерфейса Telegram Premium (без серверной подписки)." : "Unlocks client-side Premium UI features locally.";
         } else if (position == archivePullRow) {
             title = ru ? "Открывать архив свайпом вниз" : "Open archive on pull down";
-            desc = ru ? "Позволяет сразу открыть архив чатов при потягивании списка вниз." : "Opens Archived Chats when pulling down past the top.";
+            desc = ru ? "Отпустите список после появления скрытого архива, чтобы сразу открыть его." : "Pull down until the hidden archive appears and release to open it.";
         } else if (position == camAdvancedRow) {
             title = ru ? "Расширенные настройки камеры" : "Advanced camera";
-            desc = ru ? "Включает профессиональный режим камеры с переключением модулей (0.6x / 1x / 3x), управлением FPS и стабилизацией." : "Enables multi-lens switching (0.6x / 1x / 3x), FPS range, and stabilization.";
+            desc = ru ? "Настройки камеры для видеосообщений. Доступные режимы зависят от устройства." : "Video message camera controls depend on device support.";
         } else if (position == camSeamlessRow) {
             title = ru ? "Бесшовное переключение объективов" : "Seamless lens switching";
-            desc = ru ? "Переключает между шириком (0.6x), основным модулем (1x) и телевиком (3x+) без перезапуска камеры через CONTROL_ZOOM_RATIO." : "Switches between ultrawide, main, and telephoto without restarting the camera.";
+            desc = ru ? "При записи кружков на Android 11 и новее разрешает системе выбирать объектив при зуме. При выключении используется цифровой зум от 1×." : "Allow Android 11+ to switch lenses while zooming in video messages. Turn off for digital zoom from 1×.";
         } else if (position == camFpsRow) {
             title = ru ? "Расширенный диапазон FPS" : "Extended FPS range";
-            desc = ru ? "Повышает частоту кадров превью и записи видео/кружков (до 60 FPS, если поддерживается устройством)." : "Raises preview and recording frame rate up to 60 FPS when supported.";
+            desc = ru ? "Запрашивает до 60 кадров/с для кружков. Если камера не поддерживает режим, используется 30 кадров/с." : "Requests up to 60 fps for video messages, with a 30 fps fallback.";
         } else if (position == camStabRow) {
             title = ru ? "Стабилизация камеры" : "Camera stabilization";
-            desc = ru ? "Включает аппаратную оптическую/электронную стабилизацию при записи видео и видеосообщений." : "Enables optical/electronic video stabilization.";
+            desc = ru ? "Запрашивает стабилизацию видео при записи кружков, если камера поддерживает её." : "Requests stabilization for video messages when supported.";
         } else if (position == camRoundDefaultRow) {
             title = ru ? "Камера в видеосообщениях" : "Video message camera";
             desc = ru ? "Выбирает, какая камера открывается по умолчанию при записи кружка: фронтальная или задняя." : "Selects front or rear camera by default for video circles.";
@@ -207,9 +207,12 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         } else if (position == mapProviderRow) {
             title = ru ? "Выбор карт" : "Map provider";
             desc = ru ? "Выбор приложения карт для открытия геолокаций: система, Google Maps, Яндекс Карты или 2ГИС." : "Select map app for opening locations.";
+        } else if (position == confirmCallsRow) {
+            title = ru ? "Подтверждение перед звонком" : "Confirm before call";
+            desc = ru ? "Перед исходящим звонком появится запрос. Отмена закроет его без вызова." : "Ask before placing a call. Cancel closes the prompt without calling.";
         } else if (position == boostSpeedRow) {
-            title = ru ? "Ускорение загрузки и отправки" : "Boost download & upload speed";
-            desc = ru ? "Увеличивает размер чанков и число параллельных потоков (12 вместо 4) при скачивании и отправке медиа." : "Increases chunk size and parallel connections for faster transfers.";
+            title = ru ? "Ускорение скачивания" : "Boost downloads";
+            desc = ru ? "Изменяет число параллельных запросов при скачивании. Итоговая скорость зависит от сети и сервера." : "Adjusts parallel download requests. Actual speed depends on the network and server.";
         } else {
             return;
         }
@@ -227,8 +230,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         descTv.setTextColor(r.onSurface);
         box.addView(descTv);
 
-        SettingScreenshotPreviewView previewView = new SettingScreenshotPreviewView(act, position, r, ru);
-        box.addView(previewView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 152, 0, 12, 0, 0));
+        if (position != confirmCallsRow) {
+            SettingScreenshotPreviewView previewView = new SettingScreenshotPreviewView(act, position, r, ru);
+            box.addView(previewView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 152, 0, 12, 0, 0));
+        }
 
         new AlertDialog.Builder(act)
                 .setTitle(title)
@@ -555,21 +560,26 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.cameraSeamlessSwitch = !PixelGramConfig.cameraSeamlessSwitch;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraSeamlessSwitch);
+            if (listAdapter != null) listAdapter.notifyItemChanged(camAdvancedRow);
         } else if (position == camFpsRow) {
             PixelGramConfig.cameraExtendedFps = !PixelGramConfig.cameraExtendedFps;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraExtendedFps);
+            if (listAdapter != null) listAdapter.notifyItemChanged(camAdvancedRow);
         } else if (position == camStabRow) {
             PixelGramConfig.cameraStabilization = !PixelGramConfig.cameraStabilization;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraStabilization);
+            if (listAdapter != null) listAdapter.notifyItemChanged(camAdvancedRow);
         } else if (position == camRoundDefaultRow) {
             String[] opts = ru
                     ? new String[]{"Фронтальная", "Основная", "Последняя"}
                     : new String[]{"Front", "Back", "Last used"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Камера в видеосообщениях" : "Video Message Camera", opts, PixelGramConfig.cameraRoundDefault, idx -> {
+                    ru ? "Камера в видеосообщениях" : "Video Message Camera", opts, PixelGramConfig.cameraRememberLast ? 2 : PixelGramConfig.cameraRoundDefault, idx -> {
                         PixelGramConfig.cameraRoundDefault = idx;
+                        PixelGramConfig.cameraRememberLast = idx == 2;
+                        if (listAdapter != null) listAdapter.notifyItemChanged(camRememberRow);
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, camRoundDefaultRow,
                                 ru ? "Камера в видеосообщениях" : "Video circle camera", opts[idx], true);
@@ -579,7 +589,9 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraInAttachBar);
         } else if (position == camRememberRow) {
-            PixelGramConfig.cameraRememberLast = !PixelGramConfig.cameraRememberLast;
+            PixelGramConfig.cameraRememberLast = !(PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2);
+            if (!PixelGramConfig.cameraRememberLast && PixelGramConfig.cameraRoundDefault == 2) PixelGramConfig.cameraRoundDefault = 0;
+            if (listAdapter != null) listAdapter.notifyItemChanged(camRoundDefaultRow);
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraRememberLast);
         } else if (position == camKeepZoomRow) {
@@ -737,7 +749,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 } else if (position == camRoundDefaultRow) {
                     String[] opts = ru ? new String[]{"Фронтальная", "Основная", "Последняя"} : new String[]{"Front", "Back", "Last"};
                     sc.setTextAndValue(ru ? "Камера в видеосообщениях" : "Video circle camera",
-                            opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.cameraRoundDefault))], div);
+                            opts[PixelGramConfig.cameraRememberLast ? 2 : Math.max(0, Math.min(opts.length - 1, PixelGramConfig.cameraRoundDefault))], div);
                 } else if (position == downloadPathRow) {
                     String[] opts = ru ? new String[]{"Telegram", "Downloads/PixelGram", "Папка приложения"}
                             : new String[]{"Telegram", "Downloads/PixelGram", "App Internal"};
@@ -771,13 +783,13 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 } else if (position == camAttachRow) {
                     tc.setTextAndCheck(ru ? "Камера в нижней панели" : "Camera in attachment bar", PixelGramConfig.cameraInAttachBar, div);
                 } else if (position == camRememberRow) {
-                    tc.setTextAndCheck(ru ? "Запоминать последнюю камеру" : "Remember last camera", PixelGramConfig.cameraRememberLast, div);
+                    tc.setTextAndCheck(ru ? "Запоминать последнюю камеру" : "Remember last camera", PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2, div);
                 } else if (position == camKeepZoomRow) {
                     tc.setTextAndCheck(ru ? "Фиксированный зум" : "Fixed zoom", PixelGramConfig.roundKeepZoom, div);
                 } else if (position == confirmCallsRow) {
                     tc.setTextAndCheck(ru ? "Подтверждение перед звонком" : "Confirm before call", PixelGramConfig.confirmCalls, div);
                 } else if (position == boostSpeedRow) {
-                    tc.setTextAndCheck(ru ? "Ускорение загрузки и отправки" : "Boost download & upload speed", PixelGramConfig.boostNetworkSpeed, div);
+                    tc.setTextAndCheck(ru ? "Ускорение скачивания" : "Boost downloads", PixelGramConfig.boostNetworkSpeed, div);
                 }
             }
         }

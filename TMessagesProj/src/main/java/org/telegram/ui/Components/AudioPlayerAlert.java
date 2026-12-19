@@ -218,6 +218,8 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
     private int lastTime;
     private int lastDuration;
+    private int waveformMessageId = Integer.MIN_VALUE;
+    private byte[] waveformData;
 
     private int TAG;
 
@@ -281,6 +283,19 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         }
     };
+
+    private android.graphics.drawable.Drawable createMaterialTransportBackground(int color) {
+        android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+        surface.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        surface.setColor(color);
+        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+        mask.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        mask.setColor(android.graphics.Color.WHITE);
+        int ripple = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                org.pixelgram.ui.PixelGramUiHelper.getRoles().onSurface, 28);
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(ripple), surface, mask);
+    }
 
     public AudioPlayerAlert(final Context context, Theme.ResourcesProvider resourcesProvider) {
         super(context, true, resourcesProvider);
@@ -645,6 +660,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         };
         seekBarView.setLineWidth(4);
+        seekBarView.setMaterialWaveform(org.pixelgram.PixelGramConfig.fullMaterialDesign);
         seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
             @Override
             public void onSeekBarDrag(boolean stop, float progress) {
@@ -965,6 +981,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         prevButton.setLayerColor("Triangle 4", iconColor);
         prevButton.setLayerColor("Rectangle 4", iconColor);
         ThemeBind.selectorBackground(prevButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            prevButton.setBackground(createMaterialTransportBackground(org.pixelgram.ui.PixelGramUiHelper.getRoles().surfaceContainer));
+        }
         bottomView.addView(prevButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
         prevButton.setContentDescription(LocaleController.getString(R.string.AccDescrPrevious));
 
@@ -974,6 +993,11 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playPauseDrawable.setPause(!MediaController.getInstance().isMessagePaused(), false);
         ThemeBind.colorFilter(playButton, Theme.key_player_button, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         ThemeBind.selectorBackground(playButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(24)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
+            playButton.setBackground(createMaterialTransportBackground(roles.primaryContainer));
+            playPauseDrawable.setColor(roles.onPrimaryContainer);
+        }
         bottomView.addView(playButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
         playButton.setOnClickListener(v -> {
             if (MediaController.getInstance().isDownloadingCurrentMessage()) {
@@ -1085,6 +1109,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         nextButton.setLayerColor("Rectangle 4", iconColor);
         nextButton.setRotation(180f);
         ThemeBind.selectorBackground(nextButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            nextButton.setBackground(createMaterialTransportBackground(org.pixelgram.ui.PixelGramUiHelper.getRoles().surfaceContainer));
+        }
         bottomView.addView(nextButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
         nextButton.setContentDescription(LocaleController.getString(R.string.Next));
 
@@ -1093,6 +1120,9 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         optionsButton.setLongClickEnabled(false);
         optionsButton.setAdditionalYOffset(-dp(157 + 40));
         ThemeBind.selectorBackground(optionsButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(18)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            optionsButton.setBackground(createMaterialTransportBackground(org.pixelgram.ui.PixelGramUiHelper.getRoles().surfaceContainer));
+        }
         optionsButton.setOnClickListener(this::showMenuOptions);
 
         bottomView.addView(optionsButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
@@ -2175,6 +2205,14 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
 
     private void updateProgress(MessageObject messageObject, boolean animated) {
         if (seekBarView != null) {
+            if (messageObject != null) {
+                byte[] waveform = messageObject.getWaveform();
+                if (waveformMessageId != messageObject.getId() || waveformData != waveform) {
+                    waveformMessageId = messageObject.getId();
+                    waveformData = waveform;
+                    seekBarView.setWaveform(waveform, messageObject.getId());
+                }
+            }
             int newTime;
             if (seekBarView.isDragging()) {
                 newTime = (int) (messageObject.getDuration() * seekBarView.getProgress());

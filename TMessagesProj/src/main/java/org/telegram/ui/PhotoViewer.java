@@ -2577,6 +2577,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             playPauseDrawable.setDuration(200);
 
             Drawable circleDrawable = ContextCompat.getDrawable(parentActivity, R.drawable.circle_big);
+            if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+                org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
+                circleDrawable = circleDrawable.mutate();
+                circleDrawable.setColorFilter(roles.primaryContainer, android.graphics.PorterDuff.Mode.SRC_IN);
+                playPauseDrawable.setColor(roles.onPrimaryContainer);
+            }
             playDrawable = new CombinedDrawable(circleDrawable.mutate(), playPauseDrawable);
         }
 
@@ -9718,7 +9724,16 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         videoPlayerSeekbar = new VideoPlayerSeekBar(videoPlayerSeekbarView);
         videoPlayerSeekbar.setHorizontalPadding(dp(2));
-        videoPlayerSeekbar.setColors(0x33ffffff, 0x33ffffff, Color.WHITE, Color.WHITE, Color.WHITE, 0x59ffffff);
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
+            videoPlayerSeekbar.setColors(
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(roles.onSurface, 72),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(roles.primary, 112),
+                    roles.primary, roles.primaryContainer, roles.primaryContainer,
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(roles.onSurfaceVariant, 160));
+        } else {
+            videoPlayerSeekbar.setColors(0x33ffffff, 0x33ffffff, Color.WHITE, Color.WHITE, Color.WHITE, 0x59ffffff);
+        }
         videoPlayerSeekbar.setDelegate(seekBarDelegate);
 
         videoPreviewFrame = new VideoSeekPreviewImage(containerView.getContext(), () -> {
@@ -9744,7 +9759,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         containerView.addView(videoPreviewFrame, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 48 + 10));
 
         videoPlayerTime = new SimpleTextView(containerView.getContext());
-        videoPlayerTime.setTextColor(0xffffffff);
+        videoPlayerTime.setTextColor(org.pixelgram.PixelGramConfig.fullMaterialDesign
+                ? org.pixelgram.ui.PixelGramUiHelper.getRoles().onSurface : 0xffffffff);
         videoPlayerTime.setGravity(Gravity.RIGHT | Gravity.TOP);
         videoPlayerTime.setTextSize(14);
         videoPlayerTime.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);

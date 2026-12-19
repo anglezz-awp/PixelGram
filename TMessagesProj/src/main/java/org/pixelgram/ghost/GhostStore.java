@@ -603,6 +603,46 @@ public final class GhostStore extends SQLiteOpenHelper {
         return null;
     }
 
+    /** Returns a durable plaintext copy of a TTL attachment for a resend operation. */
+    public static File getForwardableSecretMediaFileSync(int account, MessageObject messageObject) {
+        if (messageObject == null || messageObject.messageOwner == null) {
+            return null;
+        }
+        try {
+            SQLiteDatabase db = getInstance().getReadableDatabase();
+            try (Cursor c = db.rawQuery(
+                    "SELECT saved_path FROM secret_media WHERE account=? AND dialog_id=? AND msg_id=?",
+                    new String[]{String.valueOf(account), String.valueOf(messageObject.getDialogId()), String.valueOf(messageObject.getId())})) {
+                if (c.moveToFirst()) {
+                    String savedPath = c.getString(0);
+                    if (!TextUtils.isEmpty(savedPath)) {
+                        File saved = new File(savedPath);
+                        if (saved.isFile() && saved.length() > 0) {
+                            return saved;
+                        }
+                    }
+                }
+            }
+            File source = resolveBestSourceFile(account, messageObject, null);
+            if (source == null || !source.isFile() || source.length() <= 0) {
+                return null;
+            }
+            if (!source.getName().endsWith(".enc")) {
+                return source;
+            }
+            String extension = messageObject.isVideo() || messageObject.isRoundVideo() || messageObject.isGif() ? ".mp4" : ".jpg";
+            File forwardCopy = new File(ApplicationLoader.applicationContext.getCacheDir(),
+                    "pg_forward_ttl_" + account + "_" + Math.abs(messageObject.getDialogId()) + "_" + messageObject.getId() + extension);
+            if (forwardCopy.isFile() && forwardCopy.length() > 0) {
+                return forwardCopy;
+            }
+            return copyOrDecryptFile(source, forwardCopy) && forwardCopy.isFile() && forwardCopy.length() > 0 ? forwardCopy : null;
+        } catch (Throwable e) {
+            FileLog.e("PixelGram TTL forward source lookup failed", e);
+            return null;
+        }
+    }
+
     private static boolean copyOrDecryptFile(File source, File dest) {
         try {
             File keyFile = null;
@@ -1218,6 +1258,11 @@ public final class GhostStore extends SQLiteOpenHelper {
             if (Boolean.TRUE.equals(prevOnline) && prevMs != null && Math.abs(nowMs - prevMs) < 90000L) {
                 return;
             }
+            if (prevOnline == null) {
+                ActivityLogEntry previous = getLatestUserActivitySync(account, userId);
+                if (previous != null && "online".equals(previous.eventType)
+                        && Math.abs(evSec - previous.eventTimeSec) < 90L) return;
+            }
             LAST_LOGGED_EVENT.put(dedupKey, nowMs);
         } else if (status instanceof TLRPC.TL_userStatusOffline) {
             type = "offline";
@@ -1227,6 +1272,11 @@ public final class GhostStore extends SQLiteOpenHelper {
                 Long prevExp = LAST_OFFLINE_EXPIRES.put(userKey, (long) status.expires);
                 if (prevExp != null && prevExp == (long) status.expires) {
                     return;
+                }
+                if (prevExp == null) {
+                    ActivityLogEntry previous = getLatestUserActivitySync(account, userId);
+                    if (previous != null && "offline".equals(previous.eventType)
+                            && previous.eventTimeSec == status.expires) return;
                 }
             }
             String dedupKey = account + ":offline:" + userId;
@@ -1240,7 +1290,8 @@ public final class GhostStore extends SQLiteOpenHelper {
             // If user hides exact last seen (recently/last_week/etc.), detect online -> offline exit transition!
             Boolean wasOnline = USER_WAS_ONLINE.put(userKey, Boolean.FALSE);
             if (!Boolean.TRUE.equals(wasOnline)) {
-                return;
+                ActivityLogEntry previous = getLatestUserActivitySync(account, userId);
+                if (previous == null || !"online".equals(previous.eventType)) return;
             }
             type = "offline";
             evSec = System.currentTimeMillis() / 1000L;

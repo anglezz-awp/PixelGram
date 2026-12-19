@@ -57,6 +57,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private final java.util.HashSet<String> selectedKeys = new java.util.HashSet<>();
     private org.telegram.ui.ActionBar.ActionBarMenuItem saveSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem deleteSelectedMenuItem;
+    private org.telegram.ui.ActionBar.ActionBarMenuItem forwardSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem filterMenuItem;
     private TextView chatAvatarSubtitle;
     private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache = new android.util.LruCache<>(40);
@@ -138,6 +139,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             if (deleteSelectedMenuItem != null) {
                 deleteSelectedMenuItem.setVisibility(selectedKeys.isEmpty() ? View.GONE : View.VISIBLE);
             }
+            if (forwardSelectedMenuItem != null) {
+                forwardSelectedMenuItem.setVisibility(selectedKeys.isEmpty() ? View.GONE : View.VISIBLE);
+            }
             return;
         }
         if (filterMenuItem != null) {
@@ -148,6 +152,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         if (deleteSelectedMenuItem != null) {
             deleteSelectedMenuItem.setVisibility(View.GONE);
+        }
+        if (forwardSelectedMenuItem != null) {
+            forwardSelectedMenuItem.setVisibility(View.GONE);
         }
         if (onlyChatId != null) {
             String sub = org.telegram.messenger.LocaleController.formatPluralString("Messages", items.size());
@@ -239,6 +246,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         saveSelectedMenuItem.setVisibility(View.GONE);
         deleteSelectedMenuItem = menu.addItem(2, R.drawable.msg_delete);
         deleteSelectedMenuItem.setVisibility(View.GONE);
+        forwardSelectedMenuItem = menu.addItem(4, R.drawable.msg_forward);
+        forwardSelectedMenuItem.setVisibility(View.GONE);
         filterMenuItem = menu.addItem(1, R.drawable.ic_ab_other);
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
@@ -255,6 +264,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     deleteSelectedItems();
                 } else if (id == 3) {
                     saveSelectedMediaItems();
+                } else if (id == 4) {
+                    forwardSelectedItems();
                 }
             }
         });
@@ -365,6 +376,68 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         selectedKeys.clear();
         updateSubtitle();
         if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private void forwardSelectedItems() {
+        if (selectedKeys.isEmpty()) return;
+        final ArrayList<GhostStore.SpyDbItem> selected = new ArrayList<>();
+        for (GhostStore.SpyDbItem it : items) {
+            if (selectedKeys.contains(itemKey(it))) selected.add(it);
+        }
+        forwardSpyItems(selected);
+    }
+
+    private void forwardSpyItems(List<GhostStore.SpyDbItem> sourceItems) {
+        if (sourceItems == null || sourceItems.isEmpty()) return;
+        final ArrayList<GhostStore.SpyDbItem> selected = new ArrayList<>(sourceItems);
+        Utilities.globalQueue.postRunnable(() -> {
+            final ArrayList<org.telegram.messenger.MessageObject> originals = new ArrayList<>();
+            final ArrayList<String> fallbackText = new ArrayList<>();
+            for (GhostStore.SpyDbItem it : selected) {
+                org.telegram.messenger.MessageObject message = GhostStore.getMessageObjectSync(
+                        it.account, it.dialogId, it.msgId, it.savedPath, it.timestampSec);
+                if (message != null && message.messageOwner != null
+                        && (message.messageOwner.media != null || !TextUtils.isEmpty(message.messageOwner.message))) {
+                    originals.add(message);
+                } else if (!TextUtils.isEmpty(it.text)) {
+                    fallbackText.add(it.text);
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> {
+                if (originals.isEmpty() && fallbackText.isEmpty()) {
+                    boolean ru = PixelGramUiHelper.isRu();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                            ru ? "Нет данных для пересылки" : "No message data to forward").show();
+                    return;
+                }
+                Bundle args = new Bundle();
+                args.putBoolean("onlySelect", true);
+                args.putInt("dialogsType", org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD);
+                org.telegram.ui.DialogsActivity da = new org.telegram.ui.DialogsActivity(args);
+                da.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+                    for (int i = 0; i < dids.size(); i++) {
+                        long targetDid = dids.get(i).dialogId;
+                        if (!originals.isEmpty()) {
+                            org.telegram.messenger.SendMessagesHelper.getInstance(currentAccount)
+                                    .sendMessage(new ArrayList<>(originals), targetDid, false, false, true, 0, 0);
+                        }
+                        for (String text : fallbackText) {
+                            org.telegram.messenger.SendMessagesHelper.getInstance(currentAccount).sendMessage(
+                                    org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(
+                                            text, targetDid, null, null, null, true, null, null, null, true, 0, 0, null, false));
+                        }
+                    }
+                    fragment.finishFragment();
+                    boolean ru = PixelGramUiHelper.isRu();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.forward,
+                            ru ? ("Переслано сообщений: " + (originals.size() + fallbackText.size()))
+                                    : ("Forwarded messages: " + (originals.size() + fallbackText.size()))).show();
+                    exitSelectionMode();
+                    return true;
+                });
+                presentFragment(da);
+            });
+        });
     }
 
     private void saveSelectedMediaItems() {
@@ -523,23 +596,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         if (item.msgId > 0) args.putInt("message_id", item.msgId);
                         presentFragment(new ChatActivity(args));
                     } else if (actIdx == 1) {
-                        Bundle fArgs = new Bundle();
-                        fArgs.putBoolean("onlySelect", true);
-                        fArgs.putInt("dialogsType", org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD);
-                        org.telegram.ui.DialogsActivity da = new org.telegram.ui.DialogsActivity(fArgs);
-                        da.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
-                            for (int i = 0; i < dids.size(); i++) {
-                                long targetDid = dids.get(i).dialogId;
-                                org.telegram.messenger.SendMessagesHelper.getInstance(currentAccount).sendMessage(
-                                        org.telegram.messenger.SendMessagesHelper.SendMessageParams.of(
-                                                item.text, targetDid, null, null, null, true, null, null, null, true, 0, 0, null, false));
-                            }
-                            fragment.finishFragment();
-                            BulletinFactory.of(this).createSimpleBulletin(R.raw.forward,
-                                    ru ? "Переслано" : "Forwarded").show();
-                            return true;
-                        });
-                        presentFragment(da);
+                        forwardSpyItems(java.util.Collections.singletonList(item));
                     } else if (actIdx == 2) {
                         AndroidUtilities.addToClipboard(item.text);
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
