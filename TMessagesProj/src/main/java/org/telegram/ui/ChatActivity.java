@@ -2998,6 +2998,7 @@ public class ChatActivity extends BaseFragment implements
             .add(NotificationCenter.didLoadSendAsPeers)
             .add(NotificationCenter.closeChatActivity)
             .add(NotificationCenter.messagesDeleted)
+            .add(NotificationCenter.pixelGramDeletionMarked)
             .add(NotificationCenter.historyCleared)
             .add(NotificationCenter.messageReceivedByServer)
             .add(NotificationCenter.messageReceivedByAck)
@@ -23743,6 +23744,14 @@ public class ChatActivity extends BaseFragment implements
             if (updated && chatAdapter != null) {
                 chatAdapter.notifyDataSetChanged(false);
             }
+        } else if (id == NotificationCenter.pixelGramDeletionMarked) {
+            long sourceDialog = (Long) args[0];
+            if (chatAdapter == null || (sourceDialog != 0 && sourceDialog != dialog_id && sourceDialog != mergeDialogId)) {
+                return;
+            }
+            java.util.List<?> markedIds = (java.util.List<?>) args[1];
+            updateVisibleRows(message -> message != null && markedIds.contains(message.getId())
+                    && org.pixelgram.ghost.GhostStore.isMessageDeleted(message));
         } else if (id == NotificationCenter.messagesDeleted) {
             boolean scheduled = (Boolean) args[2];
             if (scheduled != (chatMode == MODE_SCHEDULED)) {

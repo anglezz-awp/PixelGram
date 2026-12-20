@@ -15959,6 +15959,18 @@ public class MessagesController extends BaseController implements NotificationCe
     }
 
     protected void deleteMessagesByPush(long dialogId, ArrayList<Integer> ids, long channelId) {
+        if (ids == null || ids.isEmpty()) return;
+        long sourceDialog = channelId != 0 ? -channelId : dialogId;
+        if (org.pixelgram.PixelGramConfig.antiDelete && !org.pixelgram.PixelGramConfig.isSpyExcluded(sourceDialog)) {
+            // FCM and MTProto can report the same deletion in either order. Only
+            // discard the notification cache here, never the retained chat row.
+            ArrayList<Integer> copy = new ArrayList<>(ids);
+            getMessagesStorage().getStorageQueue().postRunnable(() ->
+                    getMessagesStorage().deletePushMessages(dialogId, copy));
+            AndroidUtilities.runOnUIThread(() ->
+                    org.pixelgram.ghost.GhostHelper.handleAntiDelete(currentAccount, sourceDialog, copy));
+            return;
+        }
         getMessagesStorage().getStorageQueue().postRunnable(() -> {
             AndroidUtilities.runOnUIThread(() -> {
                 getNotificationCenter().postNotificationName(NotificationCenter.messagesDeleted, ids, channelId, false);
@@ -19573,7 +19585,6 @@ public class MessagesController extends BaseController implements NotificationCe
                         ArrayList<Integer> arrayList = deletedMessagesFinal.valueAt(a);
                         org.pixelgram.ghost.GhostHelper.handleAntiDelete(currentAccount, dialogId, arrayList);
                     }
-                    getNotificationCenter().postNotificationName(NotificationCenter.updateInterfaces, UPDATE_MASK_NAME);
                 } else {
                 for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {
                     long dialogId = deletedMessagesFinal.keyAt(a);

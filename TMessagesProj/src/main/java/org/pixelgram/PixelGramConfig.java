@@ -52,7 +52,7 @@ public final class PixelGramConfig {
     public static boolean askGhostOnStoryView = true;
     public static boolean dontSendOnline = false;
     public static boolean dontSendTyping = false;
-    public static boolean markReadAfterAction = true;
+    public static boolean markReadAfterAction = false;
 
     // Spy Mode (Anti-Delete, Revisions, Secret TTL Media, Activity Logs & Privacy)
     public static boolean antiDelete = true;
@@ -504,7 +504,11 @@ public final class PixelGramConfig {
         askGhostOnStoryView = p.getBoolean("askGhostOnStoryView", true);
         dontSendOnline = p.getBoolean("dontSendOnline", false);
         dontSendTyping = p.getBoolean("dontSendTyping", false);
-        markReadAfterAction = p.getBoolean("markReadAfterAction", true);
+        markReadAfterAction = p.getBoolean("markReadAfterAction", false);
+        if (!p.getBoolean("ghostReadDefaultMigrated", false)) {
+            markReadAfterAction = false;
+            p.edit().putBoolean("markReadAfterAction", false).putBoolean("ghostReadDefaultMigrated", true).apply();
+        }
 
         antiDelete = p.getBoolean("antiDelete", true);
         antiDeleteMark = p.getInt("antiDeleteMark", 0);
@@ -832,7 +836,7 @@ public final class PixelGramConfig {
         askGhostOnStoryView = true;
         dontSendOnline = false;
         dontSendTyping = false;
-        markReadAfterAction = true;
+        markReadAfterAction = false;
 
         antiDelete = true;
         antiDeleteMark = 0;

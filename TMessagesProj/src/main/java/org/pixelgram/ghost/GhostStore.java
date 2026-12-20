@@ -273,8 +273,14 @@ public final class GhostStore extends SQLiteOpenHelper {
         if (msgIds == null || msgIds.isEmpty()) return;
         long now = System.currentTimeMillis() / 1000L;
         List<Integer> copy = new ArrayList<>(msgIds);
+        boolean changed = false;
         for (int id : copy) {
-            DELETED_KEYS.add(makeKey(account, dialogId, id));
+            changed |= DELETED_KEYS.add(makeKey(account, dialogId, id));
+        }
+        if (changed) {
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(() ->
+                    org.telegram.messenger.NotificationCenter.getInstance(account).postNotificationName(
+                            org.telegram.messenger.NotificationCenter.pixelGramDeletionMarked, dialogId, copy));
         }
         Utilities.globalQueue.postRunnable(() -> {
             SQLiteDatabase db = null;

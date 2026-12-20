@@ -224,7 +224,7 @@ public final class GhostHelper {
             if (idObj == null) continue;
             int id = idObj;
             MessageObject obj = mc.dialogMessagesByIds.get(id);
-            if (obj != null && obj.messageOwner != null) {
+            if (obj != null && obj.messageOwner != null && (key == 0 || obj.getDialogId() == key)) {
                 long realDid = key != 0 ? key : obj.getDialogId();
                 if (PixelGramConfig.isSpyExcluded(realDid)) continue;
                 GhostStore.markDeleted(currentAccount, realDid, java.util.Collections.singletonList(id));
