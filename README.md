@@ -1,26 +1,56 @@
-# PixelGram
+<p align="center">
+  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram — Windows and Android" width="100%">
+</p>
 
-PixelGram is a Telegram client mod maintained for Windows and Android in one repository.
+<p align="center">
+  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><img src="https://img.shields.io/github/v/release/anglezz-awp/PixelGram?label=Release&color=84c9f4" alt="Latest release"></a>
+  <a href="windows/LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue" alt="GPLv3"></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-487ca5" alt="Windows and Android">
+  <img src="https://img.shields.io/badge/Design-Material%203%20Expressive-8179c9" alt="Material 3 Expressive">
+</p>
 
-## Projects
+<p align="center">
+  <b>An unofficial Telegram client mod for Windows and Android.</b><br>
+  Personalize the interface and make everyday messaging feel more like yours.
+</p>
 
-| Directory | Project |
-| --- | --- |
-| [windows/](windows/) | Windows desktop client, based on Telegram Desktop. See its [README](windows/README.md) for features and build instructions. |
-| [android/](android/) | Android client, based on Telegram for Android. See its [README](android/README.md) for details. |
+<p align="center">
+  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#projects">Projects</a> ·
+  <a href="#credits">Credits</a>
+</p>
+
+## Features
+
+<p align="center"><img src="docs/media/material-palette.svg" width="100%" alt="Material 3 Expressive color palette"></p>
+
+- **Material You** — dynamic palettes, accent colors, expressive shapes and themed controls.
+- **Chat customization** — chat backgrounds, typography, message appearance and interface preferences.
+- **Message tools** — locally saved deleted messages and edit history, with controls varying by platform.
+- **Ghost mode** — configurable read receipts, online status and typing indicators.
+- **Android notifications** — Firebase push delivery with registration status in settings.
+
+Features vary between the desktop and Android clients. PixelGram is an independent, unofficial project and is not affiliated with Telegram.
 
 ## Downloads
 
-Stable installers and APKs are available in [Releases](https://github.com/anglezz-awp/PixelGram/releases).
+| Platform | Latest published files |
+| --- | --- |
+| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-setup.exe) |
+| Android | [Android arm64 APK](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram-Android-13.4.9.apk) |
 
-## Building
+See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for changelogs and checksums. The Windows and Android clients have independent version numbers.
 
-Initialize dependencies after cloning
+## Projects
 
-```sh
-git submodule update --init --recursive
-```
+| Directory | Description |
+| --- | --- |
+| [windows/](windows/) | Desktop client based on Telegram Desktop |
+| [android/](android/) | Mobile client based on Telegram for Android |
 
-Build each client from its own directory. Platform-specific dependencies and instructions are in the corresponding project documentation. Keep local signing keys and service credentials outside Git.
+## Credits
 
-The previous Android branch remains available as `pixelgram-android` for reference. Both project histories are reachable from the monorepo merge commit.
+Created by [anglezz](https://github.com/anglezz-awp). Android contributions by [pivozavr892-eng](https://github.com/pivozavr892-eng). Thanks to the Telegram and Material Design open-source communities.
+
+PixelGram is distributed under the [GPLv3 license](windows/LICENSE).
