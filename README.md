@@ -21,6 +21,11 @@
   <a href="#credits">Credits</a>
 </p>
 
+<p align="center">
+  <a href="https://t.me/pixelgram4a"><img src="https://img.shields.io/badge/Telegram-PixelGram%20News-269ED9?logo=telegram&logoColor=white" alt="PixelGram Telegram channel"></a><br>
+  Follow the <a href="https://t.me/pixelgram4a">PixelGram Telegram channel</a> for release announcements, updates and project news.
+</p>
+
 ## Features
 
 <p align="center"><img src="docs/media/material-palette.svg" width="100%" alt="Material 3 Expressive color palette"></p>
