@@ -1,114 +1,198 @@
-[submodule "Telegram/ThirdParty/GSL"]
-	path = Telegram/ThirdParty/GSL
+[submodule "windows/Telegram/ThirdParty/GSL"]
+	path = windows/Telegram/ThirdParty/GSL
 	url = https://github.com/Microsoft/GSL.git
-[submodule "Telegram/ThirdParty/xxHash"]
-	path = Telegram/ThirdParty/xxHash
+[submodule "windows/Telegram/ThirdParty/xxHash"]
+	path = windows/Telegram/ThirdParty/xxHash
 	url = https://github.com/Cyan4973/xxHash.git
-[submodule "Telegram/ThirdParty/lz4"]
-	path = Telegram/ThirdParty/lz4
+[submodule "windows/Telegram/ThirdParty/lz4"]
+	path = windows/Telegram/ThirdParty/lz4
 	url = https://github.com/lz4/lz4.git
-[submodule "Telegram/lib_crl"]
-	path = Telegram/lib_crl
+[submodule "windows/Telegram/lib_crl"]
+	path = windows/Telegram/lib_crl
 	url = https://github.com/desktop-app/lib_crl.git
-[submodule "Telegram/lib_rpl"]
-	path = Telegram/lib_rpl
+[submodule "windows/Telegram/lib_rpl"]
+	path = windows/Telegram/lib_rpl
 	url = https://github.com/desktop-app/lib_rpl.git
-[submodule "Telegram/lib_base"]
-	path = Telegram/lib_base
+[submodule "windows/Telegram/lib_base"]
+	path = windows/Telegram/lib_base
 	url = https://github.com/desktop-app/lib_base.git
-[submodule "Telegram/codegen"]
-	path = Telegram/codegen
+[submodule "windows/Telegram/codegen"]
+	path = windows/Telegram/codegen
 	url = https://github.com/desktop-app/codegen.git
-[submodule "Telegram/lib_ui"]
-	path = Telegram/lib_ui
+[submodule "windows/Telegram/lib_ui"]
+	path = windows/Telegram/lib_ui
 	url = https://github.com/desktop-app/lib_ui.git
-[submodule "Telegram/lib_lottie"]
-	path = Telegram/lib_lottie
+[submodule "windows/Telegram/lib_lottie"]
+	path = windows/Telegram/lib_lottie
 	url = https://github.com/desktop-app/lib_lottie.git
-[submodule "Telegram/lib_tl"]
-	path = Telegram/lib_tl
+[submodule "windows/Telegram/lib_tl"]
+	path = windows/Telegram/lib_tl
 	url = https://github.com/desktop-app/lib_tl.git
-[submodule "Telegram/lib_spellcheck"]
-	path = Telegram/lib_spellcheck
+[submodule "windows/Telegram/lib_spellcheck"]
+	path = windows/Telegram/lib_spellcheck
 	url = https://github.com/desktop-app/lib_spellcheck
-[submodule "Telegram/lib_storage"]
-	path = Telegram/lib_storage
+[submodule "windows/Telegram/lib_storage"]
+	path = windows/Telegram/lib_storage
 	url = https://github.com/desktop-app/lib_storage.git
-[submodule "cmake"]
-	path = cmake
+[submodule "windows/cmake"]
+	path = windows/cmake
 	url = https://github.com/desktop-app/cmake_helpers.git
-[submodule "Telegram/ThirdParty/expected"]
-	path = Telegram/ThirdParty/expected
+[submodule "windows/Telegram/ThirdParty/expected"]
+	path = windows/Telegram/ThirdParty/expected
 	url = https://github.com/TartanLlama/expected
-[submodule "Telegram/ThirdParty/QR"]
-	path = Telegram/ThirdParty/QR
+[submodule "windows/Telegram/ThirdParty/QR"]
+	path = windows/Telegram/ThirdParty/QR
 	url = https://github.com/nayuki/QR-Code-generator
-[submodule "Telegram/lib_qr"]
-	path = Telegram/lib_qr
+[submodule "windows/Telegram/lib_qr"]
+	path = windows/Telegram/lib_qr
 	url = https://github.com/desktop-app/lib_qr.git
-[submodule "Telegram/ThirdParty/hunspell"]
-	path = Telegram/ThirdParty/hunspell
+[submodule "windows/Telegram/ThirdParty/hunspell"]
+	path = windows/Telegram/ThirdParty/hunspell
 	url = https://github.com/hunspell/hunspell
-[submodule "Telegram/ThirdParty/range-v3"]
-	path = Telegram/ThirdParty/range-v3
+[submodule "windows/Telegram/ThirdParty/range-v3"]
+	path = windows/Telegram/ThirdParty/range-v3
 	url = https://github.com/ericniebler/range-v3.git
-[submodule "Telegram/ThirdParty/nimf"]
-	path = Telegram/ThirdParty/nimf
+[submodule "windows/Telegram/ThirdParty/nimf"]
+	path = windows/Telegram/ThirdParty/nimf
 	url = https://github.com/hamonikr/nimf.git
-[submodule "Telegram/ThirdParty/hime"]
-	path = Telegram/ThirdParty/hime
+[submodule "windows/Telegram/ThirdParty/hime"]
+	path = windows/Telegram/ThirdParty/hime
 	url = https://github.com/hime-ime/hime.git
-[submodule "Telegram/ThirdParty/fcitx5-qt"]
-	path = Telegram/ThirdParty/fcitx5-qt
+[submodule "windows/Telegram/ThirdParty/fcitx5-qt"]
+	path = windows/Telegram/ThirdParty/fcitx5-qt
 	url = https://github.com/fcitx/fcitx5-qt.git
-[submodule "Telegram/lib_webrtc"]
-	path = Telegram/lib_webrtc
+[submodule "windows/Telegram/lib_webrtc"]
+	path = windows/Telegram/lib_webrtc
 	url = https://github.com/desktop-app/lib_webrtc.git
-[submodule "Telegram/ThirdParty/tgcalls"]
-	path = Telegram/ThirdParty/tgcalls
+[submodule "windows/Telegram/ThirdParty/tgcalls"]
+	path = windows/Telegram/ThirdParty/tgcalls
 	url = https://github.com/TelegramMessenger/tgcalls.git
-[submodule "Telegram/lib_webview"]
-	path = Telegram/lib_webview
+[submodule "windows/Telegram/lib_webview"]
+	path = windows/Telegram/lib_webview
 	url = https://github.com/desktop-app/lib_webview.git
-[submodule "Telegram/ThirdParty/kimageformats"]
-	path = Telegram/ThirdParty/kimageformats
+[submodule "windows/Telegram/ThirdParty/kimageformats"]
+	path = windows/Telegram/ThirdParty/kimageformats
 	url = https://github.com/KDE/kimageformats.git
-[submodule "Telegram/ThirdParty/kcoreaddons"]
-	path = Telegram/ThirdParty/kcoreaddons
+[submodule "windows/Telegram/ThirdParty/kcoreaddons"]
+	path = windows/Telegram/ThirdParty/kcoreaddons
 	url = https://github.com/KDE/kcoreaddons.git
-[submodule "Telegram/ThirdParty/cld3"]
-	path = Telegram/ThirdParty/cld3
+[submodule "windows/Telegram/ThirdParty/cld3"]
+	path = windows/Telegram/ThirdParty/cld3
 	url = https://github.com/google/cld3.git
-[submodule "Telegram/ThirdParty/libprisma"]
-	path = Telegram/ThirdParty/libprisma
+[submodule "windows/Telegram/ThirdParty/libprisma"]
+	path = windows/Telegram/ThirdParty/libprisma
 	url = https://github.com/desktop-app/libprisma.git
-[submodule "Telegram/ThirdParty/xdg-desktop-portal"]
-	path = Telegram/ThirdParty/xdg-desktop-portal
+[submodule "windows/Telegram/ThirdParty/xdg-desktop-portal"]
+	path = windows/Telegram/ThirdParty/xdg-desktop-portal
 	url = https://github.com/flatpak/xdg-desktop-portal.git
-[submodule "Telegram/lib_translate"]
-	path = Telegram/lib_translate
+[submodule "windows/Telegram/lib_translate"]
+	path = windows/Telegram/lib_translate
 	url = https://github.com/desktop-app/lib_translate
-[submodule "Telegram/ThirdParty/cmark-gfm"]
-	path = Telegram/ThirdParty/cmark-gfm
+[submodule "windows/Telegram/ThirdParty/cmark-gfm"]
+	path = windows/Telegram/ThirdParty/cmark-gfm
 	url = https://github.com/desktop-app/cmark-gfm.git
-[submodule "Telegram/ThirdParty/MicroTeX"]
-	path = Telegram/ThirdParty/MicroTeX
+[submodule "windows/Telegram/ThirdParty/MicroTeX"]
+	path = windows/Telegram/ThirdParty/MicroTeX
 	url = https://github.com/desktop-app/MicroTeX.git
-[submodule "Telegram/ThirdParty/TooManyCooks"]
-	path = Telegram/ThirdParty/TooManyCooks
+[submodule "windows/Telegram/ThirdParty/TooManyCooks"]
+	path = windows/Telegram/ThirdParty/TooManyCooks
 	url = https://github.com/tzcnt/TooManyCooks.git
-[submodule "Telegram/ThirdParty/libcbor"]
-	path = Telegram/ThirdParty/libcbor
+[submodule "windows/Telegram/ThirdParty/libcbor"]
+	path = windows/Telegram/ThirdParty/libcbor
 	url = https://github.com/PJK/libcbor.git
-[submodule "Telegram/ThirdParty/libfido2"]
-	path = Telegram/ThirdParty/libfido2
+[submodule "windows/Telegram/ThirdParty/libfido2"]
+	path = windows/Telegram/ThirdParty/libfido2
 	url = https://github.com/Yubico/libfido2.git
-[submodule "Telegram/ThirdParty/zxcvbn"]
-	path = Telegram/ThirdParty/zxcvbn
+[submodule "windows/Telegram/ThirdParty/zxcvbn"]
+	path = windows/Telegram/ThirdParty/zxcvbn
 	url = https://github.com/tsyrogit/zxcvbn-c.git
-[submodule "Telegram/ThirdParty/twidget"]
-	path = Telegram/ThirdParty/twidget
+[submodule "windows/Telegram/ThirdParty/twidget"]
+	path = windows/Telegram/ThirdParty/twidget
 	url = https://github.com/TelegramMessenger/twidget.git
-[submodule "Telegram/ThirdParty/widget-sandbox"]
-	path = Telegram/ThirdParty/widget-sandbox
+[submodule "windows/Telegram/ThirdParty/widget-sandbox"]
+	path = windows/Telegram/ThirdParty/widget-sandbox
 	url = https://github.com/TelegramMessenger/widget-sandbox.git
+[submodule "android/TMessagesProj/jni/tlottie"]
+	path = android/TMessagesProj/jni/tlottie
+	url = https://github.com/dkaraush/tlottie.git
+[submodule "android/TMessagesProj/jni/third_party/libvpx"]
+	path = android/TMessagesProj/jni/third_party/libvpx
+	url = https://github.com/webmproject/libvpx.git
+[submodule "android/TMessagesProj/jni/third_party/dav1d"]
+	path = android/TMessagesProj/jni/third_party/dav1d
+	url = https://github.com/videolan/dav1d.git
+[submodule "android/TMessagesProj/jni/third_party/ffmpeg"]
+	path = android/TMessagesProj/jni/third_party/ffmpeg
+	url = https://github.com/FFmpeg/FFmpeg.git
+[submodule "android/TMessagesProj_Modules/jlatexmath"]
+	path = android/TMessagesProj_Modules/jlatexmath
+	url = https://github.com/dkaraush/jlatexmath-android.git
+[submodule "android/TMessagesProj/jni/third_party/xiph/ogg"]
+	path = android/TMessagesProj/jni/third_party/xiph/ogg
+	url = https://github.com/xiph/ogg.git
+[submodule "android/TMessagesProj/jni/third_party/xiph/opusfile"]
+	path = android/TMessagesProj/jni/third_party/xiph/opusfile
+	url = https://github.com/xiph/opusfile.git
+[submodule "android/TMessagesProj/jni/third_party/xiph/opus"]
+	path = android/TMessagesProj/jni/third_party/xiph/opus
+	url = https://github.com/xiph/opus.git
+[submodule "android/TMessagesProj/jni/third_party/libyuv"]
+	path = android/TMessagesProj/jni/third_party/libyuv
+	url = https://chromium.googlesource.com/libyuv/libyuv
+[submodule "android/TMessagesProj/jni/third_party/openh264"]
+	path = android/TMessagesProj/jni/third_party/openh264
+	url = https://github.com/cisco/openh264.git
+[submodule "android/TMessagesProj/jni/third_party/boringssl"]
+	path = android/TMessagesProj/jni/third_party/boringssl
+	url = https://github.com/google/boringssl.git
+[submodule "android/TMessagesProj/jni/td"]
+	path = android/TMessagesProj/jni/td
+	url = https://github.com/tdlib/td.git
+[submodule "android/TMessagesProj_Modules/media"]
+	path = android/TMessagesProj_Modules/media
+	url = https://github.com/Arseny271/media.git
+[submodule "android/TMessagesProj/jni/third_party/absl"]
+	path = android/TMessagesProj/jni/third_party/absl
+	url = https://github.com/abseil/abseil-cpp.git
+[submodule "android/TMessagesProj/jni/tgcalls"]
+	path = android/TMessagesProj/jni/tgcalls
+	url = https://github.com/TelegramMessenger/tgcalls.git
+[submodule "android/TMessagesProj/jni/wallet-engine"]
+	path = android/TMessagesProj/jni/wallet-engine
+	url = https://github.com/dkaraush/wallet-engine.git
+[submodule "android/TMessagesProj/jni/third_party/boost-regex"]
+	path = android/TMessagesProj/jni/third_party/boost-regex
+	url = https://github.com/boostorg/regex.git
+[submodule "android/TMessagesProj/jni/third_party/libprisma"]
+	path = android/TMessagesProj/jni/third_party/libprisma
+	url = https://github.com/TelegramMessenger/libprisma.git
+[submodule "android/TMessagesProj/jni/tinylid"]
+	path = android/TMessagesProj/jni/tinylid
+	url = https://github.com/dkaraush/tinylid.git
+[submodule "android/TMessagesProj/jni/twidget/widget-sandbox"]
+	path = android/TMessagesProj/jni/twidget/widget-sandbox
+	url = https://github.com/TelegramMessenger/widget-sandbox.git
+[submodule "android/TMessagesProj/jni/twidget/twidget"]
+	path = android/TMessagesProj/jni/twidget/twidget
+	url = https://github.com/TelegramMessenger/twidget.git
+[submodule "android/TMessagesProj/jni/tinyasr"]
+	path = android/TMessagesProj/jni/tinyasr
+	url = https://github.com/dkaraush/tinyasr.git
+[submodule "android/TMessagesProj/jni/twidget/nova-safe"]
+	path = android/TMessagesProj/jni/twidget/nova-safe
+	url = https://github.com/TelegramMessenger/nova-safe.git
+[submodule "android/TMessagesProj/jni/voip/webrtc"]
+	path = android/TMessagesProj/jni/voip/webrtc
+	url = https://github.com/ali-fareed/webrtc.git
+[submodule "android/TMessagesProj/jni/third_party/libsrtp"]
+	path = android/TMessagesProj/jni/third_party/libsrtp
+	url = https://chromium.googlesource.com/chromium/deps/libsrtp
+[submodule "android/TMessagesProj/jni/third_party/sframe"]
+	path = android/TMessagesProj/jni/third_party/sframe
+	url = https://github.com/cisco/sframe
+[submodule "android/TMessagesProj/jni/third_party/sqlite"]
+	path = android/TMessagesProj/jni/third_party/sqlite
+	url = https://github.com/sqlite/sqlite.git
+[submodule "android/TMessagesProj/jni/mtproto-engine"]
+	path = android/TMessagesProj/jni/mtproto-engine
+	url = https://github.com/TelegramMessenger/mtproto-engine.git
