@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="100" viewBox="0 0 1200 100" role="img" aria-label="Material 3 design palette">
-<defs><linearGradient id="line"><stop stop-color="#152537"/><stop offset="1" stop-color="#244b67"/></linearGradient></defs>
+<defs><linearGradient id="line"><stop stop-color="#300e1b"/><stop offset="1" stop-color="#65152c"/></linearGradient></defs>
 <rect width="1200" height="100" rx="18" fill="url(#line)"/>
-<g font-family="Segoe UI,Arial,sans-serif" fill="#e5f4ff"><text x="38" y="43" font-size="23" font-weight="700">Material 3 Expressive</text><text x="38" y="70" font-size="16" fill="#b9d1e4">Personal colors, shapes and motion</text></g>
-<g><rect x="792" y="23" width="62" height="54" rx="15" fill="#b9e5fc"/><rect x="866" y="23" width="62" height="54" rx="15" fill="#80bde8"/><rect x="940" y="23" width="62" height="54" rx="15" fill="#a6b8fa"/><rect x="1014" y="23" width="62" height="54" rx="15" fill="#7e8dcb"/><rect x="1088" y="23" width="62" height="54" rx="15" fill="#416788"/></g></svg>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#fff0f4"><text x="38" y="43" font-size="23" font-weight="700">Material 3 Expressive</text><text x="38" y="70" font-size="16" fill="#e8b9c8">Personal colors, shapes and motion</text></g>
+<g><rect x="792" y="23" width="62" height="54" rx="15" fill="#ffd1dc"/><rect x="866" y="23" width="62" height="54" rx="15" fill="#f4a8bc"/><rect x="940" y="23" width="62" height="54" rx="15" fill="#e77e9c"/><rect x="1014" y="23" width="62" height="54" rx="15" fill="#bc4d70"/><rect x="1088" y="23" width="62" height="54" rx="15" fill="#80102e"/></g></svg>
