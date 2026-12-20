@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram РІР‚вЂќ Windows and Android" width="100%">
+  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram for Windows and Android" width="100%">
 </p>
 
 <p align="center">
@@ -15,9 +15,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> Р’В&middot;
-  <a href="#features">Features</a> Р’В&middot;
-  <a href="#projects">Projects</a> Р’В&middot;
+  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> |
+  <a href="#features">Features</a> |
+  <a href="#projects">Projects</a> |
   <a href="#credits">Credits</a>
 </p>
 
@@ -30,11 +30,11 @@
 
 <p align="center"><img src="docs/media/material-palette.svg" width="100%" alt="Material 3 Expressive color palette"></p>
 
-- **Material You** РІР‚вЂќ dynamic palettes, accent colors, expressive shapes and themed controls.
-- **Chat customization** РІР‚вЂќ chat backgrounds, typography, message appearance and interface preferences.
-- **Message tools** РІР‚вЂќ locally saved deleted messages and edit history, with controls varying by platform.
-- **Ghost mode** РІР‚вЂќ configurable read receipts, online status and typing indicators.
-- **Android notifications** РІР‚вЂќ Firebase push delivery with registration status in settings.
+- **Material You** - dynamic palettes, accent colors, expressive shapes and themed controls.
+- **Chat customization** - chat backgrounds, typography, message appearance and interface preferences.
+- **Message tools** - locally saved deleted messages and edit history, with controls varying by platform.
+- **Ghost mode** - configurable read receipts, online status and typing indicators.
+- **Android notifications** - Firebase push delivery with registration status in settings.
 
 Features vary between the desktop and Android clients. PixelGram is an independent, unofficial project and is not affiliated with Telegram.
 
