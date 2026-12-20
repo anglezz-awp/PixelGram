@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram Р Р†Р вЂљРІР‚Сњ Windows and Android" width="100%">
+  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram РІР‚вЂќ Windows and Android" width="100%">
 </p>
 
 <p align="center">
@@ -15,9 +15,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> Р вЂ™Р’В·
-  <a href="#features">Features</a> Р вЂ™Р’В·
-  <a href="#projects">Projects</a> Р вЂ™Р’В·
+  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> Р’В&middot;
+  <a href="#features">Features</a> Р’В&middot;
+  <a href="#projects">Projects</a> Р’В&middot;
   <a href="#credits">Credits</a>
 </p>
 
@@ -30,11 +30,11 @@
 
 <p align="center"><img src="docs/media/material-palette.svg" width="100%" alt="Material 3 Expressive color palette"></p>
 
-- **Material You** Р Р†Р вЂљРІР‚Сњ dynamic palettes, accent colors, expressive shapes and themed controls.
-- **Chat customization** Р Р†Р вЂљРІР‚Сњ chat backgrounds, typography, message appearance and interface preferences.
-- **Message tools** Р Р†Р вЂљРІР‚Сњ locally saved deleted messages and edit history, with controls varying by platform.
-- **Ghost mode** Р Р†Р вЂљРІР‚Сњ configurable read receipts, online status and typing indicators.
-- **Android notifications** Р Р†Р вЂљРІР‚Сњ Firebase push delivery with registration status in settings.
+- **Material You** РІР‚вЂќ dynamic palettes, accent colors, expressive shapes and themed controls.
+- **Chat customization** РІР‚вЂќ chat backgrounds, typography, message appearance and interface preferences.
+- **Message tools** РІР‚вЂќ locally saved deleted messages and edit history, with controls varying by platform.
+- **Ghost mode** РІР‚вЂќ configurable read receipts, online status and typing indicators.
+- **Android notifications** РІР‚вЂќ Firebase push delivery with registration status in settings.
 
 Features vary between the desktop and Android clients. PixelGram is an independent, unofficial project and is not affiliated with Telegram.
 
@@ -42,7 +42,7 @@ Features vary between the desktop and Android clients. PixelGram is an independe
 
 | Platform | Latest published files |
 | --- | --- |
-| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-setup.exe) В· [Portable ZIP](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-portable.zip) |
+| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-setup.exe) &middot; [Portable ZIP](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-portable.zip) |
 | Android | [Android arm64 APK](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram-Android-13.4.9.apk) |
 
 See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for changelogs and checksums. The Windows and Android clients have independent version numbers.
