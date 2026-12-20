@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram РІР‚вЂќ Windows and Android" width="100%">
+  <img src="docs/media/pixelgram-banner.svg" alt="PixelGram Р Р†Р вЂљРІР‚Сњ Windows and Android" width="100%">
 </p>
 
 <p align="center">
@@ -15,9 +15,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> Р’В·
-  <a href="#features">Features</a> Р’В·
-  <a href="#projects">Projects</a> Р’В·
+  <a href="https://github.com/anglezz-awp/PixelGram/releases/latest"><b>Download</b></a> Р вЂ™Р’В·
+  <a href="#features">Features</a> Р вЂ™Р’В·
+  <a href="#projects">Projects</a> Р вЂ™Р’В·
   <a href="#credits">Credits</a>
 </p>
 
@@ -25,11 +25,11 @@
 
 <p align="center"><img src="docs/media/material-palette.svg" width="100%" alt="Material 3 Expressive color palette"></p>
 
-- **Material You** РІР‚вЂќ dynamic palettes, accent colors, expressive shapes and themed controls.
-- **Chat customization** РІР‚вЂќ chat backgrounds, typography, message appearance and interface preferences.
-- **Message tools** РІР‚вЂќ locally saved deleted messages and edit history, with controls varying by platform.
-- **Ghost mode** РІР‚вЂќ configurable read receipts, online status and typing indicators.
-- **Android notifications** РІР‚вЂќ Firebase push delivery with registration status in settings.
+- **Material You** Р Р†Р вЂљРІР‚Сњ dynamic palettes, accent colors, expressive shapes and themed controls.
+- **Chat customization** Р Р†Р вЂљРІР‚Сњ chat backgrounds, typography, message appearance and interface preferences.
+- **Message tools** Р Р†Р вЂљРІР‚Сњ locally saved deleted messages and edit history, with controls varying by platform.
+- **Ghost mode** Р Р†Р вЂљРІР‚Сњ configurable read receipts, online status and typing indicators.
+- **Android notifications** Р Р†Р вЂљРІР‚Сњ Firebase push delivery with registration status in settings.
 
 Features vary between the desktop and Android clients. PixelGram is an independent, unofficial project and is not affiliated with Telegram.
 
@@ -37,7 +37,7 @@ Features vary between the desktop and Android clients. PixelGram is an independe
 
 | Platform | Latest published files |
 | --- | --- |
-| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-setup.exe) · [Portable ZIP](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-portable.zip) |
+| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-setup.exe) В· [Portable ZIP](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-portable.zip) |
 | Android | [Android arm64 APK](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram-Android-13.4.9.apk) |
 
 See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for changelogs and checksums. The Windows and Android clients have independent version numbers.
@@ -49,8 +49,19 @@ See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for change
 | [windows/](windows/) | Desktop client based on Telegram Desktop |
 | [android/](android/) | Mobile client based on Telegram for Android |
 
-## Credits
+## PixelGram team
 
-Created by [anglezz](https://github.com/anglezz-awp). Android contributions by [pivozavr892-eng](https://github.com/pivozavr892-eng). Thanks to the Telegram and Material Design open-source communities.
+| Contributor | Role |
+| --- | --- |
+| [anglezz](https://github.com/anglezz-awp) | Creator and lead maintainer |
+| [Dima](https://github.com/pivozavr892-eng) | Android development and testing |
+| OpenAI Codex | AI development assistant |
+| Google Antigravity (Gemini) | AI development assistant |
+
+## Acknowledgments
+
+PixelGram builds on the open-source Telegram Desktop and Telegram for Android projects. Thanks to their developers and the Material Design community.
+
+GitHub's Contributors graph includes the inherited upstream commit history. The table above lists the PixelGram project team.
 
 PixelGram is distributed under the [GPLv3 license](windows/LICENSE).
