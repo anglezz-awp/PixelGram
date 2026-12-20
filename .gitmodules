@@ -196,3 +196,6 @@
 [submodule "android/TMessagesProj/jni/mtproto-engine"]
 	path = android/TMessagesProj/jni/mtproto-engine
 	url = https://github.com/TelegramMessenger/mtproto-engine.git
+[submodule "windows/Telegram/ThirdParty/material-color-utilities"]
+	path = windows/Telegram/ThirdParty/material-color-utilities
+	url = https://github.com/material-foundation/material-color-utilities.git
