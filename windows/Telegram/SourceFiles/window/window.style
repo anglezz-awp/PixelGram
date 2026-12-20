@@ -110,8 +110,10 @@ mainMenuUserpic: UserpicButton(defaultUserpicButton) {
 	photoSize: 48px;
 }
 mainMenuButton: SettingsButton(defaultSettingsButton) {
-	style: semiboldTextStyle;
-	padding: margins(61px, 11px, 20px, 9px);
+	style: defaultTextStyle;
+	padding: margins(61px, 7px, 20px, 7px);
+	textBg: windowBgOver;
+	textBgOver: menuBgOver;
 	toggleSkip: 19px;
 	iconLeft: 21px;
 }

@@ -4,16 +4,16 @@ using "ui/widgets/widgets.style";
 pixelGramMenu: Menu(defaultMenu) {
 	itemBg: menuBg;
 	itemBgOver: menuBgOver;
-	itemPadding: margins(16px, 14px, 16px, 14px);
+	itemPadding: margins(14px, 7px, 14px, 7px);
 	itemRightSkip: 12px;
 }
 pixelGramMenuWithIcons: Menu(pixelGramMenu) {
-	itemIconPosition: point(16px, 13px);
-	itemPadding: margins(56px, 14px, 16px, 14px);
+	itemIconPosition: point(14px, 6px);
+	itemPadding: margins(46px, 7px, 14px, 7px);
 }
 pixelGramPopupMenu: PopupMenu(defaultPopupMenu) {
-	radius: 16px;
-	scrollPadding: margins(0px, 8px, 0px, 8px);
+	radius: 12px;
+	scrollPadding: margins(0px, 4px, 0px, 4px);
 	menu: pixelGramMenu;
 }
 pixelGramPopupMenuWithIcons: PopupMenu(pixelGramPopupMenu) {

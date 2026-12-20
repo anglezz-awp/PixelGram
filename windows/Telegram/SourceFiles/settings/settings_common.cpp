@@ -538,7 +538,7 @@ void AddButtonIcon(
 	button->sizeValue(
 	) | rpl::on_next([=, left = st.iconLeft, space = st.padding.left() - st.iconLeft](QSize size) {
 		const auto iconSize = std::max(0, std::min({
-			style::ConvertScale(40),
+			style::ConvertScale(32),
 			size.height() - style::ConvertScale(8),
 			space - style::ConvertScale(8) }));
 		icon->widget.resize(iconSize, iconSize);
@@ -556,7 +556,7 @@ void AddButtonIcon(
 		p.setPen(Qt::NoPen);
 		p.setBrush(semantic.container);
 		const auto r = icon->widget.rect();
-		const auto radius = style::ConvertScale(12);
+		const auto radius = style::ConvertScale(10);
 		p.drawRoundedRect(r, radius, radius);
 		if (icon->rawIcon) {
 			icon->rawIcon->paintInCenter(p, r, semantic.onContainer);
@@ -911,90 +911,30 @@ void AddPremiumStar(
 		not_null<Button*> button,
 		bool credits,
 		Fn<bool()> isPaused) {
-	const auto roles = PixelGram::CurrentM3Roles();
-	const auto starFg = roles.onTertiaryContainer.isValid()
-		? roles.onTertiaryContainer
-		: QColor(0xff, 0xff, 0xff);
-	const auto stops = credits
-		? QGradientStops{ { 0.0, starFg }, { 1.0, starFg.lighter(115) } }
-		: QGradientStops{ { 0.0, starFg }, { 1.0, starFg.lighter(115) } };
-
-	const auto ministarsContainer = Ui::CreateChild<Ui::RpWidget>(button);
-	const auto &buttonSt = button->st();
-	const auto fullHeight = buttonSt.height
-		+ rect::m::sum::v(buttonSt.padding);
-	using MiniStars = Ui::Premium::ColoredMiniStars;
-	const auto ministars = button->lifetime().make_state<MiniStars>(
-		ministarsContainer,
-		false);
-	ministars->setColorOverride(stops);
-
-	const auto isPausedValue
-		= button->lifetime().make_state<rpl::variable<bool>>(isPaused());
-	isPausedValue->value() | rpl::on_next([=](bool value) {
-		ministars->setPaused(value);
-	}, ministarsContainer->lifetime());
-
-	ministarsContainer->paintRequest(
-	) | rpl::on_next([=] {
-		(*isPausedValue) = isPaused();
-		auto p = QPainter(ministarsContainer);
-		{
-			constexpr auto kScale = 0.35;
-			const auto r = ministarsContainer->rect();
-			p.translate(r.center());
-			p.scale(kScale, kScale);
-			p.translate(-r.center());
-		}
-		ministars->paint(p);
-	}, ministarsContainer->lifetime());
-
+	// Keep the badge within the same icon slot as other settings rows.
+	(void)isPaused;
 	const auto badge = Ui::CreateChild<Ui::RpWidget>(button.get());
-
-	auto star = [&] {
-		const auto factor = style::DevicePixelRatio();
-		const auto size = Size(st::settingsButtonNoIcon.style.font->ascent);
-		auto image = QImage(
-			size * factor,
-			QImage::Format_ARGB32_Premultiplied);
-		image.setDevicePixelRatio(factor);
-		image.fill(Qt::transparent);
-		{
-			auto p = QPainter(&image);
-			auto star = QSvgRenderer(Ui::Premium::ColorizedSvg(stops));
-			star.render(&p, Rect(size));
-		}
-		return image;
-	}();
-	badge->resize(40, 40);
-	badge->paintRequest(
-	) | rpl::on_next([=] {
+	const auto size = style::ConvertScale(32);
+	badge->resize(size, size);
+	badge->setAttribute(Qt::WA_TransparentForMouseEvents);
+	badge->paintRequest() | rpl::on_next([=] {
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto bg = credits ? roles.tertiaryContainer : roles.primaryContainer;
+		const auto fg = credits ? roles.onTertiaryContainer : roles.onPrimaryContainer;
 		auto p = QPainter(badge);
 		p.setRenderHint(QPainter::Antialiasing, true);
 		p.setPen(Qt::NoPen);
-		const auto currentRoles = PixelGram::CurrentM3Roles();
-		const auto circleBg = currentRoles.tertiaryContainer.isValid()
-			? currentRoles.tertiaryContainer
-			: st::settingsIconBg3->c;
-		p.setBrush(circleBg);
-		p.drawEllipse(0, 0, 40, 40);
-		const auto starW = star.width() / star.devicePixelRatio();
-		const auto starH = star.height() / star.devicePixelRatio();
-		p.drawImage((40 - starW) / 2, (40 - starH) / 2, star);
+		p.setBrush(bg.isValid() ? bg : st::settingsIconBg3->c);
+		p.drawRoundedRect(badge->rect(), style::ConvertScale(10), style::ConvertScale(10));
+		const auto color = fg.isValid() ? fg : QColor(Qt::white);
+		const auto stops = QGradientStops{ { 0., color }, { 1., color.lighter(115) } };
+		auto star = QSvgRenderer(Ui::Premium::ColorizedSvg(stops));
+		const auto side = style::ConvertScale(20);
+		star.render(&p, QRectF((size - side) / 2., (size - side) / 2., side, side));
 	}, badge->lifetime());
-
-	button->sizeValue(
-	) | rpl::on_next([=, left = button->st().iconLeft](const QSize &s) {
-		badge->moveToLeft(
-			left,
-			(s.height() - 40) / 2);
-		ministarsContainer->moveToLeft(
-			left + (40 - fullHeight) / 2,
-			(s.height() - fullHeight) / 2);
+	button->sizeValue() | rpl::on_next([=, left = button->st().iconLeft](QSize s) {
+		badge->moveToLeft(left + style::ConvertScale(4), (s.height() - size) / 2);
 	}, badge->lifetime());
-
-	ministarsContainer->resize(fullHeight, fullHeight);
-	ministars->setCenter(ministarsContainer->rect());
 }
 
 SectionSearchRow CreateSectionSearchRow(
