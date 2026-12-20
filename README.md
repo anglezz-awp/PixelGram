@@ -59,7 +59,7 @@ See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for change
 | Contributor | Role |
 | --- | --- |
 | [anglezz](https://github.com/anglezz-awp) | Creator and lead maintainer |
-| [Dima](https://github.com/pivozavr892-eng) | Android development and testing |
+| [Pivozavr892](https://github.com/pivozavr892-eng) | Android development and testing |
 | OpenAI Codex | AI development assistant |
 | Google Antigravity (Gemini) | AI development assistant |
 
