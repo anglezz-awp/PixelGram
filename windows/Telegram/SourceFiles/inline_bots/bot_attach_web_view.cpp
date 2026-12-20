@@ -103,6 +103,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_info.h" // infoVerifiedStar.
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
+#include "styles/style_pixelgram_components.h"
 #include "styles/style_wallet.h"
 
 #include <QSvgRenderer>
@@ -3063,7 +3064,7 @@ std::unique_ptr<Ui::DropdownMenu> MakeAttachBotsMenu(
 		Fn<void()> composeFieldMigrated) {
 	auto result = std::make_unique<Ui::DropdownMenu>(
 		parent,
-		st::dropdownMenuWithIcons);
+		st::pixelGramDropdownMenuWithIcons);
 	const auto bots = &peer->session().attachWebView();
 	const auto raw = result.get();
 	if (Data::CanSend(peer, ChatRestriction::SendPhotos, false)) {

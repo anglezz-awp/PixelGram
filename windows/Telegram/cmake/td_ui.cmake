@@ -15,6 +15,7 @@ set(style_files
     ui/td_common.style
     ui/filter_icons.style
     ui/menu_icons.style
+    ui/pixelgram_components.style
     ui/chat/chat.style
     ui/chat/chat_style.style
     history/view/history_view_about_view.style

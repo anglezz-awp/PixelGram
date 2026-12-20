@@ -532,16 +532,19 @@ void AddButtonIcon(
 		button,
 		std::move(descriptor));
 	icon->widget.setAttribute(Qt::WA_TransparentForMouseEvents);
-	const auto initialCircleSize = style::ConvertScale(28);
-	icon->widget.resize(initialCircleSize, initialCircleSize);
+	const auto initialSize = style::ConvertScale(36);
+	icon->widget.resize(initialSize, initialSize);
 	icon->widget.show();
 	button->sizeValue(
-	) | rpl::on_next([=, left = st.iconLeft](QSize size) {
-		const auto iconCircleSize = style::ConvertScale(28);
-		icon->widget.resize(iconCircleSize, iconCircleSize);
+	) | rpl::on_next([=, left = st.iconLeft, space = st.padding.left() - st.iconLeft](QSize size) {
+		const auto iconSize = std::max(0, std::min({
+			style::ConvertScale(40),
+			size.height() - style::ConvertScale(8),
+			space - style::ConvertScale(8) }));
+		icon->widget.resize(iconSize, iconSize);
 		icon->widget.moveToLeft(
 			left,
-			(size.height() - iconCircleSize) / 2,
+			(size.height() - iconSize) / 2,
 			size.width());
 	}, icon->widget.lifetime());
 
@@ -553,7 +556,8 @@ void AddButtonIcon(
 		p.setPen(Qt::NoPen);
 		p.setBrush(semantic.container);
 		const auto r = icon->widget.rect();
-		p.drawEllipse(r);
+		const auto radius = style::ConvertScale(12);
+		p.drawRoundedRect(r, radius, radius);
 		if (icon->rawIcon) {
 			icon->rawIcon->paintInCenter(p, r, semantic.onContainer);
 		}

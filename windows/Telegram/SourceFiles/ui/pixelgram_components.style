@@ -1,0 +1,26 @@
+using "ui/widgets/widgets.style";
+
+// PixelGram menus use a tonal surface and evenly spaced action rows.
+pixelGramMenu: Menu(defaultMenu) {
+	itemBg: menuBg;
+	itemBgOver: menuBgOver;
+	itemPadding: margins(16px, 14px, 16px, 14px);
+	itemRightSkip: 12px;
+}
+pixelGramMenuWithIcons: Menu(pixelGramMenu) {
+	itemIconPosition: point(16px, 13px);
+	itemPadding: margins(56px, 14px, 16px, 14px);
+}
+pixelGramPopupMenu: PopupMenu(defaultPopupMenu) {
+	radius: 16px;
+	scrollPadding: margins(0px, 8px, 0px, 8px);
+	menu: pixelGramMenu;
+}
+pixelGramPopupMenuWithIcons: PopupMenu(pixelGramPopupMenu) {
+	menu: pixelGramMenuWithIcons;
+}
+pixelGramDropdownMenuWithIcons: DropdownMenu(dropdownMenuWithIcons) {
+	menu: Menu(pixelGramMenuWithIcons) {
+		itemBg: transparent;
+	}
+}

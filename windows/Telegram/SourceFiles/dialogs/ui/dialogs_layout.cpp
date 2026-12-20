@@ -494,11 +494,11 @@ void PaintRow(
 		const auto activeColor = roles.secondaryContainer.isValid()
 			? roles.secondaryContainer
 			: st::dialogsBgActive->c;
-		const auto hoverColor = roles.surfaceContainerHighest.isValid()
-			? roles.surfaceContainerHighest
+		const auto hoverColor = roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
 			: st::dialogsBgOver->c;
 		p.setBrush(context.active ? activeColor : hoverColor);
-		p.drawRoundedRect(geometry.adjusted(6, 2, -6, -2), 16.0, 16.0);
+		p.drawRoundedRect(geometry.adjusted(8, 3, -8, -3), 24.0, 24.0);
 	}
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active
@@ -1435,9 +1435,17 @@ void PaintCollapsedRow(
 		const QString &text,
 		int unread,
 		const PaintContext &context) {
-	p.fillRect(
-		QRect{ 0, 0, context.width, st::dialogsImportantBarHeight },
-		context.selected ? st::dialogsBgOver : context.currentBg);
+	const auto rect = QRect{ 0, 0, context.width, st::dialogsImportantBarHeight };
+	p.fillRect(rect, context.currentBg);
+	if (context.selected) {
+		const auto &roles = PixelGram::CurrentM3Roles();
+		PainterHighQualityEnabler hq(p);
+		p.setPen(Qt::NoPen);
+		p.setBrush(roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
+			: st::dialogsBgOver->c);
+		p.drawRoundedRect(rect.adjusted(8, 3, -8, -3), 20.0, 20.0);
+	}
 
 	row.paintRipple(p, 0, 0, context.width);
 
