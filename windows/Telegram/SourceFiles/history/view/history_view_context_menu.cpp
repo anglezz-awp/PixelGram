@@ -127,7 +127,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
-#include "styles/style_pixelgram_components.h"
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
@@ -2168,7 +2167,7 @@ base::unique_qptr<Ui::PopupMenu> FillContextMenu(
 
 	auto result = base::make_unique_q<Ui::PopupMenu>(
 		list,
-		st::pixelGramPopupMenuWithIcons);
+		st::popupMenuWithIcons);
 
 	// Build the full message menu.
 	FillContextMenuItems(result, list, request, hasPollOption);

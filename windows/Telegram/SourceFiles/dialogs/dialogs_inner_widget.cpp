@@ -108,7 +108,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_window.h"
 #include "styles/style_media_player.h"
 #include "styles/style_menu_icons.h"
-#include "styles/style_pixelgram_components.h"
 
 #include <QtWidgets/QApplication>
 #include <QtCore/QMimeData>
@@ -4231,8 +4230,8 @@ void InnerWidget::contextMenuEvent(QContextMenuEvent *e) {
 		(!row.fullId
 			? st::popupMenuExpandedSeparator
 			: (_searchResultsOnlyTitle && !session().supportMode())
-			? st::pixelGramPopupMenuWithIcons
-			: st::pixelGramPopupMenu));
+			? st::popupMenuWithIcons
+			: st::defaultPopupMenu));
 	if (row.fullId) {
 		if (session().supportMode()) {
 			fillSupportSearchMenu(_menu.get());
@@ -6118,7 +6117,7 @@ bool InnerWidget::chooseRow(
 	} else if (_selectedChatTypeFilter) {
 		_menu = base::make_unique_q<Ui::PopupMenu>(
 			this,
-			st::pixelGramPopupMenuWithIcons);
+			st::popupMenuWithIcons);
 		_menu->addAction(tr::lng_search_filter_from_archive(tr::now), [=] {
 			_changeSearchFromArchiveRequests.fire_copy(
 				!_searchState.fromArchive);
