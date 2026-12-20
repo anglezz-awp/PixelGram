@@ -28,7 +28,7 @@
 
 ## Features
 
-<p align="center"><img src="docs/media/material-palette.svg" width="100%" alt="Material 3 Expressive color palette"></p>
+<p align="center"><img src="docs/media/material-palette-cherry.svg" width="100%" alt="Material 3 Expressive color palette"></p>
 
 - **Material You** - dynamic palettes, accent colors, expressive shapes and themed controls.
 - **Chat customization** - chat backgrounds, typography, message appearance and interface preferences.
