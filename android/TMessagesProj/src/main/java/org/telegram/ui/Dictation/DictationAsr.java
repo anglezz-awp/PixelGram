@@ -416,6 +416,18 @@ public final class DictationAsr {
     }
 
     /** On-device transcription of voice messages. */
+    /** Refresh the model list off the UI thread before retrying a failed transcription. */
+    public static Runnable prepareFileTranscription(int account, java.util.function.Consumer<Boolean> callback) {
+        final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        new Thread(() -> {
+            DictationModels.list();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (!cancelled.get()) callback.accept(isLocalTranscriptionAvailable(account));
+            });
+        }, "PrepareVoiceTranscription").start();
+        return () -> cancelled.set(true);
+    }
+
     public static boolean isLocalTranscriptionAvailable(int account) {
         return isAllowed(account) && DictationModels.hasModels();
     }

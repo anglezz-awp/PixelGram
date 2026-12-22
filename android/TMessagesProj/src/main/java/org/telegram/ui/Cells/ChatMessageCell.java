@@ -11252,7 +11252,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             (currentMessageObject.messageOwner.media == null || currentMessageObject.messageOwner.media.ttl_seconds == 0 || TranscribeButton.isSecret(currentMessageObject))
         );
         if (useTranscribeButton && TranscribeButton.isStale(currentMessageObject)) {
-            // [DICTATION] made on the server / on the device while the setting said otherwise: closed, opened again its way
+            // [DICTATION] A pending server transcription can be switched to the device.
             final MessageObject stale = currentMessageObject;
             AndroidUtilities.runOnUIThread(() -> TranscribeButton.closeStale(stale));
         }

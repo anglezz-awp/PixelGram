@@ -681,7 +681,7 @@ public class TranscribeButton {
         long dialogId = DialogObject.getPeerDialogId(peer);
         int messageId = messageObject.messageOwner.id;
         if (open) {
-            if (messageObject.messageOwner.voiceTranscription != null && messageObject.messageOwner.voiceTranscriptionFinal && (!messageObject.messageOwner.voiceTranscriptionLocal || useLocal(messageObject))) {
+            if (!TextUtils.isEmpty(messageObject.messageOwner.voiceTranscription) && messageObject.messageOwner.voiceTranscriptionFinal) {
                 TranscribeButton.openVideoTranscription(messageObject);
                 messageObject.messageOwner.voiceTranscriptionOpen = true;
                 MessagesStorage.getInstance(account).updateMessageVoiceTranscriptionOpen(dialogId, messageId, messageObject.messageOwner);
@@ -768,8 +768,15 @@ public class TranscribeButton {
                             }
                         }
 
-                        text = "";
-                        isFinal = true;
+                        retryFailedCloudTranscription(messageObject, delegate, cloudKey);
+                        return;
+                    }
+                    if (isFinal && TextUtils.isEmpty(text)) {
+                        if (id != 0 && transcribeOperationsById != null) {
+                            transcribeOperationsById.remove(id);
+                        }
+                        retryFailedCloudTranscription(messageObject, delegate, cloudKey);
+                        return;
                     }
                     final String finalText = text;
                     final long finalId = id;
@@ -866,22 +873,9 @@ public class TranscribeButton {
         return messageObject != null && DialogObject.isEncryptedDialog(messageObject.getDialogId());
     }
 
-    /**
-     * An open on-device transcription while the setting now says the server transcribes (Premium / a trial left): it
-     * closes, and opening it again asks the server. A server transcription is never stale — it's kept whatever the
-     * setting says (every transcription made before on-device transcription existed is one: it has no local flag).
-     */
+    /** Completed transcriptions remain open and reusable regardless of their source. */
     public static boolean isStale(MessageObject messageObject) {
-        return isLocalStale(messageObject) || isCloudPending(messageObject);
-    }
-
-    private static boolean isLocalStale(MessageObject messageObject) {
-        return messageObject != null && messageObject.messageOwner != null && (messageObject.isVoice() || messageObject.isRoundVideo()) && messageObject.isSent()
-            && messageObject.messageOwner.voiceTranscriptionOpen && messageObject.messageOwner.voiceTranscriptionFinal
-            && messageObject.messageOwner.voiceTranscription != null
-            && messageObject.messageOwner.voiceTranscriptionLocal && !useLocal(messageObject)
-            && (UserConfig.getInstance(messageObject.currentAccount).isPremium() || canTranscribeTrial(messageObject))
-            && !isTranscribing(messageObject);
+        return isCloudPending(messageObject);
     }
 
     /**
@@ -895,15 +889,11 @@ public class TranscribeButton {
         return owner.voiceTranscriptionOpen || isTranscribing(messageObject); // a reply with "pending", or the request still on its way
     }
 
-    /** A stale transcription (see isStale) closes: opening it again makes it the current way. A pending server one goes
-     *  on on the device instead (the server's late answer dropped). */
+    /** Switch a pending server transcription to the device when the setting changes. */
     public static void closeStale(MessageObject messageObject) {
         if (isCloudPending(messageObject)) {
             switchToLocal(messageObject);
-            return;
         }
-        if (!isStale(messageObject)) return;
-        transcribePressed(messageObject, false, null);
     }
 
     // [DICTATION] server transcriptions given up on while their request was on its way: its reply is dropped
@@ -939,6 +929,26 @@ public class TranscribeButton {
         }
         transcribeLocally(messageObject, null);
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+    }
+
+    private static void retryFailedCloudTranscription(MessageObject messageObject,
+            ChatMessageCell.ChatMessageCellDelegate delegate, Integer key) {
+        final int account = messageObject.currentAccount;
+        AndroidUtilities.runOnUIThread(() -> {
+            if (transcribeOperationsByDialogPosition == null
+                    || !transcribeOperationsByDialogPosition.containsKey(key)) return;
+            localTranscriptions.put(key, messageObject);
+            localCancels.put(key, org.telegram.ui.Dictation.DictationAsr.prepareFileTranscription(account, available -> {
+                localCancels.remove(key);
+                if (available && org.telegram.ui.Dictation.DictationAsr.route(
+                        org.telegram.ui.Dictation.DictationLanguages.collectForFile(messageObject.getDialogId())) != null) {
+                    transcribeLocally(messageObject, delegate);
+                    NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject);
+                } else {
+                    localFailed(messageObject);
+                }
+            }));
+        });
     }
 
     /** The voice file (downloaded first when it isn't yet) → tinyasr, the text growing piece by piece. */
@@ -1013,7 +1023,7 @@ public class TranscribeButton {
                     localCancels.remove(key);
                     localTranscriptions.remove(key);
                 }
-                if (text == null) {
+                if (text == null || done && TextUtils.isEmpty(text)) {
                     localFailed(messageObject);
                     return;
                 }

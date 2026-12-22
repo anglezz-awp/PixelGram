@@ -778,12 +778,23 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             boolean targetDark = !Theme.isCurrentThemeDark();
             Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
             Theme.saveAutoNightThemeConfig();
-            Theme.ThemeInfo target = targetDark ? Theme.getCurrentNightTheme() : Theme.getTheme("Blue");
+            android.content.SharedPreferences prefs = org.telegram.messenger.MessagesController.getGlobalMainSettings();
+            if (targetDark && Theme.getActiveTheme() != null) {
+                prefs.edit().putString("pixelgramLastLightTheme", Theme.getActiveTheme().getKey()).apply();
+            }
+            Theme.ThemeInfo target = targetDark ? Theme.getCurrentNightTheme()
+                    : Theme.getTheme(prefs.getString("pixelgramLastLightTheme", "Blue"));
+            if (target == null || target.isDark() != targetDark) {
+                target = Theme.getTheme(targetDark ? "Dark Blue" : "Blue");
+            }
             if (target == null) {
                 target = Theme.getActiveTheme();
             }
             if (target != null) {
-                Theme.applyTheme(target, targetDark);
+                // A manual selection is the persistent theme, even when it is dark.
+                // The night slot is reserved for automatic day/night switching.
+                Theme.cancelAutoNightThemeCallbacks();
+                Theme.switchThemeWithReveal(target, false, -1, view);
             }
             PixelGramUiHelper.animateSwitch(view, targetDark);
             AndroidUtilities.runOnUIThread(this::syncThemeUi, 120);
