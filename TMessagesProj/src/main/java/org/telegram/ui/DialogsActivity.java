@@ -1656,6 +1656,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setTranslationY(0);
         }
         containersAlpha *= (1f - factorSearch);
+        // The centered main title stays visible while the stories area expands or collapses.
+        if (org.pixelgram.PixelGramConfig.centerActionBarTitle && !onlySelect && folderId == 0 && communityId == 0 && searchString == null) {
+            containersAlpha = 1f - factorSearch;
+        }
         if (containersAlpha != 1f) {
             actionBar.getTitlesContainer().setPivotY(AndroidUtilities.statusBarHeight);
             actionBar.getTitlesContainer().setPivotX(dp(20));
@@ -3478,6 +3482,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 communityAvatarImage.setForUserOrChat(community, communityAvatarDrawable);
                 actionBar.addView(communityAvatarImage, LayoutHelper.createFrame(32, 32, Gravity.BOTTOM | Gravity.LEFT, 58, 0, 0, 12f));
             } else {
+                actionBar.setMainDialogsTitle(!onlySelect && searchString == null);
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
                 logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
@@ -5344,7 +5349,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         undoView[1] = null;
 
         if (hasMainTabs) {
-            actionBar.getTitlesContainer().setTranslationX(dp(4));
+            actionBar.getTitlesContainer().setTranslationX(org.pixelgram.PixelGramConfig.centerActionBarTitle ? 0 : dp(4));
             ThemeBind.actionBarTitleColor(actionBar, Theme.key_telegram_color_dialogsLogo, getResourceProvider());
         }
 

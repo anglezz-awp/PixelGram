@@ -64,6 +64,8 @@ public class VideoPlayerSeekBar {
     private int progressColor;
     private int backgroundSelectedColor;
     private RectF rect = new RectF();
+    private final Path materialWavePath = new Path();
+    private final Paint materialWavePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean selected;
     private float animateFromBufferedProgress;
     private boolean animateResetBuffering;
@@ -369,6 +371,18 @@ public class VideoPlayerSeekBar {
             loopBack = 0;
         }
 
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && transitionProgress == 0f && width > thumbWidth) {
+            float left = rect.left;
+            float right = horizontalPadding + width - thumbWidth / 2f;
+            float x = horizontalPadding + thumbWidth / 2f + (pressed ? draggingThumbX : currentThumbX);
+            x = Math.max(left, Math.min(right, x));
+            drawMaterialTrack(canvas, left, right, x, rect.centerY());
+            setPaintColor(circleColor, 1f);
+            canvas.drawCircle(x, rect.centerY(), currentRadius, paint);
+            drawTimestampLabel(canvas);
+            return;
+        }
+
         // background
         rect.right = horizontalPadding + AndroidUtilities.lerp(width - thumbWidth / 2f, parentView.getWidth() - horizontalPadding * 2f, transitionProgress);
         setPaintColor(selected ? backgroundSelectedColor : backgroundColor, 1f - transitionProgress);
@@ -463,6 +477,40 @@ public class VideoPlayerSeekBar {
         canvas.drawCircle(rect.right, rect.centerY(), circleRadius * (1f - loopBack), paint);
 
         drawTimestampLabel(canvas);
+    }
+
+    private void drawMaterialTrack(Canvas canvas, float left, float right, float thumb, float y) {
+        float half = AndroidUtilities.dp(2);
+        float gap = AndroidUtilities.dp(8);
+        float trackStart = Math.min(right, thumb + gap);
+        setPaintColor(backgroundColor, 1f);
+        rect.set(trackStart, y - half, right, y + half);
+        if (rect.width() > 0) drawProgressBar(canvas, rect, paint);
+        float buffered = left + (right - left) * Math.max(0f, Math.min(1f, bufferedProgress));
+        if (buffered > trackStart) {
+            setPaintColor(cacheColor, 1f);
+            rect.set(trackStart, y - half, buffered, y + half);
+            drawProgressBar(canvas, rect, paint);
+        }
+        float end = thumb - gap;
+        if (end <= left) return;
+        float wavelength = AndroidUtilities.dp(22);
+        float amplitude = AndroidUtilities.dp(2);
+        materialWavePath.reset();
+        materialWavePath.moveTo(left, y);
+        float step = Math.max(1f, AndroidUtilities.dp(1));
+        for (float x = left + step; x < end; x += step) {
+            float edge = Math.min(1f, Math.min(x - left, end - x) / AndroidUtilities.dp(4));
+            float dy = amplitude * edge * (float) Math.sin((x - left) * 2 * Math.PI / wavelength);
+            materialWavePath.lineTo(x, y + dy);
+        }
+        materialWavePath.lineTo(end, y);
+        materialWavePaint.setStyle(Paint.Style.STROKE);
+        materialWavePaint.setStrokeWidth(half * 2);
+        materialWavePaint.setStrokeCap(Paint.Cap.ROUND);
+        materialWavePaint.setStrokeJoin(Paint.Join.ROUND);
+        materialWavePaint.setColor(progressColor);
+        canvas.drawPath(materialWavePath, materialWavePaint);
     }
 
     private float timestampsAppearing = 0;

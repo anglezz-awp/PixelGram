@@ -2113,7 +2113,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 R.drawable.msg_customize,
                 ru ? "Плагины" : "Plugins",
                 ru ? "Модули и расширения" : "Modules and extensions",
-                () -> presentSettingFragment(new org.pixelgram.ui.PixelGramPluginsActivity()));
+                () -> presentSettingFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity()));
 
         grid.addView(leftCard, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 5, 0));
         grid.addView(rightCard, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 5, 0, 0, 0));

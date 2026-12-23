@@ -206,6 +206,10 @@ public final class PixelGramPluginEngine {
                 "PixelGram", "1.2",
                 "Команды в чате: .shrug, .tableflip, .unflip, .time, .len <текст>, .calc <пример>",
                 true, ".shrug/.calc/.time"));
+        addIfMissing(makeBuiltin("scam_base_writer", "Скам-метка GiD (@GID_ScamBase)",
+                "@GID_ScamBase", "1.0",
+                "Проверяет профили пользователей по базе @GID_ScamBase и показывает предупреждение.",
+                true, "@GID_ScamBase"));
         saveToDisk();
     }
 
@@ -338,8 +342,10 @@ public final class PixelGramPluginEngine {
                         }
                     }
                 }
+                return 0;
             } catch (Throwable e) {
                 FileLog.e(e);
+                return 0;
             }
         }
 
@@ -636,11 +642,15 @@ public final class PixelGramPluginEngine {
     private static void loadFromDisk() {
         File f = getStoreFile();
         if (!f.exists()) return;
-        try (FileInputStream fis = new FileInputStream(f)) {
-            byte[] data = new byte[(int) f.length()];
-            int read = fis.read(data);
-            if (read <= 0) return;
-            JSONArray arr = new JSONArray(new String(data, 0, read, StandardCharsets.UTF_8));
+        try (FileInputStream fis = new FileInputStream(f);
+             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+            if (bos.size() == 0) return;
+            JSONArray arr = new JSONArray(bos.toString("UTF-8"));
             PLUGINS.clear();
             boolean droppedBuiltin = false;
             for (int i = 0; i < arr.length(); i++) {

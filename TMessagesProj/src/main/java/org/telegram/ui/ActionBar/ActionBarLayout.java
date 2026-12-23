@@ -3164,6 +3164,8 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                     animateEndColors.clear();
                     themeAnimatorDelegate.clear();
                     clearAnimatedThemeKeys();
+                    Theme.applyDialogsTheme();
+                    notifyFragmentsThemeColorsChanged();
                     presentingFragmentDescriptions = null;
                     animationProgressListener = null;
                     if (settings.afterAnimationRunnable != null) {
@@ -3197,6 +3199,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                             clearAnimatedThemeKeys();
                     clearAnimatedThemeKeys();
                             Theme.setAnimatingColor(false);
+                            // Shared dialog paints can have been updated while animated
+                            // colors still referred to the previous theme.
+                            Theme.applyDialogsTheme();
+                            notifyFragmentsThemeColorsChanged();
                             presentingFragmentDescriptions = null;
                             animationProgressListener = null;
                             themeAnimatorSet = null;
@@ -3216,6 +3222,10 @@ public class ActionBarLayout extends FrameLayout implements INavigationLayout, F
                             clearAnimatedThemeKeys();
                     clearAnimatedThemeKeys();
                             Theme.setAnimatingColor(false);
+                            // Shared dialog paints can have been updated while animated
+                            // colors still referred to the previous theme.
+                            Theme.applyDialogsTheme();
+                            notifyFragmentsThemeColorsChanged();
                             presentingFragmentDescriptions = null;
                             animationProgressListener = null;
                             themeAnimatorSet = null;

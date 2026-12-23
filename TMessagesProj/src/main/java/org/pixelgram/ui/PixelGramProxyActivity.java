@@ -17,6 +17,7 @@ import org.pixelgram.proxy.WsProxyServer;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -194,24 +195,39 @@ public class PixelGramProxyActivity extends BaseFragment {
         if (position == enableRow) {
             PixelGramConfig.wsProxyEnabled = !PixelGramConfig.wsProxyEnabled;
             PixelGramConfig.save();
-            if (PixelGramConfig.wsProxyEnabled) {
-                WsProxyServer.start();
-            } else {
-                WsProxyServer.stop();
-            }
-            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyEnabled);
-            updateStatusCell();
+            final boolean enabled = PixelGramConfig.wsProxyEnabled;
+            PixelGramUiHelper.animateSwitch(view, enabled);
+            Utilities.globalQueue.postRunnable(() -> {
+                if (enabled) {
+                    WsProxyServer.start();
+                } else {
+                    WsProxyServer.stop();
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView != null) updateStatusCell();
+                });
+            });
         } else if (position == autoDisableVpnRow) {
             PixelGramConfig.wsProxyAutoDisableOnVpn = !PixelGramConfig.wsProxyAutoDisableOnVpn;
             PixelGramConfig.save();
-            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyAutoDisableOnVpn);
-            WsProxyServer.onAutoDisableSettingChanged(PixelGramConfig.wsProxyAutoDisableOnVpn);
-            updateStatusCell();
+            final boolean autoDisable = PixelGramConfig.wsProxyAutoDisableOnVpn;
+            PixelGramUiHelper.animateSwitch(view, autoDisable);
+            Utilities.globalQueue.postRunnable(() -> {
+                WsProxyServer.onAutoDisableSettingChanged(autoDisable);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView != null) updateStatusCell();
+                });
+            });
         } else if (position == restartRow) {
-            WsProxyServer.restart();
-            updateStatusCell();
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                    ru ? "WS-Proxy перезапущен" : "WS-Proxy restarted").show();
+            Utilities.globalQueue.postRunnable(() -> {
+                WsProxyServer.restart();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null) return;
+                    updateStatusCell();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                            ru ? "WS-Proxy перезапущен" : "WS-Proxy restarted").show();
+                });
+            });
         } else if (position == tgProxyListRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new org.telegram.ui.ProxyListActivity());
@@ -220,9 +236,15 @@ public class PixelGramProxyActivity extends BaseFragment {
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyPreferKws);
             if (PixelGramConfig.wsProxyEnabled) {
-                WsProxyServer.restart();
+                Utilities.globalQueue.postRunnable(() -> {
+                    WsProxyServer.restart();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (fragmentView != null) updateStatusCell();
+                    });
+                });
+            } else {
+                updateStatusCell();
             }
-            updateStatusCell();
         } else if (position == customDomainRow) {
             showDomainDialog();
         } else if (position == portRow) {

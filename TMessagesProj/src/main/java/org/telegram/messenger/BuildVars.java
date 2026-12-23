@@ -25,6 +25,9 @@ public class BuildVars {
     public static boolean CHECK_UPDATES = true;
     public static boolean NO_SCOPED_STORAGE = Build.VERSION.SDK_INT <= 29;
     public static String BUILD_VERSION_STRING = BuildConfig.BUILD_VERSION_STRING;
+    public static int BUILD_VERSION = Integer.parseInt(BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE + "") < 66999
+            ? Integer.parseInt(BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE + "") * 10 + 9
+            : Integer.parseInt(BuildConfig.EXTERA_ANALYZER_APP_VERSION_CODE + "");
 
     public static int APP_ID = BuildConfig.PIXELGRAM_API_ID != 0 ? BuildConfig.PIXELGRAM_API_ID : 33480505;
     public static String APP_HASH = BuildConfig.PIXELGRAM_API_ID != 0 ? BuildConfig.PIXELGRAM_API_HASH : "ea2205ef12e3825f9662c8a19b41753c";

@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.16)
 
+set(EXTERA_HOOK_EMBEDDED OFF CACHE BOOL "Embed exteraHook into tmessages")
+
+if (EXTERA_HOOK_EMBEDDED)
+    find_package(lsplant REQUIRED CONFIG)
+    find_package(shadowhook REQUIRED CONFIG)
+    find_package(exterahook REQUIRED CONFIG)
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -321,6 +329,15 @@ target_link_libraries(${NATIVE_LIB}
         android
         OpenSLES
         cpufeatures)
+
+if (EXTERA_HOOK_EMBEDDED)
+    target_compile_definitions(${NATIVE_LIB} PRIVATE EXTERA_HOOK_EMBEDDED=1)
+    target_link_libraries(${NATIVE_LIB}
+            exterahook::exterahook
+            lsplant::lsplant
+            lsplant::dex_builder_static
+            shadowhook::shadowhook)
+endif()
 
 #if (${ANDROID_ABI} STREQUAL "x86" OR ${ANDROID_ABI} STREQUAL "x86_64")
 #    target_link_libraries(${NATIVE_LIB}

@@ -716,6 +716,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         checkLayout();
         checkSystemBarColors();
         handleIntent(getIntent(), false, savedInstanceState != null, false, null, true, true);
+        org.pixelgram.security.AppIntegrityGuard.verifyOrBlock(this);
+        try {
+            Utilities.pluginsQueue.postRunnable(() -> {
+                try {
+                    com.exteragram.messenger.plugins.PluginsController.getInstance().init();
+                } catch (Throwable t) {
+                    FileLog.e("PluginsController init failed", t);
+                }
+            });
+        } catch (Throwable ignore) {}
         try {
             String os1 = Build.DISPLAY;
             String os2 = Build.USER;
@@ -6981,6 +6991,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         LauncherIconController.flushPendingIcon();
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
+        try {
+            com.exteragram.messenger.plugins.PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_PAUSE);
+        } catch (Throwable ignore) {}
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
         int account = currentAccount;
@@ -7054,6 +7067,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         GramWalletStorageAuth.onActivityStopped(this);
         isStarted = false;
         PipCoordinator.getInstance().onActivityStop(this);
+        try {
+            com.exteragram.messenger.plugins.PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_STOP);
+        } catch (Throwable ignore) {}
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onStop();
         }
@@ -7299,6 +7315,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);
+        try {
+            com.exteragram.messenger.plugins.PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_RESUME);
+        } catch (Throwable ignore) {}
         if (onResumeStaticCallback != null) {
             onResumeStaticCallback.run();
             onResumeStaticCallback = null;

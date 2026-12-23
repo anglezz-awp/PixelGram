@@ -321,6 +321,22 @@ public class ApplicationLoader extends Application {
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
             return;
         }
+        try {
+            String proc = android.os.Build.VERSION.SDK_INT >= 28 ? android.app.Application.getProcessName() : "";
+            if (proc != null && proc.endsWith(":analyzer")) {
+                return;
+            }
+        } catch (Throwable ignore) {}
+        try {
+            if (BuildConfig.EXTERA_HOOK_EMBEDDED) {
+                Class.forName("com.exteragram.hook.ExteraHook").getMethod("useEmbeddedRuntime").invoke(null);
+            }
+        } catch (Throwable t) {
+            FileLog.e("Failed to configure embedded exteraHook runtime", t);
+        }
+        try {
+            com.exteragram.messenger.plugins.PluginsController.applyArtOpts();
+        } catch (Throwable ignore) {}
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();

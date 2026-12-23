@@ -1170,7 +1170,13 @@ public class ActionBarPopupWindow extends PopupWindow {
         void onSizeChanged();
     }
 
+    public void setDismissOnMoveOutside(boolean value) {
+    }
+
     public static class GapView extends FrameLayout {
+
+        public void setDividerVisible(boolean visible) {
+        }
 
         Drawable shadowDrawable;
 

@@ -271,6 +271,10 @@ public class AndroidUtilities {
         return mediumTypeface;
     }
 
+    public static Typeface regular() {
+        return Typeface.DEFAULT;
+    }
+
     private static final Hashtable<String, Typeface> typefaceCache = new Hashtable<>();
     public static float touchSlop;
     private static int prevOrientation = -10;
@@ -4481,7 +4485,22 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
-        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict);
+        String fname = message.getFileName();
+        if (fname != null) {
+            String low = fname.toLowerCase(Locale.US);
+            if (low.endsWith(".plugin") || low.endsWith(".elyx") || low.endsWith(".eaf")) {
+                try {
+                    org.telegram.ui.ActionBar.BaseFragment frag = org.telegram.ui.LaunchActivity.getLastFragment();
+                    if (frag != null) {
+                        com.exteragram.messenger.plugins.PluginsController.getInstance().showInstallDialog(frag, message, f != null && f.exists() ? f.getAbsolutePath() : null);
+                        return true;
+                    }
+                } catch (Throwable t) {
+                    FileLog.e("Failed to open plugin install dialog", t);
+                }
+            }
+        }
+        return openForView(f, fname, mimeType, activity, resourcesProvider, restrict);
     }
 
     public static boolean openForView(TLRPC.Document document, boolean forceCache, Activity activity) {

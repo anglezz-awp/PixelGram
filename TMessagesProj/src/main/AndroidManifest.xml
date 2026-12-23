@@ -97,6 +97,8 @@
         android:name="org.telegram.messenger.ApplicationLoader"
         android:allowBackup="false"
         android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:restoreAnyVersion="false"
         android:hardwareAccelerated="true"
         android:largeHeap="true"
@@ -108,7 +110,7 @@
         android:allowAudioPlaybackCapture="true"
         android:zygotePreloadName="org.telegram.utils.twidget.WidgetEnginePreload"
         tools:replace="android:supportsRtl,android:allowBackup"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:enableOnBackInvokedCallback="true"
     >
 
@@ -935,6 +937,16 @@
             android:name="androidx.car.app.minCarApiLevel"
             android:value="5" />
         -->
+
+        <provider
+            android:name="com.exteragram.hook.runtime.HookInitProvider"
+            android:authorities="${applicationId}.exterahook.init"
+            tools:node="remove" />
+
+        <service
+            android:name="com.exteragram.messenger.plugins.analyzer.PluginAnalyzerService"
+            android:exported="false"
+            android:process=":analyzer" />
 
         <meta-data android:name="com.google.android.gms.vision.DEPENDENCIES" android:value="face,barcode" />
 

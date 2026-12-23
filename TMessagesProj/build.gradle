@@ -1,6 +1,9 @@
 import org.gradle.nativeplatform.platform.internal.DefaultNativePlatform
 
 apply plugin: 'com.android.library'
+apply plugin: 'com.chaquo.python'
+apply plugin: 'org.jetbrains.kotlin.plugin.serialization'
+apply plugin: 'com.google.devtools.ksp'
 apply plugin: 'org.telegram.build-plugin'
 apply plugin: 'idea'
 
@@ -32,6 +35,7 @@ idea {
 }
 
 repositories {
+    maven { url = uri("$rootDir/Tools/maven") }
     mavenCentral()
     google()
 }
@@ -124,13 +128,28 @@ dependencies {
 
     implementation 'com.google.android.recaptcha:recaptcha:18.7.1'
 
+    // Plugin engine (Chaquopy + exteraHook + Room + Catalog)
+    implementation 'com.exteragram.hook:hook-core:1.0.0'
+    implementation 'com.exteragram.hook.thirdparty:lsplant:6.4-extera.8'
+    implementation 'com.bytedance.android:shadowhook:2.0.1'
+    implementation 'org.lsposed.hiddenapibypass:hiddenapibypass:6.1'
+    implementation 'com.linkedin.dexmaker:dexmaker:2.28.6'
+    implementation 'org.mvel:mvel2:2.5.4.Final'
+    implementation 'io.github.immat0x1:simplifiles:0.1.6'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.11.1'
+    implementation 'androidx.room:room-runtime:2.8.5'
+    implementation 'androidx.room:room-ktx:2.8.5'
+    ksp 'androidx.room:room-compiler:2.8.5'
+
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 }
 
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
-    ndkVersion "27.2.12479018"
+    ndkVersion "29.0.14206865"
 
 
     externalNativeBuild {
@@ -143,6 +162,7 @@ android {
     buildFeatures {
         aidl true
         buildConfig true
+        prefab true
     }
 
     lint {
@@ -157,7 +177,33 @@ android {
     }
 
     defaultConfig {
-        minSdk 23
+        minSdk 24
+
+        buildConfigField "boolean", "EXTERA_HOOK_EMBEDDED", "true"
+        buildConfigField "int", "EXTERA_ANALYZER_APP_VERSION_CODE", APP_VERSION_CODE
+        buildConfigField "String", "FLAVOR_minApi", '"arm64"'
+        buildConfigField "boolean", "IS_PM_BUILD", "false"
+
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
+
+        ksp {
+            arg("room.schemaLocation", "$projectDir/schemas")
+        }
+
+        python {
+            version = "3.11"
+            def pyProp = getProps("python.build")
+            buildPython(pyProp ? pyProp : "C:\\Users\\pivoz\\AppData\\Local\\Programs\\Python\\Python311\\python.exe")
+            pip {
+                install("beautifulsoup4")
+                install("packaging")
+                install("pillow")
+                install("requests")
+                install("PyYAML")
+            }
+        }
 
         // Use the Telegram application linked to this build's FCM project.
         def credentials = new Properties()
@@ -178,7 +224,7 @@ android {
         externalNativeBuild {
             cmake {
                 version '3.22.1'
-                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                arguments '-DANDROID_STL=c++_shared', '-DANDROID_PLATFORM=android-24', '-DEXTERA_HOOK_EMBEDDED=ON' //, '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
                 targets 'tmessages.49', 'twidget'
             }
         }

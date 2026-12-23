@@ -4505,10 +4505,14 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
     public void sendMessage(SendMessageParams sendMessageParams) {
         org.pixelgram.ghost.GhostHelper.onUserActionInDialog(currentAccount, sendMessageParams.peer);
         if (sendMessageParams.message != null && !sendMessageParams.message.isEmpty()) {
-            sendMessageParams.message = org.pixelgram.plugins.PixelGramPluginEngine.processOutgoingText(sendMessageParams.message);
+            if (sendMessageParams.entities == null || sendMessageParams.entities.isEmpty()) {
+                sendMessageParams.message = org.pixelgram.plugins.PixelGramPluginEngine.processOutgoingText(sendMessageParams.message);
+            }
         }
         if (sendMessageParams.caption != null && !sendMessageParams.caption.isEmpty()) {
-            sendMessageParams.caption = org.pixelgram.plugins.PixelGramPluginEngine.processOutgoingText(sendMessageParams.caption);
+            if (sendMessageParams.entities == null || sendMessageParams.entities.isEmpty()) {
+                sendMessageParams.caption = org.pixelgram.plugins.PixelGramPluginEngine.processOutgoingText(sendMessageParams.caption);
+            }
         }
         final SendMessageChatArguments sendMessageChatArguments = sendMessageParams.sendMessageChatArguments != null ?
                 sendMessageParams.sendMessageChatArguments : SendMessageChatArguments.EMPTY;
@@ -10838,12 +10842,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                 }
                 for (int a = 0; a < count; a++) {
-                    final CharSequence[] mess = new CharSequence[] { textFinal.subSequence(a * limit, Math.min((a + 1) * limit, textFinal.length())) };
+                    CharSequence chunk = textFinal.subSequence(a * limit, Math.min((a + 1) * limit, textFinal.length()));
+                    if (!(chunk instanceof android.text.Spanned) || ((android.text.Spanned) chunk).getSpans(0, chunk.length(), Object.class).length == 0) {
+                        String transformed = org.pixelgram.plugins.PixelGramPluginEngine.processOutgoingText(chunk.toString());
+                        if (org.pixelgram.PixelGramConfig.linkGuardCleanOutgoing) {
+                            transformed = org.pixelgram.linkguard.LinkGuard.cleanOutgoingUrls(transformed);
+                        }
+                        chunk = transformed;
+                    }
+                    final CharSequence[] mess = new CharSequence[] { chunk };
                     final ArrayList<TLRPC.MessageEntity> entities = accountInstance.getMediaDataController().getEntities(mess, true);
                     String cleanPayload = mess[0].toString();
-                    if ((entities == null || entities.isEmpty()) && org.pixelgram.PixelGramConfig.linkGuardCleanOutgoing) {
-                        cleanPayload = org.pixelgram.linkguard.LinkGuard.cleanOutgoingUrls(cleanPayload);
-                    }
                     final SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(cleanPayload, dialogId, replyToMsg, replyToMsg, null, true, null, null, null, notify, scheduleDate, scheduleRepeatPeriod, null, false);
                     params.entities = entities;
                     if (a == 0) {

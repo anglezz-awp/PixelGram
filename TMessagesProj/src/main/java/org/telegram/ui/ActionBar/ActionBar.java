@@ -214,6 +214,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         glassOnlyBack = true;
     }
 
+    public void setGlassPadding(int padding) {}
+    public void setGlassTitleTextSize(int sizeDp) {}
+    public void setGlassSearchMorph(boolean enable) {}
+    public void setMenuOverlayProvider(java.util.function.Supplier<android.view.View> provider) {}
+    public void setMenuOverlayProvider(kotlin.jvm.functions.Function0<? extends android.view.View> provider) {}
+    public void showMenuOverlay(View anchor, View overlay) {}
+
+    public void showMenuOverlay(View anchor, org.telegram.ui.Components.ItemOptions overlay) {
+        if (overlay != null) {
+            overlay.show();
+        }
+    }
+
     public void setChatAvatarContainer(ChatAvatarContainer chatAvatarContainer) {
         this.chatAvatarContainer = chatAvatarContainer;
     }
@@ -712,6 +725,33 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         requestLayout();
         invalidate();
+    }
+
+    private boolean mainDialogsTitle;
+
+    public void setMainDialogsTitle(boolean value) {
+        mainDialogsTitle = value;
+    }
+
+    private boolean centerMainDialogsTitle() {
+        return mainDialogsTitle && org.pixelgram.PixelGramConfig.centerActionBarTitle;
+    }
+
+    private int getMainTitleHalfSpace() {
+        int occupied = menu != null && menu.getVisibility() != GONE
+                ? menu.getVisibleItemsMeasuredWidth() : 0;
+        return Math.max(0, getMeasuredWidth() / 2 - occupied - dp(8) - titleRightMargin);
+    }
+
+    private int getCenteredTitleLeft(int titleWidth, int textLeft) {
+        if (centerMainDialogsTitle() && getMainTitleHalfSpace() >= dp(24)) {
+            return (getMeasuredWidth() - titleWidth) / 2;
+        }
+        int occupied = menu != null && menu.getVisibility() != GONE
+                ? menu.getVisibleItemsMeasuredWidthWithAlpha() : 0;
+        int right = getMeasuredWidth() - occupied - dp(8) - titleRightMargin;
+        int centered = (getMeasuredWidth() - titleWidth) / 2;
+        return Math.max(textLeft, Math.min(centered, right - titleWidth));
     }
 
     public void setTitleRightMargin(int value) {
@@ -1610,11 +1650,22 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         for (int i = 0; i < 2; i++) {
             if (titleTextView[0] != null && titleTextView[0].getVisibility() != GONE || subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
-                int menuWidth = menu != null ? menu.getMeasuredWidth() : 0;
+                int menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getMeasuredWidth() : 0;
                 int availableWidth;
-                if (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) {
-                    int sideInset = Math.max(textLeft, menuWidth + dp(16) + titleRightMargin);
+                if (centerMainDialogsTitle()) {
+                    // Keep the logo at its normal size while the list and toolbar animate.
+                    availableWidth = width - 2 * textLeft;
+                } else if (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) {
+                    // The menu may be measured to the whole bar. Only its visible
+                    // buttons occupy space beside a centered title.
+                    int occupied = menu != null && menu.getVisibility() != GONE
+                            ? menu.getVisibleItemsMeasuredWidthWithAlpha() : 0;
+                    int sideInset = Math.max(textLeft, occupied + dp(16) + titleRightMargin);
                     availableWidth = width - sideInset * 2;
+                    if (availableWidth < dp(48)) {
+                        // On narrow screens keep the title visible between the controls.
+                        availableWidth = width - textLeft - occupied - dp(8) - titleRightMargin;
+                    }
                 } else {
                     availableWidth = width - menuWidth - dp(16) - textLeft - titleRightMargin;
                 }
@@ -1646,11 +1697,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
                 if (titleTextView[i] != null && titleTextView[i].getVisibility() != GONE) {
                     titleTextView[i].measure(MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(dp(24) + titleTextView[i].getPaddingTop() + titleTextView[i].getPaddingBottom(), MeasureSpec.AT_MOST));
-                    if (centerScale) {
+                    if (centerScale && !centerMainDialogsTitle()) {
+                        if (mainDialogsTitle) {
+                            titleTextView[i].setScaleX(1f);
+                            titleTextView[i].setScaleY(1f);
+                        }
                         CharSequence text = titleTextView[i].getText();
                         titleTextView[i].setPivotX(titleTextView[i].getTextPaint().measureText(text, 0, text.length()) / 2f);
                         titleTextView[i].setPivotY((dp(24) >> 1));
                     } else {
+                        if (mainDialogsTitle) {
+                            titleTextView[i].setScaleX(1f);
+                            titleTextView[i].setScaleY(1f);
+                        }
                         titleTextView[i].setPivotX(0);
                         titleTextView[i].setPivotY(0);
                     }
@@ -1724,7 +1783,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                         textTop = (getCurrentActionBarHeight() - titleTextView[i].getTextHeight()) / 2;
                     }
                 }
-                int titleLeft = (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) ? (getMeasuredWidth() - titleTextView[i].getMeasuredWidth()) / 2 : textLeft;
+                int titleLeft = (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) ? getCenteredTitleLeft(titleTextView[i].getMeasuredWidth(), textLeft) : textLeft;
                 titleTextView[i].layout(titleLeft, additionalTop + textTop - titleTextView[i].getPaddingTop(), titleLeft + titleTextView[i].getMeasuredWidth(), additionalTop + textTop + titleTextView[i].getTextHeight() - titleTextView[i].getPaddingTop() + titleTextView[i].getPaddingBottom());
             }
         }
@@ -1734,7 +1793,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         }
         if (subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
             int textTop = getCurrentActionBarHeight() / 2 + (getCurrentActionBarHeight() / 2 - subtitleTextView.getTextHeight()) / 2 - dp(2);
-            int titleLeft = (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) ? (getMeasuredWidth() - subtitleTextView.getMeasuredWidth()) / 2 : textLeft;
+            int titleLeft = (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) ? getCenteredTitleLeft(subtitleTextView.getMeasuredWidth(), textLeft) : textLeft;
             subtitleTextView.layout(titleLeft, additionalTop + textTop, titleLeft + subtitleTextView.getMeasuredWidth(), additionalTop + textTop + subtitleTextView.getTextHeight());
         }
 

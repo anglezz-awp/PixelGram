@@ -58,6 +58,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
     private int lgRdapRow;
     private int lgWhitelistRow;
     private int lgUpdateDbRow;
+    private boolean lgUpdateInFlight = false;
     private int infoRow;
 
     @Override
@@ -247,11 +248,16 @@ public class PixelGramSecurityActivity extends BaseFragment {
         } else if (position == lgWhitelistRow) {
             showWhitelistDialog();
         } else if (position == lgUpdateDbRow) {
+            if (lgUpdateInFlight) {
+                return;
+            }
+            lgUpdateInFlight = true;
             PixelGramUiHelper.tapFeedback(view);
             BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
                     ru ? "Обновление базы LinkGuard..." : "Updating LinkGuard DB...").show();
             LinkGuard.updateDatabase(true, () -> {
-                if (listAdapter != null) {
+                lgUpdateInFlight = false;
+                if (fragmentView != null && listAdapter != null) {
                     listAdapter.notifyItemChanged(lgUpdateDbRow);
                     listAdapter.notifyItemChanged(infoRow);
                 }

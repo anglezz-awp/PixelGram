@@ -62,6 +62,12 @@ public class UItem extends AdapterWithDiffUtils.Item {
 
     public Object object;
     public Object object2;
+    public com.exteragram.messenger.plugins.models.SettingItem settingItem;
+    public boolean drawLine = true;
+    public boolean multiline;
+    public boolean showDivider = true;
+    public boolean prioritizeTitleOverValue;
+    public int checkBoxIconResId;
 
     public boolean withUsername = true;
 
@@ -315,6 +321,31 @@ public class UItem extends AdapterWithDiffUtils.Item {
         i.id = id;
         i.text = text;
         return i;
+    }
+
+    public static UItem asCheck(int id, CharSequence text, int iconResId) {
+        UItem i = asCheck(id, text);
+        i.iconResId = iconResId;
+        return i;
+    }
+
+    public static UItem asCheck(int id, CharSequence text, CharSequence subtext, boolean multiline) {
+        UItem i = asCheck(id, text);
+        i.subtext = subtext;
+        i.textValue = subtext;
+        i.multiline = multiline;
+        return i;
+    }
+
+    public static UItem asButtonWithSubtext(int id, int iconResId, CharSequence text, CharSequence subtext, int heightDp, int padDp) {
+        UItem i = asButton(id, iconResId, text);
+        i.subtext = subtext;
+        i.textValue = subtext;
+        return i;
+    }
+
+    public static UItem asTopView(CharSequence title, CharSequence subtitle, String[] setNames, String emoji) {
+        return asTopView(title, subtitle, setNames != null && setNames.length > 0 ? setNames[0] : "", emoji);
     }
 
     public static UItem asRadio(int id, CharSequence text) {
@@ -709,6 +740,53 @@ public class UItem extends AdapterWithDiffUtils.Item {
 
     public UItem accent() {
         this.accent = true;
+        return this;
+    }
+
+    public UItem setMultiline(boolean multiline) {
+        this.multiline = multiline;
+        return this;
+    }
+
+    public UItem setIcon(int iconResId) {
+        this.iconResId = iconResId;
+        return this;
+    }
+
+    public UItem setValue(CharSequence value) {
+        this.textValue = value;
+        return this;
+    }
+
+    public static UItem asShadow() {
+        return asShadow(null);
+    }
+
+    public UItem setTransparent(boolean transparent) {
+        this.transparent = transparent;
+        return this;
+    }
+
+    public UItem setCheckBoxIcon(int iconResId) {
+        this.checkBoxIconResId = iconResId;
+        return this;
+    }
+
+    public UItem showDivider(boolean show) {
+        this.showDivider = show;
+        return this;
+    }
+
+    public UItem prioritizeTitleOverValue(boolean prioritize) {
+        this.prioritizeTitleOverValue = prioritize;
+        return this;
+    }
+
+    public UItem setSearchable(Object host) {
+        return this;
+    }
+
+    public UItem setLinkAlias(String alias, Object host) {
         return this;
     }
 

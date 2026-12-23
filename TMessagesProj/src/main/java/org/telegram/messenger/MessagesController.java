@@ -19579,16 +19579,20 @@ public class MessagesController extends BaseController implements NotificationCe
             }
             if (deletedMessagesFinal != null) {
                 boolean pixelgramAntiDelete = org.pixelgram.PixelGramConfig.antiDelete;
+                androidx.collection.LongSparseArray<ArrayList<Integer>> normalDeleted = pixelgramAntiDelete ? new androidx.collection.LongSparseArray<>() : deletedMessagesFinal;
                 if (pixelgramAntiDelete) {
                     for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {
                         long dialogId = deletedMessagesFinal.keyAt(a);
                         ArrayList<Integer> arrayList = deletedMessagesFinal.valueAt(a);
-                        org.pixelgram.ghost.GhostHelper.handleAntiDelete(currentAccount, dialogId, arrayList);
+                        boolean retained = org.pixelgram.ghost.GhostHelper.handleAntiDelete(currentAccount, dialogId, arrayList);
+                        if (!retained && arrayList != null) {
+                            normalDeleted.put(dialogId, arrayList);
+                        }
                     }
-                } else {
-                for (int a = 0, size = deletedMessagesFinal.size(); a < size; a++) {
-                    long dialogId = deletedMessagesFinal.keyAt(a);
-                    ArrayList<Integer> arrayList = deletedMessagesFinal.valueAt(a);
+                }
+                for (int a = 0, size = normalDeleted.size(); a < size; a++) {
+                    long dialogId = normalDeleted.keyAt(a);
+                    ArrayList<Integer> arrayList = normalDeleted.valueAt(a);
                     if (arrayList == null) {
                         continue;
                     }
@@ -19622,7 +19626,6 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
                 getNotificationsController().removeDeletedMessagesFromNotifications(deletedMessagesFinal, false);
-                }
             }
             if (deletedQuickRepliesMessagesFinal != null) {
                 for (int a = 0, size = deletedQuickRepliesMessagesFinal.size(); a < size; a++) {
@@ -19706,9 +19709,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().markMessagesContentAsRead(key, arrayList, currentTime2, markContentAsReadMessagesDate);
             }
         }
-        if (deletedMessages != null && !org.pixelgram.PixelGramConfig.antiDelete) {
+        if (deletedMessages != null) {
             for (int a = 0, size = deletedMessages.size(); a < size; a++) {
                 long key = deletedMessages.keyAt(a);
+                if (org.pixelgram.PixelGramConfig.antiDelete && !org.pixelgram.PixelGramConfig.isSpyExcluded(key)) {
+                    continue;
+                }
                 ArrayList<Integer> arrayList = deletedMessages.valueAt(a);
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     ArrayList<Long> dialogIds = getMessagesStorage().markMessagesAsDeleted(key, arrayList, false, true, 0, 0);

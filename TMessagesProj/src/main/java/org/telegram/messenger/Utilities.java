@@ -44,6 +44,7 @@ public class Utilities {
     public static volatile DispatchQueue2 phoneBookQueue = new DispatchQueue2("phoneBookQueue");
     public static volatile DispatchQueue2 themeQueue = new DispatchQueue2("themeQueue");
     public static volatile DispatchQueue2 externalNetworkQueue = new DispatchQueue2("externalNetworkQueue");
+    public static volatile DispatchQueue pluginsQueue = new DispatchQueue("pluginsQueue");
     public static volatile DispatchQueue videoPlayerQueue;
 
     private final static String RANDOM_STRING_CHARS = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";

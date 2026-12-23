@@ -1329,6 +1329,18 @@ public class FileLoader extends BaseController {
         return getPathToAttach(attach, null, false);
     }
 
+    public File getPathToAttachForAccount(TLObject attach) {
+        return getPathToAttach(attach, null, false);
+    }
+
+    public static File getPathToAttachForAccount(int account, TLObject attach, boolean forceCache) {
+        return getInstance(account).getPathToAttach(attach, null, forceCache);
+    }
+
+    public static File getPathToAttachForAccount(int account, TLObject attach) {
+        return getInstance(account).getPathToAttach(attach, null, false);
+    }
+
     public File getPathToAttach(TLObject attach, boolean forceCache) {
         return getPathToAttach(attach, null, forceCache);
     }

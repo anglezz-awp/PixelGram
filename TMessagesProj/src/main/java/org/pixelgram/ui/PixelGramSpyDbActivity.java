@@ -65,7 +65,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private org.telegram.ui.ActionBar.ActionBarMenuItem copySelectedMenuItem;
     private int loadGeneration;
     private Runnable updateChipStyles;
-    private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache = new android.util.LruCache<>(40);
+    private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache =
+            new android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(String key, android.graphics.Bitmap value) {
+                    return value == null ? 0 : value.getByteCount();
+                }
+            };
 
     private static String itemKey(GhostStore.SpyDbItem it) {
         return it.kind + ":" + it.account + ":" + it.dialogId + ":" + it.msgId + ":" + it.timestampSec;
@@ -89,6 +95,12 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         super.onFragmentCreate();
         reloadData();
         return true;
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        thumbCache.evictAll();
     }
 
     private void reloadData() {
@@ -500,20 +512,28 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     ru ? "В выбранных нет сохранённых медиафайлов" : "No cached media files in selection").show();
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
-            int saved = 0;
-            for (String p : paths) {
-                if (saveFileToDownloads(act, p)) saved++;
-            }
-            final int count = saved;
-            AndroidUtilities.runOnUIThread(() -> {
-                PixelHaptics.success();
-                PixelSoundEngine.playSuccess();
-                exitSelectionMode();
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                        ru ? ("Сохранено в Загрузки/Галерею: " + count) : ("Saved to Downloads/Gallery: " + count)).show();
-            });
-        });
+        new AlertDialog.Builder(act)
+                .setTitle(ru ? "Сохранить в Загрузки?" : "Save to Downloads?")
+                .setMessage(ru
+                        ? "Медиафайлы (" + paths.size() + ") будут скопированы в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к ним доступ."
+                        : "Media files (" + paths.size() + ") will be copied unencrypted to the public Downloads/PixelGram folder, making them visible to other apps and the gallery.")
+                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
+                    int saved = 0;
+                    for (String p : paths) {
+                        if (saveFileToDownloads(act, p)) saved++;
+                    }
+                    final int count = saved;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (fragmentView == null || getParentActivity() == null) return;
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        exitSelectionMode();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                ru ? ("Сохранено в публичные Загрузки/PixelGram: " + count) : ("Saved to public Downloads/PixelGram: " + count)).show();
+                    });
+                }))
+                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .show();
     }
 
     private boolean saveFileToDownloads(Context ctx, String srcPath) {
@@ -717,17 +737,25 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             dlg.setContentView(root);
             saveBtn.setOnClickListener(v -> {
                 PixelHaptics.tick(v);
-                Utilities.globalQueue.postRunnable(() -> {
-                    boolean ok = saveFileToDownloads(act, path);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (ok) {
-                            PixelHaptics.success();
-                            PixelSoundEngine.playSuccess();
-                            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                                    ru ? "Сохранено в Загрузки/PixelGram" : "Saved to Downloads/PixelGram").show();
-                        }
-                    });
-                });
+                new AlertDialog.Builder(act)
+                        .setTitle(ru ? "Сохранить в Загрузки?" : "Save to Downloads?")
+                        .setMessage(ru
+                                ? "Файл будет скопирован в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к нему доступ."
+                                : "This file will be copied unencrypted to the public Downloads/PixelGram folder, making it visible to other apps and the gallery.")
+                        .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
+                            boolean ok = saveFileToDownloads(act, path);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (fragmentView == null || getParentActivity() == null) return;
+                                if (ok) {
+                                    PixelHaptics.success();
+                                    PixelSoundEngine.playSuccess();
+                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                            ru ? "Сохранено в публичные Загрузки/PixelGram" : "Saved to public Downloads/PixelGram").show();
+                                }
+                            });
+                        }))
+                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .show();
             });
             fullImg.setOnClickListener(v -> dlg.dismiss());
             root.setOnClickListener(v -> dlg.dismiss());

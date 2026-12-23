@@ -133,7 +133,22 @@ public final class WsProxyServer {
         if (enabled && isVpnActive()) {
             handleVpnStateChanged(true);
         } else if (!enabled && (pausedByVpn || PixelGramConfig.proxyPausedByVpn)) {
-            handleVpnStateChanged(false);
+            restoreAfterVpnPause();
+        }
+    }
+
+    private static void restoreAfterVpnPause() {
+        boolean shouldStartWs = pausedByVpn && PixelGramConfig.wsProxyEnabled;
+        boolean shouldRestoreSys = PixelGramConfig.proxyPausedByVpn;
+        pausedByVpn = false;
+        if (shouldRestoreSys) {
+            PixelGramConfig.proxyPausedByVpn = false;
+            PixelGramConfig.save();
+        }
+        if (shouldStartWs) {
+            start();
+        } else if (shouldRestoreSys) {
+            setSystemProxyEnabled(true);
         }
     }
 
@@ -147,31 +162,21 @@ public final class WsProxyServer {
                 wasSystemProxy = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false);
             } catch (Throwable ignored) {
             }
-            if (PixelGramConfig.wsProxyEnabled && (isRunning() || PixelGramConfig.wsProxyAutoDisableOnVpn)) {
+            boolean runningNow = isRunning();
+            if (runningNow) {
                 pausedByVpn = true;
             }
             if (wasSystemProxy) {
                 PixelGramConfig.proxyPausedByVpn = true;
                 PixelGramConfig.save();
             }
-            if (isRunning() || pausedByVpn) {
+            if (runningNow) {
                 stopInternal(true);
             } else if (wasSystemProxy) {
                 setSystemProxyEnabled(false);
             }
         } else {
-            boolean shouldStartWs = pausedByVpn && PixelGramConfig.wsProxyEnabled;
-            boolean shouldRestoreSys = PixelGramConfig.proxyPausedByVpn;
-            pausedByVpn = false;
-            if (shouldRestoreSys) {
-                PixelGramConfig.proxyPausedByVpn = false;
-                PixelGramConfig.save();
-            }
-            if (shouldStartWs) {
-                start();
-            } else if (shouldRestoreSys) {
-                setSystemProxyEnabled(true);
-            }
+            restoreAfterVpnPause();
         }
     }
 
@@ -270,11 +275,20 @@ public final class WsProxyServer {
                 try {
                     Socket client = ss.accept();
                     Session session = new Session(client);
-                    ACTIVE_SESSIONS.add(session);
-                    ExecutorService ex = executor;
-                    if (ex != null && !ex.isShutdown()) {
-                        ex.execute(session);
-                    } else {
+                    boolean submitted = false;
+                    synchronized (WsProxyServer.class) {
+                        ExecutorService ex = executor;
+                        if (serverSocket == ss && ex != null && !ex.isShutdown()) {
+                            ACTIVE_SESSIONS.add(session);
+                            try {
+                                ex.execute(session);
+                                submitted = true;
+                            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                                ACTIVE_SESSIONS.remove(session);
+                            }
+                        }
+                    }
+                    if (!submitted) {
                         session.close();
                     }
                 } catch (IOException e) {
@@ -298,6 +312,8 @@ public final class WsProxyServer {
     }
 
     private static synchronized void stopInternal(boolean dueToVpn) {
+        final int prevPort = activePort;
+        final String prevSecret = getFullSecret();
         ServerSocket ss = serverSocket;
         serverSocket = null;
         if (ss != null) {
@@ -320,12 +336,15 @@ public final class WsProxyServer {
 
         AndroidUtilities.runOnUIThread(() -> {
             try {
-                boolean isLocal = SharedConfig.currentProxy != null
-                        && "127.0.0.1".equals(SharedConfig.currentProxy.settings.getAddress());
-                if (isLocal || (dueToVpn && PixelGramConfig.proxyPausedByVpn)) {
+                SharedConfig.ProxyInfo cur = SharedConfig.currentProxy;
+                boolean isOurProxy = cur != null
+                        && cur.settings != null
+                        && "127.0.0.1".equals(cur.settings.getAddress())
+                        && (prevPort <= 0 || cur.settings.getPort() == prevPort)
+                        && prevSecret.equals(cur.settings.getSecret());
+                if (isOurProxy || (dueToVpn && PixelGramConfig.proxyPausedByVpn)) {
                     MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", false).apply();
-                    ConnectionsManager.setProxySettings(false,
-                            SharedConfig.currentProxy != null ? SharedConfig.currentProxy.settings : null);
+                    ConnectionsManager.setProxySettings(false, cur != null ? cur.settings : null);
                     org.telegram.messenger.NotificationCenter.getGlobalInstance()
                             .postNotificationName(org.telegram.messenger.NotificationCenter.proxySettingsChanged);
                 }
@@ -369,9 +388,15 @@ public final class WsProxyServer {
     }
 
     public static void applyProxyToTelegram() {
+        if (!isRunning()) {
+            return;
+        }
         final int port = activePort > 0 ? activePort : PixelGramConfig.wsProxyPort;
         final String secret = getFullSecret();
         AndroidUtilities.runOnUIThread(() -> {
+            if (!isRunning()) {
+                return;
+            }
             try {
                 SharedConfig.loadProxyList();
                 ProxySettings settings = ProxySettings.builder()
@@ -386,7 +411,9 @@ public final class WsProxyServer {
                 SharedConfig.ProxyInfo existingLocal = null;
                 for (SharedConfig.ProxyInfo p : SharedConfig.proxyList) {
                     if ("127.0.0.1".equals(p.settings.getAddress())
-                            && p.settings.getType() == ProxySettings.Type.MTPROTO) {
+                            && p.settings.getType() == ProxySettings.Type.MTPROTO
+                            && p.settings.getPort() == port
+                            && secret.equals(p.settings.getSecret())) {
                         existingLocal = p;
                         break;
                     }

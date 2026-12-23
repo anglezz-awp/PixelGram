@@ -11,6 +11,7 @@ import android.text.TextUtils;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.pixelgram.PixelGramConfig;
+import org.pixelgram.security.PixelGramCrypto;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.ChatObject;
@@ -322,7 +323,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 sv.put("msg_id", msgId);
                 sv.put("sender_name", safeSender);
                 sv.put("date_sec", safeDate);
-                sv.put("text", text);
+                sv.put("text", PixelGramCrypto.encrypt(text));
                 db.insertWithOnConflict("deleted_snapshots", null, sv, SQLiteDatabase.CONFLICT_REPLACE);
             } catch (Throwable e) {
                 FileLog.e(e);
@@ -376,7 +377,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                         "SELECT text FROM revisions WHERE account=? AND dialog_id=? AND msg_id=? ORDER BY id DESC LIMIT 1",
                         new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)})) {
                     if (c.moveToFirst()) {
-                        lastText = c.getString(0);
+                        lastText = PixelGramCrypto.decrypt(c.getString(0));
                     }
                 }
                 if (oldText.equals(lastText)) {
@@ -387,7 +388,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 cv.put("dialog_id", dialogId);
                 cv.put("msg_id", msgId);
                 cv.put("edit_date", prevDate);
-                cv.put("text", oldText);
+                cv.put("text", PixelGramCrypto.encrypt(oldText));
                 db.insert("revisions", null, cv);
 
                 String key = makeKey(account, dialogId, msgId);
@@ -417,7 +418,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                     "SELECT edit_date, text FROM revisions WHERE account=? AND dialog_id=? AND msg_id=? ORDER BY id ASC",
                     new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)})) {
                 while (c.moveToNext()) {
-                    list.add(new Revision(c.getInt(0), c.getString(1)));
+                    list.add(new Revision(c.getInt(0), PixelGramCrypto.decrypt(c.getString(1))));
                 }
             }
         } catch (Throwable e) {
@@ -860,7 +861,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                     "SELECT account, dialog_id, msg_id, sender_name, date_sec, text FROM deleted_snapshots ORDER BY date_sec DESC LIMIT " + limit, null)) {
                 while (c.moveToNext()) {
                     list.add(new DeletedSnapshot(c.getInt(0), c.getLong(1), c.getInt(2),
-                            c.getString(3), c.getLong(4), c.getString(5)));
+                            c.getString(3), c.getLong(4), PixelGramCrypto.decrypt(c.getString(5))));
                 }
             }
         } catch (Throwable e) {
@@ -950,7 +951,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                             if (sc.moveToFirst()) {
                                 sender = sc.getString(0);
                                 msgDate = sc.getLong(1);
-                                text = sc.getString(2);
+                                text = PixelGramCrypto.decrypt(sc.getString(2));
                             }
                         }
                     }
@@ -971,7 +972,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                     item.put("dialogId", c.getLong(1));
                     item.put("msgId", c.getInt(2));
                     item.put("editDate", c.getInt(3));
-                    item.put("text", c.getString(4));
+                    item.put("text", PixelGramCrypto.decrypt(c.getString(4)));
                     revArr.put(item);
                 }
             }
@@ -1005,6 +1006,9 @@ public final class GhostStore extends SQLiteOpenHelper {
         int[] counts = new int[2];
         if (TextUtils.isEmpty(jsonText)) return counts;
         SQLiteDatabase db = null;
+        boolean committed = false;
+        java.util.ArrayList<String> pendingDeletedKeys = new java.util.ArrayList<>();
+        java.util.HashMap<String, Integer> pendingRevDeltas = new java.util.HashMap<>();
         try {
             JSONObject root = new JSONObject(jsonText);
             JSONArray deletedArr = root.optJSONArray("deletedMessages");
@@ -1032,8 +1036,8 @@ public final class GhostStore extends SQLiteOpenHelper {
                     long rowId = db.insertWithOnConflict("deleted_messages", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
                     if (rowId != -1) {
                         counts[0]++;
+                        pendingDeletedKeys.add(makeKey(acc, did, mid));
                     }
-                    DELETED_KEYS.add(makeKey(acc, did, mid));
 
                     String text = obj.optString("text", "");
                     if (!TextUtils.isEmpty(text)) {
@@ -1043,7 +1047,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                         sv.put("msg_id", mid);
                         sv.put("sender_name", obj.optString("senderName", ""));
                         sv.put("date_sec", obj.optLong("date", delAt));
-                        sv.put("text", text);
+                        sv.put("text", PixelGramCrypto.encrypt(text));
                         db.insertWithOnConflict("deleted_snapshots", null, sv, SQLiteDatabase.CONFLICT_REPLACE);
                     }
                 }
@@ -1062,9 +1066,14 @@ public final class GhostStore extends SQLiteOpenHelper {
 
                     boolean exists = false;
                     try (Cursor c = db.rawQuery(
-                            "SELECT 1 FROM revisions WHERE account=? AND dialog_id=? AND msg_id=? AND edit_date=? AND text=? LIMIT 1",
-                            new String[]{String.valueOf(acc), String.valueOf(did), String.valueOf(mid), String.valueOf(editDate), text})) {
-                        exists = c.moveToFirst();
+                            "SELECT text FROM revisions WHERE account=? AND dialog_id=? AND msg_id=? AND edit_date=?",
+                            new String[]{String.valueOf(acc), String.valueOf(did), String.valueOf(mid), String.valueOf(editDate)})) {
+                        while (c.moveToNext()) {
+                            if (text.equals(PixelGramCrypto.decrypt(c.getString(0)))) {
+                                exists = true;
+                                break;
+                            }
+                        }
                     }
                     if (!exists) {
                         ContentValues cv = new ContentValues(5);
@@ -1072,25 +1081,36 @@ public final class GhostStore extends SQLiteOpenHelper {
                         cv.put("dialog_id", did);
                         cv.put("msg_id", mid);
                         cv.put("edit_date", editDate);
-                        cv.put("text", text);
+                        cv.put("text", PixelGramCrypto.encrypt(text));
                         db.insert("revisions", null, cv);
                         counts[1]++;
                         String key = makeKey(acc, did, mid);
-                        Integer prev = REVISION_COUNTS.get(key);
-                        REVISION_COUNTS.put(key, prev == null ? 1 : prev + 1);
+                        Integer prev = pendingRevDeltas.get(key);
+                        pendingRevDeltas.put(key, prev == null ? 1 : prev + 1);
                     }
                 }
             }
 
             db.setTransactionSuccessful();
+            committed = true;
         } catch (Throwable e) {
             FileLog.e(e);
+            counts[0] = 0;
+            counts[1] = 0;
         } finally {
             if (db != null) {
                 try {
                     db.endTransaction();
                 } catch (Throwable ignore) {
                 }
+            }
+        }
+        if (committed) {
+            DELETED_KEYS.addAll(pendingDeletedKeys);
+            for (java.util.Map.Entry<String, Integer> entry : pendingRevDeltas.entrySet()) {
+                String k = entry.getKey();
+                Integer prev = REVISION_COUNTS.get(k);
+                REVISION_COUNTS.put(k, (prev == null ? 0 : prev) + entry.getValue());
             }
         }
         return counts;
@@ -1382,7 +1402,19 @@ public final class GhostStore extends SQLiteOpenHelper {
                 db.delete("revisions", "account=? AND dialog_id=? AND msg_id=?", args);
                 REVISION_COUNTS.remove(makeKey(account, dialogId, msgId));
             } else if ("ttl".equals(kind)) {
+                String savedPath = null;
+                try (Cursor c = db.rawQuery("SELECT saved_path FROM secret_media WHERE account=? AND dialog_id=? AND msg_id=?", args)) {
+                    if (c.moveToFirst()) {
+                        savedPath = c.getString(0);
+                    }
+                }
                 db.delete("secret_media", "account=? AND dialog_id=? AND msg_id=?", args);
+                if (!TextUtils.isEmpty(savedPath)) {
+                    try {
+                        new File(savedPath).delete();
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
         } catch (Throwable e) {
             FileLog.e(e);
@@ -1651,7 +1683,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                                         peer = snapSender;
                                     }
                                     if (delSec <= 0) delSec = normalizeSec(sc.getLong(1));
-                                    text = sc.getString(2);
+                                    text = PixelGramCrypto.decrypt(sc.getString(2));
                                 }
                             }
                         }
@@ -1673,7 +1705,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                         long did = c.getLong(1);
                         int mid = c.getInt(2);
                         long editSec = normalizeSec(c.getLong(3));
-                        String text = c.getString(4);
+                        String text = PixelGramCrypto.decrypt(c.getString(4));
                         String peer = resolvePeerName(acc, did);
                         out.add(new SpyDbItem("edited", acc, did, mid, peer, text, "", editSec));
                     }

@@ -279,6 +279,7 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
 
             boolean isVideo = "video".equals(e.mediaType) || "gif".equals(e.mediaType);
             if (!isVideo) {
+                thumb.clearColorFilter();
                 Bitmap bmp = decodeSampledBitmap(e.savedPath, 160, 160);
                 if (bmp != null) {
                     thumb.setImageBitmap(bmp);

@@ -778,12 +778,23 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             boolean targetDark = !Theme.isCurrentThemeDark();
             Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
             Theme.saveAutoNightThemeConfig();
-            Theme.ThemeInfo target = targetDark ? Theme.getCurrentNightTheme() : Theme.getTheme("Blue");
+            android.content.SharedPreferences prefs = org.telegram.messenger.MessagesController.getGlobalMainSettings();
+            if (targetDark && Theme.getActiveTheme() != null) {
+                prefs.edit().putString("pixelgramLastLightTheme", Theme.getActiveTheme().getKey()).apply();
+            }
+            Theme.ThemeInfo target = targetDark ? Theme.getCurrentNightTheme()
+                    : Theme.getTheme(prefs.getString("pixelgramLastLightTheme", "Blue"));
+            if (target == null || target.isDark() != targetDark) {
+                target = Theme.getTheme(targetDark ? "Dark Blue" : "Blue");
+            }
             if (target == null) {
                 target = Theme.getActiveTheme();
             }
             if (target != null) {
-                Theme.applyTheme(target, targetDark);
+                // A manual selection is the persistent theme, even when it is dark.
+                // The night slot is reserved for automatic day/night switching.
+                Theme.cancelAutoNightThemeCallbacks();
+                Theme.switchThemeWithReveal(target, false, -1, view);
             }
             PixelGramUiHelper.animateSwitch(view, targetDark);
             AndroidUtilities.runOnUIThread(this::syncThemeUi, 120);
@@ -1172,6 +1183,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     PixelGramConfig.menuShowGhost = checked[6];
                     PixelGramConfig.menuShowProxy = checked[7];
                     PixelGramConfig.save();
+                    applyUiRefresh();
                 })
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .show();
@@ -1887,10 +1899,10 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             if (boundPosition == avatarRadiusRow) {
                 PixelGramConfig.avatarShape = AvatarShapeHelper.SHAPE_CUSTOM;
                 PixelGramConfig.avatarCornerRadius = Math.max(0, Math.min(50, progress));
-                AvatarShapeHelper.clearCache();
                 valueView.setText(PixelGramConfig.avatarCornerRadius + "%");
                 if (previewView != null) previewView.invalidate();
                 if (commit) {
+                    AvatarShapeHelper.clearCache();
                     PixelGramConfig.save();
                     updateShapeLabel();
                     if (LaunchActivity.instance != null) {
@@ -1899,10 +1911,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 }
             } else if (boundPosition == bubbleRadiusRow) {
                 int r = 6 + Math.max(0, Math.min(18, progress));
-                PixelGramConfig.setBubbleRadius(r);
+                org.telegram.messenger.SharedConfig.bubbleRadius = r;
                 valueView.setText(r + " dp");
                 if (previewView != null) previewView.invalidate();
                 if (commit) {
+                    PixelGramConfig.setBubbleRadius(r);
                     NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, Theme.isCurrentThemeDark(), false);
                 }
             } else if (boundPosition == cardRadiusRow) {

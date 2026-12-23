@@ -637,6 +637,18 @@ public final class LinkGuard {
         return Boolean.TRUE.equals(BYPASS_ONCE.get());
     }
 
+    private static String stripLeadingHttpScheme(String url) {
+        if (url == null) return "";
+        String lower = url.toLowerCase(Locale.US);
+        if (lower.startsWith("https://")) {
+            return url.substring(8);
+        }
+        if (lower.startsWith("http://")) {
+            return url.substring(7);
+        }
+        return url;
+    }
+
     /**
      * Entry point called from Browser.openUrl().
      * Returns cleaned Uri if Browser can proceed synchronously, or null if LinkGuard
@@ -652,7 +664,9 @@ public final class LinkGuard {
         String anchor = null;
         boolean trustedSource = false;
         if (pendingAnchorUrl != null && android.os.SystemClock.uptimeMillis() - pendingAnchorAtMs <= 8000L) {
-            if (rawStr.equals(pendingAnchorUrl) || rawStr.replace("https://", "").equals(pendingAnchorUrl.replace("http://", ""))) {
+            String a = stripLeadingHttpScheme(rawStr);
+            String b = stripLeadingHttpScheme(pendingAnchorUrl);
+            if (rawStr.equals(pendingAnchorUrl) || (!TextUtils.isEmpty(a) && a.equals(b))) {
                 anchor = pendingAnchorText;
                 trustedSource = pendingTrustedSource;
             }
@@ -706,12 +720,23 @@ public final class LinkGuard {
         boolean alwaysMode = PixelGramConfig.linkGuardShowMode >= 1;
         boolean shouldWarn = result.score >= (trustedSource ? 25 : 1);
 
-        if ((alwaysMode || shouldWarn) && resolveUiActivity(context) != null) {
-            if (shouldWarn) {
-                PixelGramConfig.linkGuardStatsWarned++;
-                PixelGramConfig.save();
+        if (alwaysMode || shouldWarn) {
+            if (resolveUiActivity(context) != null) {
+                if (shouldWarn) {
+                    PixelGramConfig.linkGuardStatsWarned++;
+                    PixelGramConfig.save();
+                }
+                showWarningDialog(context, uri, uri, result, trustedSource, proceedCallback);
+            } else if (shouldWarn) {
+                // Fail-closed: never silently open a risky URL when no UI activity is available
+                AndroidUtilities.runOnUIThread(() -> android.widget.Toast.makeText(
+                        ApplicationLoader.applicationContext,
+                        isRu() ? "LinkGuard заблокировал подозрительную ссылку" : "LinkGuard blocked a suspicious link",
+                        android.widget.Toast.LENGTH_SHORT
+                ).show());
+            } else {
+                return uri;
             }
-            showWarningDialog(context, uri, uri, result, trustedSource, proceedCallback);
             return null;
         }
 
@@ -847,12 +872,22 @@ public final class LinkGuard {
                 }
                 boolean alwaysMode = PixelGramConfig.linkGuardShowMode >= 1;
                 boolean shouldWarn = result.score >= (trustedSource ? 25 : 1) || !startUri.toString().equals(resolved.toString());
-                if ((alwaysMode || shouldWarn) && resolveUiActivity(context) != null) {
-                    if (result.score > 0) {
-                        PixelGramConfig.linkGuardStatsWarned++;
-                        PixelGramConfig.save();
+                if (alwaysMode || shouldWarn) {
+                    if (resolveUiActivity(context) != null) {
+                        if (result.score > 0) {
+                            PixelGramConfig.linkGuardStatsWarned++;
+                            PixelGramConfig.save();
+                        }
+                        showWarningDialog(context, startUri, resolved, result, trustedSource, proceedCallback);
+                    } else if (shouldWarn) {
+                        android.widget.Toast.makeText(
+                                ApplicationLoader.applicationContext,
+                                isRu() ? "LinkGuard заблокировал подозрительную ссылку" : "LinkGuard blocked a suspicious link",
+                                android.widget.Toast.LENGTH_SHORT
+                        ).show();
+                    } else {
+                        proceedWithBypass(resolved, proceedCallback);
                     }
-                    showWarningDialog(context, startUri, resolved, result, trustedSource, proceedCallback);
                 } else {
                     proceedWithBypass(resolved, proceedCallback);
                 }

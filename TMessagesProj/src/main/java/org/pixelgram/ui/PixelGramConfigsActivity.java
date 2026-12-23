@@ -216,11 +216,17 @@ public class PixelGramConfigsActivity extends BaseFragment {
 
     private void applyImportedConfig(String json) {
         boolean ru = PixelGramUiHelper.isRu();
+        if (fragmentView == null || getParentActivity() == null) {
+            return;
+        }
         if (PixelGramConfig.importConfigJson(json)) {
             PixelHaptics.success();
             PixelSoundEngine.playSuccess();
-            if (PixelGramConfig.wsProxyEnabled) WsProxyServer.start();
-            else WsProxyServer.stop();
+            final boolean enableProxy = PixelGramConfig.wsProxyEnabled;
+            Utilities.globalQueue.postRunnable(() -> {
+                if (enableProxy) WsProxyServer.start();
+                else WsProxyServer.stop();
+            });
             Theme.refreshThemeColors();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, false);
             PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
@@ -236,37 +242,59 @@ public class PixelGramConfigsActivity extends BaseFragment {
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null || getParentActivity() == null) {
+        Activity act = getParentActivity();
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null || act == null) {
             return;
         }
-        Uri uri = data.getData();
-        boolean ru = PixelGramUiHelper.isRu();
+        final Uri uri = data.getData();
+        final android.content.ContentResolver cr = act.getContentResolver();
+        final boolean ru = PixelGramUiHelper.isRu();
         if (requestCode == REQ_EXPORT) {
-            try (OutputStream os = getParentActivity().getContentResolver().openOutputStream(uri)) {
-                if (os != null) {
-                    os.write(PixelGramConfig.exportConfigJson().getBytes(StandardCharsets.UTF_8));
-                    os.flush();
-                    PixelHaptics.success();
-                    PixelSoundEngine.playSuccess();
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                            ru ? "Конфиг сохранён" : "Config saved").show();
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-        } else if (requestCode == REQ_IMPORT) {
+            final byte[] jsonBytes = PixelGramConfig.exportConfigJson().getBytes(StandardCharsets.UTF_8);
             Utilities.globalQueue.postRunnable(() -> {
-                StringBuilder sb = new StringBuilder();
-                try (InputStream is = getParentActivity().getContentResolver().openInputStream(uri);
-                     BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        sb.append(line).append('\n');
+                boolean ok = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        os.write(jsonBytes);
+                        os.flush();
+                        ok = true;
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
-                String payload = sb.toString();
+                final boolean saved = ok;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
+                    if (saved) {
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
+                                ru ? "Конфиг сохранён" : "Config saved").show();
+                    } else {
+                        PixelHaptics.warning();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                                ru ? "Не удалось сохранить конфиг" : "Failed to save config").show();
+                    }
+                });
+            });
+        } else if (requestCode == REQ_IMPORT) {
+            Utilities.globalQueue.postRunnable(() -> {
+                StringBuilder sb = new StringBuilder();
+                try (InputStream is = cr.openInputStream(uri)) {
+                    if (is != null) {
+                        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                            String line;
+                            long total = 0L;
+                            while ((line = br.readLine()) != null && total < 2L * 1024L * 1024L) {
+                                sb.append(line).append('\n');
+                                total += line.length();
+                            }
+                        }
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+                final String payload = sb.toString();
                 AndroidUtilities.runOnUIThread(() -> applyImportedConfig(payload));
             });
         }

@@ -1,0 +1,58 @@
+package com.exteragram.messenger.badges
+
+import com.exteragram.messenger.utils.network.RemoteUtils
+import org.telegram.messenger.ChatObject
+import org.telegram.messenger.MessagesController
+import org.telegram.messenger.UserConfig
+import org.telegram.tgnet.TLRPC
+import java.util.Locale
+
+data class BadgeDTO(val documentId: Long = 0L)
+
+object BadgesController {
+    @JvmField
+    val TRUSTED_BADGE: BadgeDTO = BadgeDTO(0L)
+
+    // Explicit allowlist of official plugin channels verified via Telegram server-signed TLRPC.Chat usernames.
+    // Third-party community repositories (e.g. SWAGA, user-added channels, local files) stay marked as unknown source.
+    private val TRUSTED_USERNAMES = setOf(
+        "exteraplugins",
+        "exteragram",
+        "pixelgram4a",
+    )
+
+    @JvmStatic
+    fun getBadge(chat: TLRPC.Chat?): BadgeDTO? = null
+
+    @JvmStatic
+    fun isTrusted(id: Long): Boolean {
+        if (id == 0L) return false
+        val positiveId = kotlin.math.abs(id)
+        try {
+            val remoteTrusted = RemoteUtils.getStringSetConfigValue(RemoteUtils.TRUSTED_PLUGINS, emptySet())
+            if (remoteTrusted != null && (remoteTrusted.contains(positiveId.toString()) || remoteTrusted.contains("-$positiveId"))) {
+                return true
+            }
+        } catch (_: Throwable) {
+        }
+        return try {
+            val chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(positiveId) ?: return false
+            val username = ChatObject.getPublicUsername(chat)?.lowercase(Locale.US) ?: return false
+            username in TRUSTED_USERNAMES
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    @JvmStatic
+    fun isExtera(id: Long): Boolean {
+        if (id == 0L) return false
+        return try {
+            val chat = MessagesController.getInstance(UserConfig.selectedAccount).getChat(kotlin.math.abs(id)) ?: return false
+            val username = ChatObject.getPublicUsername(chat)?.lowercase(Locale.US) ?: return false
+            username == "exteragram" || username == "exteraplugins"
+        } catch (_: Throwable) {
+            false
+        }
+    }
+}

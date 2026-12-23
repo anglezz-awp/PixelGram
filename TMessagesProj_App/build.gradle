@@ -2,6 +2,7 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.telegram.build-app-plugin'
 
 repositories {
+    maven { url = uri("$rootDir/Tools/maven") }
     mavenCentral()
     google()
 }
@@ -46,16 +47,42 @@ android {
 
     signingConfigs {
         release {
-            storeFile file("../TMessagesProj/config/pixelgram_release.jks")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            def localProps = new Properties()
+            def localPropsFile = rootProject.file("local.properties")
+            if (localPropsFile.exists()) {
+                localPropsFile.withInputStream { localProps.load(it) }
+            }
+            def signingPropsFile = rootProject.file("signing.properties")
+            if (signingPropsFile.exists()) {
+                signingPropsFile.withInputStream { localProps.load(it) }
+            }
+            def readSigning = { String key, String fallback = "" ->
+                System.getenv(key) ?: localProps.getProperty(key) ?: project.findProperty(key)?.toString() ?: fallback
+            }
+            storeFile file(readSigning("RELEASE_STORE_FILE", "../TMessagesProj/config/pixelgram_release.jks"))
+            storePassword readSigning("RELEASE_STORE_PASSWORD")
+            keyAlias readSigning("RELEASE_KEY_ALIAS")
+            keyPassword readSigning("RELEASE_KEY_PASSWORD")
         }
     }
 
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            pickFirsts += [
+                "**/libc++_shared.so",
+                "**/libshadowhook.so",
+                "**/libshadowhook_nothing.so",
+                "**/libchaquopy_java.so",
+                "**/libcrypto_chaquopy.so",
+                "**/libcrypto_python.so",
+                "**/libssl_chaquopy.so",
+                "**/libssl_python.so",
+                "**/libsqlite3_chaquopy.so",
+                "**/libsqlite3_python.so",
+                "**/libpython3.11.so",
+                "**/libpython3.so"
+            ]
         }
     }
 
@@ -80,7 +107,7 @@ android {
             minifyEnabled true
             shrinkResources true
             multiDexEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-plugins.pro'
             ndk.debugSymbolLevel = 'FULL'
         }
 
@@ -91,7 +118,7 @@ android {
             minifyEnabled true
             shrinkResources true
             multiDexEnabled true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro', '../TMessagesProj/proguard-rules-plugins.pro'
             ndk.debugSymbolLevel = 'FULL'
         }
     }
@@ -137,10 +164,10 @@ android {
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
     defaultConfig {
-        minSdk 23
+        minSdk 24
         targetSdk 36
         versionName APP_VERSION_NAME
-        ndkVersion "27.2.12479018"
+        ndkVersion "29.0.14206865"
 
         multiDexEnabled true
 
@@ -149,7 +176,7 @@ android {
         externalNativeBuild {
             cmake {
                 version '3.22.1'
-                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-23' // , '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                arguments '-DANDROID_STL=c++_shared', '-DANDROID_PLATFORM=android-24' // , '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
                 targets 'tmessages.49', 'twidget'
             }
         }

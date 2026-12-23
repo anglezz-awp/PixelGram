@@ -4819,7 +4819,84 @@ public class LocaleController {
             return value;
         }
 
-        return localizationInternal.getByResName(fallback);
+        value = localizationInternal.getByResName(fallback);
+        if (value != null) {
+            return value;
+        }
+
+        value = lookupExteraString(context, key, stringRes, fallback);
+        if (value != null) {
+            return value;
+        }
+
+        if (stringRes != 0 && context != null) {
+            try {
+                return context.getString(stringRes);
+            } catch (Throwable ignore) {}
+        }
+        return null;
+    }
+
+    private HashMap<String, String> exteraStringsEn;
+    private HashMap<String, String> exteraStringsRu;
+
+    private HashMap<String, String> loadExteraLocaleAsset(Context context, String assetName) {
+        HashMap<String, String> map = new HashMap<>();
+        if (context == null) return map;
+        try (java.io.InputStream is = context.getAssets().open(assetName)) {
+            XmlPullParser parser = Xml.newPullParser();
+            parser.setInput(is, "UTF-8");
+            int event = parser.getEventType();
+            String currentName = null;
+            StringBuilder sb = new StringBuilder();
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.START_TAG && "string".equals(parser.getName())) {
+                    currentName = parser.getAttributeValue(null, "name");
+                    sb.setLength(0);
+                } else if (event == XmlPullParser.TEXT && currentName != null) {
+                    String txt = parser.getText();
+                    if (txt != null) sb.append(txt);
+                } else if (event == XmlPullParser.END_TAG && "string".equals(parser.getName())) {
+                    if (currentName != null) {
+                        String val = sb.toString().replace("\\n", "\n").replace("\\'", "'").replace("\\\"", "\"");
+                        map.put(currentName, val);
+                    }
+                    currentName = null;
+                }
+                event = parser.next();
+            }
+        } catch (Throwable ignore) {}
+        return map;
+    }
+
+    private String lookupExteraString(Context context, String key, @StringRes int stringRes, String fallback) {
+        if (exteraStringsEn == null) {
+            synchronized (this) {
+                if (exteraStringsEn == null) {
+                    exteraStringsEn = loadExteraLocaleAsset(context, "extera_locales/en.xml");
+                    exteraStringsRu = loadExteraLocaleAsset(context, "extera_locales/ru.xml");
+                }
+            }
+        }
+        String k = key;
+        if ((k == null || k.isEmpty()) && stringRes != 0 && context != null) {
+            try {
+                k = context.getResources().getResourceEntryName(stringRes);
+            } catch (Throwable ignore) {}
+        }
+        String lang = currentLocale != null ? currentLocale.getLanguage() : "en";
+        boolean useRu = "ru".equals(lang) || "be".equals(lang) || "uk".equals(lang) || "kk".equals(lang);
+        if (k != null) {
+            String v = useRu ? exteraStringsRu.get(k) : null;
+            if (v == null) v = exteraStringsEn.get(k);
+            if (v != null) return v;
+        }
+        if (fallback != null) {
+            String v = useRu ? exteraStringsRu.get(fallback) : null;
+            if (v == null) v = exteraStringsEn.get(fallback);
+            if (v != null) return v;
+        }
+        return null;
     }
 
 

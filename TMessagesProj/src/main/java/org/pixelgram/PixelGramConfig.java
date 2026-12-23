@@ -166,8 +166,8 @@ public final class PixelGramConfig {
     public static int cameraRoundDefault = 0; // 0=Front, 1=Back, 2=Last
     public static boolean cameraInAttachBar = false;
     public static boolean cameraRememberLast = false;
-    public static final Set<Long> spyExcludedChats = new HashSet<>();
-    public static final Set<Long> ghostExcludedChats = new HashSet<>();
+    public static final Set<Long> spyExcludedChats = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static final Set<Long> ghostExcludedChats = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public static boolean isSpyExcluded(long dialogId) {
         load();
@@ -783,7 +783,7 @@ public final class PixelGramConfig {
         return c;
     }
 
-    public static String ensureSecret() {
+    public static synchronized String ensureSecret() {
         load();
         if (wsProxySecret == null || wsProxySecret.length() != 32
                 || "00000000000000000000000000000001".equals(wsProxySecret)
@@ -878,6 +878,62 @@ public final class PixelGramConfig {
         pixelSoundVolume = 75;
         pixelMotionEnabled = true;
         pixelMotionSpeed = 100;
+
+        linkGuardWhitelist.clear();
+        linkGuardStatsCleaned = 0L;
+        linkGuardStatsWarned = 0L;
+        roundKeepZoom = true;
+        dontRoundNumbers = false;
+        downloadPathMode = 0;
+        mapProvider = 0;
+        centerActionBarTitle = false;
+        hideFloatingButton = false;
+        hideSearchBar = false;
+        showDownloadBadge = true;
+        tabViewMode = 0;
+        tabIndicatorStroke = false;
+        hideUnreadCount = false;
+        foldersAtBottom = false;
+        folderViewMode = 2;
+        folderIndicatorStroke = false;
+        folderHideUnread = false;
+        hideAllChatsTab = false;
+        openArchiveOnPullDown = false;
+        hideContactsTab = false;
+        hideCallsTab = false;
+        hideSettingsTab = false;
+        hideProfileTab = false;
+        drawerShowGroups = true;
+        drawerShowContacts = true;
+        drawerShowCalls = true;
+        drawerShowSaved = true;
+        menuShowDayNight = true;
+        menuShowPixelGram = true;
+        menuShowGhost = true;
+        menuShowProxy = true;
+        monochromeUiIcons = false;
+        ghostHeaderIcon = true;
+        ghostListMode = 0;
+        confirmCalls = false;
+        spyAutoCleanDays = 0;
+        spyAutoCleanMask = 15;
+        localPremium = false;
+        hideBubbleTail = false;
+        showOnlineStatusInDialogs = false;
+        timeWithSeconds = false;
+        doubleTapInAction = 0;
+        doubleTapOutAction = 0;
+        alwaysSendHdPhotos = false;
+        boostNetworkSpeed = false;
+        cameraAdvanced = false;
+        cameraSeamlessSwitch = true;
+        cameraExtendedFps = true;
+        cameraStabilization = true;
+        cameraRoundDefault = 0;
+        cameraInAttachBar = false;
+        cameraRememberLast = false;
+        spyExcludedChats.clear();
+        ghostExcludedChats.clear();
 
         loaded = true;
         save();

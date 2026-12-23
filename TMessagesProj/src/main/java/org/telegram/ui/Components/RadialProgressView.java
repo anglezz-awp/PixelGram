@@ -249,6 +249,11 @@ public class RadialProgressView extends View implements Theme.Colorable {
         invalidate();
     }
 
+    public static final int STYLE_MATERIAL3_PROGRESS_INDETERMINATE_FLAT = 0;
+
+    public void setStyle(int style) {
+    }
+
     public void setStrokeWidth(float value) {
         progressPaint.setStrokeWidth(AndroidUtilities.dp(value));
     }
