@@ -44,6 +44,11 @@ namespace HistoryView {
 namespace {
 
 QString AntiDeleteTag() {
+	const auto &cfg = PixelGram::CurrentConfig();
+	if (cfg.antiDeleteMark == PixelGram::AntiDeleteMark::Custom
+		&& !cfg.antiDeleteCustomMark.trimmed().isEmpty()) {
+		return cfg.antiDeleteCustomMark.trimmed();
+	}
 	const auto id = Lang::GetInstance().id();
 	if (id.startsWith(u"ru"_q) || id.startsWith(u"be"_q) || id.startsWith(u"uk"_q)) {
 		return QString::fromUtf8("\xD0\xA3\xD0\xB4\xD0\xB0\xD0\xBB\xD0\xB5\xD0\xBD\xD0\xBE");
@@ -359,7 +364,10 @@ void BottomInfo::paint(
 	if (_data.flags & Data::Flag::Deleted) {
 		const auto mark = PixelGram::CurrentConfig().antiDeleteMark;
 		if (mark != PixelGram::AntiDeleteMark::Hidden) {
-			const auto deletedColor = (external || !inverted)
+			const auto customColor = PixelGram::CurrentConfig().antiDeleteMarkColor;
+			const auto deletedColor = (customColor != 0)
+				? QColor::fromRgba(customColor)
+				: (external || !inverted)
 				? roles.error
 				: (roles.error.lightness() >= 150
 					? roles.error

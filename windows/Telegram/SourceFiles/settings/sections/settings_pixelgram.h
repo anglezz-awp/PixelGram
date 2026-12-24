@@ -7,6 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include <QtCore/QString>
+#include <base/basic_types.h>
 #include "settings/settings_type.h"
 
 namespace Window {
@@ -17,9 +19,16 @@ namespace Settings {
 
 [[nodiscard]] Type PixelGramId();
 [[nodiscard]] Type PixelGramGhostId();
+[[nodiscard]] Type PixelGramSpyId();
+[[nodiscard]] Type PixelGramSpyArchiveId();
 [[nodiscard]] Type PixelGramAppearanceId();
 [[nodiscard]] Type PixelGramChatsId();
 [[nodiscard]] Type PixelGramOtherId();
 [[nodiscard]] Type PixelGramLinkGuardId();
+
+void ShowPeerSpyArchive(
+	not_null<Window::SessionController*> controller,
+	uint64 peerId,
+	const QString &peerTitle);
 
 } // namespace Settings

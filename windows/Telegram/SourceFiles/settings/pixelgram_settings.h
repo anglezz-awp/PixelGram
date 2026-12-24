@@ -40,6 +40,7 @@ enum class AntiDeleteMark : int {
 	Text = 0,
 	Emoji = 1,
 	Hidden = 2,
+	Custom = 3,
 };
 
 enum class M3Variant : int {
@@ -56,9 +57,13 @@ enum class M3Variant : int {
 };
 
 struct Config {
-	// Base
+	// Base / Spy Mode
 	bool antiDelete = false;
 	AntiDeleteMark antiDeleteMark = AntiDeleteMark::Text;
+	QString antiDeleteCustomMark = u"удалено"_q;
+	uint32 antiDeleteMarkColor = 0; // 0 = default theme error color
+	bool saveMessageRevisions = true;
+	int spyAutoCleanDays = 0; // 0 = Off
 	bool bypassProtection = false;
 	bool blurMediaBackground = true;
 	bool deletedMessagesHidden = false;
@@ -149,10 +154,14 @@ struct Config {
 	// Profile & UI
 	bool showPeerId = true;
 
-	// Confirmations
+	// Confirmations & Extras
 	bool stickerConfirmation = false;
 	bool voiceConfirmation = false;
 	bool roundConfirmation = false;
+	bool confirmCalls = false;
+	bool timeWithSeconds = false;
+	bool alwaysSendHdPhotos = false;
+	bool showOnlineStatusInDialogs = false;
 
 	// Link Guard
 	bool linkGuardCheckEnabled = true;
@@ -175,6 +184,9 @@ struct Config {
 	int m3ColorSchemeVariant = 0;
 	int m3SchemeVariant = 0;
 	double m3ContrastLevel = 0.0;
+
+	// Settings Design
+	bool classicTelegramSettings = true;
 
 	// WS-Proxy (Local MTProto -> WebSocket Proxy)
 	bool wsProxyEnabled = true;
@@ -218,6 +230,35 @@ bool MaybeShowStoryGhostAlert(
 [[nodiscard]] bool AreDeletedMessagesHidden();
 void SetDeletedMessagesHidden(bool hidden);
 void ToggleDeletedMessagesHidden(Window::SessionController *controller = nullptr);
+
+enum class SpyEntryKind : int {
+	Deleted = 0,
+	Edited = 1,
+	Ttl = 2,
+};
+
+struct SpyArchiveEntry {
+	uint64 peerId = 0;
+	int64 msgId = 0;
+	QString peerTitle;
+	QString senderName;
+	QString text;
+	int64 deletedAt = 0;
+	SpyEntryKind kind = SpyEntryKind::Deleted;
+};
+
+void RecordDeletedMessage(const SpyArchiveEntry &entry);
+[[nodiscard]] std::vector<SpyArchiveEntry> GetSpyArchiveEntries();
+[[nodiscard]] int GetSpyArchiveCount();
+void RemoveSpyArchiveEntry(uint64 peerId, int64 msgId, int64 deletedAt);
+void ClearSpyArchive();
+void PruneSpyArchive();
+[[nodiscard]] QString ExportSpyArchiveJson();
+int ImportSpyArchiveJson(const QString &json);
+
+[[nodiscard]] QString ExportConfigJson();
+bool ImportConfigJson(const QString &json);
+void ResetConfigToDefaults();
 
 void ShowSettingsBox(Window::SessionController *controller);
 

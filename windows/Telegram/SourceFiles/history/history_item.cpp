@@ -4930,6 +4930,19 @@ void HistoryItem::markClientSideAsRead() {
 void HistoryItem::markDeletedByAntiDelete() {
 	if (!_deletedByAntiDelete) {
 		_deletedByAntiDelete = true;
+		{
+			PixelGram::SpyArchiveEntry entry;
+			entry.peerId = _history->peer->id.value;
+			entry.msgId = id.bare;
+			entry.peerTitle = _history->peer->name();
+			entry.senderName = from() ? from()->name() : QString();
+			auto preview = originalText().text.trimmed();
+			if (preview.isEmpty() && media()) {
+				preview = u"[Медиа]"_q;
+			}
+			entry.text = preview;
+			PixelGram::RecordDeletedMessage(entry);
+		}
 		if (_mainView) {
 			_mainView->itemDataChanged();
 		}

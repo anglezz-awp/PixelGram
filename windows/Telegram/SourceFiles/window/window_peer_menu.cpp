@@ -67,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "settings/pixelgram_settings.h"
+#include "settings/sections/settings_pixelgram.h"
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
 #include "apiwrap.h"
@@ -1101,12 +1102,17 @@ void Filler::addTranslate() {
 }
 
 void Filler::addToggleHideDeleted() {
+	const auto peer = _peer;
+	const auto controller = _controller;
+	_addAction(u"Посмотреть удалёнки"_q, [=] {
+		Settings::ShowPeerSpyArchive(controller, peer->id.value, peer->name());
+	}, &st::menuIconStealth);
 	if (!PixelGram::CurrentConfig().antiDelete) {
 		return;
 	}
 	const auto hidden = PixelGram::AreDeletedMessagesHidden();
 	const auto text = hidden ? u"Показать удалённые"_q : u"Скрыть удалённые"_q;
-	_addAction(text, [controller = _controller] {
+	_addAction(text, [controller] {
 		PixelGram::ToggleDeletedMessagesHidden(controller);
 	}, &st::menuIconClear);
 }

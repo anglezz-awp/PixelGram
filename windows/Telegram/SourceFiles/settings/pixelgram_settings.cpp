@@ -39,6 +39,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_element.h"
 #include "mainwindow.h"
 
+#include <QtCore/QDateTime>
 #include <QtCore/QFile>
 #include <QtCore/QSaveFile>
 #include <QtCore/QJsonDocument>
@@ -56,6 +57,89 @@ bool loaded = false;
 
 QString ConfigFilePath() {
 	return cWorkingDir() + u"tdata/pixelgram_settings.json"_q;
+}
+
+QString SpyArchiveFilePath() {
+	return cWorkingDir() + u"tdata/pixelgram_spy_archive.json"_q;
+}
+
+std::vector<SpyArchiveEntry> gSpyArchive;
+bool gSpyArchiveLoaded = false;
+
+constexpr auto kMaxSpyArchiveEntries = 500;
+
+void SaveSpyArchive() {
+	QJsonArray arr;
+	for (const auto &e : gSpyArchive) {
+		QJsonObject obj;
+		obj["peerId"] = QString::number(e.peerId);
+		obj["msgId"] = static_cast<double>(e.msgId);
+		obj["peerTitle"] = e.peerTitle;
+		obj["senderName"] = e.senderName;
+		obj["text"] = e.text;
+		obj["deletedAt"] = static_cast<double>(e.deletedAt);
+		obj["kind"] = static_cast<int>(e.kind);
+		arr.append(obj);
+	}
+	QJsonObject root;
+	root["format"] = u"pixelgram-spy-backup"_q;
+	root["version"] = 1;
+	root["entries"] = arr;
+
+	QSaveFile file(SpyArchiveFilePath());
+	if (file.open(QIODevice::WriteOnly)) {
+		const auto data = QJsonDocument(root).toJson(QJsonDocument::Indented);
+		if (file.write(data) == data.size()) {
+			file.commit();
+		}
+	}
+}
+
+void EnsureSpyArchiveLoaded() {
+	if (gSpyArchiveLoaded) {
+		return;
+	}
+	gSpyArchiveLoaded = true;
+	QFile file(SpyArchiveFilePath());
+	if (!file.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto doc = QJsonDocument::fromJson(file.readAll());
+	file.close();
+	if (!doc.isObject()) {
+		return;
+	}
+	const auto arr = doc.object()["entries"].toArray();
+	gSpyArchive.clear();
+	gSpyArchive.reserve(arr.size());
+	for (const auto &val : arr) {
+		const auto obj = val.toObject();
+		SpyArchiveEntry e;
+		e.peerId = obj["peerId"].toString().toULongLong();
+		e.msgId = static_cast<int64>(obj["msgId"].toDouble());
+		e.peerTitle = obj["peerTitle"].toString();
+		e.senderName = obj["senderName"].toString();
+		e.text = obj["text"].toString();
+		e.deletedAt = static_cast<int64>(obj["deletedAt"].toDouble());
+		e.kind = static_cast<SpyEntryKind>(std::clamp(obj["kind"].toInt(0), 0, 2));
+		if (!e.text.isEmpty() || !e.peerTitle.isEmpty()) {
+			auto dup = false;
+			for (const auto &cur : gSpyArchive) {
+				if (cur.peerId == e.peerId && cur.msgId == e.msgId && e.msgId != 0) {
+					dup = true;
+					break;
+				}
+				if (!e.text.isEmpty() && cur.text == e.text && std::abs(cur.deletedAt - e.deletedAt) <= 5) {
+					dup = true;
+					break;
+				}
+			}
+			if (!dup) {
+				gSpyArchive.push_back(std::move(e));
+			}
+		}
+	}
+	PruneSpyArchive();
 }
 
 // ------------------ M3 Card Widget ------------------
@@ -296,9 +380,13 @@ void SaveConfig() {
 	QJsonObject root;
 	const auto &cfg = CurrentConfig();
 
-	// Base
+	// Base / Spy Mode
 	root["antiDelete"] = cfg.antiDelete;
 	root["antiDeleteMark"] = static_cast<int>(cfg.antiDeleteMark);
+	root["antiDeleteCustomMark"] = cfg.antiDeleteCustomMark;
+	root["antiDeleteMarkColor"] = static_cast<double>(cfg.antiDeleteMarkColor);
+	root["saveMessageRevisions"] = cfg.saveMessageRevisions;
+	root["spyAutoCleanDays"] = cfg.spyAutoCleanDays;
 	root["bypassProtection"] = cfg.bypassProtection;
 	root["deletedMessagesHidden"] = cfg.deletedMessagesHidden;
 	root["blurMediaBackground"] = cfg.blurMediaBackground;
@@ -390,10 +478,14 @@ void SaveConfig() {
 	// Profile & UI
 	root["showPeerId"] = cfg.showPeerId;
 
-	// Confirmations
+	// Confirmations & Extras
 	root["stickerConfirmation"] = cfg.stickerConfirmation;
 	root["voiceConfirmation"] = cfg.voiceConfirmation;
 	root["roundConfirmation"] = cfg.roundConfirmation;
+	root["confirmCalls"] = cfg.confirmCalls;
+	root["timeWithSeconds"] = cfg.timeWithSeconds;
+	root["alwaysSendHdPhotos"] = cfg.alwaysSendHdPhotos;
+	root["showOnlineStatusInDialogs"] = cfg.showOnlineStatusInDialogs;
 
 	// Link Guard
 	root["linkGuardCheckEnabled"] = cfg.linkGuardCheckEnabled;
@@ -419,6 +511,7 @@ void SaveConfig() {
 	root["m3ColorSchemeVariant"] = M3VariantToString(cfg.m3ColorSchemeVariant);
 	root["m3SchemeVariant"] = cfg.m3ColorSchemeVariant;
 	root["m3ContrastLevel"] = cfg.m3ContrastLevel;
+	root["classicTelegramSettings"] = cfg.classicTelegramSettings;
 
 	root["wsProxyEnabled"] = cfg.wsProxyEnabled;
 	root["wsProxyPort"] = cfg.wsProxyPort;
@@ -508,6 +601,10 @@ void LoadConfig() {
 
 	if (root.contains("antiDelete")) cfg.antiDelete = root["antiDelete"].toBool();
 	if (root.contains("antiDeleteMark")) cfg.antiDeleteMark = static_cast<AntiDeleteMark>(root["antiDeleteMark"].toInt());
+	if (root.contains("antiDeleteCustomMark")) cfg.antiDeleteCustomMark = root["antiDeleteCustomMark"].toString();
+	if (root.contains("antiDeleteMarkColor")) cfg.antiDeleteMarkColor = static_cast<uint32>(root["antiDeleteMarkColor"].toDouble());
+	if (root.contains("saveMessageRevisions")) cfg.saveMessageRevisions = root["saveMessageRevisions"].toBool();
+	if (root.contains("spyAutoCleanDays")) cfg.spyAutoCleanDays = std::max(0, root["spyAutoCleanDays"].toInt());
 	if (root.contains("bypassProtection")) cfg.bypassProtection = root["bypassProtection"].toBool();
 	if (root.contains("deletedMessagesHidden")) cfg.deletedMessagesHidden = root["deletedMessagesHidden"].toBool();
 	if (root.contains("blurMediaBackground")) cfg.blurMediaBackground = root["blurMediaBackground"].toBool();
@@ -600,10 +697,14 @@ void LoadConfig() {
 	// Profile & UI
 	if (root.contains("showPeerId")) cfg.showPeerId = root["showPeerId"].toBool();
 
-	// Confirmations
+	// Confirmations & Extras
 	if (root.contains("stickerConfirmation")) cfg.stickerConfirmation = root["stickerConfirmation"].toBool();
 	if (root.contains("voiceConfirmation")) cfg.voiceConfirmation = root["voiceConfirmation"].toBool();
 	if (root.contains("roundConfirmation")) cfg.roundConfirmation = root["roundConfirmation"].toBool();
+	if (root.contains("confirmCalls")) cfg.confirmCalls = root["confirmCalls"].toBool();
+	if (root.contains("timeWithSeconds")) cfg.timeWithSeconds = root["timeWithSeconds"].toBool();
+	if (root.contains("alwaysSendHdPhotos")) cfg.alwaysSendHdPhotos = root["alwaysSendHdPhotos"].toBool();
+	if (root.contains("showOnlineStatusInDialogs")) cfg.showOnlineStatusInDialogs = root["showOnlineStatusInDialogs"].toBool();
 
 	// Link Guard
 	if (root.contains("linkGuardCheckEnabled")) cfg.linkGuardCheckEnabled = root["linkGuardCheckEnabled"].toBool();
@@ -639,6 +740,7 @@ void LoadConfig() {
 	}
 	cfg.m3SchemeVariant = cfg.m3ColorSchemeVariant;
 	if (root.contains("m3ContrastLevel")) cfg.m3ContrastLevel = root["m3ContrastLevel"].toDouble();
+	if (root.contains("classicTelegramSettings")) cfg.classicTelegramSettings = root["classicTelegramSettings"].toBool();
 
 	if (root.contains("wsProxyEnabled")) cfg.wsProxyEnabled = root["wsProxyEnabled"].toBool();
 	if (root.contains("wsProxyDisableTls")) cfg.wsProxyDisableTls = root["wsProxyDisableTls"].toBool();
@@ -1202,6 +1304,180 @@ void ToggleDeletedMessagesHidden(Window::SessionController *controller) {
 		owner.sendHistoryChangeNotifications();
 		controller->widget()->update();
 	}
+}
+
+void RecordDeletedMessage(const SpyArchiveEntry &entry) {
+	EnsureSpyArchiveLoaded();
+	const auto now = (entry.deletedAt > 0)
+		? entry.deletedAt
+		: QDateTime::currentSecsSinceEpoch();
+	auto text = entry.text;
+	if (text.size() > 1000) {
+		text = text.left(1000) + u"…"_q;
+	}
+	for (const auto &existing : gSpyArchive) {
+		if (existing.peerId == entry.peerId
+			&& existing.msgId == entry.msgId
+			&& existing.msgId != 0) {
+			return;
+		}
+		if (!text.isEmpty()
+			&& existing.text == text
+			&& std::abs(now - existing.deletedAt) <= 5) {
+			return;
+		}
+	}
+	auto copy = entry;
+	copy.deletedAt = now;
+	copy.text = std::move(text);
+	gSpyArchive.insert(gSpyArchive.begin(), std::move(copy));
+	if (int(gSpyArchive.size()) > kMaxSpyArchiveEntries) {
+		gSpyArchive.resize(kMaxSpyArchiveEntries);
+	}
+	SaveSpyArchive();
+}
+
+std::vector<SpyArchiveEntry> GetSpyArchiveEntries() {
+	EnsureSpyArchiveLoaded();
+	return gSpyArchive;
+}
+
+int GetSpyArchiveCount() {
+	EnsureSpyArchiveLoaded();
+	return int(gSpyArchive.size());
+}
+
+void RemoveSpyArchiveEntry(uint64 peerId, int64 msgId, int64 deletedAt) {
+	EnsureSpyArchiveLoaded();
+	const auto oldSize = gSpyArchive.size();
+	gSpyArchive.erase(
+		std::remove_if(gSpyArchive.begin(), gSpyArchive.end(), [&](const SpyArchiveEntry &e) {
+			return e.peerId == peerId && e.msgId == msgId && e.deletedAt == deletedAt;
+		}),
+		gSpyArchive.end());
+	if (gSpyArchive.size() != oldSize) {
+		SaveSpyArchive();
+	}
+}
+
+void ClearSpyArchive() {
+	EnsureSpyArchiveLoaded();
+	gSpyArchive.clear();
+	SaveSpyArchive();
+}
+
+void PruneSpyArchive() {
+	const auto days = CurrentConfig().spyAutoCleanDays;
+	if (days <= 0 || gSpyArchive.empty()) {
+		return;
+	}
+	const auto cutoff = QDateTime::currentSecsSinceEpoch() - int64(days) * 86400;
+	const auto oldSize = gSpyArchive.size();
+	gSpyArchive.erase(
+		std::remove_if(gSpyArchive.begin(), gSpyArchive.end(), [&](const SpyArchiveEntry &e) {
+			return e.deletedAt > 0 && e.deletedAt < cutoff;
+		}),
+		gSpyArchive.end());
+	if (gSpyArchive.size() != oldSize) {
+		SaveSpyArchive();
+	}
+}
+
+QString ExportSpyArchiveJson() {
+	EnsureSpyArchiveLoaded();
+	QJsonArray arr;
+	for (const auto &e : gSpyArchive) {
+		QJsonObject obj;
+		obj["peerId"] = QString::number(e.peerId);
+		obj["msgId"] = static_cast<double>(e.msgId);
+		obj["peerTitle"] = e.peerTitle;
+		obj["senderName"] = e.senderName;
+		obj["text"] = e.text;
+		obj["deletedAt"] = static_cast<double>(e.deletedAt);
+		obj["kind"] = static_cast<int>(e.kind);
+		arr.append(obj);
+	}
+	QJsonObject root;
+	root["format"] = u"pixelgram-spy-backup"_q;
+	root["version"] = 1;
+	root["entries"] = arr;
+	return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Indented));
+}
+
+int ImportSpyArchiveJson(const QString &json) {
+	EnsureSpyArchiveLoaded();
+	const auto doc = QJsonDocument::fromJson(json.toUtf8());
+	if (!doc.isObject()) {
+		return -1;
+	}
+	const auto arr = doc.object()["entries"].toArray();
+	auto added = 0;
+	for (const auto &val : arr) {
+		const auto obj = val.toObject();
+		SpyArchiveEntry e;
+		e.peerId = obj["peerId"].toString().toULongLong();
+		e.msgId = static_cast<int64>(obj["msgId"].toDouble());
+		e.peerTitle = obj["peerTitle"].toString();
+		e.senderName = obj["senderName"].toString();
+		e.text = obj["text"].toString();
+		e.deletedAt = static_cast<int64>(obj["deletedAt"].toDouble());
+		if (e.text.isEmpty() && e.peerTitle.isEmpty()) {
+			continue;
+		}
+		auto exists = false;
+		for (const auto &cur : gSpyArchive) {
+			if (e.msgId != 0 && cur.peerId == e.peerId && cur.msgId == e.msgId) {
+				exists = true;
+				break;
+			}
+		}
+		if (!exists) {
+			gSpyArchive.push_back(std::move(e));
+			++added;
+		}
+	}
+	if (int(gSpyArchive.size()) > kMaxSpyArchiveEntries) {
+		gSpyArchive.resize(kMaxSpyArchiveEntries);
+	}
+	if (added > 0) {
+		SaveSpyArchive();
+	}
+	return added;
+}
+
+QString ExportConfigJson() {
+	SaveConfig();
+	QFile file(ConfigFilePath());
+	if (file.open(QIODevice::ReadOnly)) {
+		return QString::fromUtf8(file.readAll());
+	}
+	return QString();
+}
+
+bool ImportConfigJson(const QString &json) {
+	const auto doc = QJsonDocument::fromJson(json.toUtf8());
+	if (!doc.isObject()) {
+		return false;
+	}
+	QSaveFile file(ConfigFilePath());
+	if (!file.open(QIODevice::WriteOnly)) {
+		return false;
+	}
+	const auto data = QJsonDocument(doc.object()).toJson(QJsonDocument::Indented);
+	if (file.write(data) != data.size() || !file.commit()) {
+		return false;
+	}
+	loaded = false;
+	globalConfig = Config();
+	LoadConfig();
+	return true;
+}
+
+void ResetConfigToDefaults() {
+	const auto secret = globalConfig.wsProxySecret;
+	globalConfig = Config();
+	globalConfig.wsProxySecret = secret.isEmpty() ? GenerateRandomSecret() : secret;
+	SaveConfig();
 }
 
 } // namespace PixelGram

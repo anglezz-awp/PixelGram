@@ -2434,16 +2434,7 @@ void Message::draw(Painter &p, const PaintContext &context) const {
 				}
 				const auto o = ScopedPainterOpacity(p, progress);
 				const auto &st = st::msgSelectionCheck;
-				const auto right = (delegate()->elementChatMode()
-					== ElementChatMode::Wide)
-					? std::min(
-						int(_bubbleWidthLimit
-							+ st::msgPhotoSkip
-							+ st::msgSelectionOffset
-							+ st::msgPadding.left()
-							+ st.size),
-						width())
-					: width();
+				const auto right = width();
 				const auto pos = QPoint(
 					(right
 						- (st::msgSelectionOffset * progress - st.size) / 2

@@ -3,6 +3,7 @@
 #include "ui/style/style_core_palette.h"
 #include "ui/style/style_core_icon.h"
 #include "ui/style/style_core.h"
+#include "ui/ui_utility.h"
 
 #include "cpp/cam/hct.h"
 #include "cpp/scheme/scheme_tonal_spot.h"
@@ -890,6 +891,47 @@ void ApplyM3Scheme(const QColor &seed, bool isDark) {
 			base.blue(),
 			alpha);
 	}
+
+	// Ensure crisp, unmistakable text selection inside message bubbles (M3 guidelines)
+	const auto setColor = [](QLatin1String key, const QColor &c, int alpha = -1) {
+		style::main_palette::setColor(
+			key,
+			c.red(),
+			c.green(),
+			c.blue(),
+			(alpha >= 0) ? alpha : c.alpha());
+	};
+	const auto outSelectedBg = Ui::BlendColors(
+		roles.primaryContainer,
+		roles.primary,
+		isDark ? 0.42 : 0.34);
+	const auto inSelectedBg = Ui::BlendColors(
+		roles.surfaceContainerHigh,
+		roles.primary,
+		isDark ? 0.34 : 0.28);
+	setColor(QLatin1String("msgOutBgSelected"), outSelectedBg, 255);
+	setColor(QLatin1String("msgInBgSelected"), inSelectedBg, 255);
+	setColor(QLatin1String("msgSelectOverlay"), roles.primary, 96);
+	setColor(
+		QLatin1String("msgFileInBgSelected"),
+		Ui::BlendColors(roles.surfaceContainerHighest, roles.primary, 0.30),
+		255);
+
+	// Make active folder pill clearly visible per M3 Navigation Rail spec
+	const auto activePillBg = Ui::BlendColors(
+		roles.secondaryContainer,
+		roles.primary,
+		isDark ? 0.36 : 0.24);
+	setColor(QLatin1String("sideBarBg"), roles.surfaceContainerLow, 255);
+	setColor(QLatin1String("sideBarBgActive"), activePillBg, 255);
+	setColor(
+		QLatin1String("sideBarTextFgActive"),
+		isDark ? roles.onPrimaryContainer : roles.onSecondaryContainer,
+		255);
+	setColor(
+		QLatin1String("sideBarIconFgActive"),
+		isDark ? roles.onPrimaryContainer : roles.onSecondaryContainer,
+		255);
 
 	style::internal::ResetIcons();
 	QPixmapCache::clear();

@@ -791,7 +791,7 @@ void MainMenu::setupMenu() {
 	if (PixelGram::CurrentConfig().drawerGhostMode) {
 		addAction(
 			rpl::single(QString::fromUtf8("Ghost Mode")),
-			{ &st::menuIconManage }
+			{ &st::menuIconStealth }
 		)->toggleOn(rpl::single(PixelGram::CurrentConfig().ghostMode))->toggledChanges(
 		) | rpl::on_next([=](bool toggled) {
 			PixelGram::CurrentConfig().setMasterGhostMode(toggled);
@@ -801,7 +801,7 @@ void MainMenu::setupMenu() {
 	if (PixelGram::CurrentConfig().drawerStreamerMode) {
 		addAction(
 			rpl::single(QString::fromUtf8("Streamer Mode")),
-			{ &st::menuIconPermissions }
+			{ &st::menuIconLock }
 		)->toggleOn(rpl::single(PixelGram::CurrentConfig().streamerModeActive))->toggledChanges(
 		) | rpl::on_next([=](bool toggled) {
 			PixelGram::CurrentConfig().streamerModeActive = toggled;

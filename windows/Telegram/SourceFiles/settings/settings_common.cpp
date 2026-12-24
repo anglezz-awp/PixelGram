@@ -433,6 +433,7 @@ SemanticIconStyle GetSemanticIconStyle(const style::icon *icon) {
 	if (!roles.primary.isValid()) {
 		return { QColor(0x3c, 0x3c, 0x3c), QColor(0xff, 0xff, 0xff) };
 	}
+	return { roles.primaryContainer, roles.onPrimaryContainer };
 
 	// 1. Group 1: Notifications & Sounds (errorContainer / onErrorContainer)
 	if (icon == &st::menuIconNotifications

@@ -71,6 +71,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/controls/userpic_button.h"
 #include "ui/layers/generic_box.h"
 #include "ui/new_badges.h"
+#include "ui/painter.h"
+#include "ui/pixelgram_m3_scheme.h"
 #include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/text/format_values.h"
@@ -88,8 +90,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 
 #include <QtGui/QClipboard>
+#include <QtGui/QFontMetrics>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPainterPath>
 #include <QtGui/QWindow>
+
+#include <cmath>
 
 #include "styles/style_chat_helpers.h"
 #include "styles/style_info.h"
@@ -687,6 +693,888 @@ void BuildValidationSuggestions(SectionBuilder &builder) {
 	});
 }
 
+// Material 3 settings design helpers.
+
+[[nodiscard]] QColor M3Alpha(QColor color, int alpha) {
+	color.setAlpha(alpha);
+	return color;
+}
+
+[[nodiscard]] QColor M3ContrastInk(const QColor &background) {
+	const auto luminance = 0.299 * background.red()
+		+ 0.587 * background.green()
+		+ 0.114 * background.blue();
+	return (luminance > 150.)
+		? QColor(0, 0, 0)
+		: QColor(255, 255, 255);
+}
+
+[[nodiscard]] QFont M3Font(int px, bool semibold) {
+	auto font = semibold ? st::semiboldFont->f : st::normalFont->f;
+	font.setPixelSize(std::max(style::ConvertScale(px), 1));
+	return font;
+}
+
+enum class M3AccentKind {
+	Primary,
+	Secondary,
+	Tertiary,
+	Error,
+};
+
+struct M3AccentColors {
+	QColor container;
+	QColor ink;
+};
+
+[[nodiscard]] QColor M3PageBg() {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	return roles.surface;
+}
+
+[[nodiscard]] QColor M3CardBg(bool hovered = false) {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	auto base = roles.surfaceContainer;
+	if (std::abs(base.lightness() - roles.surface.lightness()) < 6) {
+		base = Ui::BlendColors(roles.surface, roles.onSurface, 0.06);
+	}
+	if (hovered) {
+		return Ui::BlendColors(base, roles.onSurface, 0.07);
+	}
+	return base;
+}
+
+[[nodiscard]] QColor M3CardBorder() {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	return M3Alpha(roles.outlineVariant, 70);
+}
+
+[[nodiscard]] M3AccentColors M3AccentFor(M3AccentKind kind) {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	const auto surface = M3CardBg();
+	switch (kind) {
+	case M3AccentKind::Primary:
+		return {
+			Ui::BlendColors(surface, roles.primaryContainer, 0.85),
+			roles.onPrimaryContainer,
+		};
+	case M3AccentKind::Secondary:
+		return {
+			Ui::BlendColors(surface, roles.secondaryContainer, 0.85),
+			roles.onSecondaryContainer,
+		};
+	case M3AccentKind::Tertiary:
+		return {
+			Ui::BlendColors(surface, roles.tertiaryContainer, 0.85),
+			roles.onTertiaryContainer,
+		};
+	case M3AccentKind::Error:
+		return {
+			Ui::BlendColors(surface, roles.errorContainer, 0.78),
+			roles.onErrorContainer,
+		};
+	}
+	return { roles.primaryContainer, roles.onPrimaryContainer };
+}
+
+void PaintIconFit(
+		QPainter &p,
+		const style::icon &icon,
+		const QRect &target,
+		const QColor &color) {
+	const auto w = icon.width();
+	const auto h = icon.height();
+	if (!w || !h || target.isEmpty()) {
+		return;
+	}
+	const auto scale = std::min(
+		float64(target.width()) / w,
+		float64(target.height()) / h);
+	p.save();
+	p.translate(target.center());
+	p.scale(scale, scale);
+	icon.paint(p, -w / 2, -h / 2, w, color);
+	p.restore();
+}
+
+void PaintScallopedBadge(
+		QPainter &p,
+		const QRect &rect,
+		const QColor &color,
+		int lobes) {
+	if (rect.isEmpty() || lobes <= 0) {
+		return;
+	}
+	constexpr auto kPi = 3.14159265358979323846;
+	auto hq = PainterHighQualityEnabler(p);
+	p.save();
+	p.setPen(Qt::NoPen);
+	p.setBrush(color);
+	const auto cx = rect.x() + rect.width() / 2.;
+	const auto cy = rect.y() + rect.height() / 2.;
+	const auto rx = rect.width() / 2.;
+	const auto ry = rect.height() / 2.;
+	if (lobes <= 4) {
+		// Smooth M3 Expressive 4-sided soft pillow/clover (matches Android)
+		constexpr auto kSteps = 96;
+		QPainterPath path;
+		for (auto i = 0; i <= kSteps; ++i) {
+			const auto theta = (2. * kPi * i) / kSteps;
+			const auto r = 0.88 + 0.12 * std::cos(4. * theta);
+			const auto px = cx + rx * r * std::cos(theta);
+			const auto py = cy + ry * r * std::sin(theta);
+			if (i == 0) {
+				path.moveTo(px, py);
+			} else {
+				path.lineTo(px, py);
+			}
+		}
+		path.closeSubpath();
+		p.drawPath(path);
+		p.restore();
+		return;
+	}
+	constexpr auto kSteps = 120;
+	QPainterPath path;
+	for (auto i = 0; i <= kSteps; ++i) {
+		const auto theta = (2. * kPi * i) / kSteps;
+		const auto r = 0.90 + 0.10 * std::cos(double(lobes) * theta);
+		const auto px = cx + rx * r * std::cos(theta);
+		const auto py = cy + ry * r * std::sin(theta);
+		if (i == 0) {
+			path.moveTo(px, py);
+		} else {
+			path.lineTo(px, py);
+		}
+	}
+	path.closeSubpath();
+	p.drawPath(path);
+	p.restore();
+}
+
+class M3CardRow final : public Ui::RippleButton {
+public:
+	M3CardRow(
+		QWidget *parent,
+		const style::icon &icon,
+		QString title,
+		QString subtitle,
+		const QColor &badgeBg,
+		const QColor &badgeFg,
+		int lobes = 12)
+	: RippleButton(parent, st::defaultRippleAnimation)
+	, _icon(&icon)
+	, _title(std::move(title))
+	, _subtitle(std::move(subtitle))
+	, _badgeBg(badgeBg)
+	, _badgeFg(badgeFg)
+	, _lobes(lobes) {
+		resize(
+			100,
+			style::ConvertScale(_subtitle.isEmpty() ? 54 : 68));
+		setCursor(style::cur_pointer);
+		setAccessibleName(_title);
+	}
+
+	void setRightLabel(const QString &label) {
+		if (_rightLabel != label) {
+			_rightLabel = label;
+			update();
+		}
+	}
+
+	void setInGroup(bool inGroup, bool first = false, bool last = false) {
+		_inGroup = inGroup;
+		_firstInGroup = first;
+		_lastInGroup = last;
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = Painter(this);
+		PainterHighQualityEnabler hq(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto radius = style::ConvertScale(22);
+
+		if (!_inGroup) {
+			p.setPen(QPen(M3CardBorder(), 1.));
+			p.setBrush(M3CardBg(isOver() && isEnabled()));
+			p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), radius, radius);
+		} else if (isOver() && isEnabled()) {
+			const auto inset = style::ConvertScale(6);
+			p.setPen(Qt::NoPen);
+			p.setBrush(M3Alpha(roles.onSurface, 18));
+			p.drawRoundedRect(
+				rect().adjusted(inset, 1, -inset, -1),
+				style::ConvertScale(16),
+				style::ConvertScale(16));
+		}
+
+		auto ripple = M3Alpha(roles.onSurface, 26);
+		paintRipple(p, 0, 0, &ripple);
+
+		const auto pad = style::ConvertScale(16);
+		const auto badgeSize = style::ConvertScale(40);
+		const auto badgeRect = QRect(
+			pad,
+			(height() - badgeSize) / 2,
+			badgeSize,
+			badgeSize);
+		if (_lobes > 0) {
+			PaintScallopedBadge(p, badgeRect, _badgeBg, _lobes);
+		} else {
+			p.setPen(Qt::NoPen);
+			p.setBrush(_badgeBg);
+			p.drawEllipse(badgeRect);
+		}
+		const auto iconSize = style::ConvertScale(20);
+		const auto iconRect = QRect(
+			badgeRect.center().x() - iconSize / 2,
+			badgeRect.center().y() - iconSize / 2,
+			iconSize,
+			iconSize);
+		PaintIconFit(p, *_icon, iconRect, _badgeFg);
+
+		const auto gap = style::ConvertScale(14);
+		const auto rightPad = style::ConvertScale(18);
+		const auto left = pad + badgeSize + gap;
+		auto right = width() - rightPad;
+		if (!_rightLabel.isEmpty()) {
+			const auto labelFont = M3Font(13, true);
+			const auto labelWidth = QFontMetrics(labelFont)
+				.horizontalAdvance(_rightLabel);
+			p.setFont(labelFont);
+			p.setPen(roles.onSurfaceVariant);
+			p.drawText(
+				QRect(right - labelWidth, 0, labelWidth, height()),
+				Qt::AlignRight | Qt::AlignVCenter,
+				_rightLabel);
+			right -= labelWidth + gap;
+		}
+		const auto available = std::max(right - left, 10);
+		const auto titleFont = M3Font(15, true);
+		const auto titleFm = QFontMetrics(titleFont);
+		if (_subtitle.isEmpty()) {
+			p.setFont(titleFont);
+			p.setPen(roles.onSurface);
+			p.drawText(
+				QRect(left, 0, available, height()),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				titleFm.elidedText(_title, Qt::ElideRight, available));
+		} else {
+			const auto subFont = M3Font(12, false);
+			const auto subFm = QFontMetrics(subFont);
+			const auto titleH = titleFm.height();
+			const auto subH = subFm.height();
+			const auto lineGap = style::ConvertScale(2);
+			const auto total = titleH + lineGap + subH;
+			const auto top = (height() - total) / 2;
+			p.setFont(titleFont);
+			p.setPen(roles.onSurface);
+			p.drawText(
+				QRect(left, top, available, titleH),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				titleFm.elidedText(_title, Qt::ElideRight, available));
+			p.setFont(subFont);
+			p.setPen(roles.onSurfaceVariant);
+			p.drawText(
+				QRect(left, top + titleH + lineGap, available, subH),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				subFm.elidedText(_subtitle, Qt::ElideRight, available));
+		}
+	}
+
+	QImage prepareRippleMask() const override {
+		return Ui::RippleAnimation::RoundRectMask(
+			size(),
+			style::ConvertScale(_inGroup ? 16 : 22));
+	}
+
+private:
+	const style::icon *_icon = nullptr;
+	QString _title;
+	QString _subtitle;
+	QString _rightLabel;
+	QColor _badgeBg;
+	QColor _badgeFg;
+	int _lobes = 12;
+	bool _inGroup = false;
+	bool _firstInGroup = false;
+	bool _lastInGroup = false;
+};
+
+class M3GroupCard final : public Ui::VerticalLayout {
+public:
+	M3GroupCard(QWidget *parent, QString header)
+	: VerticalLayout(parent)
+	, _header(std::move(header)) {
+		if (!_header.isEmpty()) {
+			const auto headerWidget = add(object_ptr<Ui::RpWidget>(this));
+			headerWidget->resize(100, style::ConvertScale(34));
+			headerWidget->paintRequest() | rpl::on_next([=] {
+				auto p = Painter(headerWidget);
+				const auto &roles = PixelGram::CurrentM3Roles();
+				p.setFont(M3Font(13, true));
+				p.setPen(roles.onSurfaceVariant);
+				const auto left = style::ConvertScale(18);
+				p.drawText(
+					QRect(left, style::ConvertScale(8), headerWidget->width() - 2 * left, headerWidget->height() - style::ConvertScale(8)),
+					Qt::AlignLeft | Qt::AlignVCenter,
+					_header);
+			}, headerWidget->lifetime());
+		}
+	}
+
+	M3CardRow *addGroupRow(
+			const style::icon &icon,
+			QString title,
+			QString subtitle,
+			M3AccentKind accent,
+			Fn<void()> onClick,
+			int lobes = 12) {
+		const auto colors = M3AccentFor(accent);
+		const auto row = add(
+			object_ptr<M3CardRow>(
+				this,
+				icon,
+				std::move(title),
+				std::move(subtitle),
+				colors.container,
+				colors.ink,
+				lobes));
+		row->setInGroup(true);
+		row->setClickedCallback(std::move(onClick));
+		return row;
+	}
+
+	void finishGroup() {
+		const auto pad = add(object_ptr<Ui::RpWidget>(this));
+		pad->resize(100, style::ConvertScale(8));
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = Painter(this);
+		PainterHighQualityEnabler hq(p);
+		const auto radius = style::ConvertScale(22);
+		p.setPen(QPen(M3CardBorder(), 1.));
+		p.setBrush(M3CardBg());
+		p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), radius, radius);
+	}
+
+private:
+	QString _header;
+};
+
+class M3GridTile final : public Ui::RippleButton {
+public:
+	M3GridTile(
+		QWidget *parent,
+		const style::icon &icon,
+		QString title,
+		QString subtitle,
+		const QColor &badgeBg,
+		const QColor &badgeFg,
+		int lobes)
+	: RippleButton(parent, st::defaultRippleAnimation)
+	, _icon(&icon)
+	, _title(std::move(title))
+	, _subtitle(std::move(subtitle))
+	, _badgeBg(badgeBg)
+	, _badgeFg(badgeFg)
+	, _lobes(lobes) {
+		setCursor(style::cur_pointer);
+		setAccessibleName(_title);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = Painter(this);
+		PainterHighQualityEnabler hq(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto radius = style::ConvertScale(22);
+		p.setPen(QPen(M3CardBorder(), 1.));
+		p.setBrush(M3CardBg(isOver() && isEnabled()));
+		p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), radius, radius);
+		auto ripple = M3Alpha(roles.onSurface, 26);
+		paintRipple(p, 0, 0, &ripple);
+
+		const auto pad = style::ConvertScale(14);
+		const auto top = style::ConvertScale(14);
+		const auto badgeSize = style::ConvertScale(42);
+		const auto badgeRect = QRect(pad, top, badgeSize, badgeSize);
+		PaintScallopedBadge(p, badgeRect, _badgeBg, _lobes);
+		const auto iconSize = style::ConvertScale(20);
+		const auto iconRect = QRect(
+			badgeRect.center().x() - iconSize / 2,
+			badgeRect.center().y() - iconSize / 2,
+			iconSize,
+			iconSize);
+		PaintIconFit(p, *_icon, iconRect, _badgeFg);
+
+		const auto available = std::max(width() - 2 * pad, 10);
+		const auto titleFont = M3Font(15, true);
+		const auto subFont = M3Font(12, false);
+		const auto titleFm = QFontMetrics(titleFont);
+		const auto titleTop = top + badgeSize + style::ConvertScale(10);
+		const auto titleH = titleFm.height();
+		p.setFont(titleFont);
+		p.setPen(roles.onSurface);
+		p.drawText(
+			QRect(pad, titleTop, available, titleH),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			titleFm.elidedText(_title, Qt::ElideRight, available));
+		const auto subTop = titleTop + titleH + style::ConvertScale(2);
+		const auto subHeight = std::max(
+			height() - subTop - style::ConvertScale(10),
+			0);
+		if (subHeight > 0) {
+			p.setFont(subFont);
+			p.setPen(roles.onSurfaceVariant);
+			const auto subRect = QRect(pad, subTop, available, subHeight);
+			p.setClipRect(subRect);
+			p.drawText(
+				subRect,
+				Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+				_subtitle);
+		}
+	}
+
+	QImage prepareRippleMask() const override {
+		return Ui::RippleAnimation::RoundRectMask(
+			size(),
+			style::ConvertScale(22));
+	}
+
+private:
+	const style::icon *_icon = nullptr;
+	QString _title;
+	QString _subtitle;
+	QColor _badgeBg;
+	QColor _badgeFg;
+	int _lobes = 8;
+};
+
+class M3QuickGrid final : public Ui::RpWidget {
+public:
+	M3QuickGrid(
+		QWidget *parent,
+		const style::icon &leftIcon,
+		QString leftTitle,
+		QString leftSubtitle,
+		Fn<void()> leftClick,
+		const style::icon &rightIcon,
+		QString rightTitle,
+		QString rightSubtitle,
+		Fn<void()> rightClick)
+	: RpWidget(parent) {
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto leftAccent = M3AccentFor(M3AccentKind::Primary);
+		const auto rightAccent = M3AccentFor(M3AccentKind::Tertiary);
+		const auto leftBadge = Ui::BlendColors(
+			roles.surfaceContainer,
+			leftAccent.container,
+			0.72);
+		const auto rightBadge = Ui::BlendColors(
+			roles.surfaceContainer,
+			rightAccent.container,
+			0.72);
+		_tiles[0] = Ui::CreateChild<M3GridTile>(
+			this,
+			leftIcon,
+			std::move(leftTitle),
+			std::move(leftSubtitle),
+			leftBadge,
+			leftAccent.ink,
+			12);
+		_tiles[1] = Ui::CreateChild<M3GridTile>(
+			this,
+			rightIcon,
+			std::move(rightTitle),
+			std::move(rightSubtitle),
+			rightBadge,
+			rightAccent.ink,
+			4);
+		_tiles[0]->setClickedCallback(std::move(leftClick));
+		_tiles[1]->setClickedCallback(std::move(rightClick));
+		_tiles[0]->show();
+		_tiles[1]->show();
+		resize(100, style::ConvertScale(132));
+		sizeValue() | rpl::on_next([=](QSize size) {
+			const auto gap = style::ConvertScale(8);
+			const auto w = std::max((size.width() - gap) / 2, 1);
+			const auto h = size.height();
+			_tiles[0]->setGeometry(0, 0, w, h);
+			_tiles[1]->setGeometry(w + gap, 0, size.width() - w - gap, h);
+		}, lifetime());
+	}
+
+private:
+	M3GridTile *_tiles[2] = {};
+};
+
+class M3PillButton final : public Ui::RippleButton {
+public:
+	M3PillButton(
+		QWidget *parent,
+		QString text,
+		const style::icon *icon = nullptr)
+	: RippleButton(parent, st::defaultRippleAnimation)
+	, _text(std::move(text))
+	, _icon(icon) {
+		resize(100, style::ConvertScale(36));
+		setCursor(style::cur_pointer);
+		if (!_text.isEmpty()) {
+			setAccessibleName(_text);
+		}
+	}
+
+	void setText(const QString &text) {
+		if (_text != text) {
+			_text = text;
+			update();
+		}
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = Painter(this);
+		PainterHighQualityEnabler hq(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto radius = height() / 2;
+		auto fill = Ui::BlendColors(
+			roles.primaryContainer,
+			roles.primary,
+			0.42);
+		if (isOver() && isEnabled()) {
+			fill = Ui::BlendColors(fill, roles.primary, 0.12);
+		}
+		p.setPen(Qt::NoPen);
+		p.setBrush(fill);
+		p.drawRoundedRect(rect(), radius, radius);
+		const auto ink = M3ContrastInk(fill);
+		auto ripple = M3Alpha(ink, 50);
+		paintRipple(p, 0, 0, &ripple);
+		if (_icon) {
+			const auto iconSize = style::ConvertScale(20);
+			const auto iconRect = QRect(
+				(width() - iconSize) / 2,
+				(height() - iconSize) / 2,
+				iconSize,
+				iconSize);
+			PaintIconFit(p, *_icon, iconRect, ink);
+		} else {
+			const auto font = M3Font(15, true);
+			p.setFont(font);
+			p.setPen(ink);
+			const auto fm = QFontMetrics(font);
+			const auto text = fm.elidedText(
+				_text,
+				Qt::ElideRight,
+				std::max(width() - style::ConvertScale(28), 10));
+			p.drawText(rect(), Qt::AlignCenter, text);
+		}
+	}
+
+	QImage prepareRippleMask() const override {
+		return Ui::RippleAnimation::RoundRectMask(size(), height() / 2);
+	}
+
+private:
+	QString _text;
+	const style::icon *_icon = nullptr;
+};
+
+class M3CircleIconButton final : public Ui::RippleButton {
+public:
+	M3CircleIconButton(QWidget *parent, const style::icon &icon, int size)
+	: RippleButton(parent, st::defaultRippleAnimation)
+	, _icon(&icon) {
+		resize(size, size);
+		setCursor(style::cur_pointer);
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = Painter(this);
+		PainterHighQualityEnabler hq(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		p.setPen(Qt::NoPen);
+		p.setBrush(roles.primary);
+		p.drawEllipse(rect());
+		auto ripple = M3Alpha(roles.onPrimary, 60);
+		paintRipple(p, 0, 0, &ripple);
+		const auto inset = style::ConvertScale(8);
+		PaintIconFit(
+			p,
+			*_icon,
+			rect().marginsRemoved(QMargins(inset, inset, inset, inset)),
+			roles.onPrimary);
+	}
+
+	QImage prepareRippleMask() const override {
+		return Ui::RippleAnimation::EllipseMask(size());
+	}
+
+private:
+	const style::icon *_icon = nullptr;
+};
+
+class M3HeroCard final : public Ui::RpWidget {
+public:
+	M3HeroCard(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller,
+		not_null<UserData*> user)
+	: RpWidget(parent)
+	, _controller(controller)
+	, _user(user)
+	, _pad(style::ConvertScale(14))
+	, _btnHeight(style::ConvertScale(36)) {
+		const auto avatarH = st::infoProfileCover.photo.size.height();
+		const auto minContentH = style::ConvertScale(92);
+		resize(100, _pad + std::max(avatarH, minContentH) + _pad);
+
+		_user->updateFull();
+
+		_userpic = Ui::CreateChild<Ui::UserpicButton>(
+			this,
+			controller,
+			_user,
+			Ui::UserpicButton::Role::OpenPhoto,
+			Ui::UserpicButton::Source::PeerPhoto,
+			st::infoProfileCover.photo);
+		_userpic->setVideoAllowed(true);
+		_userpic->switchChangePhotoOverlay(_user->isSelf(), [=](
+				Ui::UserpicButton::ChosenImage chosen) {
+			auto &image = chosen.image;
+			_userpic->showCustom(base::duplicate(image));
+			const auto isMarkup = (chosen.markup.documentId != 0);
+			_user->session().api().peerPhoto().upload(
+				_user,
+				{
+					.image = std::move(image),
+					.markupDocumentId = chosen.markup.documentId,
+					.markupColors = chosen.markup.colors,
+					.video = std::move(chosen.video),
+				});
+			if (!isMarkup) {
+				_userpic->showUploadProgress();
+			}
+		});
+		_userpic->show();
+
+		const auto badgeSize = style::ConvertScale(28);
+		_badge = Ui::CreateChild<M3CircleIconButton>(
+			this,
+			st::menuIconPhoto,
+			badgeSize);
+		_badge->setClickedCallback([=] {
+			(void)_userpic->showChangePhotoMenu();
+		});
+		_badge->show();
+
+		_accounts = Ui::CreateChild<M3PillButton>(this, QString());
+		_accounts->show();
+		_edit = Ui::CreateChild<M3PillButton>(
+			this,
+			QString(),
+			&st::menuIconEdit);
+		_edit->show();
+
+		_menu = lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+
+		_edit->setClickedCallback([=] {
+			_controller->showSection(
+				Info::Stories::MakeMyProfile(_user));
+		});
+		_accounts->setClickedCallback([=] {
+			showAccountsMenu();
+		});
+
+		Info::Profile::NameValue(
+			_user
+		) | rpl::on_next([=](const QString &name) {
+			_name = name;
+			update();
+		}, lifetime());
+		Info::Profile::PhoneValue(
+			_user
+		) | rpl::on_next([=](const TextWithEntities &value) {
+			_phone = value.text;
+			update();
+		}, lifetime());
+		Info::Profile::UsernameValue(
+			_user
+		) | rpl::on_next([=](const TextWithEntities &value) {
+			_username = value.text;
+			update();
+		}, lifetime());
+		_user->session().settings().phoneNumberHiddenValue(
+		) | rpl::on_next([=] {
+			update();
+		}, lifetime());
+		Core::App().domain().accountsChanges(
+		) | rpl::on_next([=] {
+			updateAccountsLabel();
+		}, lifetime());
+
+		updateAccountsLabel();
+		sizeValue() | rpl::on_next([=](QSize) {
+			layoutChildren();
+		}, lifetime());
+		layoutChildren();
+	}
+
+	[[nodiscard]] not_null<Ui::UserpicButton*> userpic() const {
+		return _userpic;
+	}
+
+protected:
+	void paintEvent(QPaintEvent *e) override {
+		auto p = Painter(this);
+		PainterHighQualityEnabler hq(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto radius = style::ConvertScale(24);
+		const auto cardBg = Ui::BlendColors(
+			M3CardBg(),
+			roles.primaryContainer,
+			0.75);
+		p.setPen(QPen(M3CardBorder(), 1.));
+		p.setBrush(cardBg);
+		p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), radius, radius);
+
+		const auto avatar = st::infoProfileCover.photo.size;
+		const auto textLeft = _pad + avatar.width() + style::ConvertScale(14);
+		const auto available = std::max(width() - textLeft - _pad, 10);
+		const auto nameTop = _pad + style::ConvertScale(2);
+		const auto nameFont = M3Font(16, true);
+		p.setFont(nameFont);
+		p.setPen(roles.onPrimaryContainer);
+		p.drawText(
+			QRect(textLeft, nameTop, available, style::ConvertScale(22)),
+			Qt::AlignLeft | Qt::AlignVCenter,
+			QFontMetrics(nameFont).elidedText(
+				_name,
+				Qt::ElideRight,
+				available));
+
+		auto sub = QString();
+		if (!_phone.isEmpty()
+			&& !_user->session().settings().phoneNumberHidden()) {
+			sub = _phone;
+		}
+		if (!_username.isEmpty()) {
+			if (!sub.isEmpty()) {
+				sub += u" \u2022 "_q;
+			}
+			sub += _username;
+		}
+		if (!sub.isEmpty()) {
+			const auto subTop = nameTop + style::ConvertScale(22);
+			const auto subFont = M3Font(12, false);
+			p.setFont(subFont);
+			p.setPen(M3Alpha(roles.onPrimaryContainer, 0xCC));
+			p.drawText(
+				QRect(textLeft, subTop, available, style::ConvertScale(16)),
+				Qt::AlignLeft | Qt::AlignVCenter,
+				QFontMetrics(subFont).elidedText(
+					sub,
+					Qt::ElideRight,
+					available));
+		}
+	}
+
+private:
+	void layoutChildren() {
+		const auto w = width();
+		const auto h = height();
+		const auto avatar = st::infoProfileCover.photo.size;
+		const auto avatarTop = (h - avatar.height()) / 2;
+		_userpic->moveToLeft(_pad, avatarTop, w);
+		const auto badgeSize = style::ConvertScale(28);
+		_badge->moveToLeft(
+			_pad + avatar.width() - badgeSize + style::ConvertScale(4),
+			avatarTop + avatar.height() - badgeSize + style::ConvertScale(4),
+			w);
+		const auto textLeft = _pad + avatar.width() + style::ConvertScale(14);
+		const auto pillsTop = h - _pad - _btnHeight;
+		const auto editSize = _btnHeight;
+		const auto editLeft = std::max(w - _pad - editSize, textLeft);
+		_edit->setGeometry(editLeft, pillsTop, editSize, editSize);
+		const auto accountsWidth = std::max(
+			editLeft - textLeft - style::ConvertScale(8),
+			style::ConvertScale(64));
+		_accounts->setGeometry(textLeft, pillsTop, accountsWidth, editSize);
+	}
+
+	void updateAccountsLabel() {
+		auto count = 0;
+		for (const auto &account : Core::App().domain().orderedAccounts()) {
+			if (account->sessionExists()) {
+				++count;
+			}
+		}
+		_accounts->setText(
+			u"Аккаунты ("_q + QString::number(count) + u")"_q);
+	}
+
+	void showAccountsMenu() {
+		*_menu = base::make_unique_q<Ui::PopupMenu>(
+			_accounts,
+			st::popupMenuWithIcons);
+		auto &domain = Core::App().domain();
+		const auto accounts = domain.orderedAccounts();
+		for (const auto &account : accounts) {
+			if (!account->sessionExists()) {
+				continue;
+			}
+			const auto user = account->session().user();
+			const auto current = (user == _user);
+			auto text = user->name();
+			if (text.isEmpty()) {
+				text = tr::lng_settings_my_account(tr::now);
+			}
+			if (current) {
+				text += u" (текущий)"_q;
+			}
+			(*_menu)->addAction(text, [=] {
+				if (!current) {
+					Core::App().domain().maybeActivate(account);
+				}
+			});
+		}
+		if (int(accounts.size()) < domain.maxAccounts()) {
+			(*_menu)->addSeparator();
+			(*_menu)->addAction(
+				tr::lng_menu_add_account(tr::now),
+				[=] {
+					Core::App().setActivePrimaryWindow(
+						&_controller->window());
+					Core::App().domain().addActivated(
+						MTP::Environment{});
+				},
+				&st::menuIconAddAccount);
+		}
+		(*_menu)->popup(_accounts->mapToGlobal(
+			QPoint(0, _accounts->height() + style::ConvertScale(4))));
+	}
+
+	const not_null<Window::SessionController*> _controller;
+	const not_null<UserData*> _user;
+	const int _pad;
+	const int _btnHeight;
+	Ui::UserpicButton *_userpic = nullptr;
+	M3PillButton *_accounts = nullptr;
+	M3PillButton *_edit = nullptr;
+	M3CircleIconButton *_badge = nullptr;
+	base::unique_qptr<Ui::PopupMenu> *_menu = nullptr;
+	QString _name;
+	QString _phone;
+	QString _username;
+};
+
 class Main final : public Section<Main> {
 public:
 	Main(QWidget *parent, not_null<Window::SessionController*> controller);
@@ -701,6 +1589,7 @@ protected:
 
 private:
 	void setupContent();
+	void setupMaterialContent(not_null<Ui::VerticalLayout*> content);
 
 	QPointer<Ui::UserpicButton> _userpic;
 
@@ -753,49 +1642,53 @@ void Main::setupContent() {
 
 	const auto window = controller();
 	const auto session = &window->session();
-	const auto cover = content->add(object_ptr<Cover>(
-		content,
-		window,
-		session->user()));
-	_userpic = cover->userpic();
+	if (PixelGram::CurrentConfig().classicTelegramSettings) {
+		const auto cover = content->add(object_ptr<Cover>(
+			content,
+			window,
+			session->user()));
+		_userpic = cover->userpic();
 
-	const SectionBuildMethod buildMethod = [](
-			not_null<Ui::VerticalLayout*> container,
-			not_null<Window::SessionController*> controller,
-			Fn<void(Type)> showOther,
-			rpl::producer<> showFinished) {
-		auto &lifetime = container->lifetime();
-		const auto highlights = lifetime.make_state<HighlightRegistry>();
-		const auto isPaused = Window::PausedIn(
-			controller,
-			Window::GifPauseReason::Layer);
-		auto builder = SectionBuilder(WidgetContext{
-			.container = container,
-			.controller = controller,
-			.showOther = std::move(showOther),
-			.isPaused = isPaused,
-			.highlights = highlights,
-		});
-		builder.addDivider();
-		BuildValidationSuggestions(builder);
-		BuildSectionButtons(builder);
-		builder.addSkip();
-		BuildInterfaceScale(builder);
-		BuildPremiumSection(builder);
-		BuildHelpSection(builder);
+		const SectionBuildMethod buildMethod = [](
+				not_null<Ui::VerticalLayout*> container,
+				not_null<Window::SessionController*> controller,
+				Fn<void(Type)> showOther,
+				rpl::producer<> showFinished) {
+			auto &lifetime = container->lifetime();
+			const auto highlights = lifetime.make_state<HighlightRegistry>();
+			const auto isPaused = Window::PausedIn(
+				controller,
+				Window::GifPauseReason::Layer);
+			auto builder = SectionBuilder(WidgetContext{
+				.container = container,
+				.controller = controller,
+				.showOther = std::move(showOther),
+				.isPaused = isPaused,
+				.highlights = highlights,
+			});
+			builder.addDivider();
+			BuildValidationSuggestions(builder);
+			BuildSectionButtons(builder);
+			builder.addSkip();
+			BuildInterfaceScale(builder);
+			BuildPremiumSection(builder);
+			BuildHelpSection(builder);
 
-		std::move(showFinished) | rpl::on_next([=] {
-			for (const auto &[id, entry] : *highlights) {
-				if (entry.widget) {
-					controller->checkHighlightControl(
-						id,
-						entry.widget,
-						base::duplicate(entry.args));
+			std::move(showFinished) | rpl::on_next([=] {
+				for (const auto &[id, entry] : *highlights) {
+					if (entry.widget) {
+						controller->checkHighlightControl(
+							id,
+							entry.widget,
+							base::duplicate(entry.args));
+					}
 				}
-			}
-		}, lifetime);
-	};
-	build(content, buildMethod);
+			}, lifetime);
+		};
+		build(content, buildMethod);
+	} else {
+		setupMaterialContent(content);
+	}
 
 	Ui::ResizeFitChild(this, content);
 
@@ -808,22 +1701,312 @@ void Main::setupContent() {
 	session->faqSuggestions().request();
 }
 
+void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
+	const auto controller = this->controller();
+	const auto session = &controller->session();
+	const auto user = session->user();
+	const auto showOther = showOtherMethod();
+
+	content->paintRequest() | rpl::on_next([=] {
+		auto p = Painter(content);
+		p.fillRect(content->rect(), M3PageBg());
+	}, content->lifetime());
+
+	const auto margin = [](int top, int bottom) {
+		return style::margins(
+			style::ConvertScale(12),
+			style::ConvertScale(top),
+			style::ConvertScale(12),
+			style::ConvertScale(bottom));
+	};
+	const auto addSkip = [&](int height) {
+		Ui::AddSkip(content, style::ConvertScale(height));
+	};
+	const auto addStandaloneRow = [&](
+			const style::icon &icon,
+			QString title,
+			QString subtitle,
+			M3AccentKind accent,
+			Fn<void()> onClick,
+			int lobes = 12) {
+		const auto colors = M3AccentFor(accent);
+		const auto row = content->add(
+			object_ptr<M3CardRow>(
+				content,
+				icon,
+				std::move(title),
+				std::move(subtitle),
+				colors.container,
+				colors.ink,
+				lobes),
+			margin(4, 4));
+		row->setClickedCallback(std::move(onClick));
+		return row;
+	};
+
+	const auto hero = content->add(
+		object_ptr<M3HeroCard>(content, controller, user),
+		margin(8, 6));
+	_userpic = hero->userpic();
+
+	const auto hubRow = addStandaloneRow(
+		st::menuIconTune,
+		u"PixelGram"_q,
+		u"Настройки мода"_q,
+		M3AccentKind::Primary,
+		[=] { showOther(PixelGramId()); },
+		12);
+	hubRow->setRightLabel(u"Открыть"_q);
+
+	const auto ghostActive = PixelGram::CurrentConfig().activeGhostCount();
+	const auto ghostSub = (ghostActive > 0)
+		? u"Активно: %1/5 функций невидимки"_q.arg(ghostActive)
+		: u"Скрытие чтения, онлайна и набора"_q;
+	content->add(
+		object_ptr<M3QuickGrid>(
+			content,
+			st::menuIconPalette,
+			u"Темы и вид"_q,
+			u"Цвета, формы аватаров и стиль"_q,
+			[=] { showOther(PixelGramAppearanceId()); },
+			st::menuIconStealth,
+			u"Призрак"_q,
+			ghostSub,
+			[=] { showOther(PixelGramGhostId()); }),
+		margin(4, 4));
+
+	const auto spyCount = PixelGram::GetSpyArchiveCount();
+	const auto spySub = (spyCount > 0)
+		? u"Архив удалённых (%1) и история"_q.arg(spyCount)
+		: u"Архив и история сообщений"_q;
+	addStandaloneRow(
+		st::menuIconLock,
+		u"Шпион"_q,
+		spySub,
+		M3AccentKind::Primary,
+		[=] { showOther(PixelGramSpyId()); },
+		12);
+
+	SetupValidatePhoneNumberSuggestion(controller, content, showOther);
+	SetupValidatePasswordSuggestion(controller, content, showOther);
+
+	// Grouped "Основные" card matching Android Material 3 design
+	const auto mainGroup = content->add(
+		object_ptr<M3GroupCard>(content, u"Основные"_q),
+		margin(6, 4));
+
+	if (!session->supportMode()) {
+		mainGroup->addGroupRow(
+			st::menuIconProfile,
+			tr::lng_settings_my_account(tr::now),
+			u"Профиль, номер телефона, имя пользователя, био"_q,
+			M3AccentKind::Primary,
+			[=] {
+				controller->showSection(
+					Info::Stories::MakeMyProfile(session->user()));
+			});
+	}
+	mainGroup->addGroupRow(
+		st::menuIconChatBubble,
+		tr::lng_settings_section_chat_settings(tr::now),
+		u"Темы, обои, стикеры, эмодзи, пузыри сообщений"_q,
+		M3AccentKind::Primary,
+		[=] { showOther(ChatId()); });
+	mainGroup->addGroupRow(
+		st::menuIconLock,
+		tr::lng_settings_section_privacy(tr::now),
+		u"Код-пароль, двухэтапная аутентификация, черный список"_q,
+		M3AccentKind::Primary,
+		[=] { showOther(PrivacySecurityId()); });
+	mainGroup->addGroupRow(
+		st::menuIconNotifications,
+		tr::lng_settings_section_notify(tr::now),
+		u"Личные сообщения, группы, каналы, звуки"_q,
+		M3AccentKind::Primary,
+		[=] { showOther(NotificationsId()); });
+	mainGroup->addGroupRow(
+		st::menuIconStorage,
+		tr::lng_settings_advanced(tr::now),
+		u"Данные и память, прокси и эксперименты"_q,
+		M3AccentKind::Primary,
+		[=] { showOther(AdvancedId()); });
+	mainGroup->addGroupRow(
+		st::menuIconShowInFolder,
+		tr::lng_settings_section_filters(tr::now),
+		u"Вкладки, фильтры и сортировка диалогов"_q,
+		M3AccentKind::Primary,
+		[=] {
+			session->data().chatsFilters().requestSuggested();
+			showOther(FoldersId());
+		});
+	mainGroup->addGroupRow(
+		st::menuIconDevices,
+		tr::lng_settings_section_devices(tr::now),
+		u"Активные сеансы и звонки"_q,
+		M3AccentKind::Primary,
+		[=] { showOther(CallsId()); });
+	mainGroup->addGroupRow(
+		st::menuIconPowerUsage,
+		tr::lng_settings_power_menu(tr::now),
+		u"Энергосбережение и анимации"_q,
+		M3AccentKind::Primary,
+		[=] {
+			controller->show(Box(PowerSavingBox, PowerSaving::Flags()));
+		});
+
+	const auto langRow = mainGroup->addGroupRow(
+		st::menuIconTranslate,
+		tr::lng_settings_language(tr::now),
+		u"Язык интерфейса"_q,
+		M3AccentKind::Primary,
+		[=] {
+			static auto Guard = base::binary_guard();
+			Guard = LanguageBox::Show(controller);
+		});
+	langRow->setRightLabel(Lang::GetInstance().nativeName());
+	(rpl::single(Lang::GetInstance().id())
+		| rpl::then(Lang::GetInstance().idChanges())
+		| rpl::map([] { return Lang::GetInstance().nativeName(); })
+		) | rpl::on_next([langRow](QString name) {
+			langRow->setRightLabel(name);
+		}, langRow->lifetime());
+	mainGroup->finishGroup();
+
+	if (HasInterfaceScale()) {
+		addSkip(4);
+		SetupInterfaceScale(&controller->window(), content, false);
+	}
+
+	if (session->premiumPossible()) {
+		const auto premiumGroup = content->add(
+			object_ptr<M3GroupCard>(content, u"Premium"_q),
+			margin(6, 4));
+		premiumGroup->addGroupRow(
+			st::menuIconPremium,
+			tr::lng_premium_summary_title(tr::now),
+			u"Эксклюзивные функции и повышенные лимиты"_q,
+			M3AccentKind::Primary,
+			[=] {
+				controller->setPremiumRef("settings");
+				showOther(PremiumId());
+			});
+
+		session->credits().load();
+		const auto creditsRow = premiumGroup->addGroupRow(
+			st::menuIconStar,
+			tr::lng_settings_credits(tr::now),
+			u"Баланс Telegram Stars"_q,
+			M3AccentKind::Tertiary,
+			[=] {
+				controller->setPremiumRef("settings");
+				showOther(CreditsId());
+			});
+		session->credits().balanceValue()
+			| rpl::map([](CreditsAmount c) {
+				return c
+					? Lang::FormatCreditsAmountToShort(c).string
+					: QString();
+			})
+			| rpl::on_next([creditsRow](QString value) {
+				creditsRow->setRightLabel(value);
+			}, creditsRow->lifetime());
+
+		session->credits().tonLoad();
+		const auto currencyWrap = premiumGroup->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				premiumGroup,
+				object_ptr<Ui::VerticalLayout>(premiumGroup)));
+		const auto currencyAccent = M3AccentFor(M3AccentKind::Primary);
+		const auto currencyRow = currencyWrap->entity()->add(
+			object_ptr<M3CardRow>(
+				currencyWrap->entity(),
+				st::menuIconTon,
+				tr::lng_settings_currency(tr::now),
+				u"Криптовалюта TON"_q,
+				currencyAccent.container,
+				currencyAccent.ink,
+				12));
+		currencyRow->setInGroup(true);
+		currencyRow->setClickedCallback([=] {
+			controller->setPremiumRef("settings");
+			showOther(CurrencyId());
+		});
+		session->credits().tonBalanceValue()
+			| rpl::map([](CreditsAmount c) {
+				return c
+					? Lang::FormatCreditsAmountToShort(c).string
+					: u""_q;
+			})
+			| rpl::on_next([currencyRow](QString value) {
+				currencyRow->setRightLabel(value);
+			}, currencyRow->lifetime());
+		currencyWrap->toggleOn(
+			session->credits().tonBalanceValue()
+				| rpl::map([](CreditsAmount c) { return !c.empty(); }));
+		currencyWrap->finishAnimating();
+
+		premiumGroup->addGroupRow(
+			st::menuIconShop,
+			tr::lng_business_title(tr::now),
+			u"Инструменты для бизнеса"_q,
+			M3AccentKind::Secondary,
+			[=] { showOther(BusinessId()); });
+
+		if (session->premiumCanBuy()) {
+			premiumGroup->addGroupRow(
+				st::menuIconGiftPremium,
+				tr::lng_settings_gift_premium(tr::now),
+				u"Отправить подарок другу"_q,
+				M3AccentKind::Tertiary,
+				[=] { Ui::ChooseStarGiftRecipient(controller); });
+		}
+		premiumGroup->finishGroup();
+	}
+
+	const auto helpGroup = content->add(
+		object_ptr<M3GroupCard>(content, u"Помощь"_q),
+		margin(6, 4));
+	helpGroup->addGroupRow(
+		st::menuIconFaq,
+		tr::lng_settings_faq(tr::now),
+		u"Частые вопросы и подсказки"_q,
+		M3AccentKind::Secondary,
+		[=] { OpenFaq(base::make_weak(controller)); });
+	helpGroup->addGroupRow(
+		st::menuIconEmojiObjects,
+		tr::lng_settings_features(tr::now),
+		u"Советы и возможности Telegram"_q,
+		M3AccentKind::Secondary,
+		[=] { OpenFeatures(base::make_weak(controller)); });
+	helpGroup->addGroupRow(
+		st::menuIconDiscussion,
+		tr::lng_settings_ask_question(tr::now),
+		u"Задать вопрос команде поддержки"_q,
+		M3AccentKind::Secondary,
+		[=] { OpenAskQuestionConfirm(controller); });
+	helpGroup->finishGroup();
+
+	addSkip(18);
+}
+
 void Main::showFinished() {
-	controller()->checkHighlightControl(u"profile-photo"_q, _userpic.data(), {
-		.margin = st::settingsPhotoHighlightMargin,
-		.shape = HighlightShape::Ellipse,
-	});
-	const auto emojiId = u"profile-photo/use-emoji"_q;
-	if (controller()->takeHighlightControlId(emojiId)) {
-		if (const auto popupMenu = _userpic->showChangePhotoMenu()) {
-			const auto menu = popupMenu->menu();
-			for (const auto &action : menu->actions()) {
-				const auto controlId = "highlight-control-id";
-				if (action->property(controlId).toString() == emojiId) {
-					if (const auto item = menu->itemForAction(action)) {
-						HighlightWidget(item);
+	if (const auto userpic = _userpic.data()) {
+		controller()->checkHighlightControl(u"profile-photo"_q, userpic, {
+			.margin = st::settingsPhotoHighlightMargin,
+			.shape = HighlightShape::Ellipse,
+		});
+		const auto emojiId = u"profile-photo/use-emoji"_q;
+		if (controller()->takeHighlightControlId(emojiId)) {
+			if (const auto popupMenu = userpic->showChangePhotoMenu()) {
+				const auto menu = popupMenu->menu();
+				for (const auto &action : menu->actions()) {
+					const auto controlId = "highlight-control-id";
+					if (action->property(controlId).toString() == emojiId) {
+						if (const auto item = menu->itemForAction(action)) {
+							HighlightWidget(item);
+						}
+						break;
 					}
-					break;
 				}
 			}
 		}

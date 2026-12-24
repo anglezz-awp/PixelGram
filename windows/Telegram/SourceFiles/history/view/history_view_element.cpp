@@ -1698,8 +1698,7 @@ not_null<PurchasedTag*> Element::enforcePurchasedTag() {
 int Element::AdditionalSpaceForSelectionCheckbox(
 		not_null<const Element*> view,
 		QRect countedGeometry) {
-	if (!view->hasOutLayout()
-		|| view->delegate()->elementChatMode() == ElementChatMode::Wide) {
+	if (!view->hasOutLayout()) {
 		return 0;
 	}
 	if (countedGeometry.isEmpty()) {
