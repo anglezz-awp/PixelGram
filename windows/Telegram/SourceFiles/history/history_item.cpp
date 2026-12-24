@@ -2459,6 +2459,12 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 	const auto editingMedia = isEditingMedia();
 	const auto updatingSavedLocalEdit = !edition.savePreviousMedia
 		&& editingMedia;
+	const auto oldTextForRevision = (!updatingSavedLocalEdit
+		&& PixelGram::CurrentConfig().saveMessageRevisions
+		&& isRegular()
+		&& edition.editDate != -1)
+		? originalText().text.trimmed()
+		: QString();
 	if (!editingMedia && edition.savePreviousMedia) {
 		savePreviousMedia();
 	}
@@ -2554,8 +2560,20 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 		setServiceText(std::move(serviceText));
 		addToSharedMediaIndex();
 	} else {
+		const auto newTextForRevision = updatedText.text.trimmed();
 		setText(std::move(updatedText));
 		addToSharedMediaIndex();
+		if (!oldTextForRevision.isEmpty() && oldTextForRevision != newTextForRevision) {
+			PixelGram::SpyArchiveEntry rev;
+			rev.peerId = _history->peer->id.value;
+			rev.msgId = id.bare;
+			rev.peerTitle = _history->peer->name();
+			rev.senderName = from() ? from()->name() : QString();
+			rev.kind = PixelGram::SpyEntryKind::Edited;
+			rev.text = u"Было: "_q + oldTextForRevision
+				+ (newTextForRevision.isEmpty() ? QString() : (u"\nСтало: "_q + newTextForRevision));
+			PixelGram::RecordEditedMessage(rev);
+		}
 	}
 	if (!edition.useSameReplies) {
 		if (!edition.replies.isNull) {
@@ -4941,6 +4959,9 @@ void HistoryItem::markDeletedByAntiDelete() {
 				preview = u"[Медиа]"_q;
 			}
 			entry.text = preview;
+			if (media() && media()->ttlSeconds() > 0) {
+				entry.kind = PixelGram::SpyEntryKind::Ttl;
+			}
 			PixelGram::RecordDeletedMessage(entry);
 		}
 		if (_mainView) {

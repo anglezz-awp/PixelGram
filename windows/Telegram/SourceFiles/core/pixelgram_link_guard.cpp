@@ -33,6 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
+#include <QtCore/QSaveFile>
+#include <QtCore/QSet>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QJsonArray>
@@ -42,6 +44,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QStringList>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtNetwork/QHostAddress>
+#include <QtNetwork/QHostInfo>
+#ifdef Q_OS_WIN
+#pragma comment(lib, "dnsapi.lib")
+#endif
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkRequest>
 #include <QtNetwork/QNetworkReply>
@@ -130,11 +137,18 @@ const auto kBaitWords = std::vector<QString>{
 
 const auto kDangerousExt = std::vector<QString>{
 	u".apk"_q, u".exe"_q, u".msi"_q, u".scr"_q, u".bat"_q,
-	u".cmd"_q, u".jar"_q, u".vbs"_q, u".apks"_q, u".xapk"_q
+	u".cmd"_q, u".jar"_q, u".vbs"_q, u".vbe"_q, u".jse"_q,
+	u".lnk"_q, u".ps1"_q, u".hta"_q, u".reg"_q, u".iso"_q,
+	u".img"_q, u".dll"_q, u".com"_q, u".pif"_q, u".wsf"_q,
+	u".chm"_q, u".cpl"_q, u".msc"_q, u".url"_q, u".scf"_q,
+	u".apks"_q, u".xapk"_q
 };
 
 const auto kDangerousSchemes = std::vector<QString>{
-	u"javascript"_q, u"data"_q, u"file"_q, u"intent"_q, u"content"_q, u"jar"_q
+	u"javascript"_q, u"vbscript"_q, u"data"_q, u"file"_q, u"intent"_q,
+	u"content"_q, u"jar"_q, u"ms-msdt"_q, u"search-ms"_q, u"smb"_q,
+	u"mhtml"_q, u"ms-officecmd"_q, u"shell"_q, u"android-app"_q,
+	u"ms-settings"_q, u"ms-windows-store"_q
 };
 
 const auto kTwoLevelTld = std::vector<QString>{
@@ -480,20 +494,153 @@ QString Registrable(const QString &host) {
 	return parts[parts.size() - 2] + '.' + parts.last();
 }
 
-bool IsPrivateIp(const QString &host) {
-	const auto parts = host.split('.');
-	if (parts.size() != 4) return false;
-	bool ok1 = false, ok2 = false;
-	const int first = parts[0].toInt(&ok1);
-	const int second = parts[1].toInt(&ok2);
-	if (!ok1 || !ok2) return false;
-
-	return (first == 10)
-		|| (first == 127)
-		|| (first == 192 && second == 168)
-		|| (first == 172 && second >= 16 && second <= 31)
-		|| (first == 169 && second == 254);
+bool IsPrivateAddress(const QHostAddress &addr) {
+	if (addr.isNull()) {
+		return true;
+	}
+	if (addr.protocol() == QAbstractSocket::IPv4Protocol) {
+		const quint32 ip = addr.toIPv4Address();
+		const quint32 b0 = (ip >> 24) & 0xFF;
+		const quint32 b1 = (ip >> 16) & 0xFF;
+		if (b0 == 0 || b0 == 10 || b0 == 127) return true;
+		if (b0 == 100 && b1 >= 64 && b1 <= 127) return true; // CGNAT
+		if (b0 == 169 && b1 == 254) return true; // link-local
+		if (b0 == 172 && b1 >= 16 && b1 <= 31) return true; // RFC1918
+		if (b0 == 192 && b1 == 168) return true; // RFC1918
+		if (b0 >= 224) return true; // multicast/reserved
+		return false;
+	}
+	if (addr.protocol() == QAbstractSocket::IPv6Protocol) {
+		const auto bytes = addr.toIPv6Address();
+		auto allZero = true;
+		for (int i = 0; i < 16; ++i) {
+			if (bytes[i] != 0) {
+				allZero = false;
+				break;
+			}
+		}
+		if (allZero) return true; // ::
+		if (addr.isLoopback() || addr.isLinkLocal() || addr.isMulticast()) {
+			return true;
+		}
+		if ((bytes[0] & 0xFE) == 0xFC) return true; // fc00::/7 ULA
+		// IPv4-mapped IPv6 ::ffff:a.b.c.d
+		auto isMapped = true;
+		for (int i = 0; i < 10; ++i) {
+			if (bytes[i] != 0) { isMapped = false; break; }
+		}
+		if (isMapped && bytes[10] == 0xFF && bytes[11] == 0xFF) {
+			const quint32 inner = (quint32(bytes[12]) << 24)
+				| (quint32(bytes[13]) << 16)
+				| (quint32(bytes[14]) << 8)
+				| quint32(bytes[15]);
+			return IsPrivateAddress(QHostAddress(inner));
+		}
+		return false;
+	}
+	return true;
 }
+
+bool TryParseObscuredIpv4(const QString &rawHost, QHostAddress &out) {
+	const auto h = rawHost.trimmed().toLower();
+	const auto parts = h.split('.');
+	if (parts.isEmpty() || parts.size() > 4) {
+		return false;
+	}
+	std::vector<quint64> vals;
+	vals.reserve(parts.size());
+	for (const auto &p : parts) {
+		if (p.isEmpty()) return false;
+		bool ok = false;
+		quint64 v = 0;
+		if (p.startsWith(u"0x"_q)) {
+			v = p.mid(2).toULongLong(&ok, 16);
+		} else if (p.size() > 1 && p.startsWith('0')) {
+			v = p.toULongLong(&ok, 8);
+		} else {
+			v = p.toULongLong(&ok, 10);
+		}
+		if (!ok) return false;
+		vals.push_back(v);
+	}
+	quint64 ip = 0;
+	if (vals.size() == 1) {
+		if (vals[0] > 0xFFFFFFFFULL) return false;
+		ip = vals[0];
+	} else if (vals.size() == 2) {
+		if (vals[0] > 0xFF || vals[1] > 0xFFFFFFULL) return false;
+		ip = (vals[0] << 24) | vals[1];
+	} else if (vals.size() == 3) {
+		if (vals[0] > 0xFF || vals[1] > 0xFF || vals[2] > 0xFFFFULL) return false;
+		ip = (vals[0] << 24) | (vals[1] << 16) | vals[2];
+	} else {
+		if (vals[0] > 0xFF || vals[1] > 0xFF || vals[2] > 0xFF || vals[3] > 0xFF) return false;
+		ip = (vals[0] << 24) | (vals[1] << 16) | (vals[2] << 8) | vals[3];
+	}
+	out = QHostAddress(quint32(ip));
+	return true;
+}
+
+bool IsPrivateIp(const QString &host) {
+	auto h = host.trimmed().toLower();
+	if (h.startsWith('[') && h.endsWith(']')) {
+		h = h.mid(1, h.size() - 2);
+	}
+	if (h.isEmpty()
+		|| h == u"localhost"_q
+		|| h.endsWith(u".localhost"_q)
+		|| h.endsWith(u".local"_q)
+		|| h.endsWith(u".internal"_q)) {
+		return true;
+	}
+	QHostAddress direct;
+	if (direct.setAddress(h)) {
+		return IsPrivateAddress(direct);
+	}
+	QHostAddress obscured;
+	if (TryParseObscuredIpv4(h, obscured)) {
+		return IsPrivateAddress(obscured);
+	}
+	return false;
+}
+
+bool IsSafeToOpenScheme(const QString &url) {
+	const auto parsed = QUrl(url);
+	if (!parsed.isValid() || parsed.isLocalFile()) {
+		return false;
+	}
+	const auto scheme = parsed.scheme().toLower();
+	for (const auto &bad : kDangerousSchemes) {
+		if (scheme == bad) {
+			return false;
+		}
+	}
+	return (scheme == u"http"_q
+		|| scheme == u"https"_q
+		|| scheme == u"tg"_q
+		|| scheme == u"mailto"_q);
+}
+
+QString StripInvisibleChars(const QString &input) {
+	QString out;
+	out.reserve(input.size());
+	for (const auto &ch : input) {
+		const auto u = ch.unicode();
+		if (u == 0x200B || u == 0x200C || u == 0x200D || u == 0x200E || u == 0x200F
+			|| (u >= 0x202A && u <= 0x202E)
+			|| (u >= 0x2066 && u <= 0x2069)
+			|| u == 0xFEFF) {
+			continue;
+		}
+		out.append(ch);
+	}
+	return out;
+}
+
+constexpr auto kMaxAgeCacheEntries = 500;
+constexpr auto kMaxManifestBytes = 1024 * 1024;
+constexpr auto kMaxDatabaseBytes = 32 * 1024 * 1024;
+constexpr auto kMaxWhitelistEntries = 500;
 
 QString PluralForm(int count, const QString &one, const QString &few, const QString &many) {
 	const int n = std::abs(count);
@@ -692,6 +839,15 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	const auto &cfg = CurrentConfig();
 	verdict.cleaned = CleanUrl(url, cfg.linkGuardAggressive, &verdict.removedParams);
 
+	const auto rawParsed = QUrl(url);
+	const auto rawScheme = rawParsed.scheme().toLower();
+	for (const auto &badScheme : kDangerousSchemes) {
+		if (!rawScheme.isEmpty() && rawScheme == badScheme) {
+			verdict.flags.push_back({ RiskLevel::High, u"Схема «%1» — это выполнение кода или открытие файла, а не сайт"_q.arg(rawScheme) });
+			return verdict;
+		}
+	}
+
 	QUrl qurl(url.contains(u"://"_q) ? url : (u"http://"_q + url));
 	const auto scheme = qurl.scheme().toLower();
 
@@ -752,16 +908,19 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		verdict.flags.push_back({ RiskLevel::Low, u"Домен записан в punycode и выглядит как «%1»"_q.arg(shownHost) });
 	}
 
-	// 3. Mixed scripts check (Cyrillic + Latin)
-	bool hasLatin = false;
-	bool hasCyrillic = false;
-	for (const auto &ch : host) {
-		const auto u = ch.unicode();
-		if ((u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z')) hasLatin = true;
-		else if (u >= 0x0400 && u <= 0x04FF) hasCyrillic = true;
-	}
-	if (hasLatin && hasCyrillic) {
-		verdict.flags.push_back({ RiskLevel::High, u"В имени домена смешаны кириллица и латиница — типичная маскировка фишинга"_q });
+	// 3. Mixed Unicode scripts check (Latin + Cyrillic / Greek / Armenian / etc.)
+	{
+		QSet<int> scripts;
+		for (const auto &ch : host) {
+			const auto s = ch.script();
+			if (s == QChar::Script_Common || s == QChar::Script_Inherited || s == QChar::Script_Unknown) {
+				continue;
+			}
+			scripts.insert(int(s));
+		}
+		if (scripts.contains(int(QChar::Script_Latin)) && scripts.size() > 1) {
+			verdict.flags.push_back({ RiskLevel::High, u"В имени домена смешаны разные алфавиты — типичная маскировка фишинга"_q });
+		}
 	}
 
 	// 4. Lookalike & Typo check against brands
@@ -823,8 +982,30 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	// 6. Anchor mismatch (e.g. [t.me/durov](https://evil.com))
 	if (!anchor.isEmpty()) {
-		static const auto kAnchorDomainRe = QRegularExpression(u"^(?:https?://)?([a-z0-9\\-._~\\x{0400}-\\x{04FF}]+\\.[a-z\\x{0400}-\\x{04FF}]{2,})"_q, QRegularExpression::CaseInsensitiveOption);
-		const auto match = kAnchorDomainRe.match(anchor.trimmed());
+		auto cleanedAnchor = StripInvisibleChars(anchor).trimmed();
+		const auto slashPos = cleanedAnchor.indexOf('/');
+		const auto protoPos = cleanedAnchor.indexOf(u"://"_q);
+		if (protoPos >= 0) {
+			cleanedAnchor = cleanedAnchor.mid(protoPos + 3);
+		}
+		// Strip path/query/fragment before host checks
+		const auto endHostPos = cleanedAnchor.indexOf(QRegularExpression(u"[/?#]"_q));
+		if (endHostPos >= 0) {
+			cleanedAnchor = cleanedAnchor.left(endHostPos);
+		}
+		// Strip userinfo@
+		const auto atPos = cleanedAnchor.lastIndexOf('@');
+		if (atPos >= 0) {
+			cleanedAnchor = cleanedAnchor.mid(atPos + 1);
+		}
+		// Strip :port
+		const auto colonPos = cleanedAnchor.lastIndexOf(':');
+		if (colonPos >= 0 && !cleanedAnchor.startsWith('[')) {
+			cleanedAnchor = cleanedAnchor.left(colonPos);
+		}
+		Q_UNUSED(slashPos);
+		static const auto kAnchorDomainRe = QRegularExpression(u"^([\\p{L}0-9\\-._~]+\\.[\\p{L}]{2,})$"_q, QRegularExpression::CaseInsensitiveOption | QRegularExpression::UseUnicodePropertiesOption);
+		const auto match = kAnchorDomainRe.match(cleanedAnchor);
 		if (match.hasMatch()) {
 			const auto anchorHost = Registrable(HostToUnicode(match.captured(1)));
 			const auto anchorAsciiReg = Registrable(HostToAscii(anchorHost));
@@ -838,9 +1019,10 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		}
 	}
 
-	// 7. IP Address
-	static const auto kIpRe = QRegularExpression(u"^\\d{1,3}(?:\\.\\d{1,3}){3}$"_q);
-	if (kIpRe.match(host).hasMatch()) {
+	// 7. IP Address (including obfuscated decimal/octal/hex/IPv6)
+	QHostAddress parsedIp;
+	const auto isIp = parsedIp.setAddress(host) || TryParseObscuredIpv4(host, parsedIp);
+	if (isIp || IsPrivateIp(host)) {
 		if (IsPrivateIp(host)) {
 			verdict.flags.push_back({ RiskLevel::Low, u"Адрес находится в локальной частной сети"_q });
 		} else {
@@ -937,6 +1119,8 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 namespace {
 
 constexpr auto kMaxShortUrlHops = 5;
+constexpr auto kNetworkTimeoutMs = 5000;
+constexpr auto kDbDownloadTimeoutMs = 15000;
 
 void FollowShortUrl(
 		const QString &target,
@@ -946,33 +1130,149 @@ void FollowShortUrl(
 		callback(target, hops);
 		return;
 	}
-	auto req = QNetworkRequest(QUrl(target));
-	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 (Windows NT 10.0; Win64; x64) PixelGram/LinkGuard"_q);
-
-	auto reply = GetNetworkManager()->head(req);
-	QObject::connect(reply, &QNetworkReply::finished, [reply, callback, hops, target] {
-		reply->deleteLater();
-		const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
-		QString next;
-		if (redirect.isValid()) {
-			next = redirect.toString();
-		} else if (reply->error() == QNetworkReply::NoError) {
-			const auto finalUrl = reply->url().toString();
-			if (!finalUrl.isEmpty() && finalUrl != target) {
-				next = finalUrl;
-			}
-		}
-		if (next.isEmpty() || next == target) {
+	const auto targetUrl = QUrl(target);
+	const auto scheme = targetUrl.scheme().toLower();
+	if (!targetUrl.isValid() || (scheme != u"http"_q && scheme != u"https"_q)) {
+		callback(target, hops);
+		return;
+	}
+	const auto host = targetUrl.host().toLower();
+	if (host.isEmpty() || IsPrivateIp(host)) {
+		callback(target, hops);
+		return;
+	}
+	QHostInfo::lookupHost(host, GetNetworkManager(), [target, targetUrl, hops, callback](const QHostInfo &info) {
+		if (info.error() != QHostInfo::NoError || info.addresses().isEmpty()) {
 			callback(target, hops);
 			return;
 		}
-		if (QUrl(next).scheme().compare(u"http"_q, Qt::CaseInsensitive) != 0
-			&& QUrl(next).scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0) {
-			callback(next, hops + 1);
+		for (const auto &addr : info.addresses()) {
+			if (IsPrivateAddress(addr)) {
+				callback(target, hops);
+				return;
+			}
+		}
+		auto req = QNetworkRequest(targetUrl);
+		req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+		req.setTransferTimeout(kNetworkTimeoutMs);
+		req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 (Windows NT 10.0; Win64; x64) PixelGram/LinkGuard"_q);
+
+		auto reply = GetNetworkManager()->head(req);
+		QObject::connect(reply, &QNetworkReply::finished, [reply, callback, hops, target, targetUrl] {
+			reply->deleteLater();
+			const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+			QString next;
+			if (redirect.isValid()) {
+				next = targetUrl.resolved(redirect).toString();
+			} else if (reply->error() == QNetworkReply::NoError) {
+				const auto finalUrl = reply->url().toString();
+				if (!finalUrl.isEmpty() && finalUrl != target) {
+					next = finalUrl;
+				}
+			}
+			if (next.isEmpty() || next == target) {
+				callback(target, hops);
+				return;
+			}
+			const auto nextUrl = QUrl(next);
+			const auto nextScheme = nextUrl.scheme().toLower();
+			if (nextScheme != u"http"_q && nextScheme != u"https"_q) {
+				callback(next, hops + 1);
+				return;
+			}
+			FollowShortUrl(next, hops + 1, callback);
+		});
+	});
+}
+
+void FetchRdapHttps(
+		const QUrl &url,
+		int hops,
+		const QString &domain,
+		Fn<void(std::optional<int> days)> callback) {
+	if (hops >= kMaxShortUrlHops || !url.isValid()) {
+		callback(std::nullopt);
+		return;
+	}
+	if (url.scheme().toLower() != u"https"_q) {
+		callback(std::nullopt);
+		return;
+	}
+	const auto port = url.port(443);
+	if (port != 443) {
+		callback(std::nullopt);
+		return;
+	}
+	const auto host = url.host().toLower();
+	if (host.isEmpty() || IsPrivateIp(host)) {
+		callback(std::nullopt);
+		return;
+	}
+	QHostInfo::lookupHost(host, GetNetworkManager(), [url, hops, domain, callback](const QHostInfo &info) {
+		if (info.error() != QHostInfo::NoError || info.addresses().isEmpty()) {
+			callback(std::nullopt);
 			return;
 		}
-		FollowShortUrl(next, hops + 1, callback);
+		for (const auto &addr : info.addresses()) {
+			if (IsPrivateAddress(addr)) {
+				callback(std::nullopt);
+				return;
+			}
+		}
+		auto req = QNetworkRequest(url);
+		req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+		req.setTransferTimeout(kNetworkTimeoutMs);
+		req.setHeader(QNetworkRequest::UserAgentHeader, u"PixelGram/LinkGuard 1.0"_q);
+		req.setRawHeader("Accept", "application/rdap+json");
+
+		auto reply = GetNetworkManager()->get(req);
+		auto totalBytes = std::make_shared<qint64>(0);
+		QObject::connect(reply, &QNetworkReply::readyRead, [reply, totalBytes] {
+			*totalBytes += reply->bytesAvailable();
+			if (*totalBytes > kMaxManifestBytes) {
+				reply->abort();
+			}
+		});
+		QObject::connect(reply, &QNetworkReply::finished, [reply, url, hops, domain, callback] {
+			reply->deleteLater();
+			const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+			if (redirect.isValid()) {
+				FetchRdapHttps(url.resolved(redirect), hops + 1, domain, callback);
+				return;
+			}
+			if (reply->error() != QNetworkReply::NoError) {
+				callback(std::nullopt);
+				return;
+			}
+			const auto body = reply->readAll();
+			if (body.size() > kMaxManifestBytes) {
+				callback(std::nullopt);
+				return;
+			}
+			const auto doc = QJsonDocument::fromJson(body);
+			if (!doc.isObject()) {
+				callback(std::nullopt);
+				return;
+			}
+			const auto events = doc.object()["events"].toArray();
+			for (const auto &evVal : events) {
+				const auto evObj = evVal.toObject();
+				if (evObj["eventAction"].toString().compare(u"registration"_q, Qt::CaseInsensitive) == 0) {
+					const auto dateStr = evObj["eventDate"].toString().left(10);
+					const auto born = QDate::fromString(dateStr, Qt::ISODate);
+					if (born.isValid()) {
+						const int days = int(born.daysTo(QDate::currentDate()));
+						if (g_ageCache.size() >= kMaxAgeCacheEntries) {
+							g_ageCache.clear();
+						}
+						g_ageCache[domain] = qMakePair(QDateTime::currentDateTime(), days);
+						callback(days);
+						return;
+					}
+				}
+			}
+			callback(std::nullopt);
+		});
 	});
 }
 
@@ -990,40 +1290,12 @@ void QueryDomainAge(const QString &domain, Fn<void(std::optional<int> days)> cal
 			return;
 		}
 	}
-
-	const auto reqUrl = u"https://rdap.org/domain/"_q + domain;
-	auto req = QNetworkRequest(QUrl(reqUrl));
-	req.setHeader(QNetworkRequest::UserAgentHeader, u"PixelGram/LinkGuard 1.0"_q);
-	req.setRawHeader("Accept", "application/rdap+json");
-
-	auto reply = GetNetworkManager()->get(req);
-	QObject::connect(reply, &QNetworkReply::finished, [reply, callback, domain] {
-		reply->deleteLater();
-		if (reply->error() != QNetworkReply::NoError) {
-			callback(std::nullopt);
-			return;
-		}
-		const auto doc = QJsonDocument::fromJson(reply->readAll());
-		if (!doc.isObject()) {
-			callback(std::nullopt);
-			return;
-		}
-		const auto events = doc.object()["events"].toArray();
-		for (const auto &evVal : events) {
-			const auto evObj = evVal.toObject();
-			if (evObj["eventAction"].toString().compare(u"registration"_q, Qt::CaseInsensitive) == 0) {
-				const auto dateStr = evObj["eventDate"].toString().left(10);
-				const auto born = QDate::fromString(dateStr, Qt::ISODate);
-				if (born.isValid()) {
-					const int days = int(born.daysTo(QDate::currentDate()));
-					g_ageCache[domain] = qMakePair(QDateTime::currentDateTime(), days);
-					callback(days);
-					return;
-				}
-			}
-		}
+	if (domain.isEmpty() || IsPrivateIp(domain)) {
 		callback(std::nullopt);
-	});
+		return;
+	}
+	const auto reqUrl = QUrl(u"https://rdap.org/domain/"_q + QString::fromLatin1(QUrl::toPercentEncoding(domain)));
+	FetchRdapHttps(reqUrl, 0, domain, std::move(callback));
 }
 
 // ------------------ M3 Breakdown Dialog ------------------
@@ -1122,8 +1394,15 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 		Ui::AddSkip(content, 8);
 
 		// Buttons: Open, Trust, Cancel
-		box->addButton(rpl::single(u"Открыть"_q), [=] {
+		const auto safeToOpen = IsSafeToOpenScheme(targetUrl);
+		box->addButton(rpl::single(safeToOpen ? u"Открыть"_q : u"Заблокировано"_q), [=] {
 			box->closeBox();
+			if (!IsSafeToOpenScheme(targetUrl)) {
+				if (controller) {
+					controller->showToast(u"Открытие опасной ссылки заблокировано"_q);
+				}
+				return;
+			}
 			g_bypassList[targetUrl] = crl::now();
 			g_bypassList[verdict.original] = crl::now();
 			if (!verdict.removedParams.empty()) {
@@ -1132,7 +1411,7 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 			File::OpenUrlWithOwnAutoLogin(targetUrl);
 		});
 
-		if (!host.isEmpty()) {
+		if (!host.isEmpty() && safeToOpen) {
 			box->addButton(rpl::single(u"Доверять"_q), [=] {
 				box->closeBox();
 				AddWhitelistDomain(host);
@@ -1166,7 +1445,8 @@ bool IsBypassed(const QString &url) {
 bool HandleUrlClick(
 		const QString &url,
 		const QVariant &context,
-		std::shared_ptr<Ui::Show> show) {
+		std::shared_ptr<Ui::Show> show,
+		const QString &anchor) {
 	const auto &cfg = CurrentConfig();
 	if (!cfg.linkGuardCheckEnabled) {
 		return false;
@@ -1183,7 +1463,7 @@ bool HandleUrlClick(
 		? Core::App().activePrimaryWindow()->sessionController()
 		: nullptr;
 
-	auto verdict = Analyze(url);
+	auto verdict = Analyze(url, anchor);
 
 	const bool isSuspiciousOrDangerous = verdict.suspicious();
 	const bool modeAlways = (cfg.linkGuardShowMode == 1);
@@ -1380,9 +1660,12 @@ void CopyCleanUrls(
 // ------------------ Whitelist ------------------
 void AddWhitelistDomain(const QString &domain) {
 	const auto normalized = Registrable(domain.trimmed().toLower());
-	if (normalized.isEmpty()) return;
+	if (normalized.isEmpty() || normalized.size() > 253) return;
 
 	auto &cfg = ModifyConfig();
+	if (int(cfg.linkGuardWhitelist.size()) >= kMaxWhitelistEntries) {
+		return;
+	}
 	for (const auto &d : cfg.linkGuardWhitelist) {
 		if (d == normalized) return;
 	}
@@ -1441,17 +1724,31 @@ void RefreshDatabase(bool manual, Fn<void(bool success, int entries)> callback) 
 
 	const auto manifestUrl = QString(kDbBaseUrl) + kDbManifestName;
 	auto req = QNetworkRequest(QUrl(manifestUrl));
+	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+	req.setTransferTimeout(kDbDownloadTimeoutMs);
 	req.setHeader(QNetworkRequest::UserAgentHeader, u"PixelGram/LinkGuard 1.0"_q);
 
 	auto reply = GetNetworkManager()->get(req);
+	auto manifestBytes = std::make_shared<qint64>(0);
+	QObject::connect(reply, &QNetworkReply::readyRead, [reply, manifestBytes] {
+		*manifestBytes += reply->bytesAvailable();
+		if (*manifestBytes > kMaxManifestBytes) {
+			reply->abort();
+		}
+	});
 	QObject::connect(reply, &QNetworkReply::finished, [reply, manual, callback] {
 		reply->deleteLater();
-		if (reply->error() != QNetworkReply::NoError) {
+		if (reply->error() != QNetworkReply::NoError
+			|| reply->url().scheme().toLower() != u"https"_q) {
 			if (callback) callback(false, 0);
 			return;
 		}
-
-		const auto doc = QJsonDocument::fromJson(reply->readAll());
+		const auto manifestBody = reply->readAll();
+		if (manifestBody.size() > kMaxManifestBytes) {
+			if (callback) callback(false, 0);
+			return;
+		}
+		const auto doc = QJsonDocument::fromJson(manifestBody);
 		if (!doc.isObject()) {
 			if (callback) callback(false, 0);
 			return;
@@ -1470,17 +1767,31 @@ void RefreshDatabase(bool manual, Fn<void(bool success, int entries)> callback) 
 		// Download full.lgdb
 		const auto dbUrl = QString(kDbBaseUrl) + kDbName;
 		auto dbReq = QNetworkRequest(QUrl(dbUrl));
+		dbReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+		dbReq.setTransferTimeout(kDbDownloadTimeoutMs);
 		dbReq.setHeader(QNetworkRequest::UserAgentHeader, u"PixelGram/LinkGuard 1.0"_q);
 
 		auto dbReply = GetNetworkManager()->get(dbReq);
+		auto dbBytes = std::make_shared<qint64>(0);
+		QObject::connect(dbReply, &QNetworkReply::readyRead, [dbReply, dbBytes] {
+			*dbBytes += dbReply->bytesAvailable();
+			if (*dbBytes > kMaxDatabaseBytes) {
+				dbReply->abort();
+			}
+		});
 		QObject::connect(dbReply, &QNetworkReply::finished, [dbReply, builtStamp, callback] {
 			dbReply->deleteLater();
-			if (dbReply->error() != QNetworkReply::NoError) {
+			if (dbReply->error() != QNetworkReply::NoError
+				|| dbReply->url().scheme().toLower() != u"https"_q) {
 				if (callback) callback(false, 0);
 				return;
 			}
 
 			const auto content = dbReply->readAll();
+			if (content.isEmpty() || content.size() > kMaxDatabaseBytes) {
+				if (callback) callback(false, 0);
+				return;
+			}
 			auto newDb = std::make_unique<DomainDatabase>(content);
 			if (!newDb->isValid()) {
 				if (callback) callback(false, 0);
@@ -1492,12 +1803,11 @@ void RefreshDatabase(bool manual, Fn<void(bool success, int entries)> callback) 
 
 			const auto path = DatabasePath();
 			QDir().mkpath(QFileInfo(path).absolutePath());
-			QFile f(path + u".part"_q);
+			QSaveFile f(path);
 			if (f.open(QIODevice::WriteOnly)) {
-				f.write(content);
-				f.close();
-				QFile::remove(path);
-				QFile::rename(path + u".part"_q, path);
+				if (f.write(content) == content.size()) {
+					f.commit();
+				}
 			}
 
 			auto &cfg = ModifyConfig();

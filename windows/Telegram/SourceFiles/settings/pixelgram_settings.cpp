@@ -42,12 +42,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QDateTime>
 #include <QtCore/QFile>
 #include <QtCore/QSaveFile>
+#include <QtCore/QTimer>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
+#include <QtNetwork/QHostAddress>
 #include <QtGui/QPainterPath>
 #include <QtGui/QLinearGradient>
 #include <QtGui/QMouseEvent>
+#include <algorithm>
+#include <cstring>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <dpapi.h>
+#endif
 
 namespace PixelGram {
 namespace {
@@ -65,10 +75,79 @@ QString SpyArchiveFilePath() {
 
 std::vector<SpyArchiveEntry> gSpyArchive;
 bool gSpyArchiveLoaded = false;
+bool gSpyArchiveDecryptFailed = false;
+bool gSpySaveScheduled = false;
 
 constexpr auto kMaxSpyArchiveEntries = 500;
+constexpr auto kMaxConfigImportBytes = 2 * 1024 * 1024;
+constexpr auto kMaxSpyImportBytes = 4 * 1024 * 1024;
+constexpr auto kMaxSpyTextLen = 4000;
+constexpr auto kMaxSpyTitleLen = 256;
+constexpr auto kMaxWhitelistEntries = 500;
+constexpr char kSpyMagic[8] = { 'P', 'G', 'S', 'P', 'Y', '1', '\0', '\0' };
 
-void SaveSpyArchive() {
+QByteArray EncryptSpyArchiveBytes(const QByteArray &plain) {
+#ifdef Q_OS_WIN
+	DATA_BLOB inBlob{};
+	inBlob.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(plain.constData()));
+	inBlob.cbData = static_cast<DWORD>(plain.size());
+	DATA_BLOB outBlob{};
+	if (CryptProtectData(
+			&inBlob,
+			L"PixelGramSpyArchive",
+			nullptr,
+			nullptr,
+			nullptr,
+			CRYPTPROTECT_UI_FORBIDDEN,
+			&outBlob)) {
+		QByteArray result;
+		result.reserve(int(sizeof(kSpyMagic) + outBlob.cbData));
+		result.append(kSpyMagic, int(sizeof(kSpyMagic)));
+		result.append(reinterpret_cast<const char*>(outBlob.pbData), int(outBlob.cbData));
+		LocalFree(outBlob.pbData);
+		return result;
+	}
+	return QByteArray();
+#else
+	return plain;
+#endif
+}
+
+bool DecryptSpyArchiveBytes(const QByteArray &raw, QByteArray &outPlain) {
+#ifdef Q_OS_WIN
+	if (raw.size() <= int(sizeof(kSpyMagic))) {
+		return false;
+	}
+	const auto payload = raw.constData() + sizeof(kSpyMagic);
+	const auto payloadSize = raw.size() - int(sizeof(kSpyMagic));
+	DATA_BLOB inBlob{};
+	inBlob.pbData = reinterpret_cast<BYTE*>(const_cast<char*>(payload));
+	inBlob.cbData = static_cast<DWORD>(payloadSize);
+	DATA_BLOB outBlob{};
+	if (CryptUnprotectData(
+			&inBlob,
+			nullptr,
+			nullptr,
+			nullptr,
+			nullptr,
+			CRYPTPROTECT_UI_FORBIDDEN,
+			&outBlob)) {
+		outPlain = QByteArray(reinterpret_cast<const char*>(outBlob.pbData), int(outBlob.cbData));
+		LocalFree(outBlob.pbData);
+		return true;
+	}
+	return false;
+#else
+	outPlain = raw;
+	return true;
+#endif
+}
+
+void WriteSpyArchiveNow() {
+	gSpySaveScheduled = false;
+	if (gSpyArchiveDecryptFailed) {
+		return;
+	}
 	QJsonArray arr;
 	for (const auto &e : gSpyArchive) {
 		QJsonObject obj;
@@ -83,16 +162,36 @@ void SaveSpyArchive() {
 	}
 	QJsonObject root;
 	root["format"] = u"pixelgram-spy-backup"_q;
-	root["version"] = 1;
+	root["version"] = 2;
 	root["entries"] = arr;
 
+	const auto plain = QJsonDocument(root).toJson(QJsonDocument::Compact);
+	const auto data = EncryptSpyArchiveBytes(plain);
+	if (data.isEmpty()) {
+		return;
+	}
 	QSaveFile file(SpyArchiveFilePath());
 	if (file.open(QIODevice::WriteOnly)) {
-		const auto data = QJsonDocument(root).toJson(QJsonDocument::Indented);
 		if (file.write(data) == data.size()) {
 			file.commit();
 		}
 	}
+}
+
+void ScheduleSaveSpyArchive() {
+	if (gSpySaveScheduled || gSpyArchiveDecryptFailed) {
+		return;
+	}
+	gSpySaveScheduled = true;
+	QTimer::singleShot(500, [] {
+		if (gSpySaveScheduled && Core::Application::exists()) {
+			WriteSpyArchiveNow();
+		}
+	});
+}
+
+void SaveSpyArchive() {
+	WriteSpyArchiveNow();
 }
 
 void EnsureSpyArchiveLoaded() {
@@ -104,32 +203,66 @@ void EnsureSpyArchiveLoaded() {
 	if (!file.open(QIODevice::ReadOnly)) {
 		return;
 	}
-	const auto doc = QJsonDocument::fromJson(file.readAll());
+	if (file.size() > 16 * 1024 * 1024) {
+		file.close();
+		gSpyArchiveDecryptFailed = true;
+		return;
+	}
+	const auto raw = file.readAll();
 	file.close();
+	if (raw.isEmpty()) {
+		return;
+	}
+	QByteArray plain;
+	auto migratedFromPlaintext = false;
+	if (raw.size() >= int(sizeof(kSpyMagic))
+		&& std::memcmp(raw.constData(), kSpyMagic, sizeof(kSpyMagic)) == 0) {
+		if (!DecryptSpyArchiveBytes(raw, plain)) {
+			gSpyArchiveDecryptFailed = true;
+			return;
+		}
+	} else if (raw.trimmed().startsWith('{')) {
+		plain = raw;
+		migratedFromPlaintext = true;
+	} else {
+		gSpyArchiveDecryptFailed = true;
+		return;
+	}
+	const auto doc = QJsonDocument::fromJson(plain);
 	if (!doc.isObject()) {
 		return;
 	}
 	const auto arr = doc.object()["entries"].toArray();
 	gSpyArchive.clear();
-	gSpyArchive.reserve(arr.size());
+	gSpyArchive.reserve(std::min(int(arr.size()), kMaxSpyArchiveEntries));
 	for (const auto &val : arr) {
+		if (int(gSpyArchive.size()) >= kMaxSpyArchiveEntries) {
+			break;
+		}
 		const auto obj = val.toObject();
 		SpyArchiveEntry e;
 		e.peerId = obj["peerId"].toString().toULongLong();
 		e.msgId = static_cast<int64>(obj["msgId"].toDouble());
-		e.peerTitle = obj["peerTitle"].toString();
-		e.senderName = obj["senderName"].toString();
-		e.text = obj["text"].toString();
+		e.peerTitle = obj["peerTitle"].toString().left(kMaxSpyTitleLen);
+		e.senderName = obj["senderName"].toString().left(kMaxSpyTitleLen);
+		e.text = obj["text"].toString().left(kMaxSpyTextLen);
 		e.deletedAt = static_cast<int64>(obj["deletedAt"].toDouble());
 		e.kind = static_cast<SpyEntryKind>(std::clamp(obj["kind"].toInt(0), 0, 2));
 		if (!e.text.isEmpty() || !e.peerTitle.isEmpty()) {
 			auto dup = false;
 			for (const auto &cur : gSpyArchive) {
-				if (cur.peerId == e.peerId && cur.msgId == e.msgId && e.msgId != 0) {
+				if (cur.peerId == e.peerId
+					&& cur.msgId == e.msgId
+					&& cur.kind == e.kind
+					&& e.msgId != 0
+					&& cur.text == e.text) {
 					dup = true;
 					break;
 				}
-				if (!e.text.isEmpty() && cur.text == e.text && std::abs(cur.deletedAt - e.deletedAt) <= 5) {
+				if (cur.kind == e.kind
+					&& !e.text.isEmpty()
+					&& cur.text == e.text
+					&& std::abs(cur.deletedAt - e.deletedAt) <= 5) {
 					dup = true;
 					break;
 				}
@@ -140,6 +273,9 @@ void EnsureSpyArchiveLoaded() {
 		}
 	}
 	PruneSpyArchive();
+	if (migratedFromPlaintext) {
+		WriteSpyArchiveNow();
+	}
 }
 
 // ------------------ M3 Card Widget ------------------
@@ -509,7 +645,6 @@ void SaveConfig() {
 
 	root["m3SeedColor"] = static_cast<double>(cfg.m3SeedColor);
 	root["m3ColorSchemeVariant"] = M3VariantToString(cfg.m3ColorSchemeVariant);
-	root["m3SchemeVariant"] = cfg.m3ColorSchemeVariant;
 	root["m3ContrastLevel"] = cfg.m3ContrastLevel;
 	root["classicTelegramSettings"] = cfg.classicTelegramSettings;
 
@@ -517,6 +652,8 @@ void SaveConfig() {
 	root["wsProxyPort"] = cfg.wsProxyPort;
 	root["wsProxySecret"] = cfg.wsProxySecret;
 	root["wsProxyDisableTls"] = cfg.wsProxyDisableTls;
+	root["wsProxyCustomDomain"] = cfg.wsProxyCustomDomain;
+	root["wsProxyConnectTimeoutMs"] = cfg.wsProxyConnectTimeoutMs;
 
 	QSaveFile file(ConfigFilePath());
 	if (file.open(QIODevice::WriteOnly)) {
@@ -531,6 +668,77 @@ QString GenerateRandomSecret() {
 	auto bytes = std::array<uint8_t, 16>();
 	base::RandomFill(bytes.data(), bytes.size());
 	return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(bytes.data()), int(bytes.size())).toHex().toLower());
+}
+
+bool IsValidHexSecret(const QString &secret) {
+	if (secret.size() != 32) {
+		return false;
+	}
+	for (const auto &ch : secret) {
+		const auto c = ch.unicode();
+		const auto isHex = (c >= '0' && c <= '9')
+			|| (c >= 'a' && c <= 'f')
+			|| (c >= 'A' && c <= 'F');
+		if (!isHex) {
+			return false;
+		}
+	}
+	const auto lower = secret.toLower();
+	return (lower != u"00000000000000000000000000000000"_q)
+		&& (lower != u"00000000000000000000000000000001"_q);
+}
+
+bool IsValidWsProxyCustomDomain(const QString &raw) {
+	const auto domain = raw.trimmed().toLower();
+	if (domain.isEmpty()) {
+		return true;
+	}
+	if (domain.size() > 253) {
+		return false;
+	}
+	if (domain.contains('/') || domain.contains(':') || domain.contains('@')
+		|| domain.contains('?') || domain.contains('#') || domain.contains('\\')
+		|| domain.contains('[') || domain.contains(']')
+		|| domain.contains(u".."_q)
+		|| domain.startsWith('.') || domain.endsWith('.')
+		|| domain.startsWith('-') || domain.endsWith('-')) {
+		return false;
+	}
+	for (const auto &ch : domain) {
+		if (ch.isSpace()) {
+			return false;
+		}
+	}
+	if (domain == u"localhost"_q
+		|| domain.endsWith(u".localhost"_q)
+		|| domain.endsWith(u".local"_q)
+		|| domain.endsWith(u".internal"_q)) {
+		return false;
+	}
+	QHostAddress ip;
+	if (ip.setAddress(domain)) {
+		return false;
+	}
+	const auto labels = domain.split('.');
+	if (labels.size() < 2) {
+		return false;
+	}
+	static const QRegularExpression kLabelRx(u"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"_q);
+	static const QRegularExpression kNumericLabelRx(u"^(?:0x[0-9a-f]+|[0-9]+)$"_q);
+	static const QRegularExpression kTldRx(u"^[a-z]{2,63}$"_q);
+	auto allNumeric = true;
+	for (const auto &label : labels) {
+		if (label.isEmpty() || label.size() > 63 || !kLabelRx.match(label).hasMatch()) {
+			return false;
+		}
+		if (!kNumericLabelRx.match(label).hasMatch()) {
+			allNumeric = false;
+		}
+	}
+	if (allNumeric) {
+		return false;
+	}
+	return kTldRx.match(labels.back()).hasMatch();
 }
 
 QString M3VariantToString(int variant) {
@@ -718,7 +926,13 @@ void LoadConfig() {
 	if (root.contains("linkGuardWhitelist")) {
 		cfg.linkGuardWhitelist.clear();
 		for (const auto &val : root["linkGuardWhitelist"].toArray()) {
-			cfg.linkGuardWhitelist.push_back(val.toString());
+			if (int(cfg.linkGuardWhitelist.size()) >= kMaxWhitelistEntries) {
+				break;
+			}
+			const auto dom = val.toString().trimmed().toLower();
+			if (!dom.isEmpty() && dom.size() <= 253) {
+				cfg.linkGuardWhitelist.push_back(dom);
+			}
 		}
 	}
 	if (root.contains("linkGuardStatsCleaned")) cfg.linkGuardStatsCleaned = static_cast<int64>(root["linkGuardStatsCleaned"].toDouble());
@@ -738,23 +952,28 @@ void LoadConfig() {
 	} else if (root.contains("m3SchemeVariant")) {
 		cfg.m3ColorSchemeVariant = root["m3SchemeVariant"].toInt();
 	}
-	cfg.m3SchemeVariant = cfg.m3ColorSchemeVariant;
 	if (root.contains("m3ContrastLevel")) cfg.m3ContrastLevel = root["m3ContrastLevel"].toDouble();
 	if (root.contains("classicTelegramSettings")) cfg.classicTelegramSettings = root["classicTelegramSettings"].toBool();
 
 	if (root.contains("wsProxyEnabled")) cfg.wsProxyEnabled = root["wsProxyEnabled"].toBool();
 	if (root.contains("wsProxyDisableTls")) cfg.wsProxyDisableTls = root["wsProxyDisableTls"].toBool();
+	if (root.contains("wsProxyCustomDomain")) {
+		const auto dom = root["wsProxyCustomDomain"].toString().trimmed().toLower();
+		if (IsValidWsProxyCustomDomain(dom)) {
+			cfg.wsProxyCustomDomain = dom;
+		}
+	}
+	if (root.contains("wsProxyConnectTimeoutMs")) {
+		cfg.wsProxyConnectTimeoutMs = std::clamp(root["wsProxyConnectTimeoutMs"].toInt(6000), 2000, 30000);
+	}
 	if (root.contains("wsProxyPort")) {
 		const auto p = root["wsProxyPort"].toInt();
-		cfg.wsProxyPort = (p == 443 || p <= 0) ? 1443 : p;
+		cfg.wsProxyPort = (p == 443 || p <= 0 || p > 65535) ? 1443 : p;
 	}
 	if (root.contains("wsProxySecret")) {
 		cfg.wsProxySecret = root["wsProxySecret"].toString().trimmed().toLower();
 	}
-	const auto isBadSecret = (cfg.wsProxySecret.size() != 32)
-		|| (cfg.wsProxySecret == u"00000000000000000000000000000001"_q)
-		|| (cfg.wsProxySecret == u"00000000000000000000000000000000"_q);
-	if (isBadSecret) {
+	if (!IsValidHexSecret(cfg.wsProxySecret)) {
 		cfg.wsProxySecret = GenerateRandomSecret();
 		SaveConfig();
 	}
@@ -807,471 +1026,6 @@ bool MaybeShowStoryGhostAlert(
 	return true;
 }
 
-void ShowSettingsBox(Window::SessionController *controller) {
-	if (!controller) {
-		return;
-	}
-
-	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setWidth(460);
-		box->setTitle(rpl::single(QString::fromUtf8("Настройки PixelGram")));
-
-		// Pill segmented tabs at the top
-		const auto tabsBar = box->addRow(
-			object_ptr<M3SegmentedTabs>(
-				box,
-				std::vector<QString>{
-					QString::fromUtf8("Невидимка"),
-					QString::fromUtf8("Внешний вид"),
-					QString::fromUtf8("Чаты"),
-					QString::fromUtf8("Другое"),
-				}),
-			style::margins(0, 4, 0, 8));
-
-		// Single content container
-		const auto container = box->addRow(object_ptr<Ui::VerticalLayout>(box));
-
-		const auto addToggle = [=](
-				not_null<Ui::VerticalLayout*> parent,
-				const QString &text,
-				const QString &subtext,
-				bool initial,
-				Fn<void(bool)> onChange) {
-			const auto wrap = parent->add(
-				object_ptr<Ui::VerticalLayout>(parent),
-				style::margins(14, 6, 14, 6));
-
-			const auto checkbox = wrap->add(object_ptr<Ui::Checkbox>(
-				wrap,
-				text,
-				initial,
-				st::defaultBoxCheckbox));
-
-			if (!subtext.isEmpty()) {
-				const auto label = wrap->add(
-					object_ptr<Ui::FlatLabel>(wrap, rpl::single(subtext), st::boxDividerLabel),
-					style::margins(32, 2, 14, 2));
-				label->setAttribute(Qt::WA_TransparentForMouseEvents);
-			}
-
-			checkbox->checkedChanges() | rpl::on_next([=](bool checked) {
-				onChange(checked);
-				SaveConfig();
-			}, box->lifetime());
-
-			return checkbox;
-		};
-
-		const auto buildTab = [=](int tabIndex) {
-			container->clear();
-
-			if (tabIndex == 0) {
-				// ------------------ TAB 0: GHOST MODE ------------------
-				const auto card1 = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 4, 16, 4));
-
-				card1->add(object_ptr<Ui::FlatLabel>(
-					card1,
-					rpl::single(QString::fromUtf8("Режим невидимки")),
-					st::boxTitle),
-					style::margins(14, 10, 14, 4));
-
-				addToggle(
-					card1,
-					QString::fromUtf8("Режим невидимки (Master)"),
-					QString::fromUtf8("Включает или выключает все функции невидимки сразу."),
-					CurrentConfig().ghostMode,
-					[=](bool checked) {
-						CurrentConfig().setMasterGhostMode(checked);
-					});
-
-				addToggle(
-					card1,
-					QString::fromUtf8("Не читать входящие сообщения"),
-					QString::fromUtf8("Собеседник не увидит вторую галочку прочтения."),
-					CurrentConfig().dontReadMessages,
-					[](bool c) { CurrentConfig().dontReadMessages = c; });
-
-				addToggle(
-					card1,
-					QString::fromUtf8("Не читать истории (Stories)"),
-					QString::fromUtf8("Ваш просмотр не отобразится в списке зрителей."),
-					CurrentConfig().dontReadStories,
-					[](bool c) { CurrentConfig().dontReadStories = c; });
-
-				addToggle(
-					card1,
-					QString::fromUtf8("Предупреждение перед просмотром истории"),
-					QString::fromUtf8("Спросить подтверждение, если невидимка историй выключена."),
-					CurrentConfig().storyGhostAlert,
-					[](bool c) { CurrentConfig().storyGhostAlert = c; });
-
-				const auto card2 = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 8, 16, 4));
-
-				card2->add(object_ptr<Ui::FlatLabel>(
-					card2,
-					rpl::single(QString::fromUtf8("Статус и присутствие")),
-					st::boxTitle),
-					style::margins(14, 10, 14, 4));
-
-				addToggle(
-					card2,
-					QString::fromUtf8("Скрывать статус 'Печатает...'"),
-					QString::fromUtf8("Не отправлять события набора текста и записи голосовых."),
-					CurrentConfig().dontSendTyping,
-					[](bool c) { CurrentConfig().dontSendTyping = CurrentConfig().hideTyping = c; });
-
-				addToggle(
-					card2,
-					QString::fromUtf8("Не отправлять статус 'В сети'"),
-					QString::fromUtf8("Ваш онлайн-статус не обновляется при открытии клиента."),
-					CurrentConfig().dontSendOnline,
-					[](bool c) { CurrentConfig().dontSendOnline = c; });
-
-				addToggle(
-					card2,
-					QString::fromUtf8("Скрывать 'В сети' сразу после отправки"),
-					QString::fromUtf8("Автоматически сбрасывать статус в оффлайн после сообщения."),
-					CurrentConfig().goOfflineAutomatically,
-					[](bool c) { CurrentConfig().goOfflineAutomatically = c; });
-
-			} else if (tabIndex == 1) {
-				// ------------------ TAB 1: APPEARANCE ------------------
-				const auto cardShapes = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 4, 16, 4));
-
-				const auto avatarPreview = cardShapes->add(object_ptr<AvatarPreviewWidget>(cardShapes));
-
-				cardShapes->add(object_ptr<Ui::FlatLabel>(
-					cardShapes,
-					rpl::single(QString::fromUtf8("Форма аватарок")),
-					st::boxDividerLabel),
-					style::margins(14, 6, 14, 4));
-
-				const auto shapeGroup = std::make_shared<Ui::RadioenumGroup<AvatarShape>>(CurrentConfig().avatarShape);
-				const auto addRadio = [&](AvatarShape val, const QString &label) {
-					cardShapes->add(
-						object_ptr<Ui::Radioenum<AvatarShape>>(cardShapes, shapeGroup, val, label, st::defaultBoxCheckbox),
-						style::margins(14, 4, 14, 4));
-				};
-				addRadio(AvatarShape::Circle, QString::fromUtf8("Круг (Circle)"));
-				addRadio(AvatarShape::Squircle, QString::fromUtf8("Сквиркл (Squircle)"));
-				addRadio(AvatarShape::Cookie, QString::fromUtf8("Печенька (Cookie M3)"));
-				addRadio(AvatarShape::Sunflower, QString::fromUtf8("Цветок (Sunflower M3)"));
-				addRadio(AvatarShape::Clover, QString::fromUtf8("Клевер (Clover M3)"));
-				addRadio(AvatarShape::Hexagon, QString::fromUtf8("Шестиугольник (Hexagon M3)"));
-				addRadio(AvatarShape::Custom, QString::fromUtf8("Свой радиус (Кастом)"));
-
-				cardShapes->add(object_ptr<Ui::FlatLabel>(
-					cardShapes,
-					rpl::single(QString::fromUtf8("Радиус углов (только для своего радиуса)")),
-					st::boxDividerLabel),
-					style::margins(14, 8, 14, 4));
-
-				const auto radiusSlider = cardShapes->add(
-					object_ptr<Ui::SettingsSlider>(cardShapes, st::settingsSlider),
-					style::margins(14, 4, 14, 4));
-				radiusSlider->addSection("10%");
-				radiusSlider->addSection("20%");
-				radiusSlider->addSection("30%");
-				radiusSlider->addSection("40%");
-				radiusSlider->addSection("50%");
-				const auto initialRadiusIndex = std::clamp((CurrentConfig().avatarCornerRadius - 10) / 10, 0, 4);
-				radiusSlider->setActiveSectionFast(initialRadiusIndex);
-
-				const auto singleCornerCheckbox = cardShapes->add(object_ptr<Ui::Checkbox>(
-					cardShapes,
-					QString::fromUtf8("Скруглять только один угол"),
-					CurrentConfig().singleCornerRadius,
-					st::defaultBoxCheckbox),
-					style::margins(14, 6, 14, 10));
-
-				const auto updateShapeControlsState = [=] {
-					const auto isCustom = (CurrentConfig().avatarShape == AvatarShape::Custom);
-					radiusSlider->setDisabled(!isCustom);
-					singleCornerCheckbox->setDisabled(!isCustom);
-				};
-				updateShapeControlsState();
-
-				shapeGroup->setChangedCallback([=](AvatarShape val) {
-					CurrentConfig().avatarShape = val;
-					SaveConfig();
-					updateShapeControlsState();
-					avatarPreview->update();
-					IncrementAvatarShapeVersion();
-				});
-
-				radiusSlider->sectionActivated() | rpl::on_next([=](int section) {
-					CurrentConfig().avatarCornerRadius = (section + 1) * 10;
-					SaveConfig();
-					avatarPreview->update();
-					IncrementAvatarShapeVersion();
-				}, box->lifetime());
-
-				singleCornerCheckbox->checkedChanges() | rpl::on_next([=](bool checked) {
-					CurrentConfig().singleCornerRadius = checked;
-					SaveConfig();
-					avatarPreview->update();
-					IncrementAvatarShapeVersion();
-				}, box->lifetime());
-
-				// Card 2: Interface & Fonts
-				const auto cardUi = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 8, 16, 4));
-
-				cardUi->add(object_ptr<Ui::FlatLabel>(
-					cardUi,
-					rpl::single(QString::fromUtf8("Интерфейс и шрифты")),
-					st::boxTitle),
-					style::margins(14, 10, 14, 4));
-
-				addToggle(
-					cardUi,
-					QString::fromUtf8("Отключить кастомные фоны"),
-					QString::fromUtf8("Использовать стандартный фон текущей темы Material You."),
-					CurrentConfig().disableCustomBackgrounds,
-					[](bool c) { CurrentConfig().disableCustomBackgrounds = c; });
-
-				addToggle(
-					cardUi,
-					QString::fromUtf8("Скрыть эмодзи-статусы Premium"),
-					QString::fromUtf8("Не отображать эмодзи-статусы рядом с именами пользователей."),
-					CurrentConfig().hidePremiumStatuses,
-					[](bool c) { CurrentConfig().hidePremiumStatuses = c; });
-
-				addToggle(
-					cardUi,
-					QString::fromUtf8("Моноширинный шрифт"),
-					QString::fromUtf8("Применять Consolas для кода и блоков pre/code."),
-					!CurrentConfig().monospaceFont.isEmpty(),
-					[](bool c) {
-						CurrentConfig().monospaceFont = c ? "Consolas" : "";
-						style::SetCustomMonospaceFont(CurrentConfig().monospaceFont);
-					});
-
-
-
-				addToggle(
-					cardUi,
-					QString::fromUtf8("Скрыть вкладку 'Все чаты'"),
-					QString::fromUtf8("Убрать первую вкладку всех диалогов, оставив только папки."),
-					CurrentConfig().hideAllChatsTab,
-					[](bool c) {
-						CurrentConfig().hideAllChatsTab = c;
-						SaveConfig();
-						if (const auto session = Core::App().domain().active().maybeSession()) {
-							session->data().chatsFilters().notifyChanged();
-						}
-					});
-
-				// Card 3: Tray
-				const auto cardTray = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 8, 16, 4));
-
-				cardTray->add(object_ptr<Ui::FlatLabel>(
-					cardTray,
-					rpl::single(QString::fromUtf8("Меню в трее")),
-					st::boxTitle),
-					style::margins(14, 10, 14, 4));
-
-				addToggle(
-					cardTray,
-					QString::fromUtf8("Переключатель Невидимки в трее"),
-					"",
-					CurrentConfig().trayGhostMode,
-					[](bool c) {
-						CurrentConfig().trayGhostMode = c;
-						SaveConfig();
-						Core::App().settings().setTrayIconMonochrome(c);
-						Core::App().saveSettingsDelayed();
-					});
-
-				addToggle(
-					cardTray,
-					QString::fromUtf8("Режим стримера в трее"),
-					QString::fromUtf8("Блюрит номера, юзернеймы и текст сообщений."),
-					CurrentConfig().trayStreamerMode,
-					[](bool c) { CurrentConfig().trayStreamerMode = c; });
-
-			} else if (tabIndex == 2) {
-				// ------------------ TAB 2: CHATS ------------------
-				const auto cardBubble = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 4, 16, 4));
-
-				const auto bubblePreview = cardBubble->add(object_ptr<BubblePreviewWidget>(cardBubble));
-
-				cardBubble->add(object_ptr<Ui::FlatLabel>(
-					cardBubble,
-					rpl::single(QString::fromUtf8("Радиус пузырей сообщений")),
-					st::boxDividerLabel),
-					style::margins(14, 6, 14, 4));
-
-				const auto bubbleRadiusSlider = cardBubble->add(
-					object_ptr<Ui::SettingsSlider>(cardBubble, st::settingsSlider),
-					style::margins(14, 4, 14, 4));
-				bubbleRadiusSlider->addSection("8px");
-				bubbleRadiusSlider->addSection("12px");
-				bubbleRadiusSlider->addSection("16px");
-				bubbleRadiusSlider->addSection("20px");
-				bubbleRadiusSlider->addSection("24px");
-				const auto initialBubbleIndex = std::clamp((CurrentConfig().messageBubbleRadius - 8) / 4, 0, 4);
-				bubbleRadiusSlider->setActiveSectionFast(initialBubbleIndex);
-				bubbleRadiusSlider->sectionActivated() | rpl::on_next([=](int section) {
-					CurrentConfig().messageBubbleRadius = 8 + section * 4;
-					SaveConfig();
-					bubblePreview->update();
-				}, box->lifetime());
-
-				addToggle(
-					cardBubble,
-					QString::fromUtf8("Убрать хвостик сообщений"),
-					QString::fromUtf8("Делает пузыри сообщений идеально скруглёнными со всех сторон."),
-					CurrentConfig().removeMessageTail,
-					[=](bool c) {
-						CurrentConfig().removeMessageTail = c;
-						bubblePreview->update();
-					});
-
-				// Card 2: Wide & Display
-				const auto cardDisplay = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 8, 16, 4));
-
-				cardDisplay->add(object_ptr<Ui::FlatLabel>(
-					cardDisplay,
-					rpl::single(QString::fromUtf8("Ширина сообщений")),
-					st::boxDividerLabel),
-					style::margins(14, 10, 14, 4));
-
-
-
-				addToggle(
-					cardDisplay,
-					QString::fromUtf8("Полупрозрачность удалённых сообщений"),
-					QString::fromUtf8("Сообщения, сохранённые Anti-Delete, отображаются с прозрачностью ~65%."),
-					CurrentConfig().translucentDeletedMessages,
-					[](bool c) { CurrentConfig().translucentDeletedMessages = c; });
-
-				addToggle(
-					cardDisplay,
-					QString::fromUtf8("Скрыть боковую стрелку пересылки"),
-					QString::fromUtf8("Не отображать круглую кнопку быстрой пересылки справа от постов."),
-					CurrentConfig().hideSideShareButton,
-					[](bool c) { CurrentConfig().hideSideShareButton = c; });
-
-				addToggle(
-					cardDisplay,
-					QString::fromUtf8("Отключить цветные ответы"),
-					QString::fromUtf8("Использовать единый тональный цвет темы M3 вместо цвета автора."),
-					CurrentConfig().disableColorfulReplies,
-					[](bool c) { CurrentConfig().disableColorfulReplies = c; });
-
-				// Card 3: Context Menu
-				const auto cardMenu = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 8, 16, 4));
-
-				cardMenu->add(object_ptr<Ui::FlatLabel>(
-					cardMenu,
-					rpl::single(QString::fromUtf8("Контекстное меню сообщений")),
-					st::boxTitle),
-					style::margins(14, 10, 14, 4));
-
-				const auto addContextItemFilter = [&](const QString &title, ContextMenuDisplay &val) {
-					cardMenu->add(object_ptr<Ui::FlatLabel>(
-						cardMenu,
-						rpl::single(title),
-						st::boxDividerLabel),
-						style::margins(14, 6, 14, 2));
-					const auto slider = cardMenu->add(
-						object_ptr<Ui::SettingsSlider>(cardMenu, st::settingsSlider),
-						style::margins(14, 2, 14, 6));
-					slider->addSection(QString::fromUtf8("Всегда"));
-					slider->addSection(QString::fromUtf8("Shift / Ctrl"));
-					slider->addSection(QString::fromUtf8("Скрыто"));
-					slider->setActiveSectionFast(static_cast<int>(val));
-					slider->sectionActivated() | rpl::on_next([=, &val](int section) {
-						val = static_cast<ContextMenuDisplay>(section);
-						SaveConfig();
-					}, box->lifetime());
-				};
-
-				addContextItemFilter(QString::fromUtf8("Детали (Details)"), CurrentConfig().menuDetails);
-				addContextItemFilter(QString::fromUtf8("Сообщения автора"), CurrentConfig().menuUserMessages);
-				addContextItemFilter(QString::fromUtf8("Повторить (Repeat)"), CurrentConfig().menuRepeat);
-				addContextItemFilter(QString::fromUtf8("Скриншот (Shot)"), CurrentConfig().menuMessageShot);
-				addContextItemFilter(QString::fromUtf8("Скрыть локально"), CurrentConfig().menuHideLocally);
-
-			} else if (tabIndex == 3) {
-				// ------------------ TAB 3: OTHER ------------------
-				const auto cardOther = container->add(
-					object_ptr<CardWidget>(container),
-					style::margins(16, 4, 16, 4));
-
-				cardOther->add(object_ptr<Ui::FlatLabel>(
-					cardOther,
-					rpl::single(QString::fromUtf8("Дополнительные возможности")),
-					st::boxTitle),
-					style::margins(14, 10, 14, 4));
-
-				addToggle(
-					cardOther,
-					QString::fromUtf8("Локальный Telegram Premium"),
-					QString::fromUtf8("Разблокирует эмодзи-статусы и локальные возможности Premium."),
-					CurrentConfig().localPremium,
-					[](bool c) { CurrentConfig().localPremium = c; });
-
-				addToggle(
-					cardOther,
-					QString::fromUtf8("Отключить рекламу (Disable Ads)"),
-					QString::fromUtf8("Скрывает рекламные и спонсорские посты в каналах."),
-					CurrentConfig().disableAds,
-					[](bool c) { CurrentConfig().disableAds = c; });
-
-				addToggle(
-					cardOther,
-					QString::fromUtf8("Анти-удаление сообщений (Anti-Delete)"),
-					QString::fromUtf8("Сохраняет удалённые собеседником сообщения в чате."),
-					CurrentConfig().antiDelete,
-					[](bool c) { CurrentConfig().antiDelete = c; });
-
-				addToggle(
-					cardOther,
-					QString::fromUtf8("Обход защиты от копирования"),
-					QString::fromUtf8("Разрешает скриншоты, копирование и сохранение медиа."),
-					CurrentConfig().bypassProtection,
-					[](bool c) { CurrentConfig().bypassProtection = c; });
-
-				addToggle(
-					cardOther,
-					QString::fromUtf8("Блюр фона в медиа"),
-					QString::fromUtf8("Красивое размытие чата на заднем плане при просмотре фото/видео."),
-					CurrentConfig().blurMediaBackground,
-					[](bool c) { CurrentConfig().blurMediaBackground = c; });
-			}
-
-			container->resizeToWidth(460);
-			box->scrollToY(0);
-		};
-
-		tabsBar->setChangedCallback([=](int index) {
-			buildTab(index);
-		});
-
-		// Build initial tab (Ghost Mode)
-		buildTab(0);
-
-		box->addButton(tr::lng_close(), [=] { box->closeBox(); });
-	}));
-}
-
 bool AreDeletedMessagesHidden() {
 	return CurrentConfig().deletedMessagesHidden;
 }
@@ -1312,29 +1066,73 @@ void RecordDeletedMessage(const SpyArchiveEntry &entry) {
 		? entry.deletedAt
 		: QDateTime::currentSecsSinceEpoch();
 	auto text = entry.text;
-	if (text.size() > 1000) {
-		text = text.left(1000) + u"…"_q;
+	if (text.size() > kMaxSpyTextLen) {
+		text = text.left(kMaxSpyTextLen) + u"…"_q;
 	}
 	for (const auto &existing : gSpyArchive) {
 		if (existing.peerId == entry.peerId
 			&& existing.msgId == entry.msgId
+			&& existing.kind == entry.kind
 			&& existing.msgId != 0) {
 			return;
 		}
-		if (!text.isEmpty()
+		if (existing.kind == entry.kind
+			&& !text.isEmpty()
 			&& existing.text == text
 			&& std::abs(now - existing.deletedAt) <= 5) {
 			return;
 		}
 	}
 	auto copy = entry;
+	copy.peerTitle = copy.peerTitle.left(kMaxSpyTitleLen);
+	copy.senderName = copy.senderName.left(kMaxSpyTitleLen);
 	copy.deletedAt = now;
 	copy.text = std::move(text);
 	gSpyArchive.insert(gSpyArchive.begin(), std::move(copy));
 	if (int(gSpyArchive.size()) > kMaxSpyArchiveEntries) {
 		gSpyArchive.resize(kMaxSpyArchiveEntries);
 	}
-	SaveSpyArchive();
+	ScheduleSaveSpyArchive();
+}
+
+void RecordEditedMessage(const SpyArchiveEntry &entry) {
+	EnsureSpyArchiveLoaded();
+	const auto now = (entry.deletedAt > 0)
+		? entry.deletedAt
+		: QDateTime::currentSecsSinceEpoch();
+	auto text = entry.text;
+	if (text.size() > kMaxSpyTextLen) {
+		text = text.left(kMaxSpyTextLen) + u"…"_q;
+	}
+	if (text.isEmpty()) {
+		return;
+	}
+	for (const auto &existing : gSpyArchive) {
+		if (existing.kind == SpyEntryKind::Edited
+			&& existing.peerId == entry.peerId
+			&& existing.msgId == entry.msgId
+			&& existing.msgId != 0
+			&& existing.text == text) {
+			return;
+		}
+	}
+	auto copy = entry;
+	copy.kind = SpyEntryKind::Edited;
+	copy.peerTitle = copy.peerTitle.left(kMaxSpyTitleLen);
+	copy.senderName = copy.senderName.left(kMaxSpyTitleLen);
+	copy.deletedAt = now;
+	copy.text = std::move(text);
+	gSpyArchive.insert(gSpyArchive.begin(), std::move(copy));
+	if (int(gSpyArchive.size()) > kMaxSpyArchiveEntries) {
+		gSpyArchive.resize(kMaxSpyArchiveEntries);
+	}
+	ScheduleSaveSpyArchive();
+}
+
+void FlushSpyArchive() {
+	if (gSpySaveScheduled) {
+		WriteSpyArchiveNow();
+	}
 }
 
 std::vector<SpyArchiveEntry> GetSpyArchiveEntries() {
@@ -1406,27 +1204,39 @@ QString ExportSpyArchiveJson() {
 
 int ImportSpyArchiveJson(const QString &json) {
 	EnsureSpyArchiveLoaded();
-	const auto doc = QJsonDocument::fromJson(json.toUtf8());
+	const auto bytes = json.toUtf8();
+	if (bytes.size() > kMaxSpyImportBytes) {
+		return -1;
+	}
+	const auto doc = QJsonDocument::fromJson(bytes);
 	if (!doc.isObject()) {
 		return -1;
 	}
 	const auto arr = doc.object()["entries"].toArray();
 	auto added = 0;
 	for (const auto &val : arr) {
+		if (int(gSpyArchive.size()) >= kMaxSpyArchiveEntries) {
+			break;
+		}
 		const auto obj = val.toObject();
 		SpyArchiveEntry e;
 		e.peerId = obj["peerId"].toString().toULongLong();
 		e.msgId = static_cast<int64>(obj["msgId"].toDouble());
-		e.peerTitle = obj["peerTitle"].toString();
-		e.senderName = obj["senderName"].toString();
-		e.text = obj["text"].toString();
+		e.peerTitle = obj["peerTitle"].toString().left(kMaxSpyTitleLen);
+		e.senderName = obj["senderName"].toString().left(kMaxSpyTitleLen);
+		e.text = obj["text"].toString().left(kMaxSpyTextLen);
 		e.deletedAt = static_cast<int64>(obj["deletedAt"].toDouble());
+		e.kind = static_cast<SpyEntryKind>(std::clamp(obj["kind"].toInt(0), 0, 2));
 		if (e.text.isEmpty() && e.peerTitle.isEmpty()) {
 			continue;
 		}
 		auto exists = false;
 		for (const auto &cur : gSpyArchive) {
-			if (e.msgId != 0 && cur.peerId == e.peerId && cur.msgId == e.msgId) {
+			if (e.msgId != 0
+				&& cur.peerId == e.peerId
+				&& cur.msgId == e.msgId
+				&& cur.kind == e.kind
+				&& cur.text == e.text) {
 				exists = true;
 				break;
 			}
@@ -1454,22 +1264,90 @@ QString ExportConfigJson() {
 	return QString();
 }
 
+QStringList DetectSecuritySensitiveConfigChanges(const QString &json) {
+	QStringList changes;
+	const auto bytes = json.toUtf8();
+	if (bytes.size() > kMaxConfigImportBytes) {
+		return changes;
+	}
+	const auto doc = QJsonDocument::fromJson(bytes);
+	if (!doc.isObject()) {
+		return changes;
+	}
+	const auto root = doc.object();
+	const auto &cfg = CurrentConfig();
+	if (root.contains("wsProxyDisableTls")
+		&& root["wsProxyDisableTls"].toBool() != cfg.wsProxyDisableTls) {
+		changes.append(u"Отключение TLS для WS-Proxy"_q);
+	}
+	if (root.contains("wsProxyCustomDomain")) {
+		const auto dom = root["wsProxyCustomDomain"].toString().trimmed().toLower();
+		if (dom != cfg.wsProxyCustomDomain) {
+			changes.append(u"Свой домен WS-Proxy"_q);
+		}
+	}
+	if (root.contains("wsProxyPort")) {
+		const auto p = root["wsProxyPort"].toInt();
+		const auto norm = (p == 443 || p <= 0 || p > 65535) ? 1443 : p;
+		if (norm != cfg.wsProxyPort) {
+			changes.append(u"Порт WS-Proxy"_q);
+		}
+	}
+	if (root.contains("linkGuardCheckEnabled")
+		&& root["linkGuardCheckEnabled"].toBool() != cfg.linkGuardCheckEnabled) {
+		changes.append(u"Проверка ссылок Link Guard"_q);
+	}
+	if (root.contains("linkGuardWhitelist")) {
+		std::vector<QString> nextWl;
+		for (const auto &v : root["linkGuardWhitelist"].toArray()) {
+			if (int(nextWl.size()) >= kMaxWhitelistEntries) break;
+			const auto d = v.toString().trimmed().toLower();
+			if (!d.isEmpty() && d.size() <= 253) nextWl.push_back(d);
+		}
+		if (nextWl != cfg.linkGuardWhitelist) {
+			changes.append(u"Исключения Link Guard (whitelist)"_q);
+		}
+	}
+	if (root.contains("bypassProtection")
+		&& root["bypassProtection"].toBool() != cfg.bypassProtection) {
+		changes.append(u"Обход запрета копирования"_q);
+	}
+	return changes;
+}
+
 bool ImportConfigJson(const QString &json) {
-	const auto doc = QJsonDocument::fromJson(json.toUtf8());
+	const auto bytes = json.toUtf8();
+	if (bytes.size() > kMaxConfigImportBytes) {
+		return false;
+	}
+	const auto doc = QJsonDocument::fromJson(bytes);
 	if (!doc.isObject()) {
 		return false;
+	}
+	const auto root = doc.object();
+	if (root.contains("wsProxyPort")) {
+		const auto p = root["wsProxyPort"].toInt();
+		if (p <= 0 || p > 65535) {
+			return false;
+		}
+	}
+	if (root.contains("wsProxyCustomDomain")) {
+		if (!IsValidWsProxyCustomDomain(root["wsProxyCustomDomain"].toString())) {
+			return false;
+		}
 	}
 	QSaveFile file(ConfigFilePath());
 	if (!file.open(QIODevice::WriteOnly)) {
 		return false;
 	}
-	const auto data = QJsonDocument(doc.object()).toJson(QJsonDocument::Indented);
+	const auto data = QJsonDocument(root).toJson(QJsonDocument::Indented);
 	if (file.write(data) != data.size() || !file.commit()) {
 		return false;
 	}
 	loaded = false;
 	globalConfig = Config();
 	LoadConfig();
+	SaveConfig();
 	return true;
 }
 

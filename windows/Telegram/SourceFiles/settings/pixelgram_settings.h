@@ -58,24 +58,24 @@ enum class M3Variant : int {
 
 struct Config {
 	// Base / Spy Mode
-	bool antiDelete = false;
+	bool antiDelete = true;
 	AntiDeleteMark antiDeleteMark = AntiDeleteMark::Text;
 	QString antiDeleteCustomMark = u"удалено"_q;
 	uint32 antiDeleteMarkColor = 0; // 0 = default theme error color
 	bool saveMessageRevisions = true;
 	int spyAutoCleanDays = 0; // 0 = Off
-	bool bypassProtection = false;
+	bool bypassProtection = true;
 	bool blurMediaBackground = true;
 	bool deletedMessagesHidden = false;
 
 	// Ghost Mode (Block 1 & 2)
-	bool ghostMode = true; // master toggle compatibility
-	bool dontReadMessages = true;
-	bool dontReadStories = true;
-	bool dontSendOnline = true;
-	bool dontSendTyping = true;
-	bool hideTyping = true; // compatibility
-	bool goOfflineAutomatically = true;
+	bool ghostMode = false; // master toggle compatibility
+	bool dontReadMessages = false;
+	bool dontReadStories = false;
+	bool dontSendOnline = false;
+	bool dontSendTyping = false;
+	bool hideTyping = false; // compatibility
+	bool goOfflineAutomatically = false;
 	bool storyGhostAlert = true;
 
 	// Other (Block 3)
@@ -161,7 +161,7 @@ struct Config {
 	bool confirmCalls = false;
 	bool timeWithSeconds = false;
 	bool alwaysSendHdPhotos = false;
-	bool showOnlineStatusInDialogs = false;
+	bool showOnlineStatusInDialogs = true;
 
 	// Link Guard
 	bool linkGuardCheckEnabled = true;
@@ -182,7 +182,6 @@ struct Config {
 	// Material 3 Seed
 	uint32 m3SeedColor = 0xFF917BBD;
 	int m3ColorSchemeVariant = 0;
-	int m3SchemeVariant = 0;
 	double m3ContrastLevel = 0.0;
 
 	// Settings Design
@@ -193,6 +192,8 @@ struct Config {
 	int wsProxyPort = 1443;
 	QString wsProxySecret;
 	bool wsProxyDisableTls = false;
+	QString wsProxyCustomDomain;
+	int wsProxyConnectTimeoutMs = 6000;
 
 	[[nodiscard]] int activeGhostCount() const {
 		return (dontReadMessages ? 1 : 0)
@@ -218,6 +219,8 @@ inline Config &ModifyConfig() { return CurrentConfig(); }
 void SaveConfig();
 void LoadConfig();
 [[nodiscard]] QString GenerateRandomSecret();
+[[nodiscard]] bool IsValidHexSecret(const QString &secret);
+[[nodiscard]] bool IsValidWsProxyCustomDomain(const QString &domain);
 [[nodiscard]] QString M3VariantToString(int variant);
 [[nodiscard]] int M3VariantFromString(const QString &str);
 [[nodiscard]] QString M3VariantTitle(int variant, bool isRu);
@@ -248,18 +251,19 @@ struct SpyArchiveEntry {
 };
 
 void RecordDeletedMessage(const SpyArchiveEntry &entry);
+void RecordEditedMessage(const SpyArchiveEntry &entry);
 [[nodiscard]] std::vector<SpyArchiveEntry> GetSpyArchiveEntries();
 [[nodiscard]] int GetSpyArchiveCount();
 void RemoveSpyArchiveEntry(uint64 peerId, int64 msgId, int64 deletedAt);
 void ClearSpyArchive();
 void PruneSpyArchive();
+void FlushSpyArchive();
 [[nodiscard]] QString ExportSpyArchiveJson();
 int ImportSpyArchiveJson(const QString &json);
 
 [[nodiscard]] QString ExportConfigJson();
+[[nodiscard]] QStringList DetectSecuritySensitiveConfigChanges(const QString &json);
 bool ImportConfigJson(const QString &json);
 void ResetConfigToDefaults();
-
-void ShowSettingsBox(Window::SessionController *controller);
 
 } // namespace PixelGram

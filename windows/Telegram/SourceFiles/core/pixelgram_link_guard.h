@@ -73,7 +73,8 @@ void CleanOutgoing(TextWithTags &textWithTags);
 bool HandleUrlClick(
 	const QString &url,
 	const QVariant &context,
-	std::shared_ptr<Ui::Show> show = nullptr);
+	std::shared_ptr<Ui::Show> show = nullptr,
+	const QString &anchor = QString());
 
 bool IsBypassed(const QString &url);
 

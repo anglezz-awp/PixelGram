@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "lang/lang_keys.h"
 #include "ui/boxes/confirm_box.h"
+#include "settings/pixelgram_settings.h"
 #include "calls/group/calls_group_call.h"
 #include "calls/group/calls_group_panel.h"
 #include "calls/calls_call.h"
@@ -214,6 +215,19 @@ void Instance::startOutgoingCall(
 			tr::now,
 			lt_user,
 			user->name())));
+		return;
+	}
+	if (!args.isConfirmed && PixelGram::CurrentConfig().confirmCalls) {
+		Ui::show(Ui::MakeConfirmBox({
+			.text = rpl::single(u"Позвонить %1?"_q.arg(user->name())),
+			.confirmed = crl::guard(this, [=](Fn<void()> close) {
+				close();
+				auto confirmedArgs = args;
+				confirmedArgs.isConfirmed = true;
+				startOutgoingCall(user, confirmedArgs);
+			}),
+			.confirmText = rpl::single(u"Позвонить"_q),
+		}));
 		return;
 	}
 	requestPermissionsOrFail(crl::guard(this, [=] {

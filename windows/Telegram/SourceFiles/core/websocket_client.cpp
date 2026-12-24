@@ -10,6 +10,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/random.h"
 
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QStringList>
+#include <algorithm>
+#include <array>
 
 namespace Core {
 namespace {
@@ -55,7 +58,18 @@ WebSocketClient::WebSocketClient(QObject *parent) : QObject(parent) {
 		&_socket,
 		qOverload<const QList<QSslError>&>(&QSslSocket::sslErrors),
 		this,
-		[=](const QList<QSslError> &) { _socket.ignoreSslErrors(); });
+		[=](const QList<QSslError> &errors) {
+			auto details = QStringList();
+			details.reserve(errors.size());
+			for (const auto &err : errors) {
+				details.append(err.errorString());
+			}
+			fail(u"TLS verification failed: "_q + details.join(u"; "_q));
+		});
+	_handshakeTimer.setSingleShot(true);
+	connect(&_handshakeTimer, &QTimer::timeout, this, [=] {
+		fail(u"WebSocket handshake timeout"_q);
+	});
 }
 
 WebSocketClient::~WebSocketClient() {
@@ -67,7 +81,8 @@ void WebSocketClient::connectTo(
 		int port,
 		const QString &requestTarget,
 		const QString &subprotocol,
-		bool secure) {
+		bool secure,
+		int handshakeTimeoutMs) {
 	if (_state != State::Idle) {
 		return;
 	}
@@ -78,9 +93,9 @@ void WebSocketClient::connectTo(
 	_secure = secure;
 	_state = State::Connecting;
 	_lastError = QString();
+	_handshakeTimer.start(std::clamp(handshakeTimeoutMs, 2000, 30000));
 	if (_secure) {
 		_socket.setPeerVerifyName(host);
-		_socket.ignoreSslErrors();
 		_socket.connectToHostEncrypted(host, quint16(port));
 	} else {
 		_socket.connectToHost(host, quint16(port));
@@ -130,10 +145,30 @@ bool WebSocketClient::readUpgradeResponse() {
 	const auto status = lines.isEmpty()
 		? QByteArray()
 		: lines.front().trimmed();
-	if (!status.contains(" 101")) {
+	if (!status.startsWith("HTTP/1.1 101") && !status.startsWith("HTTP/1.0 101")) {
 		fail(u"Upgrade rejected: "_q + QString::fromUtf8(status));
 		return false;
 	}
+	const auto expectedAccept = QCryptographicHash::hash(
+		_key + kAcceptGuid,
+		QCryptographicHash::Sha1).toBase64();
+	QByteArray actualAccept;
+	for (auto i = 1; i < lines.size(); ++i) {
+		const auto line = lines[i].trimmed();
+		const auto colon = line.indexOf(':');
+		if (colon <= 0) {
+			continue;
+		}
+		if (line.left(colon).trimmed().toLower() == "sec-websocket-accept") {
+			actualAccept = line.mid(colon + 1).trimmed();
+			break;
+		}
+	}
+	if (actualAccept.isEmpty() || actualAccept != expectedAccept) {
+		fail(u"Invalid Sec-WebSocket-Accept"_q);
+		return false;
+	}
+	_handshakeTimer.stop();
 	_incoming.remove(0, end + 4);
 	_state = State::Connected;
 	if (const auto handler = onConnected) {
@@ -144,7 +179,12 @@ bool WebSocketClient::readUpgradeResponse() {
 
 void WebSocketClient::onReadyRead() {
 	if (_state == State::WaitingUpgrade) {
-		_incoming.append(_socket.readAll());
+		const auto chunk = _socket.readAll();
+		if (chunk.size() > kMaxUpgradeResponse - _incoming.size()) {
+			fail(u"Upgrade response too large"_q);
+			return;
+		}
+		_incoming.append(chunk);
 		if (!readUpgradeResponse()) {
 			fail();
 			return;
@@ -152,7 +192,12 @@ void WebSocketClient::onReadyRead() {
 			return;
 		}
 	} else if (_state == State::Connected) {
-		_incoming.append(_socket.readAll());
+		const auto chunk = _socket.readAll();
+		if (chunk.size() > kMaxIncomingBytes - _incoming.size()) {
+			fail(u"WebSocket buffer limit exceeded"_q);
+			return;
+		}
+		_incoming.append(chunk);
 	} else {
 		return;
 	}
@@ -295,6 +340,7 @@ void WebSocketClient::sendBinary(const QByteArray &message) {
 }
 
 void WebSocketClient::close() {
+	_handshakeTimer.stop();
 	if (_state == State::Connected) {
 		writeFrame(QByteArray(), kOpcodeClose);
 	}
@@ -306,6 +352,7 @@ void WebSocketClient::fail(const QString &reason) {
 	if (_failed || _state == State::Closed) {
 		return;
 	}
+	_handshakeTimer.stop();
 	_failed = true;
 	_state = State::Closed;
 	if (!reason.isEmpty()) {

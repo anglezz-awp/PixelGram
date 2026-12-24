@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include <QtCore/QByteArray>
+#include <QtCore/QTimer>
 #include <QtNetwork/QSslSocket>
 
 #include <functional>
@@ -25,7 +26,8 @@ public:
 		int port,
 		const QString &requestTarget,
 		const QString &subprotocol,
-		bool secure = true);
+		bool secure = true,
+		int handshakeTimeoutMs = kHandshakeTimeoutMs);
 	void sendText(const QByteArray &message);
 	void sendBinary(const QByteArray &message);
 	void close();
@@ -56,7 +58,11 @@ private:
 		Closed,
 	};
 
+	static constexpr int kMaxIncomingBytes = 4 * 1024 * 1024;
+	static constexpr int kHandshakeTimeoutMs = 15000;
+
 	QSslSocket _socket;
+	QTimer _handshakeTimer;
 	QString _host;
 	QString _target;
 	QString _subprotocol;

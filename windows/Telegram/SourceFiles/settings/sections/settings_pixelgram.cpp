@@ -71,13 +71,19 @@ not_null<Ui::SettingsButton*> AddToggle(
 		not_null<Ui::VerticalLayout*> container,
 		rpl::producer<QString> text,
 		bool checked,
-		Fn<void(bool)> callback) {
+		Fn<void(bool)> callback,
+		Fn<void(bool)> *outSetter = nullptr) {
 	const auto button = AddButtonWithIcon(container, std::move(text), st::settingsButtonNoIcon);
 	button->setAllowTextLines(2);
 	auto padding = button->st().padding;
 	padding.setRight(70 + 16 + 12);
 	button->setPaddingOverride(padding);
 	const auto [toggle, checkView] = AddSeparatedToggle(button, st::settingsButtonNoIcon, checked);
+	if (outSetter) {
+		*outSetter = [=](bool val) {
+			checkView->setChecked(val, anim::type::normal);
+		};
+	}
 	const auto doToggle = [=] {
 		const auto val = !checkView->checked();
 		checkView->setChecked(val, anim::type::normal);
@@ -1161,13 +1167,31 @@ void ShowConfigsBox(not_null<Window::SessionController*> controller) {
 		importBtn->setClickedCallback([=] {
 			const auto cb = QGuiApplication::clipboard();
 			const auto json = cb ? cb->text() : QString();
-			if (ImportConfigJson(json)) {
-				ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
-				controller->showToast(u"Конфиг успешно импортирован"_q);
-				box->closeBox();
-			} else {
-				controller->showToast(u"В буфере нет корректного JSON-конфига"_q);
+			const auto applyImport = [=] {
+				if (ImportConfigJson(json)) {
+					ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
+					controller->showToast(u"Конфиг успешно импортирован"_q);
+					box->closeBox();
+				} else {
+					controller->showToast(u"Некорректный или слишком большой JSON-конфиг"_q);
+				}
+			};
+			const auto secChanges = DetectSecuritySensitiveConfigChanges(json);
+			if (!secChanges.isEmpty()) {
+				const auto msg = u"Импортируемый конфиг изменяет параметры безопасности:\n• "_q
+					+ secChanges.join(u"\n• "_q)
+					+ u"\n\nПродолжить импорт?"_q;
+				controller->show(Ui::MakeConfirmBox({
+					.text = rpl::single(msg),
+					.confirmed = [=](Fn<void()> close) {
+						close();
+						applyImport();
+					},
+					.confirmText = rpl::single(u"Импортировать"_q),
+				}));
+				return;
 			}
+			applyImport();
 		});
 
 		const auto resetBtn = AddButtonWithIcon(
@@ -1748,10 +1772,19 @@ private:
 		auto &cfg = CurrentConfig();
 
 		Ui::AddSubsectionTitle(content, rpl::single(u"Быстрое управление"_q));
-		AddToggle(content, rpl::single(u"Включить режим призрака (всё сразу)"_q), cfg.activeGhostCount() > 0, [](bool val) {
+		const auto syncing = std::make_shared<bool>(false);
+		const auto masterSetter = std::make_shared<Fn<void(bool)>>();
+		const auto childSetters = std::make_shared<std::vector<Fn<void(bool)>>>();
+		AddToggle(content, rpl::single(u"Включить режим призрака (всё сразу)"_q), cfg.activeGhostCount() > 0, [=](bool val) {
+			if (*syncing) return;
+			*syncing = true;
 			CurrentConfig().setMasterGhostMode(val);
 			SaveConfig();
-		});
+			for (const auto &setter : *childSetters) {
+				if (setter) setter(val);
+			}
+			*syncing = false;
+		}, masterSetter.get());
 
 		Ui::AddSkip(content, 8);
 		Ui::AddDivider(content);
@@ -1759,25 +1792,40 @@ private:
 
 		Ui::AddSubsectionTitle(content, rpl::single(u"Режим инкогнито"_q));
 
-		AddToggle(content, rpl::single(u"Не передавать статус «В сети»"_q), cfg.dontSendOnline, [](bool val) {
-			CurrentConfig().dontSendOnline = val;
+		const auto syncMaster = [=] {
+			if (*syncing) return;
+			const auto any = CurrentConfig().activeGhostCount() > 0;
+			CurrentConfig().ghostMode = any;
 			SaveConfig();
+			*syncing = true;
+			if (*masterSetter) (*masterSetter)(any);
+			*syncing = false;
+		};
+
+		auto addGhostToggle = [&](const QString &label, bool initial, Fn<void(bool)> onChange) {
+			Fn<void(bool)> setter;
+			AddToggle(content, rpl::single(label), initial, [=](bool val) {
+				onChange(val);
+				syncMaster();
+			}, &setter);
+			childSetters->push_back(std::move(setter));
+		};
+
+		addGhostToggle(u"Не передавать статус «В сети»"_q, cfg.dontSendOnline, [](bool val) {
+			CurrentConfig().dontSendOnline = val;
 		});
 
-		AddToggle(content, rpl::single(u"Скрывать статус набора текста"_q), cfg.dontSendTyping, [](bool val) {
+		addGhostToggle(u"Скрывать статус набора текста"_q, cfg.dontSendTyping, [](bool val) {
 			CurrentConfig().dontSendTyping = val;
 			CurrentConfig().hideTyping = val;
-			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Не отмечать сообщения прочитанными"_q), cfg.dontReadMessages, [](bool val) {
+		addGhostToggle(u"Не отмечать сообщения прочитанными"_q, cfg.dontReadMessages, [](bool val) {
 			CurrentConfig().dontReadMessages = val;
-			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Не отмечать истории просмотренными"_q), cfg.dontReadStories, [](bool val) {
+		addGhostToggle(u"Не отмечать истории просмотренными"_q, cfg.dontReadStories, [](bool val) {
 			CurrentConfig().dontReadStories = val;
-			SaveConfig();
 		});
 
 		AddToggle(content, rpl::single(u"Отмечать прочитанным при отправке сообщения"_q), cfg.markReadAfterAction, [](bool val) {
@@ -1785,9 +1833,8 @@ private:
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Автоматически переходить в офлайн"_q), cfg.goOfflineAutomatically, [](bool val) {
+		addGhostToggle(u"Автоматически переходить в офлайн"_q, cfg.goOfflineAutomatically, [](bool val) {
 			CurrentConfig().goOfflineAutomatically = val;
-			SaveConfig();
 		});
 
 		Ui::AddSkip(content, 8);
@@ -2137,7 +2184,6 @@ private:
 			ShowThemeVariantBox(controller(), [=](int idx) {
 				auto &c = CurrentConfig();
 				c.m3ColorSchemeVariant = idx;
-				c.m3SchemeVariant = idx;
 				SaveConfig();
 				*variantVal = M3VariantTitle(idx, true);
 				ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
@@ -2299,60 +2345,6 @@ private:
 		AddToggle(content, rpl::single(u"Полупрозрачность удалённых сообщений"_q), cfg.translucentDeletedMessages, [](bool val) {
 			CurrentConfig().translucentDeletedMessages = val;
 			SaveConfig();
-		});
-
-		const auto markText = [](AntiDeleteMark m) {
-			switch (m) {
-			case AntiDeleteMark::Text: return u"Текст «Удалено»"_q;
-			case AntiDeleteMark::Emoji: return u"Эмодзи «🗑️»"_q;
-			case AntiDeleteMark::Hidden: return u"Скрыть метку"_q;
-			case AntiDeleteMark::Custom: return u"Своя: "_q + CurrentConfig().antiDeleteCustomMark;
-			}
-			return u"Текст «Удалено»"_q;
-		};
-		const auto markVal = std::make_shared<rpl::variable<QString>>(markText(cfg.antiDeleteMark));
-		const auto markBtn = AddButtonWithLabel(
-			content,
-			rpl::single(u"Метка удалённых сообщений"_q),
-			markVal->value(),
-			st::settingsButtonNoIcon);
-		markBtn->setClickedCallback([=] {
-			const auto cur = static_cast<int>(CurrentConfig().antiDeleteMark);
-			ShowChoiceBox(
-				controller(),
-				u"Метка удалённых сообщений"_q,
-				{
-					u"Текст «Удалено»"_q,
-					u"Эмодзи «🗑️»"_q,
-					u"Скрыть метку"_q,
-					u"Свой текст или эмодзи…"_q,
-				},
-				cur,
-				[=](int idx) {
-					if (idx == 3) {
-						controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
-							box->setTitle(rpl::single(u"Своя метка (текст или эмодзи)"_q));
-							const auto input = box->addRow(object_ptr<Ui::InputField>(
-								box,
-								st::defaultInputField,
-								rpl::single(u"Например: удалено"_q),
-								CurrentConfig().antiDeleteCustomMark));
-							box->addButton(rpl::single(u"Сохранить"_q), [=] {
-								const auto t = input->getLastText().trimmed();
-								CurrentConfig().antiDeleteCustomMark = t.isEmpty() ? u"удалено"_q : t;
-								CurrentConfig().antiDeleteMark = AntiDeleteMark::Custom;
-								SaveConfig();
-								*markVal = markText(CurrentConfig().antiDeleteMark);
-								box->closeBox();
-							});
-							box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
-						}));
-					} else {
-						CurrentConfig().antiDeleteMark = static_cast<AntiDeleteMark>(idx);
-						SaveConfig();
-						*markVal = markText(CurrentConfig().antiDeleteMark);
-					}
-				});
 		});
 
 		AddToggle(content, rpl::single(u"Скрыть стрелку пересылки рядом с сообщением"_q), cfg.hideSideShareButton, [](bool val) {
@@ -2547,16 +2539,6 @@ private:
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Анти-удаление сообщений"_q), cfg.antiDelete, [](bool val) {
-			CurrentConfig().antiDelete = val;
-			SaveConfig();
-		});
-
-		AddToggle(content, rpl::single(u"Обход защиты от копирования"_q), cfg.bypassProtection, [](bool val) {
-			CurrentConfig().bypassProtection = val;
-			SaveConfig();
-		});
-
 		AddToggle(content, rpl::single(u"Размытие фона медиавьювера"_q), cfg.blurMediaBackground, [](bool val) {
 			CurrentConfig().blurMediaBackground = val;
 			SaveConfig();
@@ -2630,7 +2612,7 @@ private:
 			}
 		});
 
-		AddToggle(content, rpl::single(u"Отключить TLS для CF-прокси"_q), cfg.wsProxyDisableTls, [](bool val) {
+		AddToggle(content, rpl::single(u"Отключить TLS для встроенных CF-зеркал"_q), cfg.wsProxyDisableTls, [](bool val) {
 			CurrentConfig().wsProxyDisableTls = val;
 			SaveConfig();
 			if (CurrentConfig().wsProxyEnabled) {
@@ -2683,6 +2665,43 @@ private:
 						}
 						controller()->showToast(u"Порт изменён на %1"_q.arg(port));
 					}
+					box->closeBox();
+				});
+				box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });
+			}));
+		});
+
+		const auto customDomainVar = content->lifetime().make_state<rpl::variable<QString>>(
+			cfg.wsProxyCustomDomain.isEmpty() ? u"По умолчанию"_q : cfg.wsProxyCustomDomain);
+		const auto customDomainBtn = AddButtonWithLabel(
+			content,
+			rpl::single(u"Свой домен прокси (всегда WSS)"_q),
+			customDomainVar->value(),
+			st::settingsButtonNoIcon,
+			{});
+		customDomainBtn->setClickedCallback([=] {
+			controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
+				box->setTitle(rpl::single(u"Свой домен WS-Proxy"_q));
+				const auto input = box->addRow(object_ptr<Ui::InputField>(
+					box,
+					st::defaultInputField,
+					rpl::single(u"proxy.example.com (пусто — по умолчанию)"_q),
+					CurrentConfig().wsProxyCustomDomain));
+				box->addButton(rpl::single(u"Сохранить"_q), [=] {
+					const auto dom = input->getLastText().trimmed().toLower();
+					if (!IsValidWsProxyCustomDomain(dom)) {
+						controller()->showToast(u"Некорректный домен (локальные адреса и IP запрещены)"_q);
+						return;
+					}
+					CurrentConfig().wsProxyCustomDomain = dom;
+					SaveConfig();
+					*customDomainVar = dom.isEmpty() ? u"По умолчанию"_q : dom;
+					if (CurrentConfig().wsProxyEnabled) {
+						PixelGram::WsProxy::Restart();
+					}
+					controller()->showToast(dom.isEmpty()
+						? u"Возвращены зеркала по умолчанию"_q
+						: u"Домен WS-Proxy сохранён"_q);
 					box->closeBox();
 				});
 				box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });

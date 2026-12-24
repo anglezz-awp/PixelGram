@@ -776,7 +776,7 @@ void Histories::sendReadRequest(not_null<History*> history, State &state) {
 			sendReadRequests();
 			finish();
 		};
-		if (PixelGram::CurrentConfig().dontReadMessages || PixelGram::CurrentConfig().ghostMode) {
+		if (PixelGram::CurrentConfig().dontReadMessages) {
 			finished();
 			return 0;
 		}
@@ -1053,13 +1053,6 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 	}
 	for (const auto &document : savedMusic) {
 		document->owner().savedMusic().remove(document);
-	}
-
-	if (PixelGram::CurrentConfig().antiDelete) {
-		for (const auto &item : remove) {
-			item->markDeletedByAntiDelete();
-		}
-		return;
 	}
 
 	if (!remove.empty()) {

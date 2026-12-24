@@ -500,7 +500,6 @@ void M3VariantsWidget::mousePressEvent(QMouseEvent *e) {
 	auto &cfg = PixelGram::CurrentConfig();
 	if (cfg.m3ColorSchemeVariant != index) {
 		cfg.m3ColorSchemeVariant = index;
-		cfg.m3SchemeVariant = index;
 		PixelGram::SaveConfig();
 
 		const auto seed = PixelGram::GetM3SeedColor();

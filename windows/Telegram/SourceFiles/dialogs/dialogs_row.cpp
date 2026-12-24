@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_entry.h"
 #include "dialogs/ui/dialogs_video_userpic.h"
 #include "dialogs/ui/dialogs_layout.h"
+#include "settings/pixelgram_settings.h"
 #include "data/data_channel.h"
 #include "data/data_community.h"
 #include "data/data_folder.h"
@@ -473,7 +474,8 @@ void Row::updateCornerBadgeShown(
 		if (hasUnreadBadgesAbove) {
 			return kNoneLayer;
 		} else if (user
-			&& (Data::IsUserOnline(user, now)
+			&& ((PixelGram::CurrentConfig().showOnlineStatusInDialogs
+					&& Data::IsUserOnline(user, now))
 				|| (!insideCommunity && user->linkedCommunityId()))) {
 			return kTopLayer;
 		} else if (channel

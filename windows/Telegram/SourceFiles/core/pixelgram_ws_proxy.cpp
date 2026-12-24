@@ -30,6 +30,7 @@ https://github.com/Flowseal/tg-ws-proxy
 #include <QtCore/QList>
 #include <QtCore/QPointer>
 #include <QtCore/QStringList>
+#include <QtCore/QTimer>
 #include <rpl/variable.h>
 
 #include <memory>
@@ -51,12 +52,14 @@ void LogProxy(const QString &msg) {
 	Q_UNUSED(msg);
 }
 
+constexpr auto kMaxSessions = 64;
+constexpr auto kMaxClientBufferBytes = 2 * 1024 * 1024;
+constexpr auto kMaxSplitterBufferBytes = 2 * 1024 * 1024;
+constexpr auto kSessionIdleTimeoutMs = 120000;
+
 QString EnsureSecret() {
 	auto &cfg = CurrentConfig();
-	const auto isBadSecret = (cfg.wsProxySecret.size() != 32)
-		|| (cfg.wsProxySecret == u"00000000000000000000000000000001"_q)
-		|| (cfg.wsProxySecret == u"00000000000000000000000000000000"_q);
-	if (isBadSecret) {
+	if (!IsValidHexSecret(cfg.wsProxySecret)) {
 		cfg.wsProxySecret = GenerateRandomSecret();
 		SaveConfig();
 	}
@@ -87,11 +90,22 @@ static const QStringList kCfDomains = {
 	u"nothingthere.co.uk"_q,
 };
 
-QString GetWsDomain(int dc, int mirrorIndex) {
-	if (mirrorIndex < kCfDomains.size()) {
-		return u"kws%1.%2"_q.arg(dc).arg(kCfDomains[mirrorIndex]);
+struct MirrorTarget {
+	QString host;
+	bool forceTls = true;
+};
+
+std::vector<MirrorTarget> BuildMirrors(int dc) {
+	std::vector<MirrorTarget> mirrors;
+	const auto custom = CurrentConfig().wsProxyCustomDomain.trimmed().toLower();
+	if (!custom.isEmpty() && IsValidWsProxyCustomDomain(custom)) {
+		mirrors.push_back({ custom, true });
 	}
-	return u"kws%1.web.telegram.org"_q.arg(dc);
+	for (const auto &dom : kCfDomains) {
+		mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(dom), false });
+	}
+	mirrors.push_back({ u"kws%1.web.telegram.org"_q.arg(dc), true });
+	return mirrors;
 }
 
 struct RelayInitResult {
@@ -154,6 +168,13 @@ public:
 		if (chunk.isEmpty()) return {};
 		if (_disabled) return { chunk };
 
+		if (chunk.size() > kMaxSplitterBufferBytes - _cipherBuf.size()
+			|| plain.size() > kMaxSplitterBufferBytes - _plainBuf.size()) {
+			_cipherBuf.clear();
+			_plainBuf.clear();
+			_overflowed = true;
+			return {};
+		}
 		_cipherBuf.append(chunk);
 		_plainBuf.append(plain);
 
@@ -188,6 +209,10 @@ public:
 		_cipherBuf.clear();
 		_plainBuf.clear();
 		return parts;
+	}
+
+	[[nodiscard]] bool overflowed() const {
+		return _overflowed;
 	}
 
 private:
@@ -238,6 +263,7 @@ private:
 	QByteArray _cipherBuf;
 	QByteArray _plainBuf;
 	bool _disabled = false;
+	bool _overflowed = false;
 };
 
 class WsProxySession final : public QObject {
@@ -247,6 +273,14 @@ public:
 	, _id(++g_sessionCounter)
 	, _client(clientSocket) {
 		LogProxy(u"[%1] Incoming TCP connection from client"_q.arg(_id));
+
+		_idleTimer.setSingleShot(true);
+		_idleTimer.setInterval(kSessionIdleTimeoutMs);
+		connect(&_idleTimer, &QTimer::timeout, this, [this] {
+			LogProxy(u"[%1] Session idle timeout"_q.arg(_id));
+			close();
+		});
+		_idleTimer.start();
 
 		if (_client) {
 			_client->setParent(this);
@@ -276,6 +310,7 @@ public:
 		if (_closed) return;
 		_closed = true;
 		_state = State::Closed;
+		_idleTimer.stop();
 
 		LogProxy(u"[%1] Session finished. Total stats: client->ws %2 pkts (%3 bytes), ws->client %4 pkts (%5 bytes)"_q
 			.arg(_id)
@@ -311,7 +346,13 @@ private:
 
 	void onClientReadyRead() {
 		if (_closed || !_client) return;
-		_clientBuffer.append(_client->readAll());
+		_idleTimer.start();
+		const auto incoming = _client->readAll();
+		if (incoming.size() > kMaxClientBufferBytes - _clientBuffer.size()) {
+			close();
+			return;
+		}
+		_clientBuffer.append(incoming);
 
 		if (_state == State::Handshake) {
 			if (_clientBuffer.size() < 64) {
@@ -394,6 +435,10 @@ private:
 			MTP::aesCtrEncrypt(bytes::make_span(cipher.data(), cipher.size()), _relayEncKey.constData(), &_relayEncState);
 
 			const auto parts = _splitter ? _splitter->split(cipher, plain) : std::vector<QByteArray>{ cipher };
+			if (_splitter && _splitter->overflowed()) {
+				close();
+				return;
+			}
 			for (const auto &part : parts) {
 				if (_wsConnected && _ws) {
 					_upPackets++;
@@ -416,11 +461,18 @@ private:
 
 	void startWebSocket() {
 		if (_closed) return;
+		_mirrors = BuildMirrors(_targetDc);
+		if (_mirrorIndex >= int(_mirrors.size())) {
+			close();
+			return;
+		}
 		_ws = std::make_unique<Core::WebSocketClient>(this);
-		const auto domain = GetWsDomain(_targetDc, _mirrorIndex);
-		const auto disableTls = CurrentConfig().wsProxyDisableTls;
+		const auto &target = _mirrors[_mirrorIndex];
+		const auto domain = target.host;
+		const auto disableTls = !target.forceTls && CurrentConfig().wsProxyDisableTls;
 		const auto port = disableTls ? 80 : 443;
 		const auto scheme = disableTls ? u"ws"_q : u"wss"_q;
+		const auto timeoutMs = std::clamp(CurrentConfig().wsProxyConnectTimeoutMs, 2000, 30000);
 
 		LogProxy(u"[%1] Connecting upstream WebSocket: %2://%3:%4/apiws (attempt %5)"_q
 			.arg(_id)
@@ -449,8 +501,15 @@ private:
 			}
 		};
 
+		_ws->onActivity = [this] {
+			if (!_closed) {
+				_idleTimer.start();
+			}
+		};
+
 		_ws->onBinary = [this](QByteArray data) {
 			if (_closed || data.isEmpty()) return;
+			_idleTimer.start();
 			// Decrypt from Telegram upstream
 			MTP::aesCtrEncrypt(bytes::make_span(data.data(), data.size()), _relayDecKey.constData(), &_relayDecState);
 			// Encrypt for tdesktop client
@@ -479,11 +538,11 @@ private:
 			close();
 		};
 
-		_ws->connectTo(domain, port, u"/apiws"_q, u"binary"_q, !disableTls);
+		_ws->connectTo(domain, port, u"/apiws"_q, u"binary"_q, !disableTls, timeoutMs);
 	}
 
 	bool tryNextMirror() {
-		if (_mirrorIndex < kCfDomains.size()) {
+		if (_mirrorIndex + 1 < int(_mirrors.size())) {
 			_mirrorIndex++;
 			LogProxy(u"[%1] Upstream mirror failed. Switching to mirror index %2..."_q.arg(_id).arg(_mirrorIndex));
 
@@ -507,9 +566,11 @@ private:
 	}
 
 	uint64 _id = 0;
+	QTimer _idleTimer;
 	QPointer<QTcpSocket> _client;
 	std::unique_ptr<Core::WebSocketClient> _ws;
 	std::unique_ptr<MsgSplitter> _splitter;
+	std::vector<MirrorTarget> _mirrors;
 	QByteArray _clientBuffer;
 	QList<QByteArray> _pendingFrames;
 	int _pendingBytes = 0;
@@ -544,17 +605,22 @@ class WsProxyServer final : public QObject {
 public:
 	WsProxyServer() {
 		connect(&_server, &QTcpServer::newConnection, this, [this] {
-			while (_server.hasPendingConnections()) {
-				auto socket = _server.nextPendingConnection();
-				if (!socket) continue;
-				auto session = new WsProxySession(socket, this);
-				_sessions.push_back(session);
-			}
 			_sessions.erase(
 				std::remove_if(_sessions.begin(), _sessions.end(), [](const QPointer<WsProxySession> &s) {
 					return s.isNull();
 				}),
 				_sessions.end());
+			while (_server.hasPendingConnections()) {
+				auto socket = _server.nextPendingConnection();
+				if (!socket) continue;
+				if (int(_sessions.size()) >= kMaxSessions) {
+					socket->disconnectFromHost();
+					socket->deleteLater();
+					continue;
+				}
+				auto session = new WsProxySession(socket, this);
+				_sessions.push_back(session);
+			}
 		});
 	}
 
@@ -628,6 +694,9 @@ public:
 		LogProxy(u"Proxy server stopped."_q);
 
 		crl::on_main([stoppedPort, stoppedSecret] {
+			if (!Core::Application::exists()) {
+				return;
+			}
 			const auto &proxySettings = Core::App().settings().proxy();
 			const auto &selected = proxySettings.selected();
 			if (proxySettings.isEnabled()
