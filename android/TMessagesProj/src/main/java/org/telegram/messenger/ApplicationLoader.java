@@ -321,6 +321,22 @@ public class ApplicationLoader extends Application {
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {
             return;
         }
+        try {
+            String proc = android.os.Build.VERSION.SDK_INT >= 28 ? android.app.Application.getProcessName() : "";
+            if (proc != null && proc.endsWith(":analyzer")) {
+                return;
+            }
+        } catch (Throwable ignore) {}
+        try {
+            if (BuildConfig.EXTERA_HOOK_EMBEDDED) {
+                Class.forName("com.exteragram.hook.ExteraHook").getMethod("useEmbeddedRuntime").invoke(null);
+            }
+        } catch (Throwable t) {
+            FileLog.e("Failed to configure embedded exteraHook runtime", t);
+        }
+        try {
+            com.exteragram.messenger.plugins.PluginsController.applyArtOpts();
+        } catch (Throwable ignore) {}
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
@@ -508,8 +524,8 @@ public class ApplicationLoader extends Application {
                                 currentNetworkInfo = null;
                                 Utilities.stageQueue.cancelRunnable(recover);
                                 if (restored) {
-                                    // Coalesce rapid handovers and let Android finish selecting routes.
-                                    Utilities.stageQueue.postRunnable(recover, 1000);
+                                    // Coalesce rapid handovers and avoid redundant getDifference() wakeups on brief network flaps.
+                                    Utilities.stageQueue.postRunnable(recover, 2500);
                                 }
                                 Utilities.stageQueue.postRunnable(() -> {
                                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {

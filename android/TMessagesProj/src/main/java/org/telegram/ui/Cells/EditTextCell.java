@@ -276,6 +276,10 @@ public class EditTextCell extends FrameLayout implements Theme.Colorable {
         return imageView;
     }
 
+    public void setMultiline(boolean multiline) {
+        editText.setSingleLine(!multiline);
+    }
+
     public void setText(CharSequence text) {
         ignoreEditText = true;
         editText.setText(text);

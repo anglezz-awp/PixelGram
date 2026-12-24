@@ -31,7 +31,7 @@ public final class ScamBaseController {
 
     private static final Set<Long> SCAM_IDS = ConcurrentHashMap.newKeySet();
     private static volatile boolean cacheLoaded = false;
-    private static volatile boolean loading = false;
+    private static final java.util.concurrent.atomic.AtomicBoolean loading = new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private ScamBaseController() {
     }
@@ -60,7 +60,17 @@ public final class ScamBaseController {
     }
 
     public static boolean isScammer(long userId) {
-        if (userId <= 0 || !PixelGramPluginEngine.isEnabled("scam_base_writer")) {
+        if (userId <= 0) {
+            return false;
+        }
+        // Avoid duplicate profile rows when the real Python scam_base_writer plugin is active
+        try {
+            if (com.exteragram.messenger.plugins.PluginsController.getInstance().getPlugins().containsKey("scam_base_writer")) {
+                return false;
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!PixelGramPluginEngine.isEnabled("scam_base_writer")) {
             return false;
         }
         loadCacheIfNeeded();
@@ -91,30 +101,41 @@ public final class ScamBaseController {
     }
 
     public static void refreshAsync(int account, Runnable onDone) {
-        if (loading) return;
-        loading = true;
+        if (!loading.compareAndSet(false, true)) return;
 
-        TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
-        req.username = CHANNEL_USERNAME;
-        ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (error != null || !(response instanceof TLRPC.TL_contacts_resolvedPeer)) {
-                loading = false;
-                if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
-                return;
-            }
-            TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
-            if (res.chats == null || res.chats.isEmpty()) {
-                loading = false;
-                if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
-                return;
-            }
-            TLRPC.Chat chat = res.chats.get(0);
-            Set<Long> collected = new HashSet<>();
-            loadBatch(account, chat.id, chat.access_hash, 0, collected, onDone);
-        });
+        try {
+            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            req.username = CHANNEL_USERNAME;
+            ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+                if (error != null || !(response instanceof TLRPC.TL_contacts_resolvedPeer)) {
+                    loading.set(false);
+                    if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
+                    return;
+                }
+                TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                if (res.chats == null || res.chats.isEmpty()) {
+                    loading.set(false);
+                    if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
+                    return;
+                }
+                TLRPC.Chat chat = res.chats.get(0);
+                if (chat == null || !org.telegram.messenger.ChatObject.isChannel(chat)) {
+                    loading.set(false);
+                    if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
+                    return;
+                }
+                Set<Long> collected = new HashSet<>();
+                loadBatch(account, chat.id, chat.access_hash, 0, 0, collected, onDone);
+            });
+        } catch (Throwable t) {
+            loading.set(false);
+            if (onDone != null) AndroidUtilities.runOnUIThread(onDone);
+        }
     }
 
-    private static void loadBatch(int account, long channelId, long accessHash, int offsetId, Set<Long> collected, Runnable onDone) {
+    private static final int MAX_PAGES = 200;
+
+    private static void loadBatch(int account, long channelId, long accessHash, int offsetId, int page, Set<Long> collected, Runnable onDone) {
         TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
         TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
         peer.channel_id = channelId;
@@ -153,9 +174,10 @@ public final class ScamBaseController {
                     }
                 }
             }
-            if (minId > 0 && count >= 100 && collected.size() < 200000) {
+            if (minId > 0 && count >= 100 && page < MAX_PAGES && collected.size() < 200000) {
                 final int nextOffset = minId;
-                AndroidUtilities.runOnUIThread(() -> loadBatch(account, channelId, accessHash, nextOffset, collected, onDone), 300);
+                final int nextPage = page + 1;
+                AndroidUtilities.runOnUIThread(() -> loadBatch(account, channelId, accessHash, nextOffset, nextPage, collected, onDone), 300);
             } else {
                 finishLoading(collected, onDone);
             }
@@ -163,8 +185,8 @@ public final class ScamBaseController {
     }
 
     private static void finishLoading(Set<Long> collected, Runnable onDone) {
-        loading = false;
-        if (!collected.isEmpty()) {
+        loading.set(false);
+        if (!collected.isEmpty() && (SCAM_IDS.isEmpty() || collected.size() >= SCAM_IDS.size() / 2)) {
             SCAM_IDS.clear();
             SCAM_IDS.addAll(collected);
             cacheLoaded = true;

@@ -243,7 +243,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
             presentFragment(new PixelGramSpyActivity());
         } else if (position == pluginsRow) {
             PixelGramUiHelper.tapFeedback(view);
-            presentFragment(new PixelGramPluginsActivity());
+            presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity());
         } else if (position == securityBrowserRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramSecurityActivity());

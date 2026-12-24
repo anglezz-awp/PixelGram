@@ -913,10 +913,12 @@ public class Camera2Session {
         } else {
             deviceDeg = displayOrientation;
         }
+        // Matches CameraSession / Android Camera2 official formula:
+        // Front camera mirrors horizontally, so subtract deviceDeg; rear adds deviceDeg.
         if (isFrontface) {
-            return (sensorOrientation + deviceDeg) % 360;
-        } else {
             return (sensorOrientation - deviceDeg + 360) % 360;
+        } else {
+            return (sensorOrientation + deviceDeg) % 360;
         }
     }
 

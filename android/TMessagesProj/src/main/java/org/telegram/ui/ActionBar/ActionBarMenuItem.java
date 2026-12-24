@@ -288,6 +288,9 @@ public class ActionBarMenuItem extends FrameLayout {
         longClickEnabled = value;
     }
 
+    public void setOpensMenuOnClick(boolean value) {
+    }
+
     public void setFixBackground(boolean fixBackground) {
         this.fixBackground = fixBackground;
         invalidate();

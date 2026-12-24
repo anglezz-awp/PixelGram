@@ -206,6 +206,10 @@ public final class PixelGramPluginEngine {
                 "PixelGram", "1.2",
                 "Команды в чате: .shrug, .tableflip, .unflip, .time, .len <текст>, .calc <пример>",
                 true, ".shrug/.calc/.time"));
+        addIfMissing(makeBuiltin("scam_base_writer", "Скам-метка GiD (@GID_ScamBase)",
+                "@GID_ScamBase", "1.0",
+                "Проверяет профили пользователей по базе @GID_ScamBase и показывает предупреждение.",
+                true, "@GID_ScamBase"));
         saveToDisk();
     }
 
@@ -281,7 +285,7 @@ public final class PixelGramPluginEngine {
 
     public static void upsertPlugin(PluginEntry entry) {
         init();
-        if (entry == null) return;
+        if (entry == null || TextUtils.isEmpty(entry.id) || "scam_base_writer".equals(entry.id)) return;
         for (int i = 0; i < PLUGINS.size(); i++) {
             if (PLUGINS.get(i).id.equals(entry.id)) {
                 PLUGINS.set(i, entry);
@@ -338,8 +342,10 @@ public final class PixelGramPluginEngine {
                         }
                     }
                 }
+                return 0;
             } catch (Throwable e) {
                 FileLog.e(e);
+                return 0;
             }
         }
 
@@ -503,9 +509,15 @@ public final class PixelGramPluginEngine {
         return runScriptTransform(expr, arg);
     }
 
+    private static final int MAX_REGEX_PATTERN_LEN = 256;
+    private static final int MAX_REGEX_INPUT_LEN = 4096;
+
     private static String runReplacePlugin(PluginEntry e, String text) {
         if (TextUtils.isEmpty(e.match)) return text;
         String rep = e.script != null ? e.script : "";
+        if (e.match.length() > MAX_REGEX_PATTERN_LEN || text.length() > MAX_REGEX_INPUT_LEN) {
+            return text.replace(e.match, rep);
+        }
         try {
             return text.replaceAll(e.match, rep);
         } catch (Throwable ignored) {
@@ -516,13 +528,19 @@ public final class PixelGramPluginEngine {
     private static String runScriptExpression(PluginEntry e, String text) {
         if (TextUtils.isEmpty(e.script)) return text;
         if (!TextUtils.isEmpty(e.match)) {
-            try {
-                if (!Pattern.compile(e.match).matcher(text).find()) {
-                    return text;
-                }
-            } catch (Throwable ignored) {
+            if (e.match.length() > MAX_REGEX_PATTERN_LEN || text.length() > MAX_REGEX_INPUT_LEN) {
                 if (!text.contains(e.match)) {
                     return text;
+                }
+            } else {
+                try {
+                    if (!Pattern.compile(e.match).matcher(text).find()) {
+                        return text;
+                    }
+                } catch (Throwable ignored) {
+                    if (!text.contains(e.match)) {
+                        return text;
+                    }
                 }
             }
         }
@@ -636,11 +654,15 @@ public final class PixelGramPluginEngine {
     private static void loadFromDisk() {
         File f = getStoreFile();
         if (!f.exists()) return;
-        try (FileInputStream fis = new FileInputStream(f)) {
-            byte[] data = new byte[(int) f.length()];
-            int read = fis.read(data);
-            if (read <= 0) return;
-            JSONArray arr = new JSONArray(new String(data, 0, read, StandardCharsets.UTF_8));
+        try (FileInputStream fis = new FileInputStream(f);
+             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = fis.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+            if (bos.size() == 0) return;
+            JSONArray arr = new JSONArray(bos.toString("UTF-8"));
             PLUGINS.clear();
             boolean droppedBuiltin = false;
             for (int i = 0; i < arr.length(); i++) {
@@ -668,9 +690,14 @@ public final class PixelGramPluginEngine {
                 arr.put(e.toJson());
             }
             File f = getStoreFile();
-            try (FileOutputStream fos = new FileOutputStream(f)) {
+            File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+            try (FileOutputStream fos = new FileOutputStream(tmp)) {
                 fos.write(arr.toString(2).getBytes(StandardCharsets.UTF_8));
                 fos.flush();
+                fos.getFD().sync();
+            }
+            if (!tmp.renameTo(f)) {
+                tmp.delete();
             }
         } catch (Throwable e) {
             FileLog.e(e);

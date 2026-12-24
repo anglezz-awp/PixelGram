@@ -51,6 +51,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 public final class LinkGuard {
 
+    private static final int MAX_LGDB_BYTES = 32 * 1024 * 1024;
     private static final String LGDB_FEED_URL = "https://github.com/L0lopop/Link-Guard/releases/download/feeds/full.lgdb";
     private static final String[] LGDB_FEED_URLS = {
             LGDB_FEED_URL,
@@ -62,10 +63,22 @@ public final class LinkGuard {
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
     private static final AtomicBoolean UPDATING_DB = new AtomicBoolean(false);
 
-    private static volatile String pendingAnchorUrl;
-    private static volatile String pendingAnchorText;
-    private static volatile boolean pendingTrustedSource;
-    private static volatile long pendingAnchorAtMs;
+    private static final class PendingAnchor {
+        final String url;
+        final String text;
+        final boolean trustedSource;
+        final long atMs;
+
+        PendingAnchor(String url, String text, boolean trustedSource, long atMs) {
+            this.url = url;
+            this.text = text;
+            this.trustedSource = trustedSource;
+            this.atMs = atMs;
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicReference<PendingAnchor> PENDING_ANCHOR =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     private static volatile LgdbDatabase database = new LgdbDatabase();
     private static volatile long lastDbUpdatedMs = 0L;
@@ -142,9 +155,17 @@ public final class LinkGuard {
     ));
 
     private static final Set<String> TWO_LEVEL_TLDS = new HashSet<>(Arrays.asList(
-            "co.uk", "org.uk", "ac.uk", "gov.uk", "co.jp", "com.br", "com.au",
-            "com.tr", "com.ua", "com.cn", "co.kr", "co.in", "com.mx",
-            "gov.ru", "org.ru", "net.ru", "com.ru", "edu.ru", "ac.ru", "pp.ua", "in.ua"
+            "co.uk", "org.uk", "ac.uk", "gov.uk", "net.uk", "me.uk", "ltd.uk",
+            "co.jp", "ac.jp", "ne.jp", "or.jp", "go.jp",
+            "com.br", "org.br", "net.br", "com.au", "net.au", "org.au", "edu.au", "gov.au",
+            "com.tr", "com.ua", "org.ua", "net.ua", "pp.ua", "in.ua",
+            "com.cn", "edu.cn", "net.cn", "org.cn", "gov.cn",
+            "co.kr", "co.in", "com.mx", "co.nz", "co.za", "com.sg", "com.hk", "com.tw",
+            "com.ar", "com.co", "com.pe", "com.cl", "co.il", "org.il",
+            "com.pl", "net.pl", "org.pl", "co.id", "or.id", "com.my", "com.ph", "com.vn",
+            "co.th", "com.sa", "com.eg", "com.pk", "com.ng", "com.kz", "org.kz",
+            "co.at", "or.at", "com.gr", "com.ro", "com.es", "com.pt",
+            "gov.ru", "org.ru", "net.ru", "com.ru", "edu.ru", "ac.ru", "spb.ru", "msk.ru"
     ));
 
     private static final Set<String> SHORTENERS = new HashSet<>(Arrays.asList(
@@ -157,7 +178,7 @@ public final class LinkGuard {
     ));
 
     private static final Set<String> DANGEROUS_SCHEMES = new HashSet<>(Arrays.asList(
-            "javascript", "vbscript", "data", "file", "ms-msdt", "search-ms", "intent"
+            "javascript", "vbscript", "data", "file", "ms-msdt", "search-ms", "intent", "content", "android-app"
     ));
 
     private static final Set<String> DANGEROUS_EXTENSIONS = new HashSet<>(Arrays.asList(
@@ -249,10 +270,12 @@ public final class LinkGuard {
         if (TextUtils.isEmpty(url)) {
             return;
         }
-        pendingAnchorUrl = url;
-        pendingAnchorText = visibleText != null ? visibleText.toString().trim() : "";
-        pendingTrustedSource = trustedSource;
-        pendingAnchorAtMs = android.os.SystemClock.uptimeMillis();
+        PENDING_ANCHOR.set(new PendingAnchor(
+                url,
+                visibleText != null ? visibleText.toString().trim() : "",
+                trustedSource,
+                android.os.SystemClock.uptimeMillis()
+        ));
     }
 
     private static Activity resolveUiActivity(Context context) {
@@ -313,10 +336,65 @@ public final class LinkGuard {
                 : String.format(Locale.US, "Entries: %d (updated: %s)", count, dateStr);
     }
 
+    private static boolean isSafePublicHost(String host) {
+        if (TextUtils.isEmpty(host)) return false;
+        String clean = host.trim().toLowerCase(Locale.US);
+        while (clean.endsWith(".")) {
+            clean = clean.substring(0, clean.length() - 1);
+        }
+        if (clean.startsWith("[") && clean.endsWith("]")) {
+            clean = clean.substring(1, clean.length() - 1);
+        }
+        if (clean.isEmpty() || "localhost".equals(clean) || clean.endsWith(".localhost")
+                || clean.endsWith(".local") || clean.endsWith(".internal") || clean.endsWith(".arpa")) {
+            return false;
+        }
+        try {
+            java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(clean);
+            if (addrs == null || addrs.length == 0) return false;
+            for (java.net.InetAddress addr : addrs) {
+                if (addr.isLoopbackAddress() || addr.isAnyLocalAddress()
+                        || addr.isLinkLocalAddress() || addr.isSiteLocalAddress()
+                        || addr.isMulticastAddress()) {
+                    return false;
+                }
+                byte[] b = addr.getAddress();
+                if (b.length == 4) {
+                    int b0 = b[0] & 0xFF;
+                    int b1 = b[1] & 0xFF;
+                    // 0.0.0.0/8, 100.64.0.0/10 (CGNAT), 169.254.0.0/16, 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16
+                    if (b0 == 0 || b0 == 10 || b0 == 127
+                            || (b0 == 100 && b1 >= 64 && b1 <= 127)
+                            || (b0 == 169 && b1 == 254)
+                            || (b0 == 172 && b1 >= 16 && b1 <= 31)
+                            || (b0 == 192 && b1 == 168)) {
+                        return false;
+                    }
+                } else if (b.length == 16) {
+                    int b0 = b[0] & 0xFF;
+                    // IPv6 ULA fc00::/7
+                    if ((b0 & 0xFE) == 0xFC) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
     private static HttpURLConnection openFollowingRedirects(String initialUrl) throws Exception {
         String current = initialUrl;
         for (int hop = 0; hop < 8; hop++) {
-            HttpURLConnection conn = (HttpURLConnection) new URL(current).openConnection();
+            URL url = new URL(current);
+            if (!"https".equalsIgnoreCase(url.getProtocol())) {
+                throw new java.io.IOException("Non-HTTPS redirect blocked");
+            }
+            if (!isSafePublicHost(url.getHost())) {
+                throw new java.io.IOException("Unsafe redirect host blocked");
+            }
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
             conn.setConnectTimeout(12000);
             conn.setReadTimeout(45000);
             conn.setInstanceFollowRedirects(false);
@@ -334,7 +412,7 @@ public final class LinkGuard {
                 if (TextUtils.isEmpty(location)) {
                     throw new java.io.IOException("Redirect without Location (HTTP " + code + ")");
                 }
-                current = new URL(new URL(current), location).toString();
+                current = new URL(url, location).toString();
                 continue;
             }
             return conn;
@@ -369,33 +447,43 @@ public final class LinkGuard {
                         conn = openFollowingRedirects(feedUrl);
                         int code = conn.getResponseCode();
                         if (code >= 200 && code < 300) {
-                            try (InputStream in = new BufferedInputStream(conn.getInputStream());
-                                 FileOutputStream out = new FileOutputStream(tmp)) {
-                                byte[] buf = new byte[32768];
-                                int n;
-                                while ((n = in.read(buf)) > 0) {
-                                    out.write(buf, 0, n);
-                                }
-                            }
-                            LgdbDatabase parsed = parseLgdbFile(tmp);
-                            if (parsed != null && parsed.totalEntries > 0) {
-                                if (target.exists()) {
-                                    target.delete();
-                                }
-                                if (tmp.renameTo(target)) {
-                                    database = parsed;
-                                    lastDbUpdatedMs = target.lastModified();
-                                    lastUpdateError = "";
-                                    PixelGramConfig.linkGuardDbEntries = parsed.totalEntries;
-                                    PixelGramConfig.save();
-                                    ok = true;
-                                    break;
-                                } else {
-                                    errSummary = "file save error";
-                                }
+                            long contentLen = conn.getContentLengthLong();
+                            if (contentLen > MAX_LGDB_BYTES) {
+                                errSummary = "LGDB too large";
                             } else {
-                                tmp.delete();
-                                errSummary = "invalid LGDB";
+                                long total = 0;
+                                try (InputStream in = new BufferedInputStream(conn.getInputStream());
+                                     FileOutputStream out = new FileOutputStream(tmp)) {
+                                    byte[] buf = new byte[32768];
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) {
+                                        total += n;
+                                        if (total > MAX_LGDB_BYTES) {
+                                            throw new java.io.IOException("LGDB exceeds max size");
+                                        }
+                                        out.write(buf, 0, n);
+                                    }
+                                }
+                                LgdbDatabase parsed = parseLgdbFile(tmp);
+                                if (parsed != null && parsed.totalEntries > 0) {
+                                    if (target.exists()) {
+                                        target.delete();
+                                    }
+                                    if (tmp.renameTo(target)) {
+                                        database = parsed;
+                                        lastDbUpdatedMs = target.lastModified();
+                                        lastUpdateError = "";
+                                        PixelGramConfig.linkGuardDbEntries = parsed.totalEntries;
+                                        PixelGramConfig.save();
+                                        ok = true;
+                                        break;
+                                    } else {
+                                        errSummary = "file save error";
+                                    }
+                                } else {
+                                    tmp.delete();
+                                    errSummary = "invalid LGDB";
+                                }
                             }
                         } else {
                             errSummary = "HTTP " + code;
@@ -467,12 +555,20 @@ public final class LinkGuard {
     }
 
     private static LgdbDatabase parseLgdbFile(File file) {
+        if (file == null || !file.isFile() || file.length() > MAX_LGDB_BYTES) {
+            return null;
+        }
         try (FileInputStream fis = new FileInputStream(file)) {
             byte[] all;
             try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
                 byte[] buf = new byte[32768];
+                int total = 0;
                 int r;
                 while ((r = fis.read(buf)) > 0) {
+                    total += r;
+                    if (total > MAX_LGDB_BYTES) {
+                        return null;
+                    }
                     baos.write(buf, 0, r);
                 }
                 all = baos.toByteArray();
@@ -570,7 +666,7 @@ public final class LinkGuard {
                 return false;
             }
             final int indexAt = 11;
-            final int dataAt = indexAt + indexCount * 12;
+            final long dataAt = indexAt + (long) indexCount * 12L;
             if (dataAt > raw.length) {
                 return false;
             }
@@ -600,10 +696,11 @@ public final class LinkGuard {
             if (Long.compareUnsigned(value, key) == 0) {
                 return true;
             }
-            int pos = dataAt + start;
-            if (pos < dataAt || pos >= raw.length) {
+            long posL = dataAt + (start & 0xFFFFFFFFL);
+            if (posL < dataAt || posL >= raw.length) {
                 return false;
             }
+            int pos = (int) posL;
             int seen = 0;
             while (seen < block && pos < raw.length) {
                 int shift = 0;
@@ -637,6 +734,18 @@ public final class LinkGuard {
         return Boolean.TRUE.equals(BYPASS_ONCE.get());
     }
 
+    private static String stripLeadingHttpScheme(String url) {
+        if (url == null) return "";
+        String lower = url.toLowerCase(Locale.US);
+        if (lower.startsWith("https://")) {
+            return url.substring(8);
+        }
+        if (lower.startsWith("http://")) {
+            return url.substring(7);
+        }
+        return url;
+    }
+
     /**
      * Entry point called from Browser.openUrl().
      * Returns cleaned Uri if Browser can proceed synchronously, or null if LinkGuard
@@ -651,14 +760,15 @@ public final class LinkGuard {
         String rawStr = uri.toString();
         String anchor = null;
         boolean trustedSource = false;
-        if (pendingAnchorUrl != null && android.os.SystemClock.uptimeMillis() - pendingAnchorAtMs <= 8000L) {
-            if (rawStr.equals(pendingAnchorUrl) || rawStr.replace("https://", "").equals(pendingAnchorUrl.replace("http://", ""))) {
-                anchor = pendingAnchorText;
-                trustedSource = pendingTrustedSource;
+        PendingAnchor pending = PENDING_ANCHOR.getAndSet(null);
+        if (pending != null && android.os.SystemClock.uptimeMillis() - pending.atMs <= 8000L) {
+            String a = stripLeadingHttpScheme(rawStr);
+            String b = stripLeadingHttpScheme(pending.url);
+            if (rawStr.equals(pending.url) || (!TextUtils.isEmpty(a) && a.equals(b))) {
+                anchor = pending.text;
+                trustedSource = pending.trustedSource;
             }
         }
-        pendingAnchorUrl = null;
-        pendingAnchorText = null;
 
         boolean internal = Browser.isInternalUri(uri, null);
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
@@ -706,12 +816,23 @@ public final class LinkGuard {
         boolean alwaysMode = PixelGramConfig.linkGuardShowMode >= 1;
         boolean shouldWarn = result.score >= (trustedSource ? 25 : 1);
 
-        if ((alwaysMode || shouldWarn) && resolveUiActivity(context) != null) {
-            if (shouldWarn) {
-                PixelGramConfig.linkGuardStatsWarned++;
-                PixelGramConfig.save();
+        if (alwaysMode || shouldWarn) {
+            if (resolveUiActivity(context) != null) {
+                if (shouldWarn) {
+                    PixelGramConfig.linkGuardStatsWarned++;
+                    PixelGramConfig.save();
+                }
+                showWarningDialog(context, uri, uri, result, trustedSource, proceedCallback);
+            } else if (shouldWarn) {
+                // Fail-closed: never silently open a risky URL when no UI activity is available
+                AndroidUtilities.runOnUIThread(() -> android.widget.Toast.makeText(
+                        ApplicationLoader.applicationContext,
+                        isRu() ? "LinkGuard заблокировал подозрительную ссылку" : "LinkGuard blocked a suspicious link",
+                        android.widget.Toast.LENGTH_SHORT
+                ).show());
+            } else {
+                return uri;
             }
-            showWarningDialog(context, uri, uri, result, trustedSource, proceedCallback);
             return null;
         }
 
@@ -735,6 +856,9 @@ public final class LinkGuard {
     private static String normalizeHost(String host) {
         if (host == null) return "";
         String h = host.trim().toLowerCase(Locale.US);
+        while (h.endsWith(".")) {
+            h = h.substring(0, h.length() - 1);
+        }
         while (h.startsWith("www.")) {
             h = h.substring(4);
         }
@@ -847,12 +971,22 @@ public final class LinkGuard {
                 }
                 boolean alwaysMode = PixelGramConfig.linkGuardShowMode >= 1;
                 boolean shouldWarn = result.score >= (trustedSource ? 25 : 1) || !startUri.toString().equals(resolved.toString());
-                if ((alwaysMode || shouldWarn) && resolveUiActivity(context) != null) {
-                    if (result.score > 0) {
-                        PixelGramConfig.linkGuardStatsWarned++;
-                        PixelGramConfig.save();
+                if (alwaysMode || shouldWarn) {
+                    if (resolveUiActivity(context) != null) {
+                        if (result.score > 0) {
+                            PixelGramConfig.linkGuardStatsWarned++;
+                            PixelGramConfig.save();
+                        }
+                        showWarningDialog(context, startUri, resolved, result, trustedSource, proceedCallback);
+                    } else if (shouldWarn) {
+                        android.widget.Toast.makeText(
+                                ApplicationLoader.applicationContext,
+                                isRu() ? "LinkGuard заблокировал подозрительную ссылку" : "LinkGuard blocked a suspicious link",
+                                android.widget.Toast.LENGTH_SHORT
+                        ).show();
+                    } else {
+                        proceedWithBypass(resolved, proceedCallback);
                     }
-                    showWarningDialog(context, startUri, resolved, result, trustedSource, proceedCallback);
                 } else {
                     proceedWithBypass(resolved, proceedCallback);
                 }
@@ -865,7 +999,14 @@ public final class LinkGuard {
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection conn = null;
             try {
+                String scheme = current.getScheme();
+                if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) {
+                    break;
+                }
                 URL url = new URL(current.toString());
+                if (!isSafePublicHost(url.getHost())) {
+                    break;
+                }
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setRequestMethod("HEAD");
                 conn.setInstanceFollowRedirects(false);
@@ -916,9 +1057,11 @@ public final class LinkGuard {
         if (TextUtils.isEmpty(host)) return -1;
         HttpURLConnection conn = null;
         try {
-            String domain = extractRegistrableDomain(host);
-            URL url = new URL("https://rdap.org/domain/" + domain);
-            conn = (HttpURLConnection) url.openConnection();
+            String domain = extractRegistrableDomain(normalizeHost(host));
+            if (TextUtils.isEmpty(domain) || isLocalHost(domain) || isIpAddress(domain)) return -1;
+            String ascii = IDN.toASCII(domain).toLowerCase(Locale.US);
+            if (!ascii.matches("^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$") || !isSafePublicHost(ascii)) return -1;
+            conn = openFollowingRedirects("https://rdap.org/domain/" + java.net.URLEncoder.encode(ascii, "UTF-8"));
             conn.setConnectTimeout(3000);
             conn.setReadTimeout(3500);
             conn.setRequestProperty("Accept", "application/rdap+json, application/json");
@@ -930,8 +1073,9 @@ public final class LinkGuard {
                 byte[] buf = new byte[4096];
                 int n;
                 while ((n = in.read(buf)) > 0) {
-                    baos.write(buf, 0, n);
-                    if (baos.size() > 65536) break;
+                    int remaining = 65536 - baos.size();
+                    if (remaining <= 0) break;
+                    baos.write(buf, 0, Math.min(n, remaining));
                 }
             }
             JSONObject obj = new JSONObject(baos.toString("UTF-8"));
@@ -964,14 +1108,21 @@ public final class LinkGuard {
         if (TextUtils.isEmpty(anchorText) || uri == null || TextUtils.isEmpty(uri.getHost())) {
             return null;
         }
-        String candidate = anchorText.trim().replaceAll("^[<(\\[\"«']+|[>),\\]\"»'.:;!?]+$", "").toLowerCase(Locale.US);
+        String cleaned = anchorText.replaceAll("[\\u00A0\\u200B-\\u200F\\u202A-\\u202E\\u2060\\uFEFF]", " ").trim();
+        String candidate = cleaned.replaceAll("^[<(\\[\"«']+|[>),\\]\"»'.:;!?]+$", "").toLowerCase(Locale.US);
         if (candidate.startsWith("http://")) candidate = candidate.substring(7);
         else if (candidate.startsWith("https://")) candidate = candidate.substring(8);
-        int slash = candidate.indexOf('/');
-        if (slash > 0) candidate = candidate.substring(0, slash);
-        int q = candidate.indexOf('?');
-        if (q > 0) candidate = candidate.substring(0, q);
-        if (!candidate.contains(".") || candidate.contains(" ")) {
+        int cut = candidate.length();
+        for (char delim : new char[]{'/', '?', '#'}) {
+            int idx = candidate.indexOf(delim);
+            if (idx > 0 && idx < cut) cut = idx;
+        }
+        candidate = candidate.substring(0, cut);
+        int at = candidate.lastIndexOf('@');
+        if (at >= 0) candidate = candidate.substring(at + 1);
+        int colon = candidate.lastIndexOf(':');
+        if (colon > 0 && !candidate.startsWith("[")) candidate = candidate.substring(0, colon);
+        if (!candidate.contains(".") || candidate.matches(".*\\s.*")) {
             return null;
         }
         String shownReg = extractRegistrableDomain(normalizeHost(candidate));
@@ -1022,20 +1173,20 @@ public final class LinkGuard {
             reasons.add(ru ? "Обнаружена маскировка через @ в адресе (" + userInfo + ")" : "Misleading '@' credential userinfo (" + userInfo + ")");
         }
 
-        // 3. Whitelist fast check
+        // 3. Malicious DB check BEFORE whitelist (so malicious subdomain cannot be masked by whitelisted parent)
         String regDomain = extractRegistrableDomain(host);
-        if (!TextUtils.isEmpty(host) && (db.hasWhitelist(host) || db.hasWhitelist(regDomain))) {
+        if (!TextUtils.isEmpty(host) && (db.hasMalicious(host) || db.hasMalicious(regDomain))) {
+            score += 95;
+            reasons.add(ru ? "Домен найден в базе мошеннических сайтов (LGDB)" : "Domain listed in LGDB malicious feeds");
+        }
+
+        // 4. Whitelist fast check (only if not malicious)
+        if (score == 0 && !TextUtils.isEmpty(host) && (db.hasWhitelist(host) || db.hasWhitelist(regDomain))) {
             if (hasDangerousExtension(path)) {
                 score += 45;
                 reasons.add(ru ? "Ссылка ведёт на скачивание исполняемого файла (.apk / .exe)" : "Link points to an executable/installer file");
             }
             return new AnalysisResult(rawUrl, host, score, score >= 60 ? RiskLevel.DANGEROUS : score > 0 ? RiskLevel.CAUTION : RiskLevel.SAFE, reasons);
-        }
-
-        // 4. Malicious DB check
-        if (!TextUtils.isEmpty(host) && (db.hasMalicious(host) || db.hasMalicious(regDomain))) {
-            score += 95;
-            reasons.add(ru ? "Домен найден в базе мошеннических сайтов (LGDB)" : "Domain listed in LGDB malicious feeds");
         }
 
         // 5. Freshly registered domains (LGDB + RDAP)
@@ -1066,8 +1217,11 @@ public final class LinkGuard {
             reasons.add(ru ? "Небезопасное соединение HTTP без шифрования (TLS)" : "Unencrypted HTTP connection (no HTTPS)");
         }
 
-        // 8. IP address host
-        if (isIpAddress(host) && !isLocalHost(host)) {
+        // 8. IP address / loopback host
+        if (isLocalHost(host)) {
+            score += 40;
+            reasons.add(ru ? "Ссылка ведёт на локальный адрес устройства (localhost)" : "Link points to a local/loopback address");
+        } else if (isIpAddress(host)) {
             score += 40;
             reasons.add(ru ? "Адрес ведёт на прямой IP вместо домена" : "Direct IP host instead of domain name");
         }
@@ -1138,7 +1292,14 @@ public final class LinkGuard {
     ) {
         Activity activity = resolveUiActivity(context);
         if (activity == null || activity.isFinishing()) {
-            proceedWithBypass(resolvedUri, proceedCallback);
+            try {
+                android.widget.Toast.makeText(
+                        ApplicationLoader.applicationContext,
+                        isRu() ? "LinkGuard: переход заблокирован (нет активного окна)" : "LinkGuard: link blocked (no active window)",
+                        android.widget.Toast.LENGTH_SHORT
+                ).show();
+            } catch (Throwable ignored) {
+            }
             return;
         }
 
@@ -1238,9 +1399,10 @@ public final class LinkGuard {
     }
 
     private static String extractRegistrableDomain(String host) {
-        if (TextUtils.isEmpty(host)) return "";
-        String[] parts = host.split("\\.");
-        if (parts.length <= 2) return host;
+        String norm = normalizeHost(host);
+        if (TextUtils.isEmpty(norm)) return "";
+        String[] parts = norm.split("\\.");
+        if (parts.length <= 2) return norm;
         String tail2 = parts[parts.length - 2] + "." + parts[parts.length - 1];
         if (parts.length >= 3 && TWO_LEVEL_TLDS.contains(tail2)) {
             return parts[parts.length - 3] + "." + tail2;
@@ -1259,16 +1421,21 @@ public final class LinkGuard {
     }
 
     private static boolean hasMixedScripts(String s) {
-        boolean hasLatin = false;
-        boolean hasCyrillicOrGreek = false;
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')) {
-                hasLatin = true;
-            } else if ((c >= '\u0400' && c <= '\u04FF') || (c >= '\u0370' && c <= '\u03FF')) {
-                hasCyrillicOrGreek = true;
+        if (TextUtils.isEmpty(s)) return false;
+        Character.UnicodeScript firstScript = null;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!Character.isLetter(cp)) continue;
+            Character.UnicodeScript script = Character.UnicodeScript.of(cp);
+            if (script == Character.UnicodeScript.COMMON
+                    || script == Character.UnicodeScript.INHERITED
+                    || script == Character.UnicodeScript.UNKNOWN) {
+                continue;
             }
-            if (hasLatin && hasCyrillicOrGreek) {
+            if (firstScript == null) {
+                firstScript = script;
+            } else if (firstScript != script) {
                 return true;
             }
         }
@@ -1294,8 +1461,10 @@ public final class LinkGuard {
             unicode = host;
         }
         String[] labels = unicode.split("\\.");
-        if (labels.length < 2) return null;
-        String sld = labels[labels.length - 2];
+        String reg = extractRegistrableDomain(unicode);
+        String[] regParts = reg.split("\\.");
+        if (labels.length < 2 || regParts.length < 2) return null;
+        String sld = regParts[0];
         String skeletonSld = normalizeSkeleton(sld);
 
         List<String> allBrands = new ArrayList<>(BUILTIN_BRANDS);
@@ -1304,6 +1473,7 @@ public final class LinkGuard {
             return null;
         }
 
+        int subdomainCount = Math.max(0, labels.length - regParts.length);
         for (String brand : allBrands) {
             if (brand.length() < 4) continue;
             // Confusable match (e.g. te1egram.org or telegгam.org -> matches skeleton 'telegram'!)
@@ -1311,7 +1481,7 @@ public final class LinkGuard {
                 return brand;
             }
             // Subdomain spoofing like telegram.login-verify.com
-            for (int i = 0; i < labels.length - 2; i++) {
+            for (int i = 0; i < subdomainCount; i++) {
                 String subSkel = normalizeSkeleton(labels[i]);
                 if (subSkel.equals(brand) || labels[i].contains(brand + "-")) {
                     if (!sld.equals(brand)) {

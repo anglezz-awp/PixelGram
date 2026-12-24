@@ -51,10 +51,17 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
         return true;
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger loadGeneration = new java.util.concurrent.atomic.AtomicInteger(0);
+
     private void reloadData() {
+        final int gen = loadGeneration.incrementAndGet();
+        final String filter = currentFilter;
         Utilities.globalQueue.postRunnable(() -> {
-            List<GhostStore.ActivityLogEntry> loaded = GhostStore.getActivityLogsSync(currentFilter, 300);
+            List<GhostStore.ActivityLogEntry> loaded = GhostStore.getActivityLogsSync(filter, 300);
             AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentView == null || getParentActivity() == null || loadGeneration.get() != gen) {
+                    return;
+                }
                 entries.clear();
                 entries.addAll(loaded);
                 if (adapter != null) adapter.notifyDataSetChanged();
@@ -132,6 +139,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
             else if (idx == 2) currentFilter = "online";
             else {
                 PixelHaptics.warning();
+                loadGeneration.incrementAndGet();
                 GhostStore.clearActivityLogsAsync();
                 entries.clear();
                 if (adapter != null) adapter.notifyDataSetChanged();

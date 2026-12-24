@@ -15289,6 +15289,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                     invalidate();
                 }
             }
+        } else if (buttonState == -1 && documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT && delegate != null) {
+            delegate.didPressImage(this, 0, 0, false);
         }
     }
 

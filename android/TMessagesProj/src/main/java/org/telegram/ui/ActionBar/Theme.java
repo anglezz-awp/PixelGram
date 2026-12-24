@@ -8752,6 +8752,10 @@ public class Theme {
         return getColor(key, null, true);
     }
 
+    public static int getDividerColor(ResourcesProvider provider) {
+        return getColor(key_divider, provider);
+    }
+
     public static int getColor(int key, ResourcesProvider provider) {
         if (provider != null) {
             if (provider.isCompactMode()) {

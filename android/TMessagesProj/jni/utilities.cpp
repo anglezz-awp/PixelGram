@@ -9,7 +9,9 @@
 thread_local static char buf[PATH_MAX + 1];
 
 extern "C" JNIEXPORT jstring Java_org_telegram_messenger_Utilities_readlink(JNIEnv *env, jclass clazz, jstring path) {
+    if (path == nullptr) return nullptr;
     const char *fileName = env->GetStringUTFChars(path, NULL);
+    if (fileName == nullptr) return nullptr;
     ssize_t result = readlink(fileName, buf, PATH_MAX);
     jstring value = 0;
     if (result != -1) {
@@ -22,7 +24,7 @@ extern "C" JNIEXPORT jstring Java_org_telegram_messenger_Utilities_readlink(JNIE
 
 extern "C" JNIEXPORT jstring Java_org_telegram_messenger_Utilities_readlinkFd(JNIEnv *env, jclass clazz, int fd) {
     std::string path = "/proc/self/fd/";
-    path += fd;
+    path += std::to_string(fd);
     ssize_t result = readlink(path.c_str(), buf, PATH_MAX);
     jstring value = 0;
     if (result != -1) {
@@ -43,9 +45,34 @@ extern "C" JNIEXPORT jboolean Java_org_pixelgram_security_AppIntegrityGuard_nati
         return JNI_FALSE;
     }
     const char *pkgChars = env->GetStringUTFChars(pkgStr, nullptr);
-    bool pkgOk = pkgChars != nullptr && (strcmp(pkgChars, "org.pixelgram.messenger") == 0 || strcmp(pkgChars, "org.pixelgram.messenger.beta") == 0);
+    bool pkgOk = pkgChars != nullptr && (
+            strcmp(pkgChars, "org.pixelgram.messenger") == 0
+            || strcmp(pkgChars, "org.pixelgram.messenger.beta") == 0
+            || strcmp(pkgChars, "org.pixelgram.messenger.web") == 0);
     if (pkgChars != nullptr) env->ReleaseStringUTFChars(pkgStr, pkgChars);
     if (!pkgOk) return JNI_FALSE;
+
+    jmethodID getAppInfoId = env->GetMethodID(ctxClass, "getApplicationInfo", "()Landroid/content/pm/ApplicationInfo;");
+    if (env->ExceptionCheck() || getAppInfoId == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    jobject appInfo = env->CallObjectMethod(context, getAppInfoId);
+    if (env->ExceptionCheck() || appInfo == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    jclass aiClass = env->GetObjectClass(appInfo);
+    jfieldID flagsId = env->GetFieldID(aiClass, "flags", "I");
+    if (env->ExceptionCheck() || flagsId == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    jint flags = env->GetIntField(appInfo, flagsId);
+    // ApplicationInfo.FLAG_DEBUGGABLE == 2
+    if ((flags & 2) != 0) {
+        return JNI_FALSE;
+    }
 
     jmethodID getPmId = env->GetMethodID(ctxClass, "getPackageManager", "()Landroid/content/pm/PackageManager;");
     jobject pm = env->CallObjectMethod(context, getPmId);
@@ -70,11 +97,25 @@ extern "C" JNIEXPORT jboolean Java_org_pixelgram_security_AppIntegrityGuard_nati
         jobject signingInfo = env->GetObjectField(pi, signingInfoField);
         if (signingInfo != nullptr) {
             jclass siClass = env->GetObjectClass(signingInfo);
-            jmethodID getApkSigners = env->GetMethodID(siClass, "getApkContentsSigners", "()[Landroid/content/pm/Signature;");
-            sigs = (jobjectArray) env->CallObjectMethod(signingInfo, getApkSigners);
-            if (env->ExceptionCheck()) {
+            jmethodID hasMultiId = env->GetMethodID(siClass, "hasMultipleSigners", "()Z");
+            if (env->ExceptionCheck() || hasMultiId == nullptr) {
                 env->ExceptionClear();
-                sigs = nullptr;
+                return JNI_FALSE;
+            }
+            jboolean hasMulti = env->CallBooleanMethod(signingInfo, hasMultiId);
+            if (env->ExceptionCheck() || hasMulti) {
+                env->ExceptionClear();
+                return JNI_FALSE;
+            }
+            jmethodID getSignersId = env->GetMethodID(siClass, "getSigningCertificateHistory", "()[Landroid/content/pm/Signature;");
+            if (!env->ExceptionCheck() && getSignersId != nullptr) {
+                sigs = (jobjectArray) env->CallObjectMethod(signingInfo, getSignersId);
+                if (env->ExceptionCheck()) {
+                    env->ExceptionClear();
+                    sigs = nullptr;
+                }
+            } else {
+                env->ExceptionClear();
             }
         }
     } else {
@@ -90,31 +131,60 @@ extern "C" JNIEXPORT jboolean Java_org_pixelgram_security_AppIntegrityGuard_nati
         }
     }
 
-    if (sigs == nullptr || env->GetArrayLength(sigs) <= 0) {
+    if (sigs == nullptr || env->GetArrayLength(sigs) != 1) {
         return JNI_FALSE;
     }
 
     jclass mdClass = env->FindClass("java/security/MessageDigest");
+    if (env->ExceptionCheck() || mdClass == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
     jmethodID getInstanceId = env->GetStaticMethodID(mdClass, "getInstance", "(Ljava/lang/String;)Ljava/security/MessageDigest;");
     jstring sha256Str = env->NewStringUTF("SHA-256");
+    if (env->ExceptionCheck() || getInstanceId == nullptr || sha256Str == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
     jobject md = env->CallStaticObjectMethod(mdClass, getInstanceId, sha256Str);
     jmethodID digestId = env->GetMethodID(mdClass, "digest", "([B)[B");
+    if (env->ExceptionCheck() || md == nullptr || digestId == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
 
     jclass sigClass = env->FindClass("android/content/pm/Signature");
+    if (env->ExceptionCheck() || sigClass == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
     jmethodID toByteArrayId = env->GetMethodID(sigClass, "toByteArray", "()[B");
+    if (env->ExceptionCheck() || toByteArrayId == nullptr) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
 
-    const char expected[65] = {
-        'f','9','4','6','3','e','0','6','d','2','b','6','f','2','2','5',
-        '6','f','b','b','3','5','6','9','2','f','c','a','4','f','a','0',
-        'a','f','7','2','5','8','b','d','5','2','1','6','6','1','a','c',
-        'f','1','b','7','f','4','9','8','5','5','4','8','8','3','e','1','\0'
+    static const unsigned char maskedExpected[32] = {
+        0xa3, 0x39, 0x9a, 0xcf, 0x3c, 0xa5, 0xca, 0x78,
+        0xed, 0x1c, 0xf9, 0x98, 0x39, 0xf1, 0x2f, 0x25,
+        0x05, 0xbd, 0xac, 0xa4, 0x6c, 0x75, 0xe9, 0x01,
+        0x23, 0x40, 0xe8, 0xd9, 0x33, 0xc3, 0x33, 0x34
     };
+    unsigned char expectedRaw[32];
+    for (int k = 0; k < 32; k++) {
+        expectedRaw[k] = (unsigned char) (maskedExpected[k] ^ ((k * 37 + 0x5A) & 0xFF));
+    }
 
+    jboolean matched = JNI_FALSE;
     jsize len = env->GetArrayLength(sigs);
     for (jsize i = 0; i < len; i++) {
         jobject sig = env->GetObjectArrayElement(sigs, i);
         if (sig == nullptr) continue;
         jbyteArray raw = (jbyteArray) env->CallObjectMethod(sig, toByteArrayId);
+        if (env->ExceptionCheck() || raw == nullptr) {
+            env->ExceptionClear();
+            continue;
+        }
         jbyteArray hash = (jbyteArray) env->CallObjectMethod(md, digestId, raw);
         if (env->ExceptionCheck() || hash == nullptr) {
             env->ExceptionClear();
@@ -123,19 +193,20 @@ extern "C" JNIEXPORT jboolean Java_org_pixelgram_security_AppIntegrityGuard_nati
         jsize hlen = env->GetArrayLength(hash);
         if (hlen == 32) {
             jbyte *bytes = env->GetByteArrayElements(hash, nullptr);
-            char hex[65];
-            static const char digits[] = "0123456789abcdef";
-            for (int j = 0; j < 32; j++) {
-                unsigned char b = (unsigned char) bytes[j];
-                hex[j * 2] = digits[(b >> 4) & 0xF];
-                hex[j * 2 + 1] = digits[b & 0xF];
-            }
-            hex[64] = '\0';
-            env->ReleaseByteArrayElements(hash, bytes, JNI_ABORT);
-            if (strcmp(hex, expected) == 0) {
-                return JNI_TRUE;
+            if (bytes != nullptr) {
+                unsigned char diff = 0;
+                for (int j = 0; j < 32; j++) {
+                    diff |= ((unsigned char) bytes[j]) ^ expectedRaw[j];
+                }
+                env->ReleaseByteArrayElements(hash, bytes, JNI_ABORT);
+                if (diff == 0) {
+                    matched = JNI_TRUE;
+                    break;
+                }
             }
         }
     }
-    return JNI_FALSE;
+    volatile unsigned char *wipe = expectedRaw;
+    for (int k = 0; k < 32; k++) wipe[k] = 0;
+    return matched;
 }

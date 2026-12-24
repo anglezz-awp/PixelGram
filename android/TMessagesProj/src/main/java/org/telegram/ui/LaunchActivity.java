@@ -544,8 +544,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             private final float[] sr = new float[42];
             private final float[] sp = new float[42];
             private final float[] sw = new float[42];
+            private final float[] phase = new float[42];
             private boolean inited = false;
-            private long lastMs = 0L;
+            private long epochNs = 0L;
 
             @Override
             protected void onDraw(Canvas canvas) {
@@ -557,6 +558,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 if (w <= 0 || h <= 0) return;
                 if (!inited) {
                     inited = true;
+                    epochNs = System.nanoTime();
                     java.util.Random rnd = new java.util.Random(42L);
                     for (int i = 0; i < sx.length; i++) {
                         sx[i] = rnd.nextFloat();
@@ -564,22 +566,24 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         sr[i] = AndroidUtilities.dp(1.4f + rnd.nextFloat() * 2.4f);
                         sp[i] = 0.045f + rnd.nextFloat() * 0.075f;
                         sw[i] = (rnd.nextFloat() - 0.5f) * 0.025f;
+                        phase[i] = i;
                     }
                 }
-                long now = android.os.SystemClock.uptimeMillis();
-                float dt = lastMs == 0L ? 0.016f : Math.min(0.05f, (now - lastMs) / 1000f);
-                lastMs = now;
+                double tSec = (System.nanoTime() - epochNs) * 1e-9;
                 snowPaint.setColor(0xFFFFFFFF);
                 for (int i = 0; i < sx.length; i++) {
-                    sy[i] += sp[i] * dt;
-                    sx[i] += (float) Math.sin(now * 0.0012 + i) * 0.012f * dt + sw[i] * dt;
-                    if (sy[i] > 1.03f) sy[i] = -0.03f;
-                    if (sx[i] < -0.03f) sx[i] = 1.03f;
-                    if (sx[i] > 1.03f) sx[i] = -0.03f;
-                    snowPaint.setAlpha(Math.round((135 + (i % 4) * 28) * org.pixelgram.ui.PixelGramUiHelper.snowFade(sy[i])));
-                    canvas.drawCircle(sx[i] * w, sy[i] * h, sr[i], snowPaint);
+                    float y = (float) ((sy[i] + tSec * sp[i]) % 1.06) - 0.03f;
+                    float xBase = (float) ((sx[i] + tSec * sw[i]) % 1.06);
+                    if (xBase < 0f) xBase += 1.06f;
+                    float x = (xBase - 0.03f) + (float) Math.sin(tSec * 1.2 + phase[i]) * 0.012f;
+                    if (x < -0.03f) x += 1.06f;
+                    if (x > 1.03f) x -= 1.06f;
+                    snowPaint.setAlpha(Math.round((135 + (i % 4) * 28) * org.pixelgram.ui.PixelGramUiHelper.snowFade(y)));
+                    canvas.drawCircle(x * w, y * h, sr[i], snowPaint);
                 }
-                postInvalidateOnAnimation();
+                if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
+                    postInvalidateOnAnimation();
+                }
             }
         };
         snowOverlayView.setClickable(false);
@@ -716,6 +720,16 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         checkLayout();
         checkSystemBarColors();
         handleIntent(getIntent(), false, savedInstanceState != null, false, null, true, true);
+        org.pixelgram.security.AppIntegrityGuard.verifyOrBlock(this);
+        try {
+            Utilities.pluginsQueue.postRunnable(() -> {
+                try {
+                    com.exteragram.messenger.plugins.PluginsController.getInstance().init();
+                } catch (Throwable t) {
+                    FileLog.e("PluginsController init failed", t);
+                }
+            });
+        } catch (Throwable ignore) {}
         try {
             String os1 = Build.DISPLAY;
             String os2 = Build.USER;
@@ -6981,6 +6995,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         LauncherIconController.flushPendingIcon();
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
+        try {
+            com.exteragram.messenger.plugins.PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_PAUSE);
+        } catch (Throwable ignore) {}
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
         ApplicationLoader.mainInterfacePaused = true;
         int account = currentAccount;
@@ -7054,6 +7071,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         GramWalletStorageAuth.onActivityStopped(this);
         isStarted = false;
         PipCoordinator.getInstance().onActivityStop(this);
+        try {
+            com.exteragram.messenger.plugins.PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_STOP);
+        } catch (Throwable ignore) {}
         if (PhotoViewer.hasInstance() && PhotoViewer.getInstance().isVisible()) {
             PhotoViewer.getInstance().onStop();
         }
@@ -7299,6 +7319,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         WidgetMedia.onAppPaused(false);
         isResumed = true;
         PipCoordinator.getInstance().onActivityResume(this);
+        try {
+            com.exteragram.messenger.plugins.PluginsController.getInstance().executeOnAppEvent(com.exteragram.messenger.plugins.PluginsConstants.APP_RESUME);
+        } catch (Throwable ignore) {}
         if (onResumeStaticCallback != null) {
             onResumeStaticCallback.run();
             onResumeStaticCallback = null;

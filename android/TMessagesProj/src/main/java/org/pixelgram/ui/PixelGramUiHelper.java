@@ -263,7 +263,51 @@ public final class PixelGramUiHelper {
         return t * t * (3f - 2f * t);
     }
 
+    private static final long SNOW_EPOCH_NS = System.nanoTime();
     private static Paint headerSnowPaint;
+    private static android.graphics.Bitmap snowCrystalLight;
+    private static android.graphics.Bitmap snowCrystalDark;
+    private static final android.graphics.RectF snowDstRect = new android.graphics.RectF();
+
+    private static android.graphics.Bitmap getSnowCrystal(boolean isDark) {
+        android.graphics.Bitmap existing = isDark ? snowCrystalDark : snowCrystalLight;
+        if (existing != null && !existing.isRecycled()) {
+            return existing;
+        }
+        int size = Math.max(36, AndroidUtilities.dp(18f));
+        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        float cx = size * 0.5f;
+        float cy = size * 0.5f;
+        float r = size * 0.42f;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(isDark ? 0xFFFFFFFF : 0xFF4B7BEC);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeWidth(Math.max(1.6f, size * 0.068f));
+        for (int a = 0; a < 6; a++) {
+            double rad = a * (Math.PI / 3.0);
+            float cos = (float) Math.cos(rad);
+            float sin = (float) Math.sin(rad);
+            c.drawLine(cx, cy, cx + cos * r, cy + sin * r, p);
+            float bx = cx + cos * (r * 0.62f);
+            float by = cy + sin * (r * 0.62f);
+            float branchLen = r * 0.30f;
+            for (int side = -1; side <= 1; side += 2) {
+                double br = rad + side * (Math.PI / 3.0);
+                c.drawLine(bx, by,
+                        bx + (float) Math.cos(br) * branchLen,
+                        by + (float) Math.sin(br) * branchLen, p);
+            }
+        }
+        if (isDark) {
+            snowCrystalDark = bmp;
+        } else {
+            snowCrystalLight = bmp;
+        }
+        return bmp;
+    }
 
     public static void drawHeaderSnow(Canvas canvas, int width, float maxH, boolean isDark) {
         drawHeaderSnow(null, canvas, width, maxH, isDark);
@@ -276,44 +320,55 @@ public final class PixelGramUiHelper {
     public static void drawSnow(View host, Canvas canvas, int width, float maxH, boolean isDark, boolean chat) {
         if (canvas == null || width <= 0 || maxH <= 0) return;
         if (headerSnowPaint == null) {
-            headerSnowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            headerSnowPaint.setTextAlign(Paint.Align.CENTER);
+            headerSnowPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         }
-        long nowMs = android.os.SystemClock.uptimeMillis();
-        float tSec = (nowMs % 600000L) / 1000f;
+        double tSec = (System.nanoTime() - SNOW_EPOCH_NS) * 1e-9;
         int baseTint = isDark ? 0xFFFFFFFF : 0xFF4B7BEC;
+        android.graphics.Bitmap crystal = getSnowCrystal(isDark);
         float[][] pts = snowPoints;
+        int count = pts.length * (chat ? 3 : 1);
+        float swayAmp = AndroidUtilities.dp(8f);
+        float topPad = AndroidUtilities.dp(6f);
         canvas.save();
         canvas.clipRect(0, 0, width, maxH);
-        for (int i = 0; i < pts.length * (chat ? 3 : 1); i++) {
+        for (int i = 0; i < count; i++) {
             int k = i % pts.length;
             float xBase = pts[k][0];
             float yBase = pts[k][1];
             float s = pts[k][2];
-            float speed = pts[k][3];
-            float yFrac = (yBase + i * 0.137f + tSec * speed * (chat ? 0.22f : 1f)) % 1.15f;
-            float sway = (float) Math.sin(tSec * 1.4f + i * 1.3f) * AndroidUtilities.dp(8f);
+            float speed = pts[k][3] * (chat ? 0.22f : 1f);
+            float yFrac = (float) ((yBase + i * 0.137 + tSec * speed) % 1.15);
+            if (yFrac < 0f) yFrac += 1.15f;
+            float sway = (float) Math.sin(tSec * 1.4 + i * 1.3) * swayAmp;
             float px = width * ((xBase + (i / pts.length) * 0.327f) % 1f) + sway;
-            float py = maxH * yFrac - AndroidUtilities.dp(6f);
+            float py = maxH * yFrac - topPad;
             int alpha = isDark ? (i % 2 == 0 ? 0x9E : 0x6A) : (i % 2 == 0 ? 0x8C : 0x58);
             alpha = Math.round(alpha * snowFade(py / maxH) * (chat ? 0.66f : 1f));
-            if (alpha == 0) continue;
-            headerSnowPaint.setColor((baseTint & 0x00FFFFFF) | (alpha << 24));
+            if (alpha <= 0) continue;
             if (i % 3 == 0) {
-                headerSnowPaint.setTextSize(AndroidUtilities.dp(12.5f * s));
+                float half = AndroidUtilities.dp(6.5f * s);
+                float angle = (float) ((tSec * (i % 2 == 0 ? 28.0 : -22.0) + i * 37.0) % 360.0);
+                headerSnowPaint.setColor(0xFFFFFFFF);
+                headerSnowPaint.setAlpha(alpha);
+                snowDstRect.set(px - half, py - half, px + half, py + half);
                 canvas.save();
-                canvas.rotate((tSec * (i % 2 == 0 ? 28f : -22f) + i * 37f) % 360f, px, py - AndroidUtilities.dp(4f));
-                canvas.drawText("❄", px, py, headerSnowPaint);
+                canvas.rotate(angle, px, py);
+                canvas.drawBitmap(crystal, null, snowDstRect, headerSnowPaint);
                 canvas.restore();
             } else {
+                headerSnowPaint.setColor((baseTint & 0x00FFFFFF) | (alpha << 24));
                 canvas.drawCircle(px, py, AndroidUtilities.dp(2.3f * s), headerSnowPaint);
             }
         }
         canvas.restore();
-        if (host != null && (chat || PixelGramConfig.yougramSnowfall)) {
-            // Schedule on the display's next frame instead of a fixed 32 ms timer.
-            // The old delayed invalidation visibly stepped on 60/90 Hz screens.
-            host.postInvalidateOnAnimation();
+        if (host != null && (chat || PixelGramConfig.yougramSnowfall)
+                && host.isAttachedToWindow() && host.getWindowVisibility() == View.VISIBLE) {
+            // VSync-aligned invalidation eliminates stutter and frame-pacing wobble on 60/90/120 Hz displays.
+            if (chat) {
+                host.postInvalidateOnAnimation();
+            } else {
+                host.postInvalidateOnAnimation(0, 0, width, (int) Math.ceil(maxH));
+            }
         }
     }
 

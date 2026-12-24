@@ -216,11 +216,101 @@ public class PixelGramConfigsActivity extends BaseFragment {
 
     private void applyImportedConfig(String json) {
         boolean ru = PixelGramUiHelper.isRu();
+        Activity act = getParentActivity();
+        if (fragmentView == null || act == null) {
+            return;
+        }
+        if (json == null || json.trim().isEmpty()) {
+            PixelHaptics.warning();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                    ru ? "Файл пуст или слишком большой (макс. 2 МБ)" : "File is empty or too large (max 2 MB)").show();
+            return;
+        }
+        java.util.List<String> riskyChanges = new java.util.ArrayList<>();
+        try {
+            org.json.JSONObject root = new org.json.JSONObject(json);
+            if (!"pixelgram-config".equals(root.optString("format"))) {
+                PixelHaptics.warning();
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                        ru ? "Неверный формат конфига" : "Invalid config format").show();
+                return;
+            }
+            org.json.JSONObject proxy = root.optJSONObject("proxy");
+            if (proxy != null) {
+                if (proxy.has("wsProxyDisableTls") && proxy.optBoolean("wsProxyDisableTls", PixelGramConfig.wsProxyDisableTls) && !PixelGramConfig.wsProxyDisableTls) {
+                    riskyChanges.add(ru ? "• Отключение TLS для WS-Proxy (ws://)" : "• Disable TLS for WS-Proxy (ws://)");
+                }
+                if (proxy.has("wsProxyCustomDomain")) {
+                    String dom = proxy.optString("wsProxyCustomDomain", "").trim();
+                    if (!dom.isEmpty() && !dom.equals(PixelGramConfig.wsProxyCustomDomain)) {
+                        riskyChanges.add(ru ? ("• Свой домен WS-Proxy: " + dom) : ("• Custom WS-Proxy domain: " + dom));
+                    }
+                }
+            }
+            org.json.JSONObject spy = root.optJSONObject("spy");
+            if (spy != null) {
+                if (spy.optBoolean("allowSecretScreenshots", PixelGramConfig.allowSecretScreenshots) && !PixelGramConfig.allowSecretScreenshots) {
+                    riskyChanges.add(ru ? "• Разрешить скриншоты в секретных чатах" : "• Allow screenshots in secret chats");
+                }
+                if (spy.optBoolean("saveSecretMedia", PixelGramConfig.saveSecretMedia) && !PixelGramConfig.saveSecretMedia) {
+                    riskyChanges.add(ru ? "• Сохранять TTL/секретные медиа" : "• Save TTL/secret media");
+                }
+                if (spy.optBoolean("saveSecretChats", PixelGramConfig.saveSecretChats) && !PixelGramConfig.saveSecretChats) {
+                    riskyChanges.add(ru ? "• Сохранять секретные чаты" : "• Save secret chats");
+                }
+            }
+            org.json.JSONObject lg = root.optJSONObject("linkGuard");
+            if (lg != null) {
+                if (lg.has("enabled") && !lg.optBoolean("enabled", true) && PixelGramConfig.linkGuardEnabled) {
+                    riskyChanges.add(ru ? "• Отключение защиты LinkGuard" : "• Disable LinkGuard protection");
+                }
+                if (lg.has("browserBlockDangerousRedirects") && !lg.optBoolean("browserBlockDangerousRedirects", true) && PixelGramConfig.browserBlockDangerousRedirects) {
+                    riskyChanges.add(ru ? "• Отключение блокировки опасных редиректов" : "• Disable dangerous redirect blocking");
+                }
+                if (lg.has("whitelist") && lg.optJSONArray("whitelist") != null && lg.optJSONArray("whitelist").length() > 0) {
+                    riskyChanges.add(ru
+                            ? ("• Замена белого списка LinkGuard (" + lg.optJSONArray("whitelist").length() + " дом.)")
+                            : ("• Replace LinkGuard whitelist (" + lg.optJSONArray("whitelist").length() + " domains)"));
+                }
+            }
+        } catch (Throwable e) {
+            PixelHaptics.warning();
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                    ru ? "Неверный формат конфига" : "Invalid config format").show();
+            return;
+        }
+        if (!riskyChanges.isEmpty()) {
+            StringBuilder msg = new StringBuilder(ru
+                    ? "Конфиг меняет чувствительные параметры безопасности:\n\n"
+                    : "This config changes sensitive security settings:\n\n");
+            for (String s : riskyChanges) {
+                msg.append(s).append('\n');
+            }
+            msg.append(ru ? "\nПрименить эти изменения?" : "\nApply these changes?");
+            new AlertDialog.Builder(act)
+                    .setTitle(ru ? "Подтвердите импорт конфига" : "Confirm config import")
+                    .setMessage(msg.toString())
+                    .setPositiveButton(ru ? "Применить" : "Apply", (d, w) -> doApplyImportedConfig(json))
+                    .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                    .show();
+            return;
+        }
+        doApplyImportedConfig(json);
+    }
+
+    private void doApplyImportedConfig(String json) {
+        boolean ru = PixelGramUiHelper.isRu();
+        if (fragmentView == null || getParentActivity() == null) {
+            return;
+        }
         if (PixelGramConfig.importConfigJson(json)) {
             PixelHaptics.success();
             PixelSoundEngine.playSuccess();
-            if (PixelGramConfig.wsProxyEnabled) WsProxyServer.start();
-            else WsProxyServer.stop();
+            final boolean enableProxy = PixelGramConfig.wsProxyEnabled;
+            Utilities.globalQueue.postRunnable(() -> {
+                if (enableProxy) WsProxyServer.start();
+                else WsProxyServer.stop();
+            });
             Theme.refreshThemeColors();
             NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, false);
             PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
@@ -236,38 +326,69 @@ public class PixelGramConfigsActivity extends BaseFragment {
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null || getParentActivity() == null) {
+        Activity act = getParentActivity();
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null || act == null) {
             return;
         }
-        Uri uri = data.getData();
-        boolean ru = PixelGramUiHelper.isRu();
+        final Uri uri = data.getData();
+        final android.content.ContentResolver cr = act.getContentResolver();
+        final boolean ru = PixelGramUiHelper.isRu();
         if (requestCode == REQ_EXPORT) {
-            try (OutputStream os = getParentActivity().getContentResolver().openOutputStream(uri)) {
-                if (os != null) {
-                    os.write(PixelGramConfig.exportConfigJson().getBytes(StandardCharsets.UTF_8));
-                    os.flush();
-                    PixelHaptics.success();
-                    PixelSoundEngine.playSuccess();
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                            ru ? "Конфиг сохранён" : "Config saved").show();
-                }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-        } else if (requestCode == REQ_IMPORT) {
+            final byte[] jsonBytes = PixelGramConfig.exportConfigJson().getBytes(StandardCharsets.UTF_8);
             Utilities.globalQueue.postRunnable(() -> {
-                StringBuilder sb = new StringBuilder();
-                try (InputStream is = getParentActivity().getContentResolver().openInputStream(uri);
-                     BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        sb.append(line).append('\n');
+                boolean ok = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        os.write(jsonBytes);
+                        os.flush();
+                        ok = true;
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
-                String payload = sb.toString();
-                AndroidUtilities.runOnUIThread(() -> applyImportedConfig(payload));
+                final boolean saved = ok;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
+                    if (saved) {
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
+                                ru ? "Конфиг сохранён" : "Config saved").show();
+                    } else {
+                        PixelHaptics.warning();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                                ru ? "Не удалось сохранить конфиг" : "Failed to save config").show();
+                    }
+                });
+            });
+        } else if (requestCode == REQ_IMPORT) {
+            Utilities.globalQueue.postRunnable(() -> {
+                String payload = "";
+                try (InputStream is = cr.openInputStream(uri)) {
+                    if (is != null) {
+                        try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
+                            StringBuilder sb = new StringBuilder();
+                            char[] buf = new char[8192];
+                            int total = 0;
+                            int maxChars = 2 * 1024 * 1024;
+                            int read;
+                            boolean overflow = false;
+                            while ((read = reader.read(buf)) != -1) {
+                                total += read;
+                                if (total > maxChars) {
+                                    overflow = true;
+                                    break;
+                                }
+                                sb.append(buf, 0, read);
+                            }
+                            payload = overflow ? "" : sb.toString();
+                        }
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+                final String finalPayload = payload;
+                AndroidUtilities.runOnUIThread(() -> applyImportedConfig(finalPayload));
             });
         }
     }

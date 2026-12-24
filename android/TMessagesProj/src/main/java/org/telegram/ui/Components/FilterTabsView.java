@@ -1461,6 +1461,16 @@ public class FilterTabsView extends FrameLayout {
         }
     }
 
+    public void setFillWidth(boolean fill) {}
+    public void setForcedTabIcons(int mode) {}
+
+    public void addTab(int id, int stableId, String text, int iconResId) {
+        addTab(id, stableId, text, false, false, false);
+        if (!tabs.isEmpty()) {
+            tabs.get(tabs.size() - 1).iconResId = iconResId;
+        }
+    }
+
     public void addTab(int id, int stableId, CharSequence text, boolean noanimate, boolean isDefault, boolean isLocked) {
         int position = tabs.size();
         if (position == 0 && selectedTabId == -1) {

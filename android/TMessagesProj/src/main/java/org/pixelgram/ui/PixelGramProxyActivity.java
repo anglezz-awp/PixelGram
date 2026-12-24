@@ -17,6 +17,7 @@ import org.pixelgram.proxy.WsProxyServer;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
+import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
@@ -194,24 +195,39 @@ public class PixelGramProxyActivity extends BaseFragment {
         if (position == enableRow) {
             PixelGramConfig.wsProxyEnabled = !PixelGramConfig.wsProxyEnabled;
             PixelGramConfig.save();
-            if (PixelGramConfig.wsProxyEnabled) {
-                WsProxyServer.start();
-            } else {
-                WsProxyServer.stop();
-            }
-            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyEnabled);
-            updateStatusCell();
+            final boolean enabled = PixelGramConfig.wsProxyEnabled;
+            PixelGramUiHelper.animateSwitch(view, enabled);
+            Utilities.globalQueue.postRunnable(() -> {
+                if (enabled) {
+                    WsProxyServer.start();
+                } else {
+                    WsProxyServer.stop();
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView != null) updateStatusCell();
+                });
+            });
         } else if (position == autoDisableVpnRow) {
             PixelGramConfig.wsProxyAutoDisableOnVpn = !PixelGramConfig.wsProxyAutoDisableOnVpn;
             PixelGramConfig.save();
-            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyAutoDisableOnVpn);
-            WsProxyServer.onAutoDisableSettingChanged(PixelGramConfig.wsProxyAutoDisableOnVpn);
-            updateStatusCell();
+            final boolean autoDisable = PixelGramConfig.wsProxyAutoDisableOnVpn;
+            PixelGramUiHelper.animateSwitch(view, autoDisable);
+            Utilities.globalQueue.postRunnable(() -> {
+                WsProxyServer.onAutoDisableSettingChanged(autoDisable);
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView != null) updateStatusCell();
+                });
+            });
         } else if (position == restartRow) {
-            WsProxyServer.restart();
-            updateStatusCell();
-            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                    ru ? "WS-Proxy перезапущен" : "WS-Proxy restarted").show();
+            Utilities.globalQueue.postRunnable(() -> {
+                WsProxyServer.restart();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null) return;
+                    updateStatusCell();
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                            ru ? "WS-Proxy перезапущен" : "WS-Proxy restarted").show();
+                });
+            });
         } else if (position == tgProxyListRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new org.telegram.ui.ProxyListActivity());
@@ -220,9 +236,15 @@ public class PixelGramProxyActivity extends BaseFragment {
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyPreferKws);
             if (PixelGramConfig.wsProxyEnabled) {
-                WsProxyServer.restart();
+                Utilities.globalQueue.postRunnable(() -> {
+                    WsProxyServer.restart();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (fragmentView != null) updateStatusCell();
+                    });
+                });
+            } else {
+                updateStatusCell();
             }
-            updateStatusCell();
         } else if (position == customDomainRow) {
             showDomainDialog();
         } else if (position == portRow) {
@@ -246,13 +268,26 @@ public class PixelGramProxyActivity extends BaseFragment {
                                 PixelGramConfig.wsProxyConnectTimeoutMs + " ms", true);
                     });
         } else if (position == tlsRow) {
-            PixelGramConfig.wsProxyDisableTls = !PixelGramConfig.wsProxyDisableTls;
-            PixelGramConfig.save();
-            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.wsProxyDisableTls);
-            if (PixelGramConfig.wsProxyEnabled) {
-                WsProxyServer.restart();
+            if (!PixelGramConfig.wsProxyDisableTls && getParentActivity() != null) {
+                new AlertDialog.Builder(getParentActivity())
+                        .setTitle(ru ? "Отключить TLS для CF-зеркал?" : "Disable TLS for CF mirrors?")
+                        .setMessage(ru
+                                ? "Соединение с CF-зеркалами пойдёт без TLS (ws://:80). На официальном kws*.web.telegram.org TLS всегда остаётся включённым. Продолжить?"
+                                : "Connections to CF mirrors will use unencrypted ws://:80. Official kws*.web.telegram.org always keeps TLS enabled. Continue?")
+                        .setPositiveButton(ru ? "Отключить TLS" : "Disable TLS", (d, w) -> {
+                            PixelGramConfig.wsProxyDisableTls = true;
+                            PixelGramConfig.save();
+                            PixelGramUiHelper.animateSwitch(view, true);
+                            restartProxyAsync();
+                        })
+                        .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                        .show();
+            } else {
+                PixelGramConfig.wsProxyDisableTls = false;
+                PixelGramConfig.save();
+                PixelGramUiHelper.animateSwitch(view, false);
+                restartProxyAsync();
             }
-            updateStatusCell();
         } else if (position == secretRow) {
             if (getParentActivity() == null) return;
             new AlertDialog.Builder(getParentActivity())
@@ -261,24 +296,59 @@ public class PixelGramProxyActivity extends BaseFragment {
                     .setPositiveButton(ru ? "Новый секрет" : "Regenerate", (d, w) -> {
                         PixelGramConfig.wsProxySecret = PixelGramConfig.generateRandomSecret();
                         PixelGramConfig.save();
-                        if (PixelGramConfig.wsProxyEnabled) {
-                            WsProxyServer.restart();
-                        }
+                        restartProxyAsync();
                         PixelGramUiHelper.updateSettingsValueAt(listView, secretRow,
                                 ru ? "Секрет (нажмите для замены)" : "Secret",
                                 shortSecret(), true);
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
                                 ru ? "Секрет обновлён" : "Secret regenerated").show();
                     })
-                    .setNeutralButton(ru ? "Копировать" : "Copy", (d, w) ->
-                            AndroidUtilities.addToClipboard(WsProxyServer.getFullSecret()))
+                    .setNeutralButton(ru ? "Копировать" : "Copy", (d, w) -> copySensitiveSecret(WsProxyServer.getFullSecret()))
                     .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                     .show();
         } else if (position == copyLinkRow) {
-            String link = "https://t.me/proxy?server=127.0.0.1&port=" + WsProxyServer.getActivePort()
+            int port = WsProxyServer.getActivePort();
+            if (port <= 0) {
+                BulletinFactory.of(this).createErrorBulletin(ru ? "Прокси сейчас не запущен" : "Proxy is not running").show();
+                return;
+            }
+            String link = "https://t.me/proxy?server=127.0.0.1&port=" + port
                     + "&secret=" + WsProxyServer.getFullSecret();
-            AndroidUtilities.addToClipboard(link);
+            copySensitiveSecret(link);
             BulletinFactory.of(this).createCopyBulletin(ru ? "Прокси-ссылка скопирована" : "Proxy link copied").show();
+        }
+    }
+
+    private void restartProxyAsync() {
+        if (!PixelGramConfig.wsProxyEnabled) {
+            updateStatusCell();
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            WsProxyServer.restart();
+            AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentView != null) {
+                    updateStatusCell();
+                }
+            });
+        });
+    }
+
+    private void copySensitiveSecret(String secret) {
+        if (getParentActivity() == null || TextUtils.isEmpty(secret)) return;
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) getParentActivity().getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                android.content.ClipData clip = android.content.ClipData.newPlainText("MTProto Secret", secret);
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    android.os.PersistableBundle extras = new android.os.PersistableBundle();
+                    extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+                    clip.getDescription().setExtras(extras);
+                }
+                cm.setPrimaryClip(clip);
+            }
+        } catch (Throwable ignored) {
+            AndroidUtilities.addToClipboard(secret);
         }
     }
 
@@ -310,7 +380,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                     if (idx == 0) {
                         PixelGramConfig.wsProxyCustomDomain = "";
                         PixelGramConfig.save();
-                        if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                        restartProxyAsync();
                         PixelGramUiHelper.updateSettingsValueAt(listView, customDomainRow,
                                 ru ? "Домен зеркала CF" : "Custom CF Mirror",
                                 ru ? "Авто" : "Auto", true);
@@ -319,7 +389,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                     } else {
                         PixelGramConfig.wsProxyCustomDomain = domains[idx - 2];
                         PixelGramConfig.save();
-                        if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                        restartProxyAsync();
                         PixelGramUiHelper.updateSettingsValueAt(listView, customDomainRow,
                                 ru ? "Домен зеркала CF" : "Custom CF Mirror",
                                 PixelGramConfig.wsProxyCustomDomain, true);
@@ -343,9 +413,16 @@ public class PixelGramProxyActivity extends BaseFragment {
                 .setTitle(ru ? "Свой домен WS-Proxy" : "Custom WS-Proxy Domain")
                 .setView(container)
                 .setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> {
-                    PixelGramConfig.wsProxyCustomDomain = edit.getText().toString().trim();
+                    String candidate = edit.getText().toString().trim();
+                    if (!PixelGramConfig.isValidCustomDomain(candidate)) {
+                        BulletinFactory.of(this).createErrorBulletin(
+                                ru ? "Некорректный домен (без http://, порта и пути)" : "Invalid domain (hostname only, no scheme/port/path)"
+                        ).show();
+                        return;
+                    }
+                    PixelGramConfig.wsProxyCustomDomain = candidate;
                     PixelGramConfig.save();
-                    if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                    restartProxyAsync();
                     PixelGramUiHelper.updateSettingsValueAt(listView, customDomainRow,
                             ru ? "Домен зеркала CF" : "Custom CF Mirror",
                             TextUtils.isEmpty(PixelGramConfig.wsProxyCustomDomain) ? (ru ? "Авто" : "Auto") : PixelGramConfig.wsProxyCustomDomain,
@@ -376,13 +453,10 @@ public class PixelGramProxyActivity extends BaseFragment {
                         if (port >= 1024 && port <= 65535) {
                             PixelGramConfig.wsProxyPort = port;
                             PixelGramConfig.save();
-                            if (PixelGramConfig.wsProxyEnabled) {
-                                WsProxyServer.restart();
-                            }
+                            restartProxyAsync();
                             PixelGramUiHelper.updateSettingsValueAt(listView, portRow,
                                     ru ? "Локальный порт" : "Local Port",
                                     String.valueOf(port), true);
-                            updateStatusCell();
                         }
                     } catch (Throwable ignored) {
                     }

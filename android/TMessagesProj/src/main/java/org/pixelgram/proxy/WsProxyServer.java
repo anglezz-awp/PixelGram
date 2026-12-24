@@ -44,7 +44,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -133,7 +135,22 @@ public final class WsProxyServer {
         if (enabled && isVpnActive()) {
             handleVpnStateChanged(true);
         } else if (!enabled && (pausedByVpn || PixelGramConfig.proxyPausedByVpn)) {
-            handleVpnStateChanged(false);
+            restoreAfterVpnPause();
+        }
+    }
+
+    private static void restoreAfterVpnPause() {
+        boolean shouldStartWs = pausedByVpn && PixelGramConfig.wsProxyEnabled;
+        boolean shouldRestoreSys = PixelGramConfig.proxyPausedByVpn;
+        pausedByVpn = false;
+        if (shouldRestoreSys) {
+            PixelGramConfig.proxyPausedByVpn = false;
+            PixelGramConfig.save();
+        }
+        if (shouldStartWs) {
+            start();
+        } else if (shouldRestoreSys) {
+            setSystemProxyEnabled(true);
         }
     }
 
@@ -147,31 +164,21 @@ public final class WsProxyServer {
                 wasSystemProxy = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false);
             } catch (Throwable ignored) {
             }
-            if (PixelGramConfig.wsProxyEnabled && (isRunning() || PixelGramConfig.wsProxyAutoDisableOnVpn)) {
+            boolean runningNow = isRunning();
+            if (runningNow) {
                 pausedByVpn = true;
             }
             if (wasSystemProxy) {
                 PixelGramConfig.proxyPausedByVpn = true;
                 PixelGramConfig.save();
             }
-            if (isRunning() || pausedByVpn) {
+            if (runningNow) {
                 stopInternal(true);
             } else if (wasSystemProxy) {
                 setSystemProxyEnabled(false);
             }
         } else {
-            boolean shouldStartWs = pausedByVpn && PixelGramConfig.wsProxyEnabled;
-            boolean shouldRestoreSys = PixelGramConfig.proxyPausedByVpn;
-            pausedByVpn = false;
-            if (shouldRestoreSys) {
-                PixelGramConfig.proxyPausedByVpn = false;
-                PixelGramConfig.save();
-            }
-            if (shouldStartWs) {
-                start();
-            } else if (shouldRestoreSys) {
-                setSystemProxyEnabled(true);
-            }
+            restoreAfterVpnPause();
         }
     }
 
@@ -235,17 +242,20 @@ public final class WsProxyServer {
             return;
         }
         int desired = PixelGramConfig.wsProxyPort;
+        if (desired < 1024 || desired > 65535) {
+            desired = 10808;
+        }
         int[] candidates = new int[]{desired, 10808, 10809, 1443, 0};
         ServerSocket bound = null;
         for (int port : candidates) {
-            if (port < 0) continue;
+            if (port < 0 || port > 65535) continue;
             try {
                 ServerSocket ss = new ServerSocket();
                 ss.setReuseAddress(true);
                 ss.bind(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 64);
                 bound = ss;
                 break;
-            } catch (IOException ignored) {
+            } catch (IOException | IllegalArgumentException ignored) {
             }
         }
         if (bound == null) {
@@ -258,11 +268,19 @@ public final class WsProxyServer {
                 ? "Активен · 127.0.0.1:" + activePort
                 : "Активен (резерв) · 127.0.0.1:" + activePort;
 
-        executor = Executors.newCachedThreadPool(r -> {
-            Thread t = new Thread(r, "pixelgram-ws-proxy");
-            t.setDaemon(true);
-            return t;
-        });
+        executor = new ThreadPoolExecutor(
+                2,
+                32,
+                60L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(32),
+                r -> {
+                    Thread t = new Thread(r, "pixelgram-ws-proxy");
+                    t.setDaemon(true);
+                    return t;
+                },
+                new ThreadPoolExecutor.AbortPolicy()
+        );
 
         final ServerSocket ss = bound;
         Thread t = new Thread(() -> {
@@ -270,11 +288,20 @@ public final class WsProxyServer {
                 try {
                     Socket client = ss.accept();
                     Session session = new Session(client);
-                    ACTIVE_SESSIONS.add(session);
-                    ExecutorService ex = executor;
-                    if (ex != null && !ex.isShutdown()) {
-                        ex.execute(session);
-                    } else {
+                    boolean submitted = false;
+                    synchronized (WsProxyServer.class) {
+                        ExecutorService ex = executor;
+                        if (serverSocket == ss && ex != null && !ex.isShutdown()) {
+                            ACTIVE_SESSIONS.add(session);
+                            try {
+                                ex.execute(session);
+                                submitted = true;
+                            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                                ACTIVE_SESSIONS.remove(session);
+                            }
+                        }
+                    }
+                    if (!submitted) {
                         session.close();
                     }
                 } catch (IOException e) {
@@ -282,6 +309,17 @@ public final class WsProxyServer {
                         FileLog.e("WsProxy accept error", e);
                     }
                     break;
+                }
+            }
+            synchronized (WsProxyServer.class) {
+                if (serverSocket == ss) {
+                    serverSocket = null;
+                    activePort = 0;
+                    statusText = "Не активен";
+                    try {
+                        ss.close();
+                    } catch (IOException ignored) {
+                    }
                 }
             }
         }, "pixelgram-ws-accept");
@@ -298,6 +336,8 @@ public final class WsProxyServer {
     }
 
     private static synchronized void stopInternal(boolean dueToVpn) {
+        final int prevPort = activePort;
+        final String prevSecret = getFullSecret();
         ServerSocket ss = serverSocket;
         serverSocket = null;
         if (ss != null) {
@@ -320,12 +360,16 @@ public final class WsProxyServer {
 
         AndroidUtilities.runOnUIThread(() -> {
             try {
-                boolean isLocal = SharedConfig.currentProxy != null
-                        && "127.0.0.1".equals(SharedConfig.currentProxy.settings.getAddress());
-                if (isLocal || (dueToVpn && PixelGramConfig.proxyPausedByVpn)) {
+                SharedConfig.ProxyInfo cur = SharedConfig.currentProxy;
+                boolean isOurProxy = prevPort > 0
+                        && cur != null
+                        && cur.settings != null
+                        && "127.0.0.1".equals(cur.settings.getAddress())
+                        && cur.settings.getPort() == prevPort
+                        && prevSecret.equals(cur.settings.getSecret());
+                if (isOurProxy || (dueToVpn && PixelGramConfig.proxyPausedByVpn)) {
                     MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", false).apply();
-                    ConnectionsManager.setProxySettings(false,
-                            SharedConfig.currentProxy != null ? SharedConfig.currentProxy.settings : null);
+                    ConnectionsManager.setProxySettings(false, cur != null ? cur.settings : null);
                     org.telegram.messenger.NotificationCenter.getGlobalInstance()
                             .postNotificationName(org.telegram.messenger.NotificationCenter.proxySettingsChanged);
                 }
@@ -369,9 +413,15 @@ public final class WsProxyServer {
     }
 
     public static void applyProxyToTelegram() {
+        if (!isRunning()) {
+            return;
+        }
         final int port = activePort > 0 ? activePort : PixelGramConfig.wsProxyPort;
         final String secret = getFullSecret();
         AndroidUtilities.runOnUIThread(() -> {
+            if (!isRunning()) {
+                return;
+            }
             try {
                 SharedConfig.loadProxyList();
                 ProxySettings settings = ProxySettings.builder()
@@ -386,7 +436,9 @@ public final class WsProxyServer {
                 SharedConfig.ProxyInfo existingLocal = null;
                 for (SharedConfig.ProxyInfo p : SharedConfig.proxyList) {
                     if ("127.0.0.1".equals(p.settings.getAddress())
-                            && p.settings.getType() == ProxySettings.Type.MTPROTO) {
+                            && p.settings.getType() == ProxySettings.Type.MTPROTO
+                            && p.settings.getPort() == port
+                            && secret.equals(p.settings.getSecret())) {
                         existingLocal = p;
                         break;
                     }
@@ -418,19 +470,25 @@ public final class WsProxyServer {
 
     private static String getWsUrl(int dc, int mirrorIndex) {
         String custom = PixelGramConfig.wsProxyCustomDomain != null ? PixelGramConfig.wsProxyCustomDomain.trim() : "";
+        boolean customValid = !TextUtils.isEmpty(custom) && PixelGramConfig.isValidCustomDomain(custom);
         String host;
-        if (!TextUtils.isEmpty(custom) && mirrorIndex == 0) {
+        boolean isCfMirror = false;
+        if (customValid && mirrorIndex == 0) {
             host = custom.contains("{dc}") ? custom.replace("{dc}", String.valueOf(dc)) : ("kws" + dc + "." + custom);
+            isCfMirror = false; // Never downgrade arbitrary custom domains to plaintext ws://
         } else if (PixelGramConfig.wsProxyPreferKws && mirrorIndex == 0) {
             host = "kws" + dc + ".web.telegram.org";
         } else {
             int cfIdx = PixelGramConfig.wsProxyPreferKws ? mirrorIndex - 1 : mirrorIndex;
-            if (!TextUtils.isEmpty(custom)) cfIdx--;
-            host = (cfIdx >= 0 && cfIdx < CF_DOMAINS.length)
-                    ? ("kws" + dc + "." + CF_DOMAINS[cfIdx])
-                    : ("kws" + dc + ".web.telegram.org");
+            if (customValid) cfIdx--;
+            if (cfIdx >= 0 && cfIdx < CF_DOMAINS.length) {
+                host = "kws" + dc + "." + CF_DOMAINS[cfIdx];
+                isCfMirror = true;
+            } else {
+                host = "kws" + dc + ".web.telegram.org";
+            }
         }
-        boolean disableTls = PixelGramConfig.wsProxyDisableTls;
+        boolean disableTls = PixelGramConfig.wsProxyDisableTls && isCfMirror;
         return (disableTls ? "ws://" : "wss://") + host + ":" + (disableTls ? 80 : 443) + "/apiws";
     }
 
@@ -438,8 +496,12 @@ public final class WsProxyServer {
         int len = hex.length();
         byte[] out = new byte[len / 2];
         for (int i = 0; i < len; i += 2) {
-            out[i / 2] = (byte) ((Character.digit(hex.charAt(i), 16) << 4)
-                    + Character.digit(hex.charAt(i + 1), 16));
+            int hi = Character.digit(hex.charAt(i), 16);
+            int lo = Character.digit(hex.charAt(i + 1), 16);
+            if (hi < 0 || lo < 0) {
+                throw new IllegalArgumentException("Invalid hex secret");
+            }
+            out[i / 2] = (byte) ((hi << 4) + lo);
         }
         return out;
     }
@@ -466,6 +528,8 @@ public final class WsProxyServer {
     }
 
     private static final class MsgSplitter {
+        private static final int MAX_BUFFER_BYTES = 1024 * 1024;
+        private static final int MAX_PACKET_BYTES = 16 * 1024 * 1024;
         private final long proto;
         private final ByteArrayOutputStream cipherBuf = new ByteArrayOutputStream();
         private final ByteArrayOutputStream plainBuf = new ByteArrayOutputStream();
@@ -480,6 +544,15 @@ public final class WsProxyServer {
             if (cipher.length == 0) return parts;
             if (disabled) {
                 parts.add(cipher);
+                return parts;
+            }
+            if (cipherBuf.size() + cipher.length > MAX_BUFFER_BYTES) {
+                byte[] existing = cipherBuf.toByteArray();
+                cipherBuf.reset();
+                plainBuf.reset();
+                if (existing.length > 0) parts.add(existing);
+                parts.add(cipher);
+                disabled = true;
                 return parts;
             }
             cipherBuf.write(cipher, 0, cipher.length);
@@ -531,15 +604,15 @@ public final class WsProxyServer {
                     payloadLen = (first & 0x7F) * 4;
                     headerLen = 1;
                 }
-                if (payloadLen <= 0) return 0;
+                if (payloadLen <= 0 || payloadLen > MAX_PACKET_BYTES) return 0;
                 return avail < headerLen + payloadLen ? -1 : headerLen + payloadLen;
             }
             if (proto == 0xEEEEEEEEL || proto == 0xDDDDDDDDL) {
                 if (avail < 4) return -1;
                 long raw = ByteBuffer.wrap(plain, offset, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xFFFFFFFFL;
-                int payloadLen = (int) (raw & 0x7FFFFFFFL);
-                if (payloadLen <= 0) return 0;
-                return avail < 4 + payloadLen ? -1 : 4 + payloadLen;
+                long payloadLen = raw & 0x7FFFFFFFL;
+                if (payloadLen <= 0 || payloadLen > MAX_PACKET_BYTES) return 0;
+                return avail < 4 + payloadLen ? -1 : 4 + (int) payloadLen;
             }
             return 0;
         }
@@ -554,7 +627,9 @@ public final class WsProxyServer {
         private volatile boolean receivedServerData = false;
         private volatile boolean closed = false;
         private final AtomicInteger mirrorIndex = new AtomicInteger(0);
+        private static final int MAX_UNACKED_BYTES = 512 * 1024;
         private final List<byte[]> unackedPlainFrames = new ArrayList<>();
+        private int unackedBytes = 0;
 
         private Cipher cltDec;
         private Cipher cltEnc;
@@ -574,6 +649,7 @@ public final class WsProxyServer {
         public void run() {
             try {
                 client.setTcpNoDelay(true);
+                client.setSoTimeout(10_000);
                 InputStream in = client.getInputStream();
                 clientOut = client.getOutputStream();
 
@@ -587,6 +663,7 @@ public final class WsProxyServer {
                     }
                     readTotal += n;
                 }
+                client.setSoTimeout(120_000);
 
                 byte[] prekey = Arrays.copyOfRange(handshake, 8, 40);
                 byte[] iv = Arrays.copyOfRange(handshake, 40, 56);
@@ -626,7 +703,12 @@ public final class WsProxyServer {
                     synchronized (unackedPlainFrames) {
                         for (byte[] p : plainParts) {
                             if (!receivedServerData) {
+                                if (unackedBytes + p.length > MAX_UNACKED_BYTES) {
+                                    close();
+                                    return;
+                                }
                                 unackedPlainFrames.add(p);
+                                unackedBytes += p.length;
                             }
                             WebSocket ws = webSocket;
                             if (wsConnected && ws != null && ws.isOpen()) {
@@ -723,6 +805,7 @@ public final class WsProxyServer {
                                 synchronized (unackedPlainFrames) {
                                     receivedServerData = true;
                                     unackedPlainFrames.clear();
+                                    unackedBytes = 0;
                                 }
                             }
                             byte[] plain = relayDec.update(binary);

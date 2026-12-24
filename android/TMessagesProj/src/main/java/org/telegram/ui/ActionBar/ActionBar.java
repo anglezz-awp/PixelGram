@@ -214,6 +214,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         glassOnlyBack = true;
     }
 
+    public void setGlassPadding(int padding) {}
+    public void setGlassTitleTextSize(int sizeDp) {}
+    public void setGlassSearchMorph(boolean enable) {}
+    public void setMenuOverlayProvider(java.util.function.Supplier<android.view.View> provider) {}
+    public void setMenuOverlayProvider(kotlin.jvm.functions.Function0<? extends android.view.View> provider) {}
+    public void showMenuOverlay(View anchor, View overlay) {}
+
+    public void showMenuOverlay(View anchor, org.telegram.ui.Components.ItemOptions overlay) {
+        if (overlay != null) {
+            overlay.show();
+        }
+    }
+
     public void setChatAvatarContainer(ChatAvatarContainer chatAvatarContainer) {
         this.chatAvatarContainer = chatAvatarContainer;
     }

@@ -1,46 +1,72 @@
-## Telegram messenger for Android
+<p align="center">
+  <img src="docs/assets/pixelgram_hero.png" alt="PixelGram Android" width="100%" />
+</p>
 
-[Telegram](https://telegram.org) is a messaging app with a focus on speed and security. It’s superfast, simple and free.
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+# PixelGram Android
 
-## Creating your Telegram Application
+Открытый неофициальный клиент Telegram для Android с дизайном **Material You**, расширенной приватностью, зашифрованным режимом шпиона, настраиваемыми звуками интерфейса и системой плагинов **как в exteraGram** (Elyx / Chaquopy).
 
-We welcome all developers to use our API and source code to create applications on our platform.
-There are several things we require from **all developers** for the moment.
+> Не является официальным приложением Telegram. Исходный код открыт для проверки; официальные сборки подписываются единым ключом `CN=PixelGram` (`SHA-256: f9463e06d2b6f2256fbb35692fca4fa0af7258bd521661acf1b7f498554883e1`).
 
-1. [**Obtain your own api_id**](https://core.telegram.org/api/obtaining_api_id) for your application.
-2. Please **do not** use the name Telegram for your app — or make sure your users understand that it is unofficial.
-3. Kindly **do not** use our standard logo (white paper plane in a blue circle) as your app's logo.
-3. Please study our [**security guidelines**](https://core.telegram.org/mtproto/security_guidelines) and take good care of your users' data and privacy.
-4. Please remember to publish **your** code too in order to comply with the licences.
+---
 
-### API, Protocol documentation
+## Темы и акценты
 
-Telegram API manuals: https://core.telegram.org/api
+<p align="center">
+  <img src="docs/assets/pixelgram_themes.png" alt="PixelGram Themes and Accent Presets" width="100%" />
+</p>
 
-MTproto protocol manuals: https://core.telegram.org/mtproto
+- Темы **OLED**, **Vibrant**, **TonalSpot**, **Expressive**, **Monochrome** и светлый режим.
+- **12 готовых пресетов цвета акцента** с живым предпросмотром («Кнопка / Ссылка / Чат ✓✓»).
+- Полная **своя палитра (HEX / HSV)** для точной настройки цвета.
+- Тактильные мягкие звуки интерфейса (`SoundPool`) и адаптивная анимация снежинок (`~30 FPS`, автоматическое замедление в энергосбережении).
 
-### Compilation Guide
+---
 
-**Note**: In order to support [reproducible builds](https://core.telegram.org/reproducible-builds), this repo contains dummy release.keystore,  google-services.json and filled variables inside BuildVars.java. Before publishing your own APKs please make sure to replace all these files with your own.
+## Возможности и безопасность
 
-You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
+<p align="center">
+  <img src="docs/assets/pixelgram_features.png" alt="PixelGram Features" width="100%" />
+</p>
 
-1. Clone the Telegram source code with its submodules:
-   ```bash
-   git clone --recursive --shallow-submodules https://github.com/DrKLO/Telegram.git Telegram
+- **Система плагинов как в exteraGram / Elyx / Chaquopy**: каталог плагинов, локальная установка `.plugin` / `.elyx` / `.eaf` через кнопку `+`, безопасный режим и отключаемый раздел «Встроенные».
+- **Изолированный анализатор плагинов (`extera_analyzer`)**: проверка перед установкой для `arm64-v8a` и `armeabi-v7a`, обязательное подтверждение отчёта для `CRITICAL` (даже для доверенных) и `DANGER` (для недоверенных), автоматическое снятие галочки «Включить после установки» для опасных плагинов.
+- **Призрак и Анти-удаление (Spy Mode)**: сохранение удалённых сообщений, истории правок (с корректным отображением своих сообщений справа и собеседника слева), архив исчезающих медиа и гибкие исключения по чатам.
+- **Локальное шифрование**: тексты удалённых сообщений и ревизий в `pixelgram_ghost.db` шифруются через **Android Keystore (`AES-256-GCM`)**.
+- **Защита официальной сборки**: `AppIntegrityGuard` (Java + нативный C++, проверка подписи, пакета, `FLAG_DEBUGGABLE` и запрет `hasMultipleSigners()`), `network_security_config` (только HTTPS), запрет резервного копирования приватных данных.
+- **Уведомления**: поддержка **Firebase Cloud Messaging (FCM)** и оптимизированное восстановление соединения при мигании сети.
+
+---
+
+## Актуальный релиз
+
+Скачать подписанный APK можно в разделе [Releases](https://github.com/anglezz-awp/PixelGram/releases/tag/v13.5.0-plugins.2).
+
+- **Версия:** `13.5.0 (Plugins, rev.2)`
+- **APK SHA-256:** `DCCEA351E3A1E3E8FAA1D914654E9D0EEB9084C74847B1E08301694DA8BB4167`
+
+---
+
+## Сборка из исходников
+
+Секреты подписи и Firebase-конфиг не хранятся в репозитории.
+
+1. Создайте `local.properties` (или `signing.properties` / переменные окружения):
+   ```properties
+   RELEASE_STORE_FILE=../TMessagesProj/config/your_release.jks
+   RELEASE_STORE_PASSWORD=your_store_password
+   RELEASE_KEY_ALIAS=your_alias
+   RELEASE_KEY_PASSWORD=your_key_password
    ```
-   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
-   ```bash
-   git submodule init && git submodule update --init --recursive --depth=1
+2. (Опционально для своего FCM) Положите клиентский `google-services.json` в `~/.pixelgram/google-services.json`.
+3. Соберите release APK:
+   ```powershell
+   .\gradlew.bat :TMessagesProj_App:assembleAfatRelease
    ```
-2. Copy your release.keystore into TMessagesProj/config
-3. Fill out RELEASE_KEY_PASSWORD, RELEASE_KEY_ALIAS, RELEASE_STORE_PASSWORD in gradle.properties to access your  release.keystore
-4.  Go to https://console.firebase.google.com/, create two android apps with application IDs org.telegram.messenger and org.telegram.messenger.beta, turn on firebase messaging and download google-services.json, which should be copied to the same folder as TMessagesProj.
-5. Open the project in the Studio (note that it should be opened, NOT imported).
-6. Fill out values in TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java – there’s a link for each of the variables showing where and which data to obtain.
-7. You are ready to compile Telegram.
 
-### Localization
+---
 
-We moved all translations to https://translations.telegram.org/en/android/. Please use it.
+## Лицензия и атрибуция
+
+- Базируется на исходном коде [Telegram for Android](https://github.com/DrKLO/Telegram) (GNU GPL v2+).
+- Совместимая система плагинов и анализатор адаптированы на основе открытых наработок [exteraGram](https://github.com/exteraSquad/exteraGram) (GNU GPL v3+ с дополнительными условиями).

@@ -21,7 +21,7 @@ public final class PixelGramConfig {
     public static boolean wsProxyEnabled = true;
     public static int wsProxyPort = 10808;
     public static String wsProxySecret = "";
-    public static boolean wsProxyDisableTls = true;
+    public static boolean wsProxyDisableTls = false;
     public static boolean wsProxyAutoDisableOnVpn = true;
     public static boolean proxyPausedByVpn = false;
     public static boolean wsProxyPreferKws = false;
@@ -39,7 +39,7 @@ public final class PixelGramConfig {
     public static boolean linkGuardUseDatabase = true;
     public static boolean forceInAppBrowser = true;
     public static boolean browserBlockDangerousRedirects = true;
-    public static Set<String> linkGuardWhitelist = new HashSet<>();
+    public static Set<String> linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public static long linkGuardStatsCleaned = 0L;
     public static long linkGuardStatsWarned = 0L;
     public static String linkGuardDbBuilt = "";
@@ -64,7 +64,7 @@ public final class PixelGramConfig {
     public static boolean saveSecretMedia = true;
     public static boolean saveSecretChats = true;
     public static boolean keepSecretMediaOnExpire = true;
-    public static boolean allowSecretScreenshots = true;
+    public static boolean allowSecretScreenshots = false;
     public static boolean saveReadHistoryTime = true;
     public static boolean saveLastSeenHistory = true;
     public static boolean showPeerId = true;
@@ -166,8 +166,8 @@ public final class PixelGramConfig {
     public static int cameraRoundDefault = 0; // 0=Front, 1=Back, 2=Last
     public static boolean cameraInAttachBar = false;
     public static boolean cameraRememberLast = false;
-    public static final Set<Long> spyExcludedChats = new HashSet<>();
-    public static final Set<Long> ghostExcludedChats = new HashSet<>();
+    public static final Set<Long> spyExcludedChats = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static final Set<Long> ghostExcludedChats = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public static boolean isSpyExcluded(long dialogId) {
         load();
@@ -470,14 +470,21 @@ public final class PixelGramConfig {
 
         wsProxyEnabled = p.getBoolean("wsProxyEnabled", true);
         wsProxyPort = p.getInt("wsProxyPort", 10808);
+        if (wsProxyPort < 1024 || wsProxyPort > 65535) {
+            wsProxyPort = 10808;
+        }
         wsProxySecret = p.getString("wsProxySecret", "");
-        wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", true);
+        wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", false);
         wsProxyAutoDisableOnVpn = p.getBoolean("wsProxyAutoDisableOnVpn", true);
         proxyPausedByVpn = p.getBoolean("proxyPausedByVpn", false);
         wsProxyPreferKws = p.getBoolean("wsProxyPreferKws", false);
         wsProxyCustomDomain = p.getString("wsProxyCustomDomain", "");
-        wsProxyConnectTimeoutMs = p.getInt("wsProxyConnectTimeoutMs", 6000);
-        if (wsProxySecret == null || wsProxySecret.length() != 32) {
+        if (!isValidCustomDomain(wsProxyCustomDomain)) {
+            wsProxyCustomDomain = "";
+        }
+        wsProxyConnectTimeoutMs = Math.max(2000, Math.min(20000, p.getInt("wsProxyConnectTimeoutMs", 6000)));
+        if (wsProxySecret == null || !wsProxySecret.matches("^[0-9a-fA-F]{32}$")
+                || wsProxySecret.matches("^0{32}$")) {
             wsProxySecret = generateRandomSecret();
             p.edit().putString("wsProxySecret", wsProxySecret).apply();
         }
@@ -492,7 +499,16 @@ public final class PixelGramConfig {
         linkGuardUseDatabase = p.getBoolean("linkGuardUseDatabase", true);
         forceInAppBrowser = p.getBoolean("forceInAppBrowser", true);
         browserBlockDangerousRedirects = p.getBoolean("browserBlockDangerousRedirects", true);
-        linkGuardWhitelist = new HashSet<>(p.getStringSet("linkGuardWhitelist", Collections.emptySet()));
+        linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Set<String> storedWl = p.getStringSet("linkGuardWhitelist", Collections.emptySet());
+        if (storedWl != null) {
+            for (String item : storedWl) {
+                String norm = normalizeWhitelistDomain(item);
+                if (norm != null && linkGuardWhitelist.size() < 500) {
+                    linkGuardWhitelist.add(norm);
+                }
+            }
+        }
         linkGuardStatsCleaned = p.getLong("linkGuardStatsCleaned", 0L);
         linkGuardStatsWarned = p.getLong("linkGuardStatsWarned", 0L);
         linkGuardDbBuilt = p.getString("linkGuardDbBuilt", "");
@@ -519,7 +535,7 @@ public final class PixelGramConfig {
         saveSecretMedia = p.getBoolean("saveSecretMedia", true);
         saveSecretChats = p.getBoolean("saveSecretChats", true);
         keepSecretMediaOnExpire = p.getBoolean("keepSecretMediaOnExpire", true);
-        allowSecretScreenshots = p.getBoolean("allowSecretScreenshots", true);
+        allowSecretScreenshots = p.getBoolean("allowSecretScreenshots", false);
         saveReadHistoryTime = p.getBoolean("saveReadHistoryTime", true);
         saveLastSeenHistory = p.getBoolean("saveLastSeenHistory", true);
         showPeerId = p.getBoolean("showPeerId", true);
@@ -783,7 +799,7 @@ public final class PixelGramConfig {
         return c;
     }
 
-    public static String ensureSecret() {
+    public static synchronized String ensureSecret() {
         load();
         if (wsProxySecret == null || wsProxySecret.length() != 32
                 || "00000000000000000000000000000001".equals(wsProxySecret)
@@ -812,7 +828,7 @@ public final class PixelGramConfig {
         wsProxyEnabled = true;
         wsProxyPort = 10808;
         wsProxySecret = generateRandomSecret();
-        wsProxyDisableTls = true;
+        wsProxyDisableTls = false;
         wsProxyAutoDisableOnVpn = true;
         proxyPausedByVpn = false;
         wsProxyPreferKws = false;
@@ -843,8 +859,9 @@ public final class PixelGramConfig {
         bypassForwardProtection = true;
         saveMessageRevisions = true;
         saveSecretMedia = true;
+        saveSecretChats = true;
         keepSecretMediaOnExpire = true;
-        allowSecretScreenshots = true;
+        allowSecretScreenshots = false;
         saveReadHistoryTime = true;
         saveLastSeenHistory = true;
         showPeerId = true;
@@ -878,6 +895,62 @@ public final class PixelGramConfig {
         pixelSoundVolume = 75;
         pixelMotionEnabled = true;
         pixelMotionSpeed = 100;
+
+        linkGuardWhitelist.clear();
+        linkGuardStatsCleaned = 0L;
+        linkGuardStatsWarned = 0L;
+        roundKeepZoom = true;
+        dontRoundNumbers = false;
+        downloadPathMode = 0;
+        mapProvider = 0;
+        centerActionBarTitle = false;
+        hideFloatingButton = false;
+        hideSearchBar = false;
+        showDownloadBadge = true;
+        tabViewMode = 0;
+        tabIndicatorStroke = false;
+        hideUnreadCount = false;
+        foldersAtBottom = false;
+        folderViewMode = 2;
+        folderIndicatorStroke = false;
+        folderHideUnread = false;
+        hideAllChatsTab = false;
+        openArchiveOnPullDown = false;
+        hideContactsTab = false;
+        hideCallsTab = false;
+        hideSettingsTab = false;
+        hideProfileTab = false;
+        drawerShowGroups = true;
+        drawerShowContacts = true;
+        drawerShowCalls = true;
+        drawerShowSaved = true;
+        menuShowDayNight = true;
+        menuShowPixelGram = true;
+        menuShowGhost = true;
+        menuShowProxy = true;
+        monochromeUiIcons = false;
+        ghostHeaderIcon = true;
+        ghostListMode = 0;
+        confirmCalls = false;
+        spyAutoCleanDays = 0;
+        spyAutoCleanMask = 15;
+        localPremium = false;
+        hideBubbleTail = false;
+        showOnlineStatusInDialogs = false;
+        timeWithSeconds = false;
+        doubleTapInAction = 0;
+        doubleTapOutAction = 0;
+        alwaysSendHdPhotos = false;
+        boostNetworkSpeed = false;
+        cameraAdvanced = false;
+        cameraSeamlessSwitch = true;
+        cameraExtendedFps = true;
+        cameraStabilization = true;
+        cameraRoundDefault = 0;
+        cameraInAttachBar = false;
+        cameraRememberLast = false;
+        spyExcludedChats.clear();
+        ghostExcludedChats.clear();
 
         loaded = true;
         save();
@@ -950,6 +1023,7 @@ public final class PixelGramConfig {
             spy.put("bypassForwardProtection", bypassForwardProtection);
             spy.put("saveMessageRevisions", saveMessageRevisions);
             spy.put("saveSecretMedia", saveSecretMedia);
+            spy.put("saveSecretChats", saveSecretChats);
             spy.put("keepSecretMediaOnExpire", keepSecretMediaOnExpire);
             spy.put("allowSecretScreenshots", allowSecretScreenshots);
             spy.put("saveReadHistoryTime", saveReadHistoryTime);
@@ -1046,6 +1120,67 @@ public final class PixelGramConfig {
         }
     }
 
+    public static boolean isValidCustomDomain(String raw) {
+        if (raw == null) return true;
+        String s = raw.trim();
+        if (s.isEmpty()) return true;
+        if (s.length() > 253) return false;
+        // Reject scheme, path, port, query, fragment, userinfo, whitespace
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ':' || c == '/' || c == '\\' || c == '?' || c == '#' || c == '@' || c <= ' ' || c == '%') {
+                return false;
+            }
+        }
+        String check = s.replace("{dc}", "2").toLowerCase(java.util.Locale.US);
+        if (check.contains("{") || check.contains("}")) return false;
+        if (check.startsWith(".") || check.endsWith(".") || check.contains("..")) return false;
+        if ("localhost".equals(check)
+                || check.endsWith(".localhost")
+                || check.endsWith(".local")
+                || check.endsWith(".internal")
+                || check.endsWith(".arpa")) {
+            return false;
+        }
+        // Reject IPv4 literals (decimal, octal, hex, short-form like 127.1 or 0177.0.0.1)
+        if (check.matches("^\\d{1,3}(\\.\\d{1,3}){3}$")
+                || check.matches("^0x[0-9a-f]+$")
+                || check.matches("^\\d+$")) {
+            return false;
+        }
+        String[] labels = check.split("\\.");
+        if (labels.length < 2) return false;
+        if (labels[labels.length - 1].matches("^\\d+$")) return false;
+        boolean allNumericOrHex = true;
+        for (String label : labels) {
+            if (label.isEmpty() || label.length() > 63) return false;
+            if (!label.matches("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")) return false;
+            if (label.matches("^0x[0-9a-f]+$")) return false;
+            if (!label.matches("^\\d+$")) allNumericOrHex = false;
+        }
+        if (allNumericOrHex) return false;
+        return true;
+    }
+
+    public static String normalizeWhitelistDomain(String raw) {
+        if (raw == null) return null;
+        String s = raw.trim().toLowerCase(java.util.Locale.US);
+        if (s.startsWith("https://")) s = s.substring(8);
+        else if (s.startsWith("http://")) s = s.substring(7);
+        int slash = s.indexOf('/');
+        if (slash > 0) s = s.substring(0, slash);
+        int q = s.indexOf('?');
+        if (q > 0) s = s.substring(0, q);
+        int h = s.indexOf('#');
+        if (h > 0) s = s.substring(0, h);
+        while (s.endsWith(".")) s = s.substring(0, s.length() - 1);
+        while (s.startsWith("www.")) s = s.substring(4);
+        if (s.isEmpty() || s.length() > 253 || s.contains(" ") || s.contains("@") || s.contains(":")) {
+            return null;
+        }
+        return s.contains(".") ? s : null;
+    }
+
     public static boolean importConfigJson(String jsonText) {
         if (jsonText == null || jsonText.trim().isEmpty()) {
             return false;
@@ -1063,7 +1198,10 @@ public final class PixelGramConfig {
                 wsProxyDisableTls = proxy.optBoolean("wsProxyDisableTls", wsProxyDisableTls);
                 wsProxyAutoDisableOnVpn = proxy.optBoolean("wsProxyAutoDisableOnVpn", wsProxyAutoDisableOnVpn);
                 wsProxyPreferKws = proxy.optBoolean("wsProxyPreferKws", wsProxyPreferKws);
-                wsProxyCustomDomain = proxy.optString("wsProxyCustomDomain", wsProxyCustomDomain);
+                String candidateDomain = proxy.optString("wsProxyCustomDomain", wsProxyCustomDomain);
+                if (isValidCustomDomain(candidateDomain)) {
+                    wsProxyCustomDomain = candidateDomain != null ? candidateDomain.trim() : "";
+                }
                 wsProxyConnectTimeoutMs = Math.max(2000, Math.min(20000, proxy.optInt("wsProxyConnectTimeoutMs", wsProxyConnectTimeoutMs)));
             }
             JSONObject ghost = root.optJSONObject("ghost");
@@ -1086,6 +1224,7 @@ public final class PixelGramConfig {
                 bypassForwardProtection = spy.optBoolean("bypassForwardProtection", bypassForwardProtection);
                 saveMessageRevisions = spy.optBoolean("saveMessageRevisions", saveMessageRevisions);
                 saveSecretMedia = spy.optBoolean("saveSecretMedia", saveSecretMedia);
+                saveSecretChats = spy.optBoolean("saveSecretChats", saveSecretChats);
                 keepSecretMediaOnExpire = spy.optBoolean("keepSecretMediaOnExpire", keepSecretMediaOnExpire);
                 allowSecretScreenshots = spy.optBoolean("allowSecretScreenshots", allowSecretScreenshots);
                 saveReadHistoryTime = spy.optBoolean("saveReadHistoryTime", saveReadHistoryTime);
@@ -1109,8 +1248,12 @@ public final class PixelGramConfig {
                 JSONArray wl = lg.optJSONArray("whitelist");
                 if (wl != null) {
                     linkGuardWhitelist.clear();
-                    for (int i = 0; i < wl.length(); i++) {
-                        linkGuardWhitelist.add(wl.optString(i));
+                    int cap = Math.min(wl.length(), 500);
+                    for (int i = 0; i < cap; i++) {
+                        String norm = normalizeWhitelistDomain(wl.optString(i, null));
+                        if (norm != null) {
+                            linkGuardWhitelist.add(norm);
+                        }
                     }
                 }
             }

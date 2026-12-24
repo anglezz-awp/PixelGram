@@ -271,6 +271,10 @@ public class AndroidUtilities {
         return mediumTypeface;
     }
 
+    public static Typeface regular() {
+        return Typeface.DEFAULT;
+    }
+
     private static final Hashtable<String, Typeface> typefaceCache = new Hashtable<>();
     public static float touchSlop;
     private static int prevOrientation = -10;
@@ -1983,14 +1987,35 @@ public class AndroidUtilities {
                     pathString = path;
                 }
             } catch (Exception e) {
-                pathString.replace("/./", "/");
-                //igonre
+                pathString = pathString.replace("/./", "/");
+                // ignore
             }
         }
-        if (pathString.endsWith(".attheme")) {
+        if (pathString == null) {
             return false;
         }
-        return pathString != null && pathString.toLowerCase().contains("/data/data/" + ApplicationLoader.applicationContext.getPackageName());
+        String lower = pathString.toLowerCase(Locale.US);
+        String pkg = ApplicationLoader.applicationContext.getPackageName();
+        boolean isPrivate = lower.contains("/data/data/" + pkg + "/")
+                || lower.matches(".*(?:/data/user/\\d+/|/data/user_de/\\d+/)" + java.util.regex.Pattern.quote(pkg) + "/.*");
+        if (!isPrivate) {
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                    String dataDir = ApplicationLoader.applicationContext.getDataDir().getCanonicalPath();
+                    if (lower.startsWith(dataDir.toLowerCase(Locale.US) + File.separator)) {
+                        isPrivate = true;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (isPrivate) {
+            return true;
+        }
+        if (lower.endsWith(".attheme")) {
+            return false;
+        }
+        return false;
     }
 
     @SuppressLint("WrongConstant")
@@ -4408,8 +4433,12 @@ public class AndroidUtilities {
                     : (f.getName() + ".apk");
             File cacheDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "apk_install");
             if (!cacheDir.exists()) cacheDir.mkdirs();
-            File dst = new File(cacheDir, safeName);
-            if (!dst.exists() || dst.length() != f.length() || dst.lastModified() < f.lastModified()) {
+            String uniqueName = f.lastModified() + "_" + f.length() + "_" + safeName;
+            File dst = new File(cacheDir, uniqueName);
+            if (!dst.getCanonicalPath().startsWith(cacheDir.getCanonicalPath() + File.separator)) {
+                return f;
+            }
+            if (!dst.exists() || dst.length() != f.length()) {
                 copyFile(f, dst);
             }
             if (dst.exists() && dst.length() == f.length()) {
@@ -4425,7 +4454,10 @@ public class AndroidUtilities {
             String realMimeType = null;
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            boolean isApk = !restrict && isApkFile(f, fileName);
+            if (restrict && isApkFile(f, fileName)) {
+                return true;
+            }
+            boolean isApk = isApkFile(f, fileName);
             File fileToOpen = isApk ? ensureApkFile(f, fileName) : f;
             if (isApk) {
                 realMimeType = "application/vnd.android.package-archive";
@@ -4481,7 +4513,23 @@ public class AndroidUtilities {
             f = FileLoader.getInstance(message.currentAccount).getPathToMessage(message.messageOwner);
         }
         String mimeType = message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT ? message.getMimeType() : null;
-        return openForView(f, message.getFileName(), mimeType, activity, resourcesProvider, restrict);
+        String fname = message.getFileName();
+        String dname = message.getDocumentName();
+        String lowF = fname != null ? fname.toLowerCase(Locale.US) : "";
+        String lowD = dname != null ? dname.toLowerCase(Locale.US) : "";
+        if (lowF.endsWith(".plugin") || lowF.endsWith(".elyx") || lowF.endsWith(".eaf")
+                || lowD.endsWith(".plugin") || lowD.endsWith(".elyx") || lowD.endsWith(".eaf")) {
+            try {
+                org.telegram.ui.ActionBar.BaseFragment frag = org.telegram.ui.LaunchActivity.getLastFragment();
+                if (frag != null) {
+                    com.exteragram.messenger.plugins.PluginsController.getInstance().showInstallDialog(frag, message, f != null && f.exists() ? f.getAbsolutePath() : null);
+                    return true;
+                }
+            } catch (Throwable t) {
+                FileLog.e("Failed to open plugin install dialog", t);
+            }
+        }
+        return openForView(f, fname, mimeType, activity, resourcesProvider, restrict);
     }
 
     public static boolean openForView(TLRPC.Document document, boolean forceCache, Activity activity) {

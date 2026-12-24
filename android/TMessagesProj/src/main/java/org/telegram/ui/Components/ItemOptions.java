@@ -1501,6 +1501,10 @@ public class ItemOptions {
         this.offsetByContainer = true;
         return this;
     }
+    public ItemOptions setDismissOnMoveOutside(boolean value) {
+        return this;
+    }
+
     public ItemOptions show() {
         if (actionBarPopupWindow != null || linearLayout != null || menuOverlayShown) {
             return this;

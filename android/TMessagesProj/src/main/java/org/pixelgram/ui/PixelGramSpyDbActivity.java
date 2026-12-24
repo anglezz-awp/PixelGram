@@ -65,7 +65,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private org.telegram.ui.ActionBar.ActionBarMenuItem copySelectedMenuItem;
     private int loadGeneration;
     private Runnable updateChipStyles;
-    private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache = new android.util.LruCache<>(40);
+    private final android.util.LruCache<String, android.graphics.Bitmap> thumbCache =
+            new android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(String key, android.graphics.Bitmap value) {
+                    return value == null ? 0 : value.getByteCount();
+                }
+            };
 
     private static String itemKey(GhostStore.SpyDbItem it) {
         return it.kind + ":" + it.account + ":" + it.dialogId + ":" + it.msgId + ":" + it.timestampSec;
@@ -84,11 +90,41 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
     }
 
+    private boolean prevSecureFlag = false;
+
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
         reloadData();
         return true;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        Activity act = getParentActivity();
+        if (act != null && act.getWindow() != null) {
+            int flags = act.getWindow().getAttributes().flags;
+            prevSecureFlag = (flags & android.view.WindowManager.LayoutParams.FLAG_SECURE) != 0;
+            if (!prevSecureFlag) {
+                act.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            }
+        }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        Activity act = getParentActivity();
+        if (act != null && act.getWindow() != null && !prevSecureFlag) {
+            act.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }
+    }
+
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        thumbCache.evictAll();
     }
 
     private void reloadData() {
@@ -500,32 +536,74 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     ru ? "В выбранных нет сохранённых медиафайлов" : "No cached media files in selection").show();
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
-            int saved = 0;
-            for (String p : paths) {
-                if (saveFileToDownloads(act, p)) saved++;
-            }
-            final int count = saved;
-            AndroidUtilities.runOnUIThread(() -> {
-                PixelHaptics.success();
-                PixelSoundEngine.playSuccess();
-                exitSelectionMode();
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                        ru ? ("Сохранено в Загрузки/Галерею: " + count) : ("Saved to Downloads/Gallery: " + count)).show();
-            });
-        });
+        new AlertDialog.Builder(act)
+                .setTitle(ru ? "Сохранить в Загрузки?" : "Save to Downloads?")
+                .setMessage(ru
+                        ? "Медиафайлы (" + paths.size() + ") будут скопированы в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к ним доступ."
+                        : "Media files (" + paths.size() + ") will be copied unencrypted to the public Downloads/PixelGram folder, making them visible to other apps and the gallery.")
+                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
+                    int saved = 0;
+                    for (String p : paths) {
+                        if (saveFileToDownloads(act, p)) saved++;
+                    }
+                    final int count = saved;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (fragmentView == null || getParentActivity() == null) return;
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        exitSelectionMode();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                ru ? ("Сохранено в публичные Загрузки/PixelGram: " + count) : ("Saved to public Downloads/PixelGram: " + count)).show();
+                    });
+                }))
+                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .show();
     }
 
     private boolean saveFileToDownloads(Context ctx, String srcPath) {
         if (ctx == null || TextUtils.isEmpty(srcPath)) return false;
         java.io.File src = new java.io.File(srcPath);
-        if (!src.exists() || src.length() <= 0) return false;
+        if (!GhostStore.isAllowedMediaFile(src) || !src.exists() || src.length() <= 0) return false;
         try {
+            String baseName = src.getName();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, baseName);
+                cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/PixelGram");
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                android.net.Uri uri = ctx.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                if (uri == null) return false;
+                try (java.io.FileInputStream in = new java.io.FileInputStream(src);
+                     java.io.OutputStream out = ctx.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) {
+                        ctx.getContentResolver().delete(uri, null, null);
+                        return false;
+                    }
+                    byte[] buf = new byte[8192];
+                    int r;
+                    while ((r = in.read(buf)) != -1) {
+                        out.write(buf, 0, r);
+                    }
+                } catch (Throwable e) {
+                    ctx.getContentResolver().delete(uri, null, null);
+                    return false;
+                }
+                cv.clear();
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                ctx.getContentResolver().update(uri, cv, null, null);
+                return true;
+            }
             java.io.File dir = new java.io.File(
                     android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS),
                     "PixelGram");
             if (!dir.exists()) dir.mkdirs();
-            java.io.File dst = new java.io.File(dir, src.getName());
+            java.io.File dst = new java.io.File(dir, baseName);
+            if (dst.exists()) {
+                int dot = baseName.lastIndexOf('.');
+                String prefix = dot > 0 ? baseName.substring(0, dot) : baseName;
+                String ext = dot > 0 ? baseName.substring(dot) : "";
+                dst = new java.io.File(dir, prefix + "_" + System.currentTimeMillis() + ext);
+            }
             try (java.io.FileInputStream in = new java.io.FileInputStream(src);
                  java.io.FileOutputStream out = new java.io.FileOutputStream(dst)) {
                 byte[] buf = new byte[8192];
@@ -629,7 +707,25 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     }
 
     private void copyText(String text) {
-        AndroidUtilities.addToClipboard(text);
+        Activity act = getParentActivity();
+        if (act != null && !TextUtils.isEmpty(text)) {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) {
+                    android.content.ClipData clip = android.content.ClipData.newPlainText("PixelGram", text);
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        android.os.PersistableBundle extras = new android.os.PersistableBundle();
+                        extras.putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true);
+                        clip.getDescription().setExtras(extras);
+                    }
+                    cm.setPrimaryClip(clip);
+                }
+            } catch (Throwable ignored) {
+                AndroidUtilities.addToClipboard(text);
+            }
+        } else {
+            AndroidUtilities.addToClipboard(text);
+        }
         BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
                 PixelGramUiHelper.isRu() ? "Текст скопирован" : "Text copied").show();
     }
@@ -714,20 +810,31 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, 0, 0, 28));
 
             android.app.Dialog dlg = new android.app.Dialog(act, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+            if (dlg.getWindow() != null) {
+                dlg.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+            }
             dlg.setContentView(root);
             saveBtn.setOnClickListener(v -> {
                 PixelHaptics.tick(v);
-                Utilities.globalQueue.postRunnable(() -> {
-                    boolean ok = saveFileToDownloads(act, path);
-                    AndroidUtilities.runOnUIThread(() -> {
-                        if (ok) {
-                            PixelHaptics.success();
-                            PixelSoundEngine.playSuccess();
-                            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                                    ru ? "Сохранено в Загрузки/PixelGram" : "Saved to Downloads/PixelGram").show();
-                        }
-                    });
-                });
+                new AlertDialog.Builder(act)
+                        .setTitle(ru ? "Сохранить в Загрузки?" : "Save to Downloads?")
+                        .setMessage(ru
+                                ? "Файл будет скопирован в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к нему доступ."
+                                : "This file will be copied unencrypted to the public Downloads/PixelGram folder, making it visible to other apps and the gallery.")
+                        .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
+                            boolean ok = saveFileToDownloads(act, path);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (fragmentView == null || getParentActivity() == null) return;
+                                if (ok) {
+                                    PixelHaptics.success();
+                                    PixelSoundEngine.playSuccess();
+                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
+                                            ru ? "Сохранено в публичные Загрузки/PixelGram" : "Saved to public Downloads/PixelGram").show();
+                                }
+                            });
+                        }))
+                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .show();
             });
             fullImg.setOnClickListener(v -> dlg.dismiss());
             root.setOnClickListener(v -> dlg.dismiss());

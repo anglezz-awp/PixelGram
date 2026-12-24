@@ -206,6 +206,15 @@ public class CameraZoomBar extends LinearLayout {
         zoomAnimator.start();
     }
 
+    @Override
+    protected void onDetachedFromWindow() {
+        if (zoomAnimator != null) {
+            zoomAnimator.cancel();
+            zoomAnimator = null;
+        }
+        super.onDetachedFromWindow();
+    }
+
     private void updateVisualState() {
         if (presetValues.isEmpty()) return;
         int activeIndex = 0;

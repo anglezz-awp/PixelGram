@@ -4,6 +4,7 @@ build/
 obj/
 *.iml
 local.properties
+signing.properties
 TMessagesProj/.cxx/
 TMessagesProj/jniLibs/
 TMessagesProj/jniRes/
@@ -15,3 +16,12 @@ TMessagesProj_AppStandalone/afat/
 TMessagesProj_AppHuawei/afat/
 TMessagesProj/jni/ffmpeg/build_android
 TMessagesProj/config/*.jks
+TMessagesProj/config/*.keystore
+*.jks
+*.keystore
+**/google-services.json
+*.p12
+*.pfx
+*.pem
+*.key
+.env*

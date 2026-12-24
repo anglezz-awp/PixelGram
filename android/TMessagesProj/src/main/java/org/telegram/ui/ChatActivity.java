@@ -43611,6 +43611,14 @@ public class ChatActivity extends BaseFragment implements
                     presentFragment(fragment);
                 }
             } else if (message.type == MessageObject.TYPE_FILE || message.type == MessageObject.TYPE_TEXT) {
+                String docNameLower = message.getDocumentName() != null ? message.getDocumentName().toLowerCase(Locale.US) : "";
+                String fileNameLower = message.getFileName() != null ? message.getFileName().toLowerCase(Locale.US) : "";
+                boolean isPluginFile = docNameLower.endsWith(".plugin") || docNameLower.endsWith(".elyx") || docNameLower.endsWith(".eaf")
+                        || fileNameLower.endsWith(".plugin") || fileNameLower.endsWith(".elyx") || fileNameLower.endsWith(".eaf");
+                if (isPluginFile) {
+                    AndroidUtilities.openForView(message, getParentActivity(), themeDelegate, false);
+                    return;
+                }
                 if (message.getDocumentName().toLowerCase().endsWith("attheme")) {
                     File locFile = null;
                     if (message.messageOwner.attachPath != null && message.messageOwner.attachPath.length() != 0) {
