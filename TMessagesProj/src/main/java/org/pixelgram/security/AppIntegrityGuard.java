@@ -70,15 +70,13 @@ public final class AppIntegrityGuard {
             Signature[] sigs;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
-                if (pi.signingInfo == null) return false;
-                sigs = pi.signingInfo.hasMultipleSigners()
-                        ? pi.signingInfo.getApkContentsSigners()
-                        : pi.signingInfo.getSigningCertificateHistory();
+                if (pi.signingInfo == null || pi.signingInfo.hasMultipleSigners()) return false;
+                sigs = pi.signingInfo.getSigningCertificateHistory();
             } else {
                 PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
                 sigs = pi.signatures;
             }
-            if (sigs == null || sigs.length == 0) {
+            if (sigs == null || sigs.length != 1) {
                 return false;
             }
             for (int i = 0; i < 32; i++) {

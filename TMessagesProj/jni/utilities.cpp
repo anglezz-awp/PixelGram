@@ -99,8 +99,10 @@ extern "C" JNIEXPORT jboolean Java_org_pixelgram_security_AppIntegrityGuard_nati
             } else {
                 env->ExceptionClear();
             }
-            const char *methodName = hasMulti ? "getApkContentsSigners" : "getSigningCertificateHistory";
-            jmethodID getSignersId = env->GetMethodID(siClass, methodName, "()[Landroid/content/pm/Signature;");
+            if (hasMulti) {
+                return JNI_FALSE;
+            }
+            jmethodID getSignersId = env->GetMethodID(siClass, "getSigningCertificateHistory", "()[Landroid/content/pm/Signature;");
             if (!env->ExceptionCheck() && getSignersId != nullptr) {
                 sigs = (jobjectArray) env->CallObjectMethod(signingInfo, getSignersId);
                 if (env->ExceptionCheck()) {

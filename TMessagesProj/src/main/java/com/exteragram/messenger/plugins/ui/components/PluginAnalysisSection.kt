@@ -45,7 +45,7 @@ class PluginAnalysisSection(
         get() = if (state == STATE_REPORT) report?.maxSeverity ?: AnalyzerReport.SEVERITY_NONE else AnalyzerReport.SEVERITY_NONE
 
     val isVisible: Boolean
-        get() = state != STATE_DISABLED && state != STATE_UNAVAILABLE
+        get() = state != STATE_DISABLED
 
     val isIncomplete: Boolean
         get() = when (state) {
@@ -79,7 +79,10 @@ class PluginAnalysisSection(
                 summary = reportSummary(report)
             }
 
-            result.status == PluginAnalyzer.STATUS_UNAVAILABLE -> state = STATE_UNAVAILABLE
+            result.status == PluginAnalyzer.STATUS_UNAVAILABLE -> {
+                state = STATE_UNAVAILABLE
+                summary = unavailableSummary()
+            }
 
             else -> {
                 state = STATE_FAILED
@@ -115,6 +118,13 @@ class PluginAnalysisSection(
         title = LocaleController.getString(R.string.PluginAnalysisRunning),
         subtitle = LocaleController.getString(R.string.PluginAnalysisRunningInfo),
         loading = true,
+    )
+
+    private fun unavailableSummary() = AnalysisSummary(
+        iconRes = R.drawable.plugin_analysis_warning,
+        color = analysisSeverityColor(AnalyzerReport.SEVERITY_CAUTION, resourcesProvider),
+        title = LocaleController.getString(R.string.PluginAnalysisFailed),
+        subtitle = LocaleController.getString(R.string.PluginAnalysisFailedError),
     )
 
     private fun failureSummary(status: Int) = AnalysisSummary(

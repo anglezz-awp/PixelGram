@@ -264,6 +264,23 @@ public final class PixelGramUiHelper {
     }
 
     private static Paint headerSnowPaint;
+    private static volatile long lastPowerCheckMs = 0L;
+    private static volatile boolean cachedPowerSave = false;
+
+    private static boolean isPowerSaveActive(View host, long nowMs) {
+        if (host == null) return cachedPowerSave;
+        if (nowMs - lastPowerCheckMs > 5000L) {
+            lastPowerCheckMs = nowMs;
+            try {
+                android.os.PowerManager pm = (android.os.PowerManager) host.getContext()
+                        .getApplicationContext().getSystemService(android.content.Context.POWER_SERVICE);
+                cachedPowerSave = pm != null && pm.isPowerSaveMode();
+            } catch (Throwable ignored) {
+                cachedPowerSave = false;
+            }
+        }
+        return cachedPowerSave;
+    }
 
     public static void drawHeaderSnow(Canvas canvas, int width, float maxH, boolean isDark) {
         drawHeaderSnow(null, canvas, width, maxH, isDark);
@@ -310,10 +327,12 @@ public final class PixelGramUiHelper {
             }
         }
         canvas.restore();
-        if (host != null && (chat || PixelGramConfig.yougramSnowfall)) {
-            // Schedule on the display's next frame instead of a fixed 32 ms timer.
-            // The old delayed invalidation visibly stepped on 60/90 Hz screens.
-            host.postInvalidateOnAnimation();
+        if (host != null && (chat || PixelGramConfig.yougramSnowfall)
+                && host.isAttachedToWindow() && host.getWindowVisibility() == View.VISIBLE) {
+            // Throttle to ~30 FPS (or ~8 FPS in system battery saver) to save GPU/battery
+            // without removing snowfall; slow flakes remain visually smooth.
+            long delayMs = isPowerSaveActive(host, nowMs) ? 120L : 33L;
+            host.postInvalidateDelayed(delayMs);
         }
     }
 

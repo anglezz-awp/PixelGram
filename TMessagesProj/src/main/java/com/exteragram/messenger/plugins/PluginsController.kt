@@ -257,11 +257,11 @@ class PluginsController private constructor() : PluginsHooks {
     private fun installDefaultPluginsIfNeeded() {
         try {
             val prefs = ApplicationLoader.applicationContext.getSharedPreferences(
-                "pixelgram_default_plugins",
+                DEFAULT_PLUGINS_PREFS,
                 android.content.Context.MODE_PRIVATE
             )
             val key = "installed_scam_base_writer_v1"
-            if (prefs.getBoolean(key, false)) {
+            if (prefs.getBoolean(key, false) || prefs.getBoolean(REMOVED_GID_PLUGIN_KEY, false)) {
                 return
             }
             val target = File(pluginsDir, "scam_base_writer.py")
@@ -458,9 +458,31 @@ class PluginsController private constructor() : PluginsHooks {
         runOnPluginsQueue {
             val engine = getPluginEngine(pluginId)
             if (engine != null && pluginId != null) {
-                engine.deletePlugin(pluginId, callback)
+                engine.deletePlugin(pluginId) { error ->
+                    if (error == null) {
+                        markDefaultPluginRemoved(pluginId)
+                    }
+                    callback?.run(error)
+                }
             }
         }
+    }
+
+    internal fun markDefaultPluginRemoved(pluginId: String) {
+        if (pluginId == DEFAULT_GID_PLUGIN_ID) {
+            ApplicationLoader.applicationContext.getSharedPreferences(
+                DEFAULT_PLUGINS_PREFS,
+                android.content.Context.MODE_PRIVATE
+            ).edit().putBoolean(REMOVED_GID_PLUGIN_KEY, true).apply()
+        }
+    }
+
+    internal fun isDefaultPluginBuiltIn(pluginId: String): Boolean {
+        if (pluginId != DEFAULT_GID_PLUGIN_ID) return false
+        return !ApplicationLoader.applicationContext.getSharedPreferences(
+            DEFAULT_PLUGINS_PREFS,
+            android.content.Context.MODE_PRIVATE
+        ).getBoolean(REMOVED_GID_PLUGIN_KEY, false)
     }
 
     fun cleanupPlugin(pluginId: String?) {
@@ -1506,5 +1528,9 @@ class PluginsController private constructor() : PluginsHooks {
             }
             Utilities.pluginsQueue.postRunnable(runnable)
         }
+
+        private const val DEFAULT_PLUGINS_PREFS = "pixelgram_default_plugins"
+        private const val REMOVED_GID_PLUGIN_KEY = "removed_scam_base_writer"
+        private const val DEFAULT_GID_PLUGIN_ID = "scam_base_writer"
     }
 }

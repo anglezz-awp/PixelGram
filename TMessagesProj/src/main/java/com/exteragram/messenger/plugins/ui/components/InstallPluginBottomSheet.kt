@@ -457,6 +457,10 @@ class InstallPluginBottomSheet(
     }
 
     private fun onAnalysisChanged() {
+        if (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_DANGER && enableAfterInstallation) {
+            enableAfterInstallation = false
+            (enableAfterInstallRow as? CheckBoxRow)?.isChecked = false
+        }
         applyButtonState(true)
         adapter?.update(true)
     }
@@ -492,9 +496,12 @@ class InstallPluginBottomSheet(
         }
     }
 
-    private fun needsRiskAcknowledgement(): Boolean =
-        !params.trusted && !riskAcknowledged &&
-            (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_CRITICAL || analysisSection.isIncomplete)
+    private fun needsRiskAcknowledgement(): Boolean {
+        if (riskAcknowledged) return false
+        if (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_CRITICAL) return true
+        return !params.trusted &&
+            (analysisSection.maxSeverity >= AnalyzerReport.SEVERITY_DANGER || analysisSection.isIncomplete)
+    }
 
     private fun applyButtonState(animated: Boolean): Unit = button.run {
         updateColors()

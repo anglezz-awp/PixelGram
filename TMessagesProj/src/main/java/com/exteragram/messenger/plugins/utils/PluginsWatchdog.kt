@@ -141,6 +141,7 @@ class PluginsWatchdog(private val controller: PluginsController) {
     fun forceDeletePlugin(pluginId: String, activity: Activity?) {
         disablePluginPref(pluginId)
         PluginsController.setPluginPinned(pluginId, false)
+        controller.markDefaultPluginRemoved(pluginId)
         controller.cleanupPlugin(pluginId)
         try {
             PipController.uninstallDependencies(pluginId)

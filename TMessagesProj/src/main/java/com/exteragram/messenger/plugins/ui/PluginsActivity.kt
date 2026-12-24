@@ -217,7 +217,11 @@ class PluginsActivity : BasePreferencesActivity(), NotificationCenter.Notificati
             }
         }
 
-        val builtInGid = if (!searching) plugins.remove(GID_PLUGIN_ID) else null
+        val builtInGid = if (!searching && PluginsController.getInstance().isDefaultPluginBuiltIn(GID_PLUGIN_ID)) {
+            plugins.remove(GID_PLUGIN_ID)
+        } else {
+            null
+        }
         if (builtInGid != null) {
             items.add(UItem.asHeader(if (isRussianUi()) "Встроенные" else "Built-in"))
             items.add(createPluginItem(builtInGid))

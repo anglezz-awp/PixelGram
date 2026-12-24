@@ -50,7 +50,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GhostStore extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "pixelgram_ghost.db";
-    private static final int DB_VERSION = 4;
+    private static final int DB_VERSION = 5;
 
     private static volatile GhostStore instance;
     private static final Set<String> DELETED_KEYS = ConcurrentHashMap.newKeySet();
@@ -201,11 +201,13 @@ public final class GhostStore extends SQLiteOpenHelper {
                 "dialog_id INTEGER NOT NULL, " +
                 "msg_id INTEGER NOT NULL, " +
                 "edit_date INTEGER NOT NULL, " +
-                "text TEXT NOT NULL)");
+                "text TEXT NOT NULL, " +
+                "is_out INTEGER DEFAULT -1)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_revisions_lookup ON revisions(account, dialog_id, msg_id)");
         createV2Tables(db);
         createV3Tables(db);
         createV4Tables(db);
+        ensureV5Columns(db);
     }
 
     @Override
@@ -218,6 +220,20 @@ public final class GhostStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 4) {
             createV4Tables(db);
+        }
+        if (oldVersion < 5) {
+            ensureV5Columns(db);
+        }
+    }
+
+    private void ensureV5Columns(SQLiteDatabase db) {
+        try {
+            db.execSQL("ALTER TABLE revisions ADD COLUMN is_out INTEGER DEFAULT -1");
+        } catch (Throwable ignored) {
+        }
+        try {
+            db.execSQL("ALTER TABLE deleted_snapshots ADD COLUMN is_out INTEGER DEFAULT -1");
+        } catch (Throwable ignored) {
         }
     }
 
@@ -368,6 +384,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         long dialogId = newMsg.dialog_id != 0 ? newMsg.dialog_id : MessageObject.getDialogId(newMsg);
         int msgId = newMsg.id;
         int prevDate = oldMsg.edit_date != 0 ? oldMsg.edit_date : oldMsg.date;
+        final int isOutVal = (oldMsg.out || newMsg.out) ? 1 : 0;
 
         Utilities.globalQueue.postRunnable(() -> {
             try {
@@ -383,12 +400,13 @@ public final class GhostStore extends SQLiteOpenHelper {
                 if (oldText.equals(lastText)) {
                     return;
                 }
-                ContentValues cv = new ContentValues(5);
+                ContentValues cv = new ContentValues(6);
                 cv.put("account", account);
                 cv.put("dialog_id", dialogId);
                 cv.put("msg_id", msgId);
                 cv.put("edit_date", prevDate);
                 cv.put("text", PixelGramCrypto.encrypt(oldText));
+                cv.put("is_out", isOutVal);
                 db.insert("revisions", null, cv);
 
                 String key = makeKey(account, dialogId, msgId);
@@ -965,7 +983,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             root.put("deletedMessages", deletedArr);
 
             JSONArray revArr = new JSONArray();
-            try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text FROM revisions ORDER BY id ASC", null)) {
+            try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text, is_out FROM revisions ORDER BY id ASC", null)) {
                 while (c.moveToNext()) {
                     JSONObject item = new JSONObject();
                     item.put("account", c.getInt(0));
@@ -973,6 +991,10 @@ public final class GhostStore extends SQLiteOpenHelper {
                     item.put("msgId", c.getInt(2));
                     item.put("editDate", c.getInt(3));
                     item.put("text", PixelGramCrypto.decrypt(c.getString(4)));
+                    int outFlag = c.isNull(5) ? -1 : c.getInt(5);
+                    if (outFlag == 0 || outFlag == 1) {
+                        item.put("isOut", outFlag == 1);
+                    }
                     revArr.put(item);
                 }
             }
@@ -1076,12 +1098,13 @@ public final class GhostStore extends SQLiteOpenHelper {
                         }
                     }
                     if (!exists) {
-                        ContentValues cv = new ContentValues(5);
+                        ContentValues cv = new ContentValues(6);
                         cv.put("account", acc);
                         cv.put("dialog_id", did);
                         cv.put("msg_id", mid);
                         cv.put("edit_date", editDate);
                         cv.put("text", PixelGramCrypto.encrypt(text));
+                        cv.put("is_out", obj.has("isOut") ? (obj.optBoolean("isOut", false) ? 1 : 0) : -1);
                         db.insert("revisions", null, cv);
                         counts[1]++;
                         String key = makeKey(acc, did, mid);
@@ -1675,7 +1698,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                         }
                         if (TextUtils.isEmpty(text)) {
                             try (Cursor sc = db.rawQuery(
-                                    "SELECT sender_name, date_sec, text FROM deleted_snapshots WHERE account=? AND dialog_id=? AND msg_id=?",
+                                    "SELECT sender_name, date_sec, text, is_out FROM deleted_snapshots WHERE account=? AND dialog_id=? AND msg_id=?",
                                     new String[]{String.valueOf(acc), String.valueOf(did), String.valueOf(mid)})) {
                                 if (sc.moveToFirst()) {
                                     String snapSender = sc.getString(0);
@@ -1684,6 +1707,9 @@ public final class GhostStore extends SQLiteOpenHelper {
                                     }
                                     if (delSec <= 0) delSec = normalizeSec(sc.getLong(1));
                                     text = PixelGramCrypto.decrypt(sc.getString(2));
+                                    if (!isOut && !sc.isNull(3) && sc.getInt(3) == 1) {
+                                        isOut = true;
+                                    }
                                 }
                             }
                         }
@@ -1699,15 +1725,26 @@ public final class GhostStore extends SQLiteOpenHelper {
             }
 
             if (wantEdited) {
-                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text FROM revisions" + scope + " ORDER BY id DESC LIMIT " + limit, params)) {
+                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text, is_out FROM revisions" + scope + " ORDER BY id DESC LIMIT " + limit, params)) {
                     while (c.moveToNext()) {
                         int acc = c.getInt(0);
                         long did = c.getLong(1);
                         int mid = c.getInt(2);
                         long editSec = normalizeSec(c.getLong(3));
                         String text = PixelGramCrypto.decrypt(c.getString(4));
+                        int outFlag = c.isNull(5) ? -1 : c.getInt(5);
+                        boolean isOut = outFlag == 1;
+                        if (outFlag == -1 && storage != null && acc == account && did != 0) {
+                            try {
+                                TLRPC.Message msg = storage.getMessage(did, mid);
+                                if (msg != null) {
+                                    isOut = msg.out;
+                                }
+                            } catch (Throwable ignored) {
+                            }
+                        }
                         String peer = resolvePeerName(acc, did);
-                        out.add(new SpyDbItem("edited", acc, did, mid, peer, text, "", editSec));
+                        out.add(new SpyDbItem("edited", acc, did, mid, peer, text, "", editSec, isOut));
                     }
                 }
             }

@@ -873,7 +873,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 refreshColorsAndPreview();
             });
         } else if (position == m3SeedRow) {
-            showPaletteColorPickerDialog();
+            showAccentPresetsDialog();
         } else if (position == elementColorsRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramColorEditorActivity());
@@ -1265,12 +1265,178 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         }
     }
 
+    private void showAccentPresetsDialog() {
+        if (getParentActivity() == null) return;
+        android.app.Activity act = getParentActivity();
+        boolean ru = PixelGramUiHelper.isRu();
+        M3SchemeGenerator.Roles curRoles = PixelGramUiHelper.getRoles();
+        int currentSeed = M3SchemeGenerator.resolveEffectiveSeed() | 0xFF000000;
+
+        final int[] presetColors = new int[]{
+                0xFF917BBD, // Lavender (default)
+                0xFFE06C75, // Coral
+                0xFF3B82F6, // Ocean Blue
+                0xFF0EA5E9, // Sky
+                0xFF10B981, // Emerald
+                0xFF65A30D, // Lime
+                0xFFF59E0B, // Amber
+                0xFFF97316, // Peach
+                0xFFEC4899, // Pink
+                0xFFE11D48, // Crimson
+                0xFF6366F1, // Indigo
+                0xFF64748B  // Graphite
+        };
+        final String[] presetNames = ru ? new String[]{
+                "Лавандовый", "Коралловый", "Океан", "Небесный",
+                "Изумрудный", "Лайм", "Янтарный", "Персиковый",
+                "Розовый", "Малиновый", "Индиго", "Графит"
+        } : new String[]{
+                "Lavender", "Coral", "Ocean", "Sky",
+                "Emerald", "Lime", "Amber", "Peach",
+                "Pink", "Crimson", "Indigo", "Graphite"
+        };
+
+        android.widget.LinearLayout root = new android.widget.LinearLayout(act);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = AndroidUtilities.dp(16);
+        root.setPadding(pad, AndroidUtilities.dp(8), pad, AndroidUtilities.dp(6));
+
+        android.widget.LinearLayout tonesStrip = new android.widget.LinearLayout(act);
+        tonesStrip.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        tonesStrip.setGravity(Gravity.CENTER_VERTICAL);
+        TextView[] samples = new TextView[3];
+        android.graphics.drawable.GradientDrawable[] shapes = new android.graphics.drawable.GradientDrawable[3];
+        String[] labels = ru ? new String[]{"Кнопка", "Ссылка", "Чат ✓✓"} : new String[]{"Button", "Link", "Chat ✓✓"};
+        for (int i = 0; i < samples.length; i++) {
+            TextView sample = samples[i] = new TextView(act);
+            sample.setText(labels[i]);
+            sample.setGravity(Gravity.CENTER);
+            sample.setSingleLine(true);
+            sample.setTextSize(TypedValue.COMPLEX_UNIT_SP, M3Tokens.LABEL_LARGE);
+            sample.setTypeface(AndroidUtilities.bold());
+            shapes[i] = new android.graphics.drawable.GradientDrawable();
+            shapes[i].setCornerRadius(AndroidUtilities.dp(i == 0 ? 20 : M3Tokens.CORNER_MEDIUM));
+            sample.setBackground(shapes[i]);
+            tonesStrip.addView(sample, LayoutHelper.createLinear(0, 40, 1f, 0, 0, i == 2 ? 0 : 6, 0));
+        }
+        final Runnable[] refreshPreviewRef = new Runnable[1];
+        final int[] chosen = new int[]{currentSeed};
+        refreshPreviewRef[0] = () -> {
+            M3SchemeGenerator.Roles tr = M3SchemeGenerator.resolveRoles(
+                    chosen[0], Theme.isCurrentThemeDark(), PixelGramConfig.m3Variant, PixelGramConfig.m3ContrastLevel, 0);
+            shapes[0].setColor(tr.accentFill);
+            samples[0].setTextColor(tr.onAccentFill);
+            shapes[1].setColor(tr.surface);
+            samples[1].setTextColor(tr.primary);
+            shapes[2].setColor(tr.outBubble);
+            samples[2].setTextColor(tr.onOutBubble);
+        };
+        refreshPreviewRef[0].run();
+        root.addView(tonesStrip, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
+
+        final android.graphics.drawable.GradientDrawable[] ringBgs = new android.graphics.drawable.GradientDrawable[presetColors.length];
+        android.widget.LinearLayout grid = new android.widget.LinearLayout(act);
+        grid.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int cols = 4;
+        for (int rowIdx = 0; rowIdx < (presetColors.length + cols - 1) / cols; rowIdx++) {
+            android.widget.LinearLayout row = new android.widget.LinearLayout(act);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            for (int c = 0; c < cols; c++) {
+                int idx = rowIdx * cols + c;
+                if (idx >= presetColors.length) {
+                    row.addView(new View(act), LayoutHelper.createLinear(0, 1, 1f));
+                    continue;
+                }
+                final int color = presetColors[idx] | 0xFF000000;
+                android.widget.LinearLayout cell = new android.widget.LinearLayout(act);
+                cell.setOrientation(android.widget.LinearLayout.VERTICAL);
+                cell.setGravity(Gravity.CENTER_HORIZONTAL);
+                cell.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(4), AndroidUtilities.dp(8));
+
+                View dot = new View(act);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                bg.setColor(color);
+                if (color == currentSeed) {
+                    bg.setStroke(AndroidUtilities.dp(3), curRoles.onSurface);
+                } else {
+                    bg.setStroke(AndroidUtilities.dp(1), Color.argb(45, 0, 0, 0));
+                }
+                ringBgs[idx] = bg;
+                dot.setBackground(bg);
+                cell.addView(dot, LayoutHelper.createLinear(38, 38));
+
+                TextView label = new TextView(act);
+                label.setText(presetNames[idx]);
+                label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+                label.setTextColor(curRoles.onSurfaceVariant);
+                label.setGravity(Gravity.CENTER);
+                label.setSingleLine(true);
+                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                cell.addView(label, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+
+                cell.setBackground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), 12, 12));
+                cell.setOnClickListener(v -> {
+                    chosen[0] = color;
+                    for (int k = 0; k < presetColors.length; k++) {
+                        boolean sel = (presetColors[k] | 0xFF000000) == color;
+                        ringBgs[k].setStroke(AndroidUtilities.dp(sel ? 3 : 1), sel ? curRoles.onSurface : Color.argb(45, 0, 0, 0));
+                    }
+                    refreshPreviewRef[0].run();
+                    PixelHaptics.tick(v);
+                    PixelSoundEngine.playTap();
+                });
+                row.addView(cell, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+            }
+            grid.addView(row, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+        root.addView(grid, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        final AlertDialog[] dlgRef = new AlertDialog[1];
+        TextView paletteBtn = new TextView(act);
+        paletteBtn.setText(ru ? "🎨  Своя палитра (HEX / HSV)" : "🎨  Custom palette (HEX / HSV)");
+        paletteBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        paletteBtn.setTypeface(AndroidUtilities.bold());
+        paletteBtn.setGravity(Gravity.CENTER);
+        paletteBtn.setTextColor(curRoles.primary);
+        paletteBtn.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(11), AndroidUtilities.dp(14), AndroidUtilities.dp(11));
+        android.graphics.drawable.GradientDrawable pbg = new android.graphics.drawable.GradientDrawable();
+        pbg.setCornerRadius(AndroidUtilities.dp(14));
+        pbg.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(curRoles.primary, 28));
+        paletteBtn.setBackground(pbg);
+        paletteBtn.setOnClickListener(v -> {
+            PixelHaptics.tick(v);
+            PixelSoundEngine.playMenu();
+            if (dlgRef[0] != null) dlgRef[0].dismiss();
+            showPaletteColorPickerDialog();
+        });
+        root.addView(paletteBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 2));
+
+        dlgRef[0] = new AlertDialog.Builder(act)
+                .setTitle(ru ? "Цвет акцента" : "Accent Color")
+                .setView(root)
+                .setPositiveButton(ru ? "Применить" : "Apply", (d, w) -> {
+                    PixelGramConfig.customColorPrimary = 0;
+                    PixelGramConfig.m3UseSystemAccent = false;
+                    PixelGramConfig.m3Enabled = true;
+                    PixelGramConfig.m3SeedColor = chosen[0] | 0xFF000000;
+                    PixelGramConfig.save();
+                    PixelHaptics.success();
+                    PixelSoundEngine.playSuccess();
+                    refreshColorsAndPreview();
+                })
+                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .show();
+    }
+
     private void showPaletteColorPickerDialog() {
         if (getParentActivity() == null) return;
         boolean ru = PixelGramUiHelper.isRu();
         final float[] hsv = new float[3];
         android.graphics.Color.colorToHSV(M3SchemeGenerator.resolveEffectiveSeed(), hsv);
         final int[] picked = new int[]{android.graphics.Color.HSVToColor(hsv)};
+        final boolean[] updatingHex = new boolean[]{false};
 
         android.widget.LinearLayout root = new android.widget.LinearLayout(getParentActivity());
         root.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -1353,7 +1519,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     previewSwatch.setBackgroundColor(picked[0]);
                     tonesStrip.removeCallbacks(refreshTones);
                     tonesStrip.postOnAnimation(refreshTones);
+                    updatingHex[0] = true;
                     hexEdit.setText(String.format("#%06X", picked[0] & 0xFFFFFF));
+                    updatingHex[0] = false;
                     invalidate();
                     return true;
                 }
@@ -1390,7 +1558,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     previewSwatch.setBackgroundColor(picked[0]);
                     tonesStrip.removeCallbacks(refreshTones);
                     tonesStrip.postOnAnimation(refreshTones);
+                    updatingHex[0] = true;
                     hexEdit.setText(String.format("#%06X", picked[0] & 0xFFFFFF));
+                    updatingHex[0] = false;
                     svBox.invalidate();
                     invalidate();
                     return true;
@@ -1429,6 +1599,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(android.text.Editable s) {
+                if (updatingHex[0]) return;
                 String raw = s.toString().trim();
                 if (raw.startsWith("#")) raw = raw.substring(1);
                 boolean valid = raw.matches("[0-9a-fA-F]{6}");
