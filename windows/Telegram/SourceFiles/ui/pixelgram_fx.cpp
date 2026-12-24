@@ -7,6 +7,10 @@
 #include "ui/effects/animations.h"
 #include "base/event_filter.h"
 
+#include <QtCore/QHash>
+#include <QtCore/QPointer>
+#include <QtWidgets/QApplication>
+
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -39,8 +43,11 @@ public:
 
 		auto ripple = std::make_shared<RippleData>();
 		ripple->pos = pos;
-		ripple->anim.start([=] {
-			update();
+		const auto guard = QPointer<AnimTouOverlay>(this);
+		ripple->anim.start([guard] {
+			if (guard) {
+				guard->update();
+			}
 		}, 0., 1., 380, anim::easeOutCirc);
 
 		_ripples.push_back(ripple);
@@ -119,20 +126,41 @@ private:
 	std::vector<std::shared_ptr<RippleData>> _ripples;
 };
 
-AnimTouOverlay *GlobalAnimTou = nullptr;
+QHash<QWidget*, QPointer<AnimTouOverlay>> GlobalOverlays;
 
 } // namespace
 
 void InitFxOverlays(not_null<QWidget*> window) {
-	if (!GlobalAnimTou) {
-		GlobalAnimTou = Ui::CreateChild<AnimTouOverlay>(window.get());
+	auto &overlay = GlobalOverlays[window.get()];
+	if (!overlay) {
+		AnimTouOverlay *created = Ui::CreateChild<AnimTouOverlay>(window.get());
+		overlay = created;
 	}
 }
 
 void TriggerAnimTouRipple(const QPoint &globalPos) {
-	if (GlobalAnimTou && CurrentConfig().animTouRipples) {
-		GlobalAnimTou->addRipple(globalPos);
-		GlobalAnimTou->raise();
+	if (!CurrentConfig().animTouRipples) {
+		return;
+	}
+	AnimTouOverlay *target = nullptr;
+	const auto active = QApplication::activeWindow();
+	for (auto it = GlobalOverlays.begin(); it != GlobalOverlays.end();) {
+		if (it.value().isNull()) {
+			it = GlobalOverlays.erase(it);
+			continue;
+		}
+		if (active && it.value()->window() == active) {
+			target = it.value().data();
+			break;
+		}
+		if (!target) {
+			target = it.value().data();
+		}
+		++it;
+	}
+	if (target) {
+		target->addRipple(globalPos);
+		target->raise();
 	}
 }
 

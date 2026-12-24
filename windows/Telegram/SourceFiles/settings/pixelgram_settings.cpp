@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwindow.h"
 
 #include <QtCore/QFile>
+#include <QtCore/QSaveFile>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonObject>
@@ -299,6 +300,7 @@ void SaveConfig() {
 	root["antiDelete"] = cfg.antiDelete;
 	root["antiDeleteMark"] = static_cast<int>(cfg.antiDeleteMark);
 	root["bypassProtection"] = cfg.bypassProtection;
+	root["deletedMessagesHidden"] = cfg.deletedMessagesHidden;
 	root["blurMediaBackground"] = cfg.blurMediaBackground;
 
 	// Ghost Mode
@@ -329,7 +331,7 @@ void SaveConfig() {
 	root["monospaceFont"] = cfg.monospaceFont;
 	root["hideAllChatsTab"] = cfg.hideAllChatsTab;
 	root["trayGhostMode"] = cfg.trayGhostMode;
-	root["monochromeTrayIcon"] = cfg.trayGhostMode;
+	root["monochromeTrayIcon"] = Core::App().settings().trayIconMonochrome();
 	root["trayStreamerMode"] = cfg.trayStreamerMode;
 	root["streamerModeActive"] = cfg.streamerModeActive;
 	root["drawerMyProfile"] = cfg.drawerMyProfile;
@@ -423,9 +425,12 @@ void SaveConfig() {
 	root["wsProxySecret"] = cfg.wsProxySecret;
 	root["wsProxyDisableTls"] = cfg.wsProxyDisableTls;
 
-	QFile file(ConfigFilePath());
+	QSaveFile file(ConfigFilePath());
 	if (file.open(QIODevice::WriteOnly)) {
-		file.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+		const auto data = QJsonDocument(root).toJson(QJsonDocument::Indented);
+		if (file.write(data) == data.size()) {
+			file.commit();
+		}
 	}
 }
 
@@ -487,8 +492,15 @@ void LoadConfig() {
 	if (!file.open(QIODevice::ReadOnly)) {
 		return;
 	}
-	const auto doc = QJsonDocument::fromJson(file.readAll());
+	const auto data = file.readAll();
+	file.close();
+	const auto doc = QJsonDocument::fromJson(data);
 	if (!doc.isObject()) {
+		// Keep the broken file for diagnostics instead of silently overwriting
+		// it with defaults on the next SaveConfig().
+		const auto backup = ConfigFilePath() + u".corrupt"_q;
+		QFile::remove(backup);
+		QFile::rename(ConfigFilePath(), backup);
 		return;
 	}
 	const auto root = doc.object();
@@ -497,6 +509,7 @@ void LoadConfig() {
 	if (root.contains("antiDelete")) cfg.antiDelete = root["antiDelete"].toBool();
 	if (root.contains("antiDeleteMark")) cfg.antiDeleteMark = static_cast<AntiDeleteMark>(root["antiDeleteMark"].toInt());
 	if (root.contains("bypassProtection")) cfg.bypassProtection = root["bypassProtection"].toBool();
+	if (root.contains("deletedMessagesHidden")) cfg.deletedMessagesHidden = root["deletedMessagesHidden"].toBool();
 	if (root.contains("blurMediaBackground")) cfg.blurMediaBackground = root["blurMediaBackground"].toBool();
 
 	if (root.contains("ghostMode")) cfg.ghostMode = root["ghostMode"].toBool();
@@ -529,8 +542,7 @@ void LoadConfig() {
 	}
 	if (root.contains("hideAllChatsTab")) cfg.hideAllChatsTab = root["hideAllChatsTab"].toBool();
 	if (root.contains("trayGhostMode")) cfg.trayGhostMode = root["trayGhostMode"].toBool();
-	if (root.contains("monochromeTrayIcon")) cfg.trayGhostMode = root["monochromeTrayIcon"].toBool();
-	Core::App().settings().setTrayIconMonochrome(cfg.trayGhostMode);
+	if (root.contains("monochromeTrayIcon")) Core::App().settings().setTrayIconMonochrome(root["monochromeTrayIcon"].toBool());
 	if (root.contains("trayStreamerMode")) cfg.trayStreamerMode = root["trayStreamerMode"].toBool();
 	if (root.contains("streamerModeActive")) cfg.streamerModeActive = root["streamerModeActive"].toBool();
 	if (root.contains("drawerMyProfile")) cfg.drawerMyProfile = root["drawerMyProfile"].toBool();
@@ -683,7 +695,9 @@ bool MaybeShowStoryGhostAlert(
 			callback();
 		});
 
-		box->addButton(rpl::single(QString::fromUtf8("Открыть")), [=] {
+		box->addButton(rpl::single(QString::fromUtf8("Открыть без предупреждений")), [=] {
+			CurrentConfig().storyGhostAlert = false;
+			SaveConfig();
 			box->closeBox();
 			callback();
 		});
@@ -1156,14 +1170,16 @@ void ShowSettingsBox(Window::SessionController *controller) {
 	}));
 }
 
-static bool g_deletedMessagesHidden = false;
-
 bool AreDeletedMessagesHidden() {
-	return g_deletedMessagesHidden;
+	return CurrentConfig().deletedMessagesHidden;
 }
 
 void SetDeletedMessagesHidden(bool hidden) {
-	g_deletedMessagesHidden = hidden;
+	if (CurrentConfig().deletedMessagesHidden == hidden) {
+		return;
+	}
+	CurrentConfig().deletedMessagesHidden = hidden;
+	SaveConfig();
 }
 
 void ToggleDeletedMessagesHidden(Window::SessionController *controller) {

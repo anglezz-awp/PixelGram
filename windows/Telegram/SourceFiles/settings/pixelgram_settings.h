@@ -57,10 +57,11 @@ enum class M3Variant : int {
 
 struct Config {
 	// Base
-	bool antiDelete = true;
+	bool antiDelete = false;
 	AntiDeleteMark antiDeleteMark = AntiDeleteMark::Text;
-	bool bypassProtection = true;
+	bool bypassProtection = false;
 	bool blurMediaBackground = true;
+	bool deletedMessagesHidden = false;
 
 	// Ghost Mode (Block 1 & 2)
 	bool ghostMode = true; // master toggle compatibility
@@ -179,7 +180,7 @@ struct Config {
 	bool wsProxyEnabled = true;
 	int wsProxyPort = 1443;
 	QString wsProxySecret;
-	bool wsProxyDisableTls = true;
+	bool wsProxyDisableTls = false;
 
 	[[nodiscard]] int activeGhostCount() const {
 		return (dontReadMessages ? 1 : 0)

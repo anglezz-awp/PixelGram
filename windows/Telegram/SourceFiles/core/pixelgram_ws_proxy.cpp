@@ -46,21 +46,9 @@ namespace {
 std::atomic<uint64> g_sessionCounter = 0;
 rpl::variable<QString> g_status = u"Не активен"_q;
 
+// Proxy traffic and secrets must never be written to disk by release builds.
 void LogProxy(const QString &msg) {
-	const auto line = QDateTime::currentDateTime().toString(u"[yyyy.MM.dd hh:mm:ss.zzz] "_q) + msg + u"\n"_q;
-	DEBUG_LOG(("WsProxy: %1").arg(msg));
-
-	const QString paths[] = {
-		cWorkingDir() + u"tdata/ws_proxy.log"_q,
-		cWorkingDir() + u"ws_proxy.log"_q,
-	};
-	for (const auto &path : paths) {
-		QFile f(path);
-		if (f.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
-			f.write(line.toUtf8());
-			f.flush();
-		}
-	}
+	Q_UNUSED(msg);
 }
 
 QString EnsureSecret() {
@@ -241,8 +229,8 @@ private:
 		std::memcpy(&raw, _plainBuf.constData() + offset, 4);
 		const auto payloadLen = int(raw & 0x7FFFFFFFU);
 		if (payloadLen <= 0) return 0;
+		if (payloadLen > avail - 4) return -1;
 		const int packetLen = 4 + payloadLen;
-		if (avail < packetLen) return -1;
 		return packetLen;
 	}
 
@@ -337,7 +325,7 @@ private:
 			const auto sec = EnsureSecret();
 			const auto secretBytes = QByteArray::fromHex(sec.toLatin1());
 
-			LogProxy(u"[%1] 64-byte handshake received. Decoding with secret dd%2..."_q.arg(_id).arg(sec));
+			LogProxy(u"[%1] Handshake received"_q.arg(_id));
 
 			_cltDecKey = QCryptographicHash::hash(prekey + secretBytes, QCryptographicHash::Sha256);
 			std::memcpy(_cltDecState.ivec, iv.constData(), 16);
@@ -414,6 +402,12 @@ private:
 						.arg(_id).arg(part.size()).arg(_upPackets).arg(_upBytes));
 					_ws->sendBinary(part);
 				} else {
+					constexpr auto kMaxPendingBytes = 8 * 1024 * 1024;
+					if (part.size() > (kMaxPendingBytes - _pendingBytes)) {
+						close();
+						return;
+					}
+					_pendingBytes += int(part.size());
 					_pendingFrames.append(part);
 				}
 			}
@@ -451,6 +445,7 @@ private:
 					_ws->sendBinary(frame);
 				}
 				_pendingFrames.clear();
+				_pendingBytes = 0;
 			}
 		};
 
@@ -517,6 +512,7 @@ private:
 	std::unique_ptr<MsgSplitter> _splitter;
 	QByteArray _clientBuffer;
 	QList<QByteArray> _pendingFrames;
+	int _pendingBytes = 0;
 	QByteArray _relayInit;
 
 	QByteArray _cltDecKey;
@@ -606,7 +602,7 @@ public:
 		}
 		g_status = _status;
 
-		LogProxy(u"Proxy server started on 127.0.0.1:%1 with secret dd%2"_q.arg(_activePort).arg(EnsureSecret()));
+		LogProxy(u"Proxy server started on 127.0.0.1:%1"_q.arg(_activePort));
 
 		ApplyProxyToTelegram();
 
@@ -614,6 +610,8 @@ public:
 	}
 
 	void stop() {
+		const auto stoppedPort = _activePort;
+		const auto stoppedSecret = FullSecret();
 		if (_server.isListening()) {
 			_server.close();
 		}
@@ -629,11 +627,15 @@ public:
 
 		LogProxy(u"Proxy server stopped."_q);
 
-		crl::on_main([] {
+		crl::on_main([stoppedPort, stoppedSecret] {
 			const auto &proxySettings = Core::App().settings().proxy();
+			const auto &selected = proxySettings.selected();
 			if (proxySettings.isEnabled()
-				&& proxySettings.selected().type == MTP::ProxyData::Type::Mtproto
-				&& proxySettings.selected().host == u"127.0.0.1"_q) {
+				&& selected.type == MTP::ProxyData::Type::Mtproto
+				&& selected.host == u"127.0.0.1"_q
+				&& stoppedPort != 0
+				&& selected.port == stoppedPort
+				&& selected.password == stoppedSecret) {
 				Core::App().setCurrentProxy(MTP::ProxyData(), MTP::ProxyData::Settings::System);
 				Local::writeSettings();
 			}
@@ -705,20 +707,21 @@ QString ProxyLink() {
 
 void ApplyProxyToTelegram() {
 	crl::on_main([] {
-		const auto port = ActivePort() ? ActivePort() : CurrentConfig().wsProxyPort;
+		if (!IsRunning() || !ActivePort()) return;
+		const auto port = ActivePort();
 		const auto sec = FullSecret();
 		MTP::ProxyData proxy;
 		proxy.type = MTP::ProxyData::Type::Mtproto;
 		proxy.host = u"127.0.0.1"_q;
 		proxy.port = port;
 		proxy.password = sec;
-		LogProxy(u"Applying MTProto proxy to Telegram: 127.0.0.1:%1 secret=%2"_q.arg(port).arg(sec));
+		LogProxy(u"Applying local MTProto proxy"_q);
 
 		auto &settings = Core::App().settings().proxy();
 		auto existingIndex = -1;
 		for (int i = 0; i < int(settings.list().size()); ++i) {
 			const auto &item = settings.list()[i];
-			if (item.type == MTP::ProxyData::Type::Mtproto && item.host == u"127.0.0.1"_q) {
+			if (item.type == MTP::ProxyData::Type::Mtproto && item.host == u"127.0.0.1"_q && item.port == port && item.password == sec) {
 				existingIndex = i;
 				break;
 			}

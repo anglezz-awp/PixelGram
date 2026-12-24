@@ -134,18 +134,7 @@ void Tray::rebuildMenu() {
 			updateMenuText();
 		});
 	}
-	if (PixelGram::CurrentConfig().trayStreamerMode) {
-		auto streamerText = _textUpdates.events() | rpl::map([=] {
-			return PixelGram::CurrentConfig().streamerModeActive
-				? QString::fromUtf8("Выключить Streamer Mode")
-				: QString::fromUtf8("Включить Streamer Mode");
-		});
-		_tray.addAction(std::move(streamerText), [=] {
-			PixelGram::CurrentConfig().streamerModeActive = !PixelGram::CurrentConfig().streamerModeActive;
-			PixelGram::SaveConfig();
-			updateMenuText();
-		});
-	}
+
 
 	_tray.addAction(tr::lng_quit_from_tray(), [] { Core::Quit(); });
 

@@ -47,6 +47,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QLinearGradient>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtCore/QTimer>
+#include <QtCore/QPointer>
 
 namespace Settings {
 namespace {
@@ -614,15 +616,17 @@ private:
 					: u"Скрыто"_q;
 			};
 
+			const auto labelValue = std::make_shared<rpl::variable<QString>>(textForVal(valRef));
 			const auto btn = AddButtonWithLabel(
 				content,
 				rpl::single(title),
-				rpl::single(textForVal(valRef)),
+				labelValue->value(),
 				st::settingsButton);
 
 			btn->setClickedCallback([=, &valRef] {
 				valRef = cycleVal(valRef);
 				SaveConfig();
+				*labelValue = textForVal(valRef);
 			});
 		};
 
@@ -852,8 +856,21 @@ private:
 			st::settingsButton,
 			{});
 		secretBtn->setClickedCallback([=] {
-			QGuiApplication::clipboard()->setText(fullSecret);
-			controller()->showToast(u"Секрет скопирован в буфер"_q);
+			// Read the secret fresh: it may have been regenerated since the
+			// section was built.
+			const auto secret = PixelGram::WsProxy::FullSecret();
+			const auto clipboard = QGuiApplication::clipboard();
+			if (!clipboard) {
+				return;
+			}
+			clipboard->setText(secret);
+			controller()->showToast(u"Секрет скопирован в буфер (очистится через 45 сек.)"_q);
+			QTimer::singleShot(45000, this, [secret] {
+				const auto cb = QGuiApplication::clipboard();
+				if (cb && cb->text() == secret) {
+					cb->clear();
+				}
+			});
 		});
 
 		const auto applyBtn = AddButtonWithIcon(
@@ -993,11 +1010,15 @@ private:
 			{ &st::menuIconManage });
 		dbStatusBtn->setClickedCallback([=] {
 			controller()->showToast(u"Проверяю обновления базы…"_q);
-			PixelGram::LinkGuard::RefreshDatabase(true, [=](bool success, int count) {
+			const auto guard = QPointer<Window::SessionController>(controller().get());
+			PixelGram::LinkGuard::RefreshDatabase(true, [guard](bool success, int count) {
+				if (!guard) {
+					return;
+				}
 				if (success) {
-					controller()->showToast(u"База обновлена (%1 записей)"_q.arg(count));
+					guard->showToast(u"База обновлена (%1 записей)"_q.arg(count));
 				} else {
-					controller()->showToast(u"Не удалось обновить базу"_q);
+					guard->showToast(u"Не удалось обновить базу"_q);
 				}
 			});
 		});

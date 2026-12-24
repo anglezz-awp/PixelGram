@@ -38,11 +38,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QDateTime>
 #include <QtCore/QTimer>
 #include <QtCore/QtEndian>
+#include <QtCore/QPointer>
+#include <QtCore/QStringList>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkRequest>
 #include <QtNetwork/QNetworkReply>
+
+#include <algorithm>
+#include <utility>
 
 namespace PixelGram::LinkGuard {
 namespace {
@@ -284,7 +289,7 @@ public:
 		const uint16 block = qFromBigEndian<uint16>(raw.constData() + 5);
 		const uint32 indexCount = qFromBigEndian<uint32>(raw.constData() + 7);
 
-		if (!count || !indexCount) return false;
+		if (!count || !indexCount || !block || bits == 0 || bits > 64) return false;
 
 		const auto hash = QCryptographicHash::hash(host.toLower().toUtf8(), QCryptographicHash::Sha256);
 		const uint64 digest = qFromBigEndian<uint64>(hash.constData());
@@ -292,8 +297,9 @@ public:
 
 		const int indexAt = 11;
 		constexpr int kIndexEntrySize = 12;
-		const int dataAt = indexAt + int(indexCount * kIndexEntrySize);
-		if (dataAt > raw.size()) return false;
+		const qint64 dataAt64 = qint64(indexAt) + qint64(indexCount) * kIndexEntrySize;
+		if (dataAt64 > raw.size() || dataAt64 < 0) return false;
+		const int dataAt = int(dataAt64);
 
 		int low = 0;
 		int high = int(indexCount);
@@ -316,7 +322,9 @@ public:
 
 		if (value == key) return true;
 
-		int position = dataAt + int(start);
+		const qint64 position64 = qint64(dataAt) + qint64(start);
+		if (position64 < dataAt || position64 > raw.size()) return false;
+		int position = int(position64);
 		const int limit = raw.size();
 		int seen = 0;
 
@@ -325,9 +333,12 @@ public:
 			uint64 delta = 0;
 			while (position < limit) {
 				const uint8 b = static_cast<uint8>(raw[position++]);
-				delta |= uint64(b & 0x7F) << shift;
+				if (shift < 64) {
+					delta |= uint64(b & 0x7F) << shift;
+				}
 				if (!(b & 0x80)) break;
 				shift += 7;
+				if (shift > 70) return false;
 			}
 			if (seen > 0) {
 				value += delta;
@@ -392,8 +403,8 @@ private:
 			const auto tag = QString::fromLatin1(blob.constData() + offset, 4);
 			const uint32 len = qFromBigEndian<uint32>(blob.constData() + offset + 4);
 			offset += 8;
-			if (offset + int(len) > blob.size()) return;
-			_sections[tag] = blob.mid(offset, len);
+			if (len > quint32(blob.size() - offset)) return;
+			_sections[tag] = blob.mid(offset, int(len));
 			offset += int(len);
 		}
 
@@ -513,16 +524,31 @@ bool Verdict::suspicious() const {
 
 // ------------------ Clean URL Implementation ------------------
 QString CleanUrl(const QString &url, bool aggressive, std::vector<QString> *outRemoved) {
-	QUrl qurl(url);
-	if (!qurl.hasQuery()) return url;
+	// Work on the raw query string so surviving parameters keep their original
+	// encoding ('+', '%20', signed '=' padding, etc). Round-tripping through
+	// QUrlQuery(FullyDecoded) re-encodes them and breaks signed URLs.
+	const int queryAt = url.indexOf('?');
+	const int hashAt = url.indexOf('#');
+	if (queryAt < 0 || queryAt == url.size() - 1) return url;
+	if (hashAt >= 0 && queryAt > hashAt) return url;
+	const int fragmentAt = (hashAt > queryAt) ? hashAt : -1;
+	const auto prefix = url.left(queryAt);
+	const auto rawQuery = (fragmentAt < 0)
+		? url.mid(queryAt + 1)
+		: url.mid(queryAt + 1, fragmentAt - queryAt - 1);
+	const auto fragment = (fragmentAt < 0) ? QString() : url.mid(fragmentAt);
+	if (rawQuery.isEmpty()) return url;
 
-	QUrlQuery query(qurl);
-	const auto items = query.queryItems(QUrl::FullyDecoded);
-	QUrlQuery newQuery;
+	QStringList kept;
 	std::vector<QString> removed;
-
-	for (const auto &item : items) {
-		const auto key = item.first;
+	const auto parts = rawQuery.split('&', Qt::KeepEmptyParts);
+	for (const auto &part : parts) {
+		if (part.isEmpty()) continue;
+		const int eq = part.indexOf('=');
+		const auto rawKey = (eq < 0) ? part : part.left(eq);
+		const auto key = rawKey.contains('%')
+			? QUrl::fromPercentEncoding(rawKey.toUtf8())
+			: rawKey;
 		const auto keyLower = key.toLower();
 		bool drop = false;
 
@@ -533,8 +559,8 @@ QString CleanUrl(const QString &url, bool aggressive, std::vector<QString> *outR
 			}
 		}
 		if (!drop) {
-			for (const auto &prefix : kTrackerPrefixes) {
-				if (keyLower.startsWith(prefix)) {
+			for (const auto &prefixKey : kTrackerPrefixes) {
+				if (keyLower.startsWith(prefixKey)) {
 					drop = true;
 					break;
 				}
@@ -552,15 +578,19 @@ QString CleanUrl(const QString &url, bool aggressive, std::vector<QString> *outR
 		if (drop) {
 			removed.push_back(key);
 		} else {
-			newQuery.addQueryItem(item.first, item.second);
+			kept.push_back(part);
 		}
 	}
 
 	if (removed.empty()) return url;
 	if (outRemoved) *outRemoved = removed;
 
-	qurl.setQuery(newQuery);
-	return qurl.toString(QUrl::FullyEncoded);
+	QString result = prefix;
+	if (!kept.isEmpty()) {
+		result += u"?"_q + kept.join('&');
+	}
+	result += fragment;
+	return result;
 }
 
 void CleanOutgoing(TextWithTags &textWithTags) {
@@ -572,11 +602,19 @@ void CleanOutgoing(TextWithTags &textWithTags) {
 		QRegularExpression::CaseInsensitiveOption);
 
 	QString text = textWithTags.text;
-	int offsetShift = 0;
 	int removedTotal = 0;
+
+	struct UrlEdit {
+		int oldFrom = 0;
+		int oldTo = 0;
+		int newFrom = 0;
+		int newTo = 0;
+	};
+	std::vector<UrlEdit> edits;
 
 	auto it = kUrlRe.globalMatch(text);
 	QString resultText;
+	resultText.reserve(text.size());
 	int lastPos = 0;
 
 	while (it.hasNext()) {
@@ -586,17 +624,64 @@ void CleanOutgoing(TextWithTags &textWithTags) {
 		const auto originalUrl = match.captured();
 		std::vector<QString> removed;
 		const auto cleaned = CleanUrl(originalUrl, cfg.linkGuardAggressive, &removed);
-
+		const int newFrom = int(resultText.size());
 		resultText.append(cleaned);
+		const int newTo = int(resultText.size());
+		if (cleaned != originalUrl) {
+			edits.push_back({ int(match.capturedStart()), int(match.capturedEnd()), newFrom, newTo });
+		}
 		lastPos = match.capturedEnd();
 		removedTotal += int(removed.size());
 	}
 	resultText.append(text.mid(lastPos));
 
-	if (removedTotal > 0) {
+	if (removedTotal > 0 && !edits.empty()) {
 		textWithTags.text = resultText;
+		// Remap formatting/custom-emoji/link tag ranges onto the shortened text
+		// instead of leaving them pointing at stale offsets.
+		auto mapPos = [&](int pos) {
+			int shift = 0;
+			for (const auto &e : edits) {
+				if (pos <= e.oldFrom) break;
+				if (pos < e.oldTo) {
+					const int newLen = e.newTo - e.newFrom;
+					const int offset = pos - e.oldFrom;
+					return e.newFrom + std::min(offset, newLen);
+				}
+				shift += (e.newTo - e.newFrom) - (e.oldTo - e.oldFrom);
+			}
+			return pos + shift;
+		};
+		const int oldSize = int(text.size());
+		const int newSize = int(resultText.size());
+		for (auto &tag : textWithTags.tags) {
+			const int oldFrom = std::clamp(int(tag.offset), 0, oldSize);
+			const int oldTo = std::clamp(int(tag.offset + tag.length), 0, oldSize);
+			const int newFrom = std::clamp(mapPos(oldFrom), 0, newSize);
+			const int newTo = std::clamp(mapPos(oldTo), newFrom, newSize);
+			tag.offset = newFrom;
+			tag.length = newTo - newFrom;
+		}
 		IncrementCleaned(removedTotal);
 	}
+}
+
+// ------------------ Host Helpers ------------------
+QString HostToUnicode(const QString &host) {
+	auto result = host.trimmed().toLower();
+	if (!result.contains(u"xn--"_q, Qt::CaseInsensitive)) {
+		return result;
+	}
+	const auto ace = QUrl::toAce(result);
+	if (ace.isEmpty()) return result;
+	const auto decoded = QUrl::fromAce(ace).toLower();
+	return decoded.isEmpty() ? result : decoded;
+}
+
+QString HostToAscii(const QString &host) {
+	const auto result = host.trimmed().toLower();
+	const auto ace = QUrl::toAce(result);
+	return ace.isEmpty() ? result : QString::fromLatin1(ace).toLower();
 }
 
 // ------------------ Deep Link Analysis ------------------
@@ -617,9 +702,15 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		}
 	}
 
-	const auto host = qurl.host().toLower();
+	const auto rawHost = qurl.host().toLower();
+	const auto host = HostToUnicode(rawHost);
+	const auto asciiHost = HostToAscii(host);
 	verdict.host = host;
-	verdict.displayHost = QUrl::fromAce(host.toLatin1());
+	// Keep punycode visible only when the link itself used punycode; never
+	// corrupt a Unicode host through toLatin1()/fromAce().
+	verdict.displayHost = rawHost.contains(u"xn--"_q, Qt::CaseInsensitive)
+		? asciiHost
+		: host;
 
 	if (host.isEmpty()) {
 		verdict.flags.push_back({ RiskLevel::Medium, u"В адресе отсутствует домен"_q });
@@ -629,6 +720,8 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	const auto reg = Registrable(host);
 	const auto shownHost = verdict.displayHost;
 	const auto shownReg = Registrable(shownHost);
+	const auto dbHost = asciiHost.isEmpty() ? host : asciiHost;
+	const auto dbReg = Registrable(dbHost);
 
 	// Whitelist check
 	if (IsWhitelisted(host) || IsWhitelisted(reg) || IsWhitelisted(shownHost) || IsWhitelisted(shownReg)) {
@@ -637,20 +730,20 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	bool knownGood = false;
 	if (g_database && g_database->isValid()) {
-		const auto hit = g_database->maliciousHit(host);
+		const auto hit = g_database->maliciousHit(dbHost);
 		if (!hit.isEmpty()) {
-			if (hit == host) {
+			if (hit == dbHost) {
 				verdict.flags.push_back({ RiskLevel::High, u"Сайт числится в базах мошеннических ресурсов"_q });
 			} else {
 				verdict.flags.push_back({ RiskLevel::High, u"Домен %1 числится в базах мошеннических ресурсов"_q.arg(hit) });
 			}
 		} else {
-			knownGood = g_database->isPopular(host) || g_database->isPopular(reg);
+			knownGood = g_database->isPopular(dbHost) || g_database->isPopular(dbReg);
 		}
 	}
 
 	// 1. Userinfo / @ check (e.g. https://t.me@evil.com)
-	if (!qurl.userName().isEmpty() || url.contains('@')) {
+	if (!qurl.userName().isEmpty() || !qurl.password().isEmpty()) {
 		verdict.flags.push_back({ RiskLevel::High, u"Перед символом @ указан текст-обманка — настоящий домен здесь %1"_q.arg(host) });
 	}
 
@@ -662,7 +755,7 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	// 3. Mixed scripts check (Cyrillic + Latin)
 	bool hasLatin = false;
 	bool hasCyrillic = false;
-	for (const auto &ch : shownHost) {
+	for (const auto &ch : host) {
 		const auto u = ch.unicode();
 		if ((u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z')) hasLatin = true;
 		else if (u >= 0x0400 && u <= 0x04FF) hasCyrillic = true;
@@ -672,7 +765,7 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	}
 
 	// 4. Lookalike & Typo check against brands
-	const auto defused = ToLatinLookalike(shownHost);
+	const auto defused = ToLatinLookalike(host);
 	const auto defusedReg = Registrable(defused);
 
 	std::vector<QString> allBrands = kBrands;
@@ -691,9 +784,20 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	if (defusedReg != reg && brandMatch) {
 		verdict.flags.push_back({ RiskLevel::High, u"Домен визуально копирует известный сервис %1 с подменой букв"_q.arg(defusedReg) });
 	} else if (!brandMatch && !knownGood) {
+		// Compare only the second-level label inside the same TLD: otherwise
+		// legitimate domains like apple.co / telegram.me (CC TLDs of the same
+		// brand) look like one-character typos of apple.com / telegram.org.
+		const auto defusedParts = defusedReg.split('.');
+		const auto defusedLabel = defusedParts.first();
+		const auto defusedTld = defusedParts.last();
 		for (const auto &brand : allBrands) {
-			if (std::abs(defusedReg.length() - brand.length()) > 2) continue;
-			const int dist = Levenshtein(defusedReg, brand);
+			const auto brandParts = brand.split('.');
+			const auto brandLabel = brandParts.first();
+			const auto brandTld = brandParts.last();
+			if (brandTld != defusedTld) continue;
+			if (brandLabel.length() < 4 || defusedLabel.length() < 4) continue;
+			if (std::abs(defusedLabel.length() - brandLabel.length()) > 2) continue;
+			const int dist = Levenshtein(defusedLabel, brandLabel);
 			if (dist >= 1 && dist <= 2) {
 				const auto unit = PluralForm(dist, u"символ"_q, u"символа"_q, u"символов"_q);
 				verdict.flags.push_back({ RiskLevel::High, u"Домен отличается от %1 всего на %2 %3 (возможная опечатка/фишинг)"_q.arg(brand).arg(dist).arg(unit) });
@@ -722,8 +826,13 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		static const auto kAnchorDomainRe = QRegularExpression(u"^(?:https?://)?([a-z0-9\\-._~\\x{0400}-\\x{04FF}]+\\.[a-z\\x{0400}-\\x{04FF}]{2,})"_q, QRegularExpression::CaseInsensitiveOption);
 		const auto match = kAnchorDomainRe.match(anchor.trimmed());
 		if (match.hasMatch()) {
-			const auto anchorHost = Registrable(QUrl::fromAce(match.captured(1).toLatin1()));
-			if (!anchorHost.isEmpty() && anchorHost != reg && anchorHost != shownReg) {
+			const auto anchorHost = Registrable(HostToUnicode(match.captured(1)));
+			const auto anchorAsciiReg = Registrable(HostToAscii(anchorHost));
+			if (!anchorHost.isEmpty()
+				&& anchorHost != reg
+				&& anchorHost != shownReg
+				&& anchorAsciiReg != dbReg
+				&& anchorAsciiReg != shownReg) {
 				verdict.flags.push_back({ RiskLevel::High, u"Текст ссылки указывает на %1, но переход ведёт на %2"_q.arg(anchorHost).arg(reg) });
 			}
 		}
@@ -788,7 +897,7 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	// 12. Risky TLD
 	if (!knownGood) {
-		const auto tld = host.split('.').last().toLower();
+		const auto tld = dbHost.split('.').last().toLower();
 		int level = g_database ? g_database->zoneLevel(tld) : 0;
 		if (level >= 3) {
 			verdict.flags.push_back({ RiskLevel::Medium, u"Доменная зона .%1 известна массовым размещением мошеннических сайтов"_q.arg(tld) });
@@ -804,7 +913,7 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	// 13. Fresh registration from database
 	if (g_database && !knownGood) {
-		const int fresh = g_database->freshness(reg);
+		const int fresh = g_database->freshness(dbReg);
 		if (fresh == 10) {
 			verdict.flags.push_back({ RiskLevel::High, u"Домен зарегистрирован менее 10 дней назад и несёт имя известного сервиса"_q });
 		} else if (fresh == 30) {
@@ -814,7 +923,7 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	// 14. Shortener check
 	for (const auto &sh : kShorteners) {
-		if (reg == sh || host == sh) {
+		if (dbReg == sh || dbHost == sh) {
 			verdict.isShortener = true;
 			verdict.flags.push_back({ RiskLevel::Info, u"Сокращённая ссылка — реальный адрес скрыт за редиректом"_q });
 			break;
@@ -825,22 +934,52 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 }
 
 // ------------------ Network Operations: Short URL Expansion & RDAP ------------------
-void ExpandShortUrl(const QString &url, Fn<void(QString finalUrl, int hops)> callback) {
-	auto req = QNetworkRequest(QUrl(url));
-	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+namespace {
+
+constexpr auto kMaxShortUrlHops = 5;
+
+void FollowShortUrl(
+		const QString &target,
+		int hops,
+		Fn<void(QString finalUrl, int hops)> callback) {
+	if (hops >= kMaxShortUrlHops) {
+		callback(target, hops);
+		return;
+	}
+	auto req = QNetworkRequest(QUrl(target));
+	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
 	req.setHeader(QNetworkRequest::UserAgentHeader, u"Mozilla/5.0 (Windows NT 10.0; Win64; x64) PixelGram/LinkGuard"_q);
 
 	auto reply = GetNetworkManager()->head(req);
-	QObject::connect(reply, &QNetworkReply::finished, [reply, callback, url] {
+	QObject::connect(reply, &QNetworkReply::finished, [reply, callback, hops, target] {
 		reply->deleteLater();
 		const auto redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute).toUrl();
+		QString next;
 		if (redirect.isValid()) {
-			callback(redirect.toString(), 1);
-		} else {
+			next = redirect.toString();
+		} else if (reply->error() == QNetworkReply::NoError) {
 			const auto finalUrl = reply->url().toString();
-			callback((!finalUrl.isEmpty() && finalUrl != url) ? finalUrl : url, 1);
+			if (!finalUrl.isEmpty() && finalUrl != target) {
+				next = finalUrl;
+			}
 		}
+		if (next.isEmpty() || next == target) {
+			callback(target, hops);
+			return;
+		}
+		if (QUrl(next).scheme().compare(u"http"_q, Qt::CaseInsensitive) != 0
+			&& QUrl(next).scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0) {
+			callback(next, hops + 1);
+			return;
+		}
+		FollowShortUrl(next, hops + 1, callback);
 	});
+}
+
+} // namespace
+
+void ExpandShortUrl(const QString &url, Fn<void(QString finalUrl, int hops)> callback) {
+	FollowShortUrl(url, 0, std::move(callback));
 }
 
 void QueryDomainAge(const QString &domain, Fn<void(std::optional<int> days)> callback) {
@@ -1068,16 +1207,28 @@ bool HandleUrlClick(
 		return false;
 	}
 
+	if (!controller) {
+		// Fail closed: consume the click instead of silently opening a URL we
+		// wanted to warn about when no window can show the warning.
+		if (isSuspiciousOrDangerous) {
+			IncrementWarned();
+		}
+		return true;
+	}
+
 	if (isSuspiciousOrDangerous) {
 		IncrementWarned();
 	}
 
-	if (!controller) {
-		return false;
-	}
-
+	const auto guard = QPointer<Window::SessionController>(controller);
 	const bool expandShort = verdict.isShortener && cfg.linkGuardExpandShort;
 	const bool checkAge = cfg.linkGuardCheckAge && !verdict.flags.empty();
+
+	auto showIfAlive = [guard](Verdict &v) {
+		if (guard) {
+			ShowBreakdownDialog(v, not_null<Window::SessionController*>(guard.data()));
+		}
+	};
 
 	if (expandShort) {
 		ExpandShortUrl(verdict.cleaned, [=](QString finalUrl, int hops) mutable {
@@ -1093,27 +1244,27 @@ bool HandleUrlClick(
 			}
 			if (checkAge) {
 				const auto target = verdict.finalUrl.isEmpty() ? verdict.cleaned : verdict.finalUrl;
-				const auto domain = Registrable(QUrl(target).host());
+				const auto domain = Registrable(HostToAscii(HostToUnicode(QUrl(target).host())));
 				QueryDomainAge(domain, [=](std::optional<int> ageDays) mutable {
 					verdict.ageDays = ageDays;
 					if (ageDays.has_value() && *ageDays <= 30) {
 						verdict.flags.push_back({ RiskLevel::High, u"Домену всего %1 дн. — свежая регистрация!"_q.arg(*ageDays) });
 					}
-					ShowBreakdownDialog(verdict, controller);
+					showIfAlive(verdict);
 				});
 			} else {
-				ShowBreakdownDialog(verdict, controller);
+				showIfAlive(verdict);
 			}
 		});
 		return true;
 	} else if (checkAge) {
-		const auto domain = Registrable(QUrl(verdict.cleaned).host());
+		const auto domain = Registrable(HostToAscii(HostToUnicode(QUrl(verdict.cleaned).host())));
 		QueryDomainAge(domain, [=](std::optional<int> ageDays) mutable {
 			verdict.ageDays = ageDays;
 			if (ageDays.has_value() && *ageDays <= 30) {
 				verdict.flags.push_back({ RiskLevel::High, u"Домену всего %1 дн. — свежая регистрация!"_q.arg(*ageDays) });
 			}
-			ShowBreakdownDialog(verdict, controller);
+			showIfAlive(verdict);
 		});
 		return true;
 	}

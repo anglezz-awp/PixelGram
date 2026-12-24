@@ -2458,12 +2458,6 @@ void Session::destroyMessagesWithCacheCleanup(
 	if (items.empty()) {
 		return;
 	}
-	if (PixelGram::CurrentConfig().antiDelete) {
-		for (const auto &item : items) {
-			item->markDeletedByAntiDelete();
-		}
-		return;
-	}
 	auto ids = std::vector<FullMsgId>();
 	ids.reserve(items.size());
 	for (const auto &item : items) {
@@ -3380,17 +3374,6 @@ void Session::processMessagesDeleted(
 		PeerId peerId,
 		const QVector<MTPint> &data) {
 	Tgw::ClearMessagesStorage(_session, peerId, data);
-	if (PixelGram::CurrentConfig().antiDelete) {
-		if (const auto list = messagesList(peerId)) {
-			for (const auto &messageId : data) {
-				const auto i = list->find(messageId.v);
-				if (i != list->end()) {
-					i->second->markDeletedByAntiDelete();
-				}
-			}
-		}
-		return;
-	}
 	const auto list = messagesList(peerId);
 	const auto affected = historyLoaded(peerId);
 	if (!list && !affected) {
@@ -3403,7 +3386,11 @@ void Session::processMessagesDeleted(
 		const auto i = list ? list->find(messageId.v) : Messages::iterator();
 		if (list && i != list->end()) {
 			const auto history = i->second->history();
-			toDestroy.push_back(i->second);
+			if (PixelGram::CurrentConfig().antiDelete) {
+				i->second->markDeletedByAntiDelete();
+			} else {
+				toDestroy.push_back(i->second);
+			}
 			historiesToCheck.emplace(history);
 		} else if (affected) {
 			affected->unknownMessageDeleted(messageId.v);
@@ -3424,20 +3411,16 @@ void Session::processMessagesDeleted(
 
 void Session::processNonChannelMessagesDeleted(const QVector<MTPint> &data) {
 	Tgw::ClearNonChannelStorage(_session, data);
-	if (PixelGram::CurrentConfig().antiDelete) {
-		for (const auto &messageId : data) {
-			if (const auto item = nonChannelMessage(messageId.v)) {
-				item->markDeletedByAntiDelete();
-			}
-		}
-		return;
-	}
 	auto toDestroy = std::vector<not_null<HistoryItem*>>();
 	auto historiesToCheck = base::flat_set<not_null<History*>>();
 	for (const auto &messageId : data) {
 		if (const auto item = nonChannelMessage(messageId.v)) {
 			const auto history = item->history();
-			toDestroy.push_back(item);
+			if (PixelGram::CurrentConfig().antiDelete) {
+				item->markDeletedByAntiDelete();
+			} else {
+				toDestroy.push_back(item);
+			}
 			historiesToCheck.emplace(history);
 		}
 	}
