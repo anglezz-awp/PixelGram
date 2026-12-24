@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/pixelgram_link_guard.h"
 
+#include "base/weak_ptr.h"
 #include "core/application.h"
 #include "core/file_utilities.h"
 #include "core/click_handler_types.h"
@@ -38,7 +39,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QDateTime>
 #include <QtCore/QTimer>
 #include <QtCore/QtEndian>
-#include <QtCore/QPointer>
 #include <QtCore/QStringList>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
@@ -1220,13 +1220,13 @@ bool HandleUrlClick(
 		IncrementWarned();
 	}
 
-	const auto guard = QPointer<Window::SessionController>(controller);
+	const auto guard = base::make_weak(controller);
 	const bool expandShort = verdict.isShortener && cfg.linkGuardExpandShort;
 	const bool checkAge = cfg.linkGuardCheckAge && !verdict.flags.empty();
 
 	auto showIfAlive = [guard](Verdict &v) {
-		if (guard) {
-			ShowBreakdownDialog(v, not_null<Window::SessionController*>(guard.data()));
+		if (const auto strong = guard.get()) {
+			ShowBreakdownDialog(v, not_null<Window::SessionController*>(strong));
 		}
 	};
 

@@ -5,6 +5,7 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
+#include "base/weak_ptr.h"
 #include "core/version.h"
 #include "window/main_window.h"
 #include "styles/style_layers.h"
@@ -48,7 +49,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtCore/QTimer>
-#include <QtCore/QPointer>
 
 namespace Settings {
 namespace {
@@ -1010,15 +1010,16 @@ private:
 			{ &st::menuIconManage });
 		dbStatusBtn->setClickedCallback([=] {
 			controller()->showToast(u"Проверяю обновления базы…"_q);
-			const auto guard = QPointer<Window::SessionController>(controller().get());
+			const auto guard = base::make_weak(controller());
 			PixelGram::LinkGuard::RefreshDatabase(true, [guard](bool success, int count) {
-				if (!guard) {
+				const auto strong = guard.get();
+				if (!strong) {
 					return;
 				}
 				if (success) {
-					guard->showToast(u"База обновлена (%1 записей)"_q.arg(count));
+					strong->showToast(u"База обновлена (%1 записей)"_q.arg(count));
 				} else {
-					guard->showToast(u"Не удалось обновить базу"_q);
+					strong->showToast(u"Не удалось обновить базу"_q);
 				}
 			});
 		});
