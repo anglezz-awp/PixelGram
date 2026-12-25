@@ -11,6 +11,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/chat_search_empty.h"
 #include "dialogs/ui/chat_search_in.h"
 #include "dialogs/ui/dialogs_layout.h"
+#include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_m3_scheme.h"
 #include "dialogs/ui/dialogs_message_view.h"
 #include "dialogs/ui/dialogs_video_userpic.h"
 #include "dialogs/dialogs_indexed_list.h"
@@ -1132,12 +1134,22 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 	};
 	const auto fillGuard = gsl::finally([&] {
 		// We translate painter down, but it'll be cropped below rect.
-		p.fillRect(rect(), context.currentBg);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto listBg = (roles.surface.lightness() < 128)
+			? roles.surface
+			: roles.surfaceContainerLow;
+		p.fillRect(
+			rect(),
+			(PixelGram::CurrentConfig().materialChatList && listBg.isValid())
+				? QBrush(listBg)
+				: *context.currentBg);
 	});
 	const auto paintRow = [&](
 			not_null<Row*> row,
 			bool selected,
-			bool mayBeActive) {
+			bool mayBeActive,
+			bool firstInList = false,
+			bool lastInList = false) {
 		const auto &key = row->key();
 		const auto active = mayBeActive && isRowActive(row, activeEntry);
 		const auto history = key.history();
@@ -1187,6 +1199,9 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			&& (!videoUserpic || !context.narrow)
 			&& !active
 			&& !cacheSelected
+			&& !firstInList
+			&& !lastInList
+			&& !row->entry()->asFolder()
 			&& !context.quickActionContext
 			&& !context.rightButton
 			&& !expanding
@@ -1274,6 +1289,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		context.topicsExpanded = (expanding && !active)
 			? childListShown.shown
 			: 0.;
+		context.firstInList = firstInList;
+		context.lastInList = lastInList;
 		context.active = active;
 		context.selected = _menuRow.key
 			? (row->key() == _menuRow.key)
@@ -1368,6 +1385,14 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 				});
 			}
 			const auto skippedTop = skipTopHeight();
+			const auto firstChatIndex = [&] {
+				auto idx = _skipTopDialog ? 1 : 0;
+				if (idx < list.size() && (*(list.cbegin() + idx))->entry()->asFolder()) {
+					++idx;
+				}
+				return idx;
+			}();
+			const auto lastChatIndex = list.size() - 1;
 			const auto paintDialog = [&](not_null<Row*> row) {
 				const auto pinned = row->index() - promoted;
 				const auto count = _pinnedRows.size();
@@ -1378,7 +1403,12 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 				if (xadd || yadd) {
 					p.translate(xadd, yadd);
 				}
-				paintRow(row, (row->key() == selected), true);
+				paintRow(
+					row,
+					(row->key() == selected),
+					true,
+					row->index() == firstChatIndex,
+					row->index() == lastChatIndex);
 				if (xadd || yadd) {
 					p.translate(-xadd, -yadd);
 				}

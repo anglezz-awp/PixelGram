@@ -77,6 +77,8 @@ struct PaintContext {
 	bool narrow = false;
 	bool displayUnreadInfo = false;
 	bool insideCommunity = false;
+	bool firstInList = false;
+	bool lastInList = false;
 };
 
 extern const char kOptionDialogsMuteIcon[];

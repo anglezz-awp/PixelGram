@@ -647,6 +647,7 @@ void SaveConfig() {
 	root["m3ColorSchemeVariant"] = M3VariantToString(cfg.m3ColorSchemeVariant);
 	root["m3ContrastLevel"] = cfg.m3ContrastLevel;
 	root["classicTelegramSettings"] = cfg.classicTelegramSettings;
+	root["materialChatList"] = cfg.materialChatList;
 
 	root["wsProxyEnabled"] = cfg.wsProxyEnabled;
 	root["wsProxyPort"] = cfg.wsProxyPort;
@@ -954,6 +955,7 @@ void LoadConfig() {
 	}
 	if (root.contains("m3ContrastLevel")) cfg.m3ContrastLevel = root["m3ContrastLevel"].toDouble();
 	if (root.contains("classicTelegramSettings")) cfg.classicTelegramSettings = root["classicTelegramSettings"].toBool();
+	if (root.contains("materialChatList")) cfg.materialChatList = root["materialChatList"].toBool();
 
 	if (root.contains("wsProxyEnabled")) cfg.wsProxyEnabled = root["wsProxyEnabled"].toBool();
 	if (root.contains("wsProxyDisableTls")) cfg.wsProxyDisableTls = root["wsProxyDisableTls"].toBool();

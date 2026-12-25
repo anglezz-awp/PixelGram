@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "dialogs/dialogs_list.h"
+#include "dialogs/dialogs_main_list.h"
 #include "dialogs/dialogs_three_state_icon.h"
 #include "dialogs/dialogs_quick_action.h"
 #include "dialogs/ui/dialogs_video_userpic.h"
@@ -53,11 +54,172 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
 
+#include <QtCore/QtMath>
+#include <QtGui/QPainterPath>
+#include <algorithm>
+#include <cmath>
+
 namespace Dialogs::Ui {
 
 const char kOptionDialogsMuteIcon[] = "dialogs-mute-icon";
 
 namespace {
+
+[[nodiscard]] QColor PgBlendColor(const QColor &a, const QColor &b, qreal t) {
+	const auto k = std::clamp(t, 0.0, 1.0);
+	return QColor(
+		int(a.red() + (b.red() - a.red()) * k),
+		int(a.green() + (b.green() - a.green()) * k),
+		int(a.blue() + (b.blue() - a.blue()) * k),
+		int(a.alpha() + (b.alpha() - a.alpha()) * k));
+}
+
+[[nodiscard]] QPainterPath PgRoundedRectPath(
+		const QRectF &r,
+		qreal tl,
+		qreal tr,
+		qreal br,
+		qreal bl) {
+	const auto maxR = std::min(r.width(), r.height()) * 0.5;
+	tl = std::clamp(tl, 0.0, maxR);
+	tr = std::clamp(tr, 0.0, maxR);
+	br = std::clamp(br, 0.0, maxR);
+	bl = std::clamp(bl, 0.0, maxR);
+	QPainterPath path;
+	path.moveTo(r.left() + tl, r.top());
+	path.lineTo(r.right() - tr, r.top());
+	if (tr > 0.0) {
+		path.arcTo(r.right() - 2 * tr, r.top(), 2 * tr, 2 * tr, 90, -90);
+	}
+	path.lineTo(r.right(), r.bottom() - br);
+	if (br > 0.0) {
+		path.arcTo(r.right() - 2 * br, r.bottom() - 2 * br, 2 * br, 2 * br, 0, -90);
+	}
+	path.lineTo(r.left() + bl, r.bottom());
+	if (bl > 0.0) {
+		path.arcTo(r.left(), r.bottom() - 2 * bl, 2 * bl, 2 * bl, 270, -90);
+	}
+	path.lineTo(r.left(), r.top() + tl);
+	if (tl > 0.0) {
+		path.arcTo(r.left(), r.top(), 2 * tl, 2 * tl, 180, -90);
+	}
+	path.closeSubpath();
+	return path;
+}
+
+void PgPaintScallopedArchiveBadge(
+		QPainter &p,
+		QPointF center,
+		qreal radius,
+		const QColor &badgeBg,
+		const QColor &iconFg) {
+	PainterHighQualityEnabler hq(p);
+	QPainterPath path;
+	constexpr int kSteps = 72;
+	constexpr int kLobes = 8;
+	for (int i = 0; i <= kSteps; ++i) {
+		const qreal a = (2.0 * M_PI * i) / kSteps;
+		const qreal r = radius * (1.0 + 0.075 * std::cos(kLobes * a));
+		const qreal x = center.x() + r * std::cos(a);
+		const qreal y = center.y() + r * std::sin(a);
+		if (i == 0) path.moveTo(x, y);
+		else path.lineTo(x, y);
+	}
+	path.closeSubpath();
+	p.setPen(Qt::NoPen);
+	p.setBrush(badgeBg);
+	p.drawPath(path);
+
+	const qreal s = radius * 0.46;
+	const QRectF box(center.x() - s, center.y() - s * 0.85, s * 2.0, s * 1.7);
+	p.setBrush(iconFg);
+	p.drawRoundedRect(box, s * 0.35, s * 0.35);
+
+	QPainterPath arrow;
+	const qreal aw = s * 0.45;
+	const qreal ah = s * 0.42;
+	arrow.moveTo(center.x(), center.y() + ah * 0.65);
+	arrow.lineTo(center.x() - aw, center.y() - ah * 0.05);
+	arrow.lineTo(center.x() - aw * 0.38, center.y() - ah * 0.05);
+	arrow.lineTo(center.x() - aw * 0.38, center.y() - ah * 0.72);
+	arrow.lineTo(center.x() + aw * 0.38, center.y() - ah * 0.72);
+	arrow.lineTo(center.x() + aw * 0.38, center.y() - ah * 0.05);
+	arrow.lineTo(center.x() + aw, center.y() - ah * 0.05);
+	arrow.closeSubpath();
+	p.setBrush(badgeBg);
+	p.drawPath(arrow);
+}
+
+void PgPaintChatCounterBubble(
+		QPainter &p,
+		QPointF center,
+		qreal size,
+		const QColor &fg,
+		const QColor &dotBg,
+		const QColor &dotFg) {
+	PainterHighQualityEnabler hq(p);
+	const qreal w = size;
+	const qreal h = size * 0.78;
+	const QRectF r(center.x() - w * 0.5, center.y() - h * 0.55, w, h);
+	QPainterPath bubble;
+	bubble.addRoundedRect(r, 2.5, 2.5);
+	QPainterPath tail;
+	tail.moveTo(r.left() + 2.0, r.bottom() - 1.0);
+	tail.lineTo(r.left() + 1.0, r.bottom() + size * 0.22);
+	tail.lineTo(r.left() + size * 0.34, r.bottom() - 1.0);
+	tail.closeSubpath();
+	p.setPen(Qt::NoPen);
+	p.setBrush(fg);
+	p.drawPath(bubble.united(tail));
+
+	const qreal dotR = size * 0.22;
+	const QPointF dotC(r.right() - dotR * 0.2, r.top() + dotR * 0.2);
+	p.setBrush(dotBg);
+	p.drawEllipse(dotC, dotR + 1.2, dotR + 1.2);
+	p.setBrush(dotFg);
+	p.drawEllipse(dotC, dotR, dotR);
+}
+
+[[nodiscard]] QColor PgDialogsListBg(const PaintContext &context) {
+	if (!PixelGram::CurrentConfig().materialChatList) {
+		return context.currentBg->color();
+	}
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (!roles.surface.isValid()) {
+		return context.currentBg->color();
+	}
+	// In dark mode: slightly darker list canvas (surface) with elevated cards (surfaceContainer).
+	// In light mode: soft tinted canvas (surfaceContainerLow) with clean cards (surfaceContainerLowest).
+	return (roles.surface.lightness() < 128)
+		? roles.surface
+		: roles.surfaceContainerLow;
+}
+
+[[nodiscard]] QColor PgDialogsCardBg(const PaintContext &context) {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (!roles.surface.isValid()) {
+		return context.active
+			? st::dialogsBgActive->c
+			: context.selected
+			? st::dialogsBgOver->c
+			: context.currentBg->color();
+	}
+	if (context.active) {
+		return roles.secondaryContainer;
+	}
+	const auto isDark = roles.surface.lightness() < 128;
+	const auto base = isDark
+		? (roles.surfaceContainer.isValid() ? roles.surfaceContainer : roles.surfaceContainerLow)
+		: (roles.surfaceContainerLowest.isValid() ? roles.surfaceContainerLowest : roles.surface);
+	if (context.selected) {
+		return isDark
+			? (roles.surfaceContainerHigh.isValid()
+				? roles.surfaceContainerHigh
+				: PgBlendColor(base, roles.onSurface, 0.08))
+			: PgBlendColor(base, roles.onSurface, 0.05);
+	}
+	return base;
+}
 
 base::options::toggle DialogsMuteIcon({
 	.id = kOptionDialogsMuteIcon,
@@ -92,20 +254,60 @@ void PaintRowTopRight(
 		QRect &rectForName,
 		const PaintContext &context,
 		int precomputedWidth = -1) {
-	const auto width = (precomputedWidth >= 0)
+	const auto textWidth = (precomputedWidth >= 0)
 		? precomputedWidth
 		: st::dialogsDateFont->width(text);
-	rectForName.setWidth(rectForName.width() - width - st::dialogsDateSkip);
+	if (!PixelGram::CurrentConfig().materialChatList) {
+		rectForName.setWidth(rectForName.width() - textWidth - st::dialogsDateSkip);
+		p.setFont(st::dialogsDateFont);
+		p.setPen(context.active
+			? st::dialogsDateFgActive
+			: context.selected
+			? st::dialogsDateFgOver
+			: st::dialogsDateFg);
+		p.drawText(
+			rectForName.left() + rectForName.width() + st::dialogsDateSkip,
+			rectForName.top() + st::semiboldFont->height - st::normalFont->descent,
+			text);
+		return;
+	}
+	const auto padH = style::ConvertScale(8);
+	const auto pillWidth = textWidth + padH * 2;
+	const auto pillHeight = st::dialogsDateFont->height + style::ConvertScale(4);
+	const auto pillRight = rectForName.left() + rectForName.width() - style::ConvertScale(2);
+	const auto pillLeft = pillRight - pillWidth;
+	const auto textTop = rectForName.top() + st::semiboldFont->height - st::normalFont->descent;
+	const auto pillTop = textTop - st::dialogsDateFont->ascent - style::ConvertScale(2);
+	rectForName.setWidth(std::max(0, pillLeft - rectForName.left() - st::dialogsDateSkip));
+
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (roles.surface.isValid()) {
+		PainterHighQualityEnabler hq(p);
+		auto pillBg = context.active
+			? roles.onSecondaryContainer
+			: roles.onSurface;
+		pillBg.setAlpha(context.active ? 34 : (roles.surface.lightness() < 128 ? 22 : 16));
+		p.setPen(Qt::NoPen);
+		p.setBrush(pillBg);
+		p.drawRoundedRect(
+			QRectF(pillLeft, pillTop, pillWidth, pillHeight),
+			pillHeight * 0.5,
+			pillHeight * 0.5);
+	}
+
 	p.setFont(st::dialogsDateFont);
-	p.setPen(context.active
-		? st::dialogsDateFgActive
-		: context.selected
-		? st::dialogsDateFgOver
-		: st::dialogsDateFg);
-	p.drawText(
-		rectForName.left() + rectForName.width() + st::dialogsDateSkip,
-		rectForName.top() + st::semiboldFont->height - st::normalFont->descent,
-		text);
+	if (roles.surface.isValid()) {
+		auto fg = context.active ? roles.onSecondaryContainer : roles.onSurface;
+		fg.setAlpha(context.active ? 235 : 210);
+		p.setPen(fg);
+	} else {
+		p.setPen(context.active
+			? st::dialogsDateFgActive
+			: context.selected
+			? st::dialogsDateFgOver
+			: st::dialogsDateFg);
+	}
+	p.drawText(pillLeft + padH, textTop, text);
 }
 
 int PaintRightButtonImpl(QPainter &p, const PaintContext &context) {
@@ -486,25 +688,140 @@ void PaintRow(
 	if (swipeTranslation) {
 		p.translate(swipeMirrored ? swipeTranslation : -swipeTranslation, 0);
 	}
-	p.fillRect(geometry, context.currentBg);
-	if (context.active || context.selected) {
+	const auto isMaterialCards = PixelGram::CurrentConfig().materialChatList;
+	const auto listBg = PgDialogsListBg(context);
+	p.fillRect(geometry, listBg);
+
+	const auto isFolderRow = (entry->asFolder() != nullptr);
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (isMaterialCards && isFolderRow && !context.narrow && roles.surface.isValid()) {
+		const auto folder = entry->asFolder();
+		// Always show total archived chats count consistently; highlight dot if unread > 0.
+		const auto archiveCount = int(folder->chatsList()->indexed()->size());
+		const auto hasUnread = (badgesState.unreadCounter > 0) || badgesState.unread;
+		const auto splitGap = style::ConvertScale(3);
+		const auto rightTileW = style::ConvertScale(72);
+		const auto fullCard = QRectF(geometry).adjusted(5, 2, -5, -2);
+		const auto leftRect = QRectF(
+			fullCard.left(),
+			fullCard.top(),
+			std::max(80.0, fullCard.width() - rightTileW - splitGap),
+			fullCard.height());
+		const auto rightRect = QRectF(
+			leftRect.right() + splitGap,
+			fullCard.top(),
+			fullCard.right() - (leftRect.right() + splitGap),
+			fullCard.height());
+
+		auto archiveBg = roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
+			: roles.surfaceContainer;
+		if (context.active) {
+			archiveBg = roles.secondaryContainer;
+		} else if (context.selected) {
+			archiveBg = PgBlendColor(archiveBg, roles.onSurface, 0.08);
+		}
+		const auto outerR = 20.0;
+		const auto innerR = 6.0;
+		const auto leftPath = PgRoundedRectPath(leftRect, outerR, innerR, innerR, outerR);
+		const auto rightPath = PgRoundedRectPath(rightRect, innerR, outerR, outerR, innerR);
+
+		{
+			PainterHighQualityEnabler hq(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(archiveBg);
+			p.drawPath(leftPath);
+			p.drawPath(rightPath);
+		}
+
+		const auto badgeRadius = style::ConvertScale(18);
+		const auto badgeCenter = QPointF(
+			leftRect.left() + style::ConvertScale(14) + badgeRadius,
+			leftRect.center().y());
+		const auto badgeBg = context.active
+			? roles.primary
+			: PgBlendColor(roles.secondaryContainer, roles.surfaceContainerHighest, 0.35);
+		const auto badgeIconFg = context.active
+			? roles.onPrimary
+			: roles.onSecondaryContainer;
+		PgPaintScallopedArchiveBadge(p, badgeCenter, badgeRadius, badgeBg, badgeIconFg);
+
+		const auto titleLeft = int(badgeCenter.x() + badgeRadius + style::ConvertScale(12));
+		const auto titleColor = context.active ? roles.onSecondaryContainer : roles.onSurface;
+		p.setFont(st::semiboldFont);
+		p.setPen(titleColor);
+		const auto titleY = int(leftRect.center().y() + (st::semiboldFont->ascent - st::semiboldFont->descent) / 2.0);
+		const auto titleAvail = std::max(0, int(leftRect.right()) - titleLeft - style::ConvertScale(10));
+		p.drawText(titleLeft, titleY, st::semiboldFont->elided(folder->chatListName(), titleAvail));
+
+		const auto countStr = QString::number(archiveCount);
+		p.setFont(st::semiboldFont);
+		const auto countW = st::semiboldFont->width(countStr);
+		const auto iconSize = style::ConvertScale(15);
+		const auto iconGap = style::ConvertScale(6);
+		const auto totalW = iconSize + iconGap + countW;
+		const auto startX = rightRect.center().x() - totalW * 0.5;
+		PgPaintChatCounterBubble(
+			p,
+			QPointF(startX + iconSize * 0.5, rightRect.center().y()),
+			iconSize,
+			titleColor,
+			archiveBg,
+			hasUnread ? roles.primary : titleColor);
+		p.setPen(titleColor);
+		p.drawText(int(startX + iconSize + iconGap), titleY, countStr);
+		return;
+	}
+
+	QPainterPath cardPath;
+	if (!isMaterialCards) {
+		if (context.active || context.selected) {
+			PainterHighQualityEnabler hq(p);
+			p.setPen(Qt::NoPen);
+			const auto activeColor = roles.secondaryContainer.isValid()
+				? roles.secondaryContainer
+				: st::dialogsBgActive->c;
+			const auto hoverColor = roles.surfaceContainerHighest.isValid()
+				? roles.surfaceContainerHighest
+				: st::dialogsBgOver->c;
+			p.setBrush(context.active ? activeColor : hoverColor);
+			cardPath.addRoundedRect(QRectF(geometry).adjusted(6, 2, -6, -2), 16.0, 16.0);
+			p.drawPath(cardPath);
+		}
+	} else if (context.narrow) {
+		if (context.active || context.selected) {
+			PainterHighQualityEnabler hq(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(PgDialogsCardBg(context));
+			cardPath.addRoundedRect(QRectF(geometry).adjusted(4, 2, -4, -2), 14.0, 14.0);
+			p.drawPath(cardPath);
+		}
+	} else {
 		PainterHighQualityEnabler hq(p);
+		const auto cardRect = QRectF(geometry).adjusted(5, 2, -5, -2);
+		const auto bigR = 20.0;
+		const auto smallR = 7.0;
+		const auto tl = (context.active || context.firstInList) ? bigR : smallR;
+		const auto tr = tl;
+		const auto br = (context.active || context.lastInList) ? bigR : smallR;
+		const auto bl = br;
+		cardPath = PgRoundedRectPath(cardRect, tl, tr, br, bl);
 		p.setPen(Qt::NoPen);
-		const auto &roles = PixelGram::CurrentM3Roles();
-		const auto activeColor = roles.secondaryContainer.isValid()
-			? roles.secondaryContainer
-			: st::dialogsBgActive->c;
-		const auto hoverColor = roles.surfaceContainerHighest.isValid()
-			? roles.surfaceContainerHighest
-			: st::dialogsBgOver->c;
-		p.setBrush(context.active ? activeColor : hoverColor);
-		p.drawRoundedRect(geometry.adjusted(6, 2, -6, -2), 16.0, 16.0);
+		p.setBrush(PgDialogsCardBg(context));
+		p.drawPath(cardPath);
 	}
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active
 			? st::dialogsRippleBgActive
 			: st::dialogsRippleBg;
-		row->paintRipple(p, 0, 0, context.width, &ripple->c);
+		if (!cardPath.isEmpty()) {
+			p.save();
+			p.setClipPath(cardPath);
+			row->paintRipple(p, 0, 0, context.width, &ripple->c);
+			p.restore();
+		} else {
+			row->paintRipple(p, 0, 0, context.width, &ripple->c);
+		}
 	}
 
 	if (flags & Flag::SavedMessages) {
@@ -1435,8 +1752,85 @@ void PaintCollapsedRow(
 		const QString &text,
 		int unread,
 		const PaintContext &context) {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	const auto barRect = QRect(0, 0, context.width, st::dialogsImportantBarHeight);
+	if (PixelGram::CurrentConfig().materialChatList && !context.narrow && roles.surface.isValid()) {
+		p.fillRect(barRect, PgDialogsListBg(context));
+		// Always show total archived chats count consistently; highlight dot if unread > 0.
+		const auto count = folder ? int(folder->chatsList()->indexed()->size()) : unread;
+		const auto hasUnread = (unread > 0);
+		const auto splitGap = style::ConvertScale(3);
+		const auto rightTileW = style::ConvertScale(66);
+		const auto fullCard = QRectF(barRect).adjusted(5, 2, -5, -2);
+		const auto leftRect = QRectF(
+			fullCard.left(),
+			fullCard.top(),
+			std::max(80.0, fullCard.width() - rightTileW - splitGap),
+			fullCard.height());
+		const auto rightRect = QRectF(
+			leftRect.right() + splitGap,
+			fullCard.top(),
+			fullCard.right() - (leftRect.right() + splitGap),
+			fullCard.height());
+
+		auto archiveBg = roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
+			: roles.surfaceContainer;
+		if (context.selected) {
+			archiveBg = PgBlendColor(archiveBg, roles.onSurface, 0.08);
+		}
+		const auto outerR = fullCard.height() * 0.48;
+		const auto innerR = 6.0;
+		const auto leftPath = PgRoundedRectPath(leftRect, outerR, innerR, innerR, outerR);
+		const auto rightPath = PgRoundedRectPath(rightRect, innerR, outerR, outerR, innerR);
+
+		{
+			PainterHighQualityEnabler hq(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(archiveBg);
+			p.drawPath(leftPath);
+			p.drawPath(rightPath);
+		}
+
+		p.save();
+		p.setClipPath(leftPath);
+		row.paintRipple(p, 0, 0, context.width);
+		p.restore();
+
+		const auto badgeRadius = std::min(fullCard.height() * 0.36, qreal(style::ConvertScale(12)));
+		const auto badgeCenter = QPointF(
+			leftRect.left() + style::ConvertScale(12) + badgeRadius,
+			leftRect.center().y());
+		const auto badgeBg = PgBlendColor(roles.secondaryContainer, roles.surfaceContainerHighest, 0.35);
+		PgPaintScallopedArchiveBadge(p, badgeCenter, badgeRadius, badgeBg, roles.onSecondaryContainer);
+
+		p.setFont(st::semiboldFont);
+		p.setPen(roles.onSurface);
+		const auto textLeft = int(badgeCenter.x() + badgeRadius + style::ConvertScale(10));
+		const auto textBaseline = int(leftRect.center().y() + (st::semiboldFont->ascent - st::semiboldFont->descent) / 2.0);
+		const auto textAvail = std::max(0, int(leftRect.right()) - textLeft - style::ConvertScale(8));
+		p.drawText(textLeft, textBaseline, st::semiboldFont->elided(text, textAvail));
+
+		const auto countStr = QString::number(count);
+		const auto countW = st::semiboldFont->width(countStr);
+		const auto iconSize = style::ConvertScale(13);
+		const auto iconGap = style::ConvertScale(5);
+		const auto totalW = iconSize + iconGap + countW;
+		const auto startX = rightRect.center().x() - totalW * 0.5;
+		PgPaintChatCounterBubble(
+			p,
+			QPointF(startX + iconSize * 0.5, rightRect.center().y()),
+			iconSize,
+			roles.onSurface,
+			archiveBg,
+			hasUnread ? roles.primary : roles.onSurface);
+		p.setPen(roles.onSurface);
+		p.drawText(int(startX + iconSize + iconGap), textBaseline, countStr);
+		return;
+	}
+
 	p.fillRect(
-		QRect{ 0, 0, context.width, st::dialogsImportantBarHeight },
+		barRect,
 		context.selected ? st::dialogsBgOver : context.currentBg);
 
 	row.paintRipple(p, 0, 0, context.width);

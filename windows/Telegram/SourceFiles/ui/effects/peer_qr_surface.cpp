@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/effects/peer_qr_surface.h"
 
+#include <QtCore/QtMath>
+#include <QtGui/QPainterPath>
+#include <cmath>
+
 #include "base/qt/qt_common_adapters.h"
 #include "base/weak_qptr.h"
 #include "qr/qr_generate.h"
@@ -391,8 +395,152 @@ struct BackgroundRequest {
 		const Qr::Data &data,
 		int side,
 		const QColor &ink) {
-	const auto pixel = (kQrOversample * side + data.size - 1) / data.size;
-	return Qr::Generate(data, pixel, ink, Qt::transparent).scaled(
+	const auto n = data.size;
+	if (n <= 0 || int(data.values.size()) < n * n) {
+		return QImage();
+	}
+	const auto oversampled = kQrOversample * side;
+	auto result = QImage(oversampled, oversampled, QImage::Format_ARGB32_Premultiplied);
+	result.fill(Qt::transparent);
+
+	const auto at = [&](int x, int y) {
+		return (x >= 0 && y >= 0 && x < n && y < n) && data.values[y * n + x];
+	};
+	const auto inFinder = [&](int x, int y) {
+		return (x < 7 && y < 7)
+			|| (x >= n - 7 && y < 7)
+			|| (x < 7 && y >= n - 7);
+	};
+
+	auto p = QPainter(&result);
+	PainterHighQualityEnabler hq(p);
+	p.setPen(Qt::NoPen);
+	p.setBrush(ink);
+	const qreal cell = qreal(oversampled) / qreal(n);
+
+	const auto paintScallop = [&](QPointF center, qreal r0, int lobes, qreal amp) {
+		QPainterPath scallop;
+		constexpr int kSteps = 64;
+		for (int i = 0; i <= kSteps; ++i) {
+			const qreal a = (2.0 * M_PI * i) / kSteps;
+			const qreal r = r0 * (1.0 + amp * std::cos(lobes * a));
+			const qreal px = center.x() + r * std::cos(a);
+			const qreal py = center.y() + r * std::sin(a);
+			if (i == 0) scallop.moveTo(px, py);
+			else scallop.lineTo(px, py);
+		}
+		scallop.closeSubpath();
+		p.drawPath(scallop);
+	};
+	const auto paintHex = [&](QPointF center, qreal radius) {
+		QPainterPath hex;
+		QPointF pts[6];
+		for (int i = 0; i < 6; ++i) {
+			const qreal a = (M_PI / 3.0) * i - M_PI / 6.0;
+			pts[i] = QPointF(center.x() + radius * std::cos(a), center.y() + radius * std::sin(a));
+		}
+		for (int i = 0; i < 6; ++i) {
+			const auto prev = pts[(i + 5) % 6];
+			const auto curr = pts[i];
+			const auto next = pts[(i + 1) % 6];
+			const auto p1 = curr + (prev - curr) * 0.24;
+			const auto p2 = curr + (next - curr) * 0.24;
+			if (i == 0) hex.moveTo(p1);
+			else hex.lineTo(p1);
+			hex.quadTo(curr, p2);
+		}
+		hex.closeSubpath();
+		p.drawPath(hex);
+	};
+
+	// Subtle decorative dots in empty cells
+	auto faintInk = ink;
+	faintInk.setAlpha(20);
+	for (int y = 0; y < n; ++y) {
+		for (int x = 0; x < n; ++x) {
+			if (at(x, y) || (x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8)) {
+				continue;
+			}
+			p.setBrush(faintInk);
+			const qreal inset = cell * 0.16;
+			const QRectF r(x * cell + inset, y * cell + inset, cell - 2 * inset, cell - 2 * inset);
+			if (((x * 3 + y * 5) & 3) == 0) p.drawEllipse(r);
+			else p.drawRoundedRect(r, r.width() * 0.28, r.height() * 0.28);
+		}
+	}
+
+	// Circular Material 3 finder eyes: thin outer ring + scalloped cookie center
+	p.setBrush(ink);
+	const QPoint finders[3] = { { 0, 0 }, { n - 7, 0 }, { 0, n - 7 } };
+	for (const auto &f : finders) {
+		const QPointF center((f.x() + 3.5) * cell, (f.y() + 3.5) * cell);
+		QPainterPath ring;
+		ring.addEllipse(center, 3.5 * cell, 3.5 * cell);
+		QPainterPath hole;
+		hole.addEllipse(center, 2.65 * cell, 2.65 * cell);
+		p.drawPath(ring.subtracted(hole));
+		paintScallop(center, 1.56 * cell, 8, 0.11);
+	}
+
+	// Material 3 Expressive 2x2 shapes + dense capsules & singles
+	std::vector<bool> visited(n * n, false);
+	const auto canUse = [&](int x, int y) {
+		return at(x, y) && !inFinder(x, y) && !visited[y * n + x];
+	};
+	for (int y = 0; y + 1 < n; ++y) {
+		for (int x = 0; x + 1 < n; ++x) {
+			if (canUse(x, y) && canUse(x + 1, y) && canUse(x, y + 1) && canUse(x + 1, y + 1)) {
+				visited[y * n + x] = true;
+				visited[y * n + x + 1] = true;
+				visited[(y + 1) * n + x] = true;
+				visited[(y + 1) * n + x + 1] = true;
+				const QPointF c((x + 1.0) * cell, (y + 1.0) * cell);
+				const auto kind = (x * 5 + y * 11) % 4;
+				if (kind == 0) paintScallop(c, cell * 0.94, 8, 0.11);
+				else if (kind == 1) paintHex(c, cell * 0.96);
+				else if (kind == 2) paintScallop(c, cell * 0.93, 4, 0.14);
+				else p.drawEllipse(c, cell * 0.92, cell * 0.92);
+			}
+		}
+	}
+	for (int y = 0; y < n; ++y) {
+		for (int x = 0; x < n; ++x) {
+			if (!canUse(x, y)) {
+				continue;
+			}
+			int hRun = 1;
+			while (hRun < 4 && (x + hRun) < n && canUse(x + hRun, y)) {
+				++hRun;
+			}
+			if (hRun >= 2) {
+				for (int k = 0; k < hRun; ++k) visited[y * n + (x + k)] = true;
+				const qreal inset = cell * 0.04;
+				const QRectF r(x * cell + inset, y * cell + inset, hRun * cell - 2 * inset, cell - 2 * inset);
+				p.drawRoundedRect(r, r.height() * 0.48, r.height() * 0.48);
+				continue;
+			}
+			int vRun = 1;
+			while (vRun < 3 && (y + vRun) < n && canUse(x, y + vRun)) {
+				++vRun;
+			}
+			if (vRun >= 2) {
+				for (int k = 0; k < vRun; ++k) visited[(y + k) * n + x] = true;
+				const qreal inset = cell * 0.04;
+				const QRectF r(x * cell + inset, y * cell + inset, cell - 2 * inset, vRun * cell - 2 * inset);
+				p.drawRoundedRect(r, r.width() * 0.48, r.width() * 0.48);
+				continue;
+			}
+			visited[y * n + x] = true;
+			const qreal inset = cell * 0.04;
+			const QRectF r(x * cell + inset, y * cell + inset, cell - 2 * inset, cell - 2 * inset);
+			const auto kind = (x * 7 + y * 3) % 3;
+			if (kind == 0) p.drawEllipse(r);
+			else if (kind == 1) p.drawRoundedRect(r, r.width() * 0.32, r.height() * 0.32);
+			else paintHex(r.center(), r.width() * 0.52);
+		}
+	}
+	p.end();
+	return result.scaled(
 		side,
 		side,
 		Qt::IgnoreAspectRatio,

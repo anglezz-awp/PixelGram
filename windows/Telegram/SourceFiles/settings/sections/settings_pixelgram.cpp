@@ -2172,6 +2172,39 @@ private:
 				});
 		});
 
+		// Стиль списка чатов (старый дизайн vs полный Material 3)
+		const auto chatListStyleVal = std::make_shared<rpl::variable<QString>>(
+			cfg.materialChatList ? u"Полный Material"_q : u"Старый дизайн"_q);
+		const auto chatListStyleBtn = AddButtonWithLabel(
+			content,
+			rpl::single(u"Дизайн списка чатов"_q),
+			chatListStyleVal->value(),
+			st::settingsButtonNoIcon);
+		chatListStyleBtn->setClickedCallback([=] {
+			const auto cur = CurrentConfig().materialChatList ? 1 : 0;
+			ShowChoiceBox(
+				controller(),
+				u"Дизайн списка чатов"_q,
+				{
+					u"Старый дизайн (классический)"_q,
+					u"Полный Material 3 (карточки)"_q,
+				},
+				cur,
+				[=](int idx) {
+					const auto material = (idx == 1);
+					if (CurrentConfig().materialChatList == material) {
+						return;
+					}
+					CurrentConfig().materialChatList = material;
+					SaveConfig();
+					*chatListStyleVal = material ? u"Полный Material"_q : u"Старый дизайн"_q;
+					ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
+					if (const auto w = window()) {
+						w->update();
+					}
+				});
+		});
+
 		// Темы (стиль схемы с 4-цветным превью)
 		const auto variantVal = std::make_shared<rpl::variable<QString>>(
 			M3VariantTitle(cfg.m3ColorSchemeVariant, true));

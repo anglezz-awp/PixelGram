@@ -917,21 +917,30 @@ void ApplyM3Scheme(const QColor &seed, bool isDark) {
 		Ui::BlendColors(roles.surfaceContainerHighest, roles.primary, 0.30),
 		255);
 
-	// Make active folder pill clearly visible per M3 Navigation Rail spec
+	// Make active folder pill clearly visible and high-contrast across all 10 M3 variants
+	// (including Content, Fidelity and Monochrome where onPrimaryContainer can be dark in dark mode)
+	const auto sideBarBg = roles.surfaceContainerLow;
 	const auto activePillBg = Ui::BlendColors(
 		roles.secondaryContainer,
 		roles.primary,
-		isDark ? 0.36 : 0.24);
-	setColor(QLatin1String("sideBarBg"), roles.surfaceContainerLow, 255);
+		isDark ? 0.34 : 0.22);
+	const auto pickContrastOn = [&](const QColor &bg, const QColor &preferred) -> QColor {
+		const auto bgLum = bg.lightness();
+		if (bgLum < 130) {
+			return (preferred.lightness() >= 175) ? preferred : QColor(245, 243, 250);
+		}
+		return (preferred.lightness() <= 85) ? preferred : QColor(26, 24, 31);
+	};
+	const auto activeIconFg = pickContrastOn(
+		activePillBg,
+		isDark ? roles.onSurface : roles.onSecondaryContainer);
+	const auto activeTextFg = pickContrastOn(
+		sideBarBg,
+		roles.primary);
+	setColor(QLatin1String("sideBarBg"), sideBarBg, 255);
 	setColor(QLatin1String("sideBarBgActive"), activePillBg, 255);
-	setColor(
-		QLatin1String("sideBarTextFgActive"),
-		isDark ? roles.onPrimaryContainer : roles.onSecondaryContainer,
-		255);
-	setColor(
-		QLatin1String("sideBarIconFgActive"),
-		isDark ? roles.onPrimaryContainer : roles.onSecondaryContainer,
-		255);
+	setColor(QLatin1String("sideBarTextFgActive"), activeTextFg, 255);
+	setColor(QLatin1String("sideBarIconFgActive"), activeIconFg, 255);
 
 	style::internal::ResetIcons();
 	QPixmapCache::clear();

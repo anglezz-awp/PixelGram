@@ -487,8 +487,10 @@ HistoryWidget::HistoryWidget(
 	setupDirectMessageButton();
 	_reportMessages->addClickHandler([=] { reportSelectedMessages(); });
 	const auto initialFont = st::historyComposeField.style.font;
-	const auto initialVMargin = std::max((st::historyComposeField.heightMin - initialFont->height) / 2 - style::ConvertScale(4), 0);
-	_field->setTextMargins({ 0, initialVMargin, 0, 0 });
+	const auto initialVMargin = std::max(
+		(st::historyComposeField.heightMin - initialFont->height) / 2 - style::ConvertScale(1),
+		style::ConvertScale(5));
+	_field->setTextMargins({ 0, initialVMargin, 0, style::ConvertScale(4) });
 	_field->submits(
 	) | rpl::on_next([=](Qt::KeyboardModifiers modifiers) {
 		sendWithModifiers(modifiers);
@@ -7792,11 +7794,15 @@ void HistoryWidget::moveFieldControls() {
 	}
 	const auto multiline = (fieldHeight() > st::historyComposeField.heightMin + 4);
 	const auto vMargin = multiline
-		? style::ConvertScale(4)
-		: std::max((st::historyComposeField.heightMin - st::historyComposeField.style.font->height) / 2 - style::ConvertScale(4), 0);
-	const auto bottomMargin = multiline ? style::ConvertScale(4) : 0;
+		? style::ConvertScale(6)
+		: std::max(
+			(st::historyComposeField.heightMin - st::historyComposeField.style.font->height) / 2 - style::ConvertScale(1),
+			style::ConvertScale(5));
+	const auto bottomMargin = multiline ? style::ConvertScale(6) : style::ConvertScale(4);
 	_field->setTextMargins({ 0, vMargin, 0, bottomMargin });
-	const auto fieldTop = pillBottom - fieldHeight() - st::historySendPadding;
+	const auto fieldTop = multiline
+		? (pillBottom - fieldHeight() - style::ConvertScale(5))
+		: (buttonsBottom + (_attachToggle->height() - fieldHeight()) / 2);
 	_field->moveToLeft(left, fieldTop);
 	_richDraftPreview->moveToLeft(left, fieldTop);
 	if (_fieldDisabled) {

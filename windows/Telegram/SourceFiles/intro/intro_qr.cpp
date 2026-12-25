@@ -30,35 +30,331 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/update_checker.h"
 #include "base/unixtime.h"
 #include "qr/qr_generate.h"
+#include "ui/pixelgram_m3_scheme.h"
 #include "platform/platform_webauthn.h"
 #include "styles/style_intro.h"
+
+#include <QtCore/QtMath>
+#include <QtGui/QPainterPath>
+#include <algorithm>
+#include <cmath>
 
 namespace Intro {
 namespace details {
 namespace {
 
-[[nodiscard]] QImage TelegramQrExact(const Qr::Data &data, int pixel) {
-	return Qr::Generate(data, pixel, Qt::black);
+[[nodiscard]] QColor BlendQrColor(const QColor &a, const QColor &b, qreal t) {
+	const auto k = std::clamp(t, 0.0, 1.0);
+	return QColor(
+		int(a.red() + (b.red() - a.red()) * k),
+		int(a.green() + (b.green() - a.green()) * k),
+		int(a.blue() + (b.blue() - a.blue()) * k),
+		int(a.alpha() + (b.alpha() - a.alpha()) * k));
 }
 
-[[nodiscard]] QImage TelegramQr(const Qr::Data &data, int pixel, int max = 0) {
-	Expects(data.size > 0);
-
-	if (max > 0 && data.size * pixel > max) {
-		pixel = std::max(max / data.size, 1);
+[[nodiscard]] QPainterPath BuildCloverQrBackground(const QRectF &bounds) {
+	QPainterPath path;
+	const auto c = bounds.center();
+	constexpr int kSteps = 160;
+	QPointF unitPts[kSteps + 1];
+	qreal maxAbsX = 0.001;
+	qreal maxAbsY = 0.001;
+	for (int i = 0; i <= kSteps; ++i) {
+		const qreal a = (2.0 * M_PI * i) / kSteps;
+		// True 4-lobed concave clover (pinched inward on the 4 flat sides, lush rounded corners)
+		const qreal r = 0.875 - 0.125 * std::cos(4.0 * a);
+		const qreal ux = r * std::cos(a);
+		const qreal uy = r * std::sin(a);
+		unitPts[i] = QPointF(ux, uy);
+		maxAbsX = std::max(maxAbsX, std::abs(ux));
+		maxAbsY = std::max(maxAbsY, std::abs(uy));
 	}
-	const auto qr = TelegramQrExact(data, pixel * style::DevicePixelRatio());
-	auto result = QImage(qr.size(), QImage::Format_ARGB32_Premultiplied);
-	result.fill(Qt::white);
-	{
-		auto p = QPainter(&result);
-		p.drawImage(QRect(QPoint(), qr.size()), qr);
+	// Normalize strictly inside bounds so lush rounded corners never overflow the container
+	const qreal scaleX = (bounds.width() * 0.5) / maxAbsX;
+	const qreal scaleY = (bounds.height() * 0.5) / maxAbsY;
+	for (int i = 0; i <= kSteps; ++i) {
+		const qreal x = c.x() + unitPts[i].x() * scaleX;
+		const qreal y = c.y() + unitPts[i].y() * scaleY;
+		if (i == 0) path.moveTo(x, y);
+		else path.lineTo(x, y);
+	}
+	path.closeSubpath();
+	return path;
+}
+
+void PaintScallopedShape(
+		QPainter &p,
+		QPointF center,
+		qreal radius,
+		int lobes,
+		qreal amp,
+		const QColor &color) {
+	QPainterPath path;
+	constexpr int kSteps = 64;
+	for (int i = 0; i <= kSteps; ++i) {
+		const qreal a = (2.0 * M_PI * i) / kSteps;
+		const qreal r = radius * (1.0 + amp * std::cos(lobes * a));
+		const qreal x = center.x() + r * std::cos(a);
+		const qreal y = center.y() + r * std::sin(a);
+		if (i == 0) path.moveTo(x, y);
+		else path.lineTo(x, y);
+	}
+	path.closeSubpath();
+	p.setPen(Qt::NoPen);
+	p.setBrush(color);
+	p.drawPath(path);
+}
+
+void PaintRoundedHexagon(
+		QPainter &p,
+		QPointF center,
+		qreal radius,
+		const QColor &color) {
+	QPainterPath path;
+	constexpr int kSides = 6;
+	QPointF pts[kSides];
+	for (int i = 0; i < kSides; ++i) {
+		const qreal a = (M_PI / 3.0) * i - M_PI / 6.0;
+		pts[i] = QPointF(center.x() + radius * std::cos(a), center.y() + radius * std::sin(a));
+	}
+	for (int i = 0; i < kSides; ++i) {
+		const auto prev = pts[(i + kSides - 1) % kSides];
+		const auto curr = pts[i];
+		const auto next = pts[(i + 1) % kSides];
+		const auto p1 = curr + (prev - curr) * 0.24;
+		const auto p2 = curr + (next - curr) * 0.24;
+		if (i == 0) path.moveTo(p1);
+		else path.lineTo(p1);
+		path.quadTo(curr, p2);
+	}
+	path.closeSubpath();
+	p.setPen(Qt::NoPen);
+	p.setBrush(color);
+	p.drawPath(path);
+}
+
+[[nodiscard]] QColor ToVibrantDarkInk(const QColor &c, int targetLightness, int minSat = 90) {
+	if (!c.isValid()) {
+		return QColor(98, 56, 28);
+	}
+	int h = 0, s = 0, l = 0, a = 255;
+	c.getHsl(&h, &s, &l, &a);
+	if (h < 0) {
+		// Monochrome/achromatic theme
+		return QColor::fromHsl(0, 0, std::clamp(targetLightness, 36, 78));
+	}
+	const int sat = std::clamp(std::max(s, minSat), 0, 220);
+	const int lit = std::clamp(targetLightness, 38, 82);
+	return QColor::fromHsl(h, sat, lit);
+}
+
+[[nodiscard]] QColor QrSurfaceColor() {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (roles.primary.isValid()) {
+		return BlendQrColor(QColor(248, 243, 239), roles.primary, 0.13);
+	}
+	return QColor(246, 241, 238);
+}
+
+[[nodiscard]] QColor QrInkPrimary() {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	return roles.primary.isValid()
+		? ToVibrantDarkInk(roles.primary, 66, 125)
+		: QColor(112, 62, 26);
+}
+
+[[nodiscard]] QColor QrInkSecondary() {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (roles.secondary.isValid()) {
+		return ToVibrantDarkInk(roles.secondary, 78, 80);
+	}
+	return QColor(102, 82, 66);
+}
+
+[[nodiscard]] QColor QrInkTertiary() {
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (roles.tertiary.isValid()) {
+		return ToVibrantDarkInk(roles.tertiary, 72, 105);
+	}
+	return QColor(78, 96, 58);
+}
+
+[[nodiscard]] QImage TelegramQrExact(const Qr::Data &data, int sidePx, qreal centerCutoutRatio) {
+	const auto n = data.size;
+	auto result = QImage(sidePx, sidePx, QImage::Format_ARGB32_Premultiplied);
+	result.fill(Qt::transparent);
+	if (n <= 0 || int(data.values.size()) < n * n) {
+		return result;
+	}
+	const qreal cell = qreal(sidePx) / qreal(n);
+	const qreal halfSide = sidePx * 0.5;
+	const qreal cutoutR = sidePx * centerCutoutRatio;
+
+	const auto at = [&](int x, int y) {
+		return (x >= 0 && y >= 0 && x < n && y < n) && data.values[y * n + x];
+	};
+	const auto inFinderZone = [&](int x, int y) {
+		return (x < 8 && y < 8)
+			|| (x >= n - 8 && y < 8)
+			|| (x < 8 && y >= n - 8);
+	};
+	const auto inFinder = [&](int x, int y) {
+		return (x < 7 && y < 7)
+			|| (x >= n - 7 && y < 7)
+			|| (x < 7 && y >= n - 7);
+	};
+	const auto inCenterCutout = [&](int x, int y) {
+		const qreal cx = (x + 0.5) * cell - halfSide;
+		const qreal cy = (y + 0.5) * cell - halfSide;
+		return (cx * cx + cy * cy) < (cutoutR * cutoutR);
+	};
+
+	const auto inkPrimary = QrInkPrimary();
+	const auto inkSecondary = QrInkSecondary();
+	const auto inkTertiary = QrInkTertiary();
+	auto faintDecor = inkSecondary;
+	faintDecor.setAlpha(22);
+
+	const auto pickAccent = [&](int x, int y) -> const QColor& {
+		const auto h = (x * 31 + y * 17 + (x ^ y) * 7) & 15;
+		if (h < 9) return inkPrimary;
+		if (h < 13) return inkSecondary;
+		return inkTertiary;
+	};
+
+	auto p = QPainter(&result);
+	PainterHighQualityEnabler hq(p);
+	p.setPen(Qt::NoPen);
+
+	// 1. Subtle decorative dots/squares in empty grid cells (very low opacity, zero scanner impact)
+	for (int y = 0; y < n; ++y) {
+		for (int x = 0; x < n; ++x) {
+			if (at(x, y) || inFinderZone(x, y) || inCenterCutout(x, y)) {
+				continue;
+			}
+			p.setBrush(faintDecor);
+			const qreal inset = cell * 0.16;
+			const QRectF r(x * cell + inset, y * cell + inset, cell - 2 * inset, cell - 2 * inset);
+			if (((x * 3 + y * 5) & 3) == 0) {
+				p.drawEllipse(r);
+			} else {
+				p.drawRoundedRect(r, r.width() * 0.28, r.height() * 0.28);
+			}
+		}
+	}
+
+	// 2. 3 circular Material 3 finder eyes: thin outer ring + scalloped cookie center in primary
+	const QPoint finders[3] = { { 0, 0 }, { n - 7, 0 }, { 0, n - 7 } };
+	for (const auto &f : finders) {
+		const QPointF center((f.x() + 3.5) * cell, (f.y() + 3.5) * cell);
+		QPainterPath ring;
+		ring.addEllipse(center, 3.5 * cell, 3.5 * cell);
+		QPainterPath hole;
+		hole.addEllipse(center, 2.65 * cell, 2.65 * cell);
+		p.setBrush(inkPrimary);
+		p.drawPath(ring.subtracted(hole));
+		PaintScallopedShape(p, center, 1.56 * cell, 8, 0.11, inkPrimary);
+	}
+
+	// 3. Data modules: first detect 2x2 solid blocks -> cookies, hexagons, clovers, circles
+	std::vector<bool> visited(n * n, false);
+	const auto canUse = [&](int x, int y) {
+		return at(x, y) && !inFinder(x, y) && !inCenterCutout(x, y) && !visited[y * n + x];
+	};
+
+	for (int y = 0; y + 1 < n; ++y) {
+		for (int x = 0; x + 1 < n; ++x) {
+			if (canUse(x, y) && canUse(x + 1, y) && canUse(x, y + 1) && canUse(x + 1, y + 1)) {
+				visited[y * n + x] = true;
+				visited[y * n + x + 1] = true;
+				visited[(y + 1) * n + x] = true;
+				visited[(y + 1) * n + x + 1] = true;
+				const QPointF c((x + 1.0) * cell, (y + 1.0) * cell);
+				const auto &col = pickAccent(x, y);
+				const auto kind = (x * 5 + y * 11) % 4;
+				if (kind == 0) {
+					PaintScallopedShape(p, c, cell * 0.94, 8, 0.11, col);
+				} else if (kind == 1) {
+					PaintRoundedHexagon(p, c, cell * 0.96, col);
+				} else if (kind == 2) {
+					PaintScallopedShape(p, c, cell * 0.93, 4, 0.14, col);
+				} else {
+					p.setBrush(col);
+					p.drawEllipse(c, cell * 0.92, cell * 0.92);
+				}
+			}
+		}
+	}
+
+	// 4. Remaining data modules: dense horizontal/vertical capsules + varied singles
+	for (int y = 0; y < n; ++y) {
+		for (int x = 0; x < n; ++x) {
+			if (!canUse(x, y)) {
+				continue;
+			}
+			const auto &col = pickAccent(x, y);
+			p.setBrush(col);
+
+			// Horizontal capsule (2..4)
+			int hRun = 1;
+			while (hRun < 4 && (x + hRun) < n && canUse(x + hRun, y)) {
+				++hRun;
+			}
+			if (hRun >= 2) {
+				for (int k = 0; k < hRun; ++k) visited[y * n + (x + k)] = true;
+				const qreal inset = cell * 0.04;
+				const QRectF r(x * cell + inset, y * cell + inset, hRun * cell - 2 * inset, cell - 2 * inset);
+				p.drawRoundedRect(r, r.height() * 0.48, r.height() * 0.48);
+				continue;
+			}
+
+			// Vertical capsule (2..3)
+			int vRun = 1;
+			while (vRun < 3 && (y + vRun) < n && canUse(x, y + vRun)) {
+				++vRun;
+			}
+			if (vRun >= 2) {
+				for (int k = 0; k < vRun; ++k) visited[(y + k) * n + x] = true;
+				const qreal inset = cell * 0.04;
+				const QRectF r(x * cell + inset, y * cell + inset, cell - 2 * inset, vRun * cell - 2 * inset);
+				p.drawRoundedRect(r, r.width() * 0.48, r.width() * 0.48);
+				continue;
+			}
+
+			// Single module: circle, rounded square, or mini hexagon
+			visited[y * n + x] = true;
+			const qreal inset = cell * 0.04;
+			const QRectF r(x * cell + inset, y * cell + inset, cell - 2 * inset, cell - 2 * inset);
+			const auto kind = (x * 7 + y * 3) % 3;
+			if (kind == 0) {
+				p.drawEllipse(r);
+			} else if (kind == 1) {
+				p.drawRoundedRect(r, r.width() * 0.32, r.height() * 0.32);
+			} else {
+				PaintRoundedHexagon(p, r.center(), r.width() * 0.52, col);
+			}
+		}
 	}
 	return result;
 }
 
+[[nodiscard]] QImage TelegramQr(const Qr::Data &data, int targetSidePx) {
+	Expects(data.size > 0);
+	const auto ratio = style::DevicePixelRatio();
+	// Reserve clean circular cutout for center logo (+6px margin)
+	const qreal cutoutRatio = (st::introQrCenterSize * 0.5 + style::ConvertScale(6))
+		/ std::max<qreal>(targetSidePx, 1.0);
+	auto img = TelegramQrExact(data, targetSidePx * ratio, cutoutRatio);
+	img.setDevicePixelRatio(ratio);
+	return img;
+}
+
 [[nodiscard]] QColor QrActiveColor() {
-	return QColor(0x40, 0xA7, 0xE3); // Default windowBgActive.
+	const auto &roles = PixelGram::CurrentM3Roles();
+	if (roles.primary.isValid()) {
+		return QrInkPrimary();
+	}
+	return QColor(0x40, 0xA7, 0xE3);
 }
 
 [[nodiscard]] not_null<Ui::RpWidget*> PrepareQrWidget(
@@ -79,7 +375,7 @@ namespace {
 	auto qrs = std::move(
 		codes
 	) | rpl::map([](const QByteArray &code) {
-		return Qr::Encode(code, Qr::Redundancy::Quartile);
+		return Qr::Encode(code, Qr::Redundancy::High);
 	});
 	auto palettes = rpl::single(rpl::empty) | rpl::then(
 		style::PaletteChanged()
@@ -100,13 +396,14 @@ namespace {
 	const auto state = result->lifetime().make_state<State>(
 		[=] { result->update(); });
 	state->waiting.start();
-	const auto size = st::introQrMaxSize + 2 * st::introQrBackgroundSkip;
-	result->resize(size, size);
+	const auto bgSide = st::introQrMaxSize + 2 * st::introQrBackgroundSkip;
+	const auto qrTargetSide = int(bgSide * 0.72);
+	result->resize(bgSide, bgSide);
 	rpl::combine(
 		std::move(qrs),
 		rpl::duplicate(palettes)
-	) | rpl::map([](const Qr::Data &code, const auto &) {
-		return TelegramQr(code, st::introQrPixel, st::introQrMaxSize);
+	) | rpl::map([qrTargetSide](const Qr::Data &code, const auto &) {
+		return TelegramQr(code, qrTargetSide);
 	}) | rpl::on_next([=](QImage &&image) {
 		state->previous = std::move(state->qr);
 		state->qr = std::move(image);
@@ -143,28 +440,45 @@ namespace {
 		auto p = QPainter(result);
 		const auto has = !state->qr.isNull();
 		const auto shown = has ? state->shown.value(1.) : 0.;
-		const auto usualSize = 41;
-		const auto pixel = std::clamp(
-			st::introQrMaxSize / usualSize,
-			1,
-			st::introQrPixel);
-		const auto size = has
-			? (state->qr.size() / style::DevicePixelRatio())
-			: QSize(usualSize * pixel, usualSize * pixel);
+		const auto size = QSize(qrTargetSide, qrTargetSide);
 		const auto qr = QRect(
 			(result->width() - size.width()) / 2,
 			(result->height() - size.height()) / 2,
 			size.width(),
 			size.height());
-		const auto radius = st::introQrBackgroundRadius;
-		const auto skip = st::introQrBackgroundSkip;
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(Qt::white);
-		p.drawRoundedRect(
-			qr.marginsAdded({ skip, skip, skip, skip }),
-			radius,
-			radius);
+		p.setBrush(QrSurfaceColor());
+		const auto bgRect = QRectF(result->rect()).adjusted(2, 2, -2, -2);
+		const auto cloverPath = BuildCloverQrBackground(bgRect);
+		p.drawPath(cloverPath);
+
+		// Subtle decorative micro-dots around the clover quiet zone edges
+		{
+			p.save();
+			p.setClipPath(cloverPath);
+			auto edgeDecor = QrInkSecondary();
+			edgeDecor.setAlpha(20);
+			p.setBrush(edgeDecor);
+			const qreal step = std::max<qreal>(qrTargetSide / 24.0, 5.0);
+			const auto quietInner = QRectF(qr).marginsAdded({ step * 0.6, step * 0.6, step * 0.6, step * 0.6 });
+			for (qreal yy = bgRect.top() + step * 1.4; yy < bgRect.bottom() - step; yy += step * 1.45) {
+				for (qreal xx = bgRect.left() + step * 1.4; xx < bgRect.right() - step; xx += step * 1.45) {
+					if (quietInner.contains(xx, yy)) {
+						continue;
+					}
+					const int hash = (int(xx) * 13 + int(yy) * 29) & 7;
+					if (hash < 4) {
+						const qreal r = step * (hash == 0 ? 0.34 : 0.24);
+						p.drawEllipse(QPointF(xx, yy), r, r);
+					} else if (hash == 4) {
+						const qreal s = step * 0.48;
+						p.drawRoundedRect(QRectF(xx - s * 0.5, yy - s * 0.5, s, s), s * 0.3, s * 0.3);
+					}
+				}
+			}
+			p.restore();
+		}
 		if (!state->qr.isNull()) {
 			if (shown == 1.) {
 				state->previous = QImage();
@@ -294,13 +608,15 @@ void QrWidget::setupControls() {
 		this,
 		_qrCodes.events(),
 		_qrActive.events());
+	const auto qrTopShift = style::ConvertScale(10);
+	const auto belowQrShift = style::ConvertScale(16);
 	rpl::combine(
 		sizeValue(),
 		code->widthValue()
 	) | rpl::on_next([=](QSize size, int codeWidth) {
 		code->moveToLeft(
 			(size.width() - codeWidth) / 2,
-			contentTop() + st::introQrTop);
+			contentTop() + st::introQrTop - qrTopShift);
 	}, code->lifetime());
 
 	const auto title = Ui::CreateChild<Ui::FlatLabel>(
@@ -316,7 +632,7 @@ void QrWidget::setupControls() {
 		const auto topDelta = (title->height() - oneLine);
 		title->moveToLeft(
 			(size.width() - title->width()) / 2,
-			contentTop() + st::introQrTitleTop - topDelta);
+			contentTop() + st::introQrTitleTop - topDelta + belowQrShift);
 	}, title->lifetime());
 
 	const auto steps = Ui::CreateChild<Ui::VerticalLayout>(this);
@@ -353,7 +669,7 @@ void QrWidget::setupControls() {
 	) | rpl::on_next([=](QSize size, int stepsWidth) {
 		steps->moveToLeft(
 			(size.width() - stepsWidth) / 2,
-			contentTop() + st::introQrStepsTop);
+			contentTop() + st::introQrStepsTop + belowQrShift);
 	}, steps->lifetime());
 
 	_skip = Ui::CreateChild<Ui::LinkButton>(
@@ -365,7 +681,7 @@ void QrWidget::setupControls() {
 	) | rpl::on_next([=](QSize size, int skipWidth) {
 		_skip->moveToLeft(
 			(size.width() - skipWidth) / 2,
-			contentTop() + st::introQrSkipTop);
+			contentTop() + st::introQrSkipTop + belowQrShift);
 	}, _skip->lifetime());
 
 	_skip->setClickedCallback([=] { submit(); });
@@ -390,6 +706,7 @@ void QrWidget::setupPasskeyLink() {
 			(size.width() - passkeyWidth) / 2,
 			(contentTop()
 				+ st::introQrSkipTop
+				+ style::ConvertScale(16)
 				+ 1.5 * st::normalFont->height));
 	}, _passkey->lifetime());
 

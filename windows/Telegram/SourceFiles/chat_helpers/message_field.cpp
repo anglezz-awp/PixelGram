@@ -71,6 +71,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QClipboard>
 #include <QtWidgets/QApplication>
 
+#include <QtWidgets/QScrollBar>
+
 namespace {
 
 using namespace Ui::Text;
@@ -728,15 +730,35 @@ public:
 		resize(parent->size());
 		show();
 
+		const auto textEdit = _field->rawTextEdit();
+		_lastLen = _field->getTextWithTags().text.length();
+
+		const auto syncCaretImmediate = [=] {
+			const auto live = textEdit->cursorRect();
+			_prevCaretRect = live;
+			_targetCaretRect = live;
+			_caretAnim.stop();
+			update();
+		};
+
 		base::install_event_filter(this, parent, [=](not_null<QEvent*> e) {
 			if (e->type() == QEvent::Resize) {
 				resize(parent->size());
+				syncCaretImmediate();
 			}
 			return base::EventFilterResult::Continue;
 		});
 
-		const auto textEdit = _field->rawTextEdit();
-		_lastLen = _field->getTextWithTags().text.length();
+		if (const auto vbar = textEdit->verticalScrollBar()) {
+			QObject::connect(vbar, &QScrollBar::valueChanged, this, [=](int) {
+				syncCaretImmediate();
+			});
+		}
+		if (const auto hbar = textEdit->horizontalScrollBar()) {
+			QObject::connect(hbar, &QScrollBar::valueChanged, this, [=](int) {
+				syncCaretImmediate();
+			});
+		}
 
 		_field->changes(
 		) | rpl::on_next([=] {
@@ -746,6 +768,7 @@ public:
 			}
 			const auto curLen = _field->getTextWithTags().text.length();
 			const auto curRect = textEdit->cursorRect();
+			_targetCaretRect = curRect;
 			if (curLen > _lastLen) {
 				_burstType = BurstType::Typing;
 				_burstPos = curRect.center();
@@ -764,6 +787,7 @@ public:
 				}
 			}
 			_lastLen = curLen;
+			update();
 		}, lifetime());
 
 		QObject::connect(textEdit, &QTextEdit::cursorPositionChanged, this, [=] {
@@ -773,9 +797,18 @@ public:
 			}
 			const auto target = textEdit->cursorRect();
 			if (_targetCaretRect != target) {
-				_prevCaretRect = _targetCaretRect.isValid() ? _targetCaretRect : target;
-				_targetCaretRect = target;
-				_caretAnim.start([=] { update(); }, 0., 1., 180, anim::easeOutCirc);
+				const auto bigJump = _targetCaretRect.isValid()
+					&& (std::abs(target.y() - _targetCaretRect.y()) > target.height() * 2);
+				if (bigJump || !_targetCaretRect.isValid()) {
+					_prevCaretRect = target;
+					_targetCaretRect = target;
+					_caretAnim.stop();
+					update();
+				} else {
+					_prevCaretRect = _targetCaretRect;
+					_targetCaretRect = target;
+					_caretAnim.start([=] { update(); }, 0., 1., 120, anim::easeOutCirc);
+				}
 			}
 		});
 	}
@@ -817,20 +850,30 @@ protected:
 			}
 		}
 
-		// Paint smooth floating caret
-		if (_targetCaretRect.isValid() && _field->rawTextEdit()->hasFocus()) {
-			const auto t = _caretAnim.value(1.);
-			const auto x = anim::interpolate(_prevCaretRect.x(), _targetCaretRect.x(), t);
-			const auto y = anim::interpolate(_prevCaretRect.y(), _targetCaretRect.y(), t);
-			const auto h = anim::interpolate(_prevCaretRect.height(), _targetCaretRect.height(), t);
-			const auto w = std::max(2, _targetCaretRect.width());
-			const auto caret = QRectF(x, y, w, h);
+		// Paint smooth floating caret (always anchored to live cursorRect so it never lags on scroll)
+		if (_field->rawTextEdit()->hasFocus()) {
+			const auto liveTarget = _field->rawTextEdit()->cursorRect();
+			if (liveTarget.isValid() && rect().intersects(liveTarget)) {
+				const auto animating = _caretAnim.animating() && _prevCaretRect.isValid();
+				const auto t = animating ? _caretAnim.value(1.) : 1.;
+				const auto x = animating
+					? anim::interpolate(_prevCaretRect.x(), liveTarget.x(), t)
+					: liveTarget.x();
+				const auto y = animating
+					? anim::interpolate(_prevCaretRect.y(), liveTarget.y(), t)
+					: liveTarget.y();
+				const auto h = animating
+					? anim::interpolate(_prevCaretRect.height(), liveTarget.height(), t)
+					: liveTarget.height();
+				const auto w = std::max(2, liveTarget.width());
+				const auto caret = QRectF(x, y, w, h);
 
-			auto caretColor = roles.primary;
-			caretColor.setAlpha(220);
-			p.setPen(Qt::NoPen);
-			p.setBrush(caretColor);
-			p.drawRoundedRect(caret, w / 2., w / 2.);
+				auto caretColor = roles.primary;
+				caretColor.setAlpha(220);
+				p.setPen(Qt::NoPen);
+				p.setBrush(caretColor);
+				p.drawRoundedRect(caret, w / 2., w / 2.);
+			}
 		}
 	}
 

@@ -186,6 +186,7 @@ struct Config {
 
 	// Settings Design
 	bool classicTelegramSettings = true;
+	bool materialChatList = true;
 
 	// WS-Proxy (Local MTProto -> WebSocket Proxy)
 	bool wsProxyEnabled = true;
