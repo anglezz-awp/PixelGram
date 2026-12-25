@@ -17301,6 +17301,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 } else if (baseUpdate instanceof TL_update.TL_updateUserTyping) {
                     TL_update.TL_updateUserTyping update = (TL_update.TL_updateUserTyping) baseUpdate;
                     userId = update.user_id;
+                    if (userId > 0) {
+                        org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, userId, System.currentTimeMillis() / 1000L);
+                    }
                     action = update.action;
                     chatId = 0;
                     threadId = update.top_msg_id;

@@ -197,7 +197,7 @@ class PluginAnalyzerService : Service() {
         useCache: Boolean,
         allowInstalledPluginsDir: Boolean = false,
     ): String {
-        if (!HEX64.matches(buildId) || !HEX64.matches(sha256)) {
+        if (!SAFE_BUILD_ID.matches(buildId) || !HEX64.matches(sha256)) {
             throw IllegalStateException("invalid buildId or sha256")
         }
         if (useCache) {
@@ -276,5 +276,6 @@ class PluginAnalyzerService : Service() {
 
         private const val LIBRARY = "extera_analyzer"
         private val HEX64 = Regex("^[0-9a-f]{64}$")
+        private val SAFE_BUILD_ID = Regex("^[0-9a-zA-Z._-]{8,64}$")
     }
 }

@@ -11,13 +11,13 @@ import org.telegram.messenger.ApplicationLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Tactile ceramic/soft-mechanical UI sound synthesizer powered by SoundPool.
+ * Clean, subtle acoustic UI feedback engine powered by SoundPool.
+ * Uses pure Hann-windowed sine pulses (no harsh white noise or clipping distortion).
  */
 public final class PixelSoundEngine {
 
@@ -46,41 +46,41 @@ public final class PixelSoundEngine {
 
     public static void playTap() {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(idTap, 0.78f, 35L);
+        playSound(idTap, 0.55f, 40L);
     }
 
     public static void playToggle(boolean on) {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(on ? idSwitchOn : idSwitchOff, 0.90f, 30L);
+        playSound(on ? idSwitchOn : idSwitchOff, 0.65f, 35L);
     }
 
     public static void playSuccess() {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(idSuccess, 0.88f, 80L);
+        playSound(idSuccess, 0.60f, 90L);
     }
 
     public static void playSwipeCancelWhoosh() {
-        // Removed per user request
+        // Intentionally silent
     }
 
     public static void playRecordSend() {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(idRecordSend, 0.90f, 60L);
+        playSound(idRecordSend, 0.62f, 70L);
     }
 
     public static void playBack() {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(idBack, 0.75f, 45L);
+        playSound(idBack, 0.50f, 50L);
     }
 
     public static void playMenu() {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(idMenu, 0.78f, 40L);
+        playSound(idMenu, 0.52f, 45L);
     }
 
     public static void playTab() {
         if (!PixelGramConfig.pixelSoundsEnabled) return;
-        playSound(idTab, 0.84f, 45L);
+        playSound(idTab, 0.56f, 45L);
     }
 
     private static void playSound(int soundId, float gain, long cooldownMs) {
@@ -91,7 +91,7 @@ public final class PixelSoundEngine {
         Long prev = LAST_PLAY_MS.get(soundId);
         if (prev != null && now - prev < cooldownMs) return;
         LAST_PLAY_MS.put(soundId, now);
-        float vol = Math.max(0.05f, Math.min(1.0f, (PixelGramConfig.pixelSoundVolume / 100f) * gain));
+        float vol = Math.max(0.03f, Math.min(0.85f, (PixelGramConfig.pixelSoundVolume / 100f) * gain));
         try {
             sp.play(soundId, vol, vol, 1, 0, 1.0f);
         } catch (Throwable ignored) {
@@ -110,34 +110,29 @@ public final class PixelSoundEngine {
                     SoundPool sp;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                         sp = new SoundPool.Builder()
-                                .setMaxStreams(6)
+                                .setMaxStreams(4)
                                 .setAudioAttributes(new AudioAttributes.Builder()
                                         .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                                         .build())
                                 .build();
                     } else {
-                        sp = new SoundPool(6, AudioManager.STREAM_SYSTEM, 0);
+                        sp = new SoundPool(4, AudioManager.STREAM_SYSTEM, 0);
                     }
-                    File oldDir = new File(ctx.getCacheDir(), "pg_sfx");
-                    if (oldDir.exists()) {
-                        File[] oldFiles = oldDir.listFiles();
-                        if (oldFiles != null) {
-                            for (File f : oldFiles) f.delete();
-                        }
-                        oldDir.delete();
-                    }
-                    File dir = new File(ctx.getCacheDir(), "pg_sfx_v2");
+                    cleanOldDir(new File(ctx.getCacheDir(), "pg_sfx"));
+                    cleanOldDir(new File(ctx.getCacheDir(), "pg_sfx_v2"));
+                    File dir = new File(ctx.getCacheDir(), "pg_sfx_v3");
                     if (!dir.exists()) dir.mkdirs();
 
-                    idTap = loadWav(sp, new File(dir, "tap.wav"), synthesizeCeramicTick(14, 520f, 240f, 0.34f, 0.22f, 11L));
-                    idSwitchOn = loadWav(sp, new File(dir, "sw_on.wav"), synthesizeMechanicalToggle(true));
-                    idSwitchOff = loadWav(sp, new File(dir, "sw_off.wav"), synthesizeMechanicalToggle(false));
-                    idSuccess = loadWav(sp, new File(dir, "success.wav"), synthesizeWarmChord());
-                    idRecordSend = loadWav(sp, new File(dir, "rec_send.wav"), synthesizeSoftLift());
-                    idBack = loadWav(sp, new File(dir, "back.wav"), synthesizeCeramicTick(18, 430f, 185f, 0.30f, 0.16f, 23L));
-                    idMenu = loadWav(sp, new File(dir, "menu.wav"), synthesizeCeramicTick(16, 660f, 390f, 0.30f, 0.20f, 31L));
-                    idTab = loadWav(sp, new File(dir, "tab.wav"), synthesizeCeramicTick(18, 300f, 140f, 0.42f, 0.18f, 47L));
+                    // Ultra-clean, subtle woodblock / waterdrop acoustic tones (zero noise, zero distortion)
+                    idTap = loadWav(sp, new File(dir, "tap.wav"), synthSoftDrop(12, 320f, 190f, 0.24f));
+                    idSwitchOn = loadWav(sp, new File(dir, "sw_on.wav"), synthTwoNote(26, 392f, 523.25f, 0.22f));
+                    idSwitchOff = loadWav(sp, new File(dir, "sw_off.wav"), synthTwoNote(24, 440f, 329.63f, 0.20f));
+                    idSuccess = loadWav(sp, new File(dir, "success.wav"), synthWarmBell());
+                    idRecordSend = loadWav(sp, new File(dir, "rec_send.wav"), synthSoftDrop(28, 340f, 580f, 0.24f));
+                    idBack = loadWav(sp, new File(dir, "back.wav"), synthSoftDrop(14, 280f, 165f, 0.20f));
+                    idMenu = loadWav(sp, new File(dir, "menu.wav"), synthSoftDrop(14, 420f, 290f, 0.20f));
+                    idTab = loadWav(sp, new File(dir, "tab.wav"), synthSoftDrop(13, 240f, 145f, 0.24f));
                     soundPool = sp;
                 } catch (Throwable ignored) {
                 }
@@ -145,13 +140,21 @@ public final class PixelSoundEngine {
         }
     }
 
+    private static void cleanOldDir(File dir) {
+        if (!dir.exists()) return;
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) f.delete();
+        }
+        dir.delete();
+    }
+
     private static int loadWav(SoundPool sp, File file, short[] pcm) {
         try (FileOutputStream fos = new FileOutputStream(file)) {
             int dataBytes = pcm.length * 2;
-            int totalBytes = 36 + dataBytes;
             byte[] header = new byte[44];
             header[0] = 'R'; header[1] = 'I'; header[2] = 'F'; header[3] = 'F';
-            writeIntLE(header, 4, totalBytes);
+            writeIntLE(header, 4, 36 + dataBytes);
             header[8] = 'W'; header[9] = 'A'; header[10] = 'V'; header[11] = 'E';
             header[12] = 'f'; header[13] = 'm'; header[14] = 't'; header[15] = ' ';
             writeIntLE(header, 16, 16);
@@ -189,125 +192,70 @@ public final class PixelSoundEngine {
         b[off + 1] = (byte) ((v >> 8) & 0xFF);
     }
 
-    /**
-     * Soft ceramic/wood tactile tick: ultra-short filtered transient + warm decaying body.
-     */
-    private static short[] synthesizeCeramicTick(int durationMs, float fStart, float fEnd,
-                                                 float bodyAmp, float clickAmp, long seed) {
+    private static short[] synthSoftDrop(int durationMs, float fStart, float fEnd, float amp) {
         int count = (SAMPLE_RATE * durationMs) / 1000;
         short[] out = new short[count];
-        Random rng = new Random(seed);
         double phase = 0.0;
-        double lp = 0.0;
-        double prevLp = 0.0;
         for (int i = 0; i < count; i++) {
             double t = (double) i / count;
-            double attack = Math.min(1.0, i / 28.0);
-            double bodyEnv = attack * Math.exp(-5.4 * t);
-            double freq = fEnd + (fStart - fEnd) * Math.exp(-6.0 * t);
+            // Smooth raised-cosine fade-in + exponential decay (zero click artifacts)
+            double attack = t < 0.18 ? 0.5 * (1.0 - Math.cos(Math.PI * t / 0.18)) : 1.0;
+            double decay = Math.exp(-4.2 * t) * (1.0 - Math.pow(t, 4.0));
+            double env = attack * decay;
+            double freq = fEnd + (fStart - fEnd) * (1.0 - t) * (1.0 - t);
             phase += (2.0 * Math.PI * freq) / SAMPLE_RATE;
-            double body = Math.sin(phase) * bodyEnv * bodyAmp;
-
-            // Band-limited micro-transient (~2 ms) for tactile crispness without harshness
-            double clickEnv = Math.exp(-26.0 * t);
-            double n = rng.nextDouble() * 2.0 - 1.0;
-            lp += 0.30 * (n - lp);
-            double bp = lp - 0.55 * prevLp;
-            prevLp = lp;
-            double click = bp * clickEnv * clickAmp;
-
-            double sample = Math.tanh((body + click) * 1.15);
-            out[i] = (short) (sample * Short.MAX_VALUE);
+            double s = (Math.sin(phase) * 0.92 + Math.sin(phase * 2.0) * 0.08) * env * amp;
+            out[i] = (short) (Math.max(-1.0, Math.min(1.0, s)) * Short.MAX_VALUE);
         }
         return out;
     }
 
-    /**
-     * Subtle two-stage mechanical switch snap (ON lifts pitch, OFF settles lower).
-     */
-    private static short[] synthesizeMechanicalToggle(boolean on) {
-        int totalMs = on ? 38 : 34;
+    private static short[] synthTwoNote(int totalMs, float f1, float f2, float amp) {
         int count = (SAMPLE_RATE * totalMs) / 1000;
         short[] out = new short[count];
-        int split = (SAMPLE_RATE * 11) / 1000;
-        Random rng = new Random(on ? 101L : 202L);
-        double p1 = 0.0, p2 = 0.0, lp = 0.0;
-        for (int i = 0; i < count; i++) {
-            double t = (double) i / count;
-            double sample = 0.0;
-
-            // Stage 1: soft tactile detent
-            if (i < split + 220) {
-                double t1 = (double) i / (split + 220);
-                double env1 = Math.min(1.0, i / 18.0) * Math.exp(-7.5 * t1);
-                p1 += (2.0 * Math.PI * (on ? 410.0 : 490.0)) / SAMPLE_RATE;
-                double n = rng.nextDouble() * 2.0 - 1.0;
-                lp += 0.25 * (n - lp);
-                sample += (Math.sin(p1) * 0.24 + lp * 0.14) * env1;
-            }
-
-            // Stage 2: warm tonal settle
-            if (i >= split) {
-                double t2 = (double) (i - split) / (count - split);
-                double env2 = Math.min(1.0, (i - split) / 36.0) * Math.exp(-5.0 * t2);
-                double fStart = on ? 520.0 : 430.0;
-                double fEnd = on ? 720.0 : 265.0;
-                double freq = fEnd + (fStart - fEnd) * Math.exp(-5.5 * t2);
-                p2 += (2.0 * Math.PI * freq) / SAMPLE_RATE;
-                sample += (Math.sin(p2) * 0.30 + Math.sin(p2 * 2.0) * 0.03) * env2;
-            }
-
-            double finalSample = Math.tanh(sample * 1.15) * (1.0 - Math.pow(t, 6.0));
-            out[i] = (short) (finalSample * Short.MAX_VALUE);
-        }
-        return out;
-    }
-
-    /**
-     * Gentle ascending soft bell triad (F5 -> A5 -> C6) with smooth exponential tails.
-     */
-    private static short[] synthesizeWarmChord() {
-        int totalMs = 175;
-        int count = (SAMPLE_RATE * totalMs) / 1000;
-        short[] out = new short[count];
-        double[] freqs = new double[]{698.46, 880.00, 1046.50};
-        int[] starts = new int[]{0, (SAMPLE_RATE * 34) / 1000, (SAMPLE_RATE * 68) / 1000};
-        double[] amps = new double[]{0.20, 0.22, 0.26};
-        double[] phases = new double[3];
+        int half = count / 2;
+        double p1 = 0.0, p2 = 0.0;
         for (int i = 0; i < count; i++) {
             double s = 0.0;
-            for (int k = 0; k < 3; k++) {
+            if (i < half + 180) {
+                double t1 = (double) i / (half + 180);
+                double a1 = t1 < 0.2 ? 0.5 * (1.0 - Math.cos(Math.PI * t1 / 0.2)) : 1.0;
+                double d1 = Math.exp(-4.8 * t1) * (1.0 - Math.pow(t1, 4.0));
+                p1 += (2.0 * Math.PI * f1) / SAMPLE_RATE;
+                s += Math.sin(p1) * a1 * d1 * amp * 0.72;
+            }
+            if (i >= half - 80) {
+                int j = i - (half - 80);
+                int len2 = count - (half - 80);
+                double t2 = (double) j / Math.max(1, len2);
+                double a2 = t2 < 0.2 ? 0.5 * (1.0 - Math.cos(Math.PI * t2 / 0.2)) : 1.0;
+                double d2 = Math.exp(-3.8 * t2) * (1.0 - Math.pow(t2, 4.0));
+                p2 += (2.0 * Math.PI * f2) / SAMPLE_RATE;
+                s += Math.sin(p2) * a2 * d2 * amp;
+            }
+            out[i] = (short) (Math.max(-1.0, Math.min(1.0, s)) * Short.MAX_VALUE);
+        }
+        return out;
+    }
+
+    private static short[] synthWarmBell() {
+        int count = (SAMPLE_RATE * 110) / 1000;
+        short[] out = new short[count];
+        double[] freqs = new double[]{523.25, 659.25};
+        int[] starts = new int[]{0, (SAMPLE_RATE * 32) / 1000};
+        double[] phases = new double[2];
+        for (int i = 0; i < count; i++) {
+            double s = 0.0;
+            for (int k = 0; k < 2; k++) {
                 if (i < starts[k]) continue;
                 int local = i - starts[k];
                 double tk = (double) local / Math.max(1, count - starts[k]);
-                double env = Math.min(1.0, local / 140.0) * Math.exp(-4.2 * tk);
+                double a = tk < 0.08 ? 0.5 * (1.0 - Math.cos(Math.PI * tk / 0.08)) : 1.0;
+                double d = Math.exp(-3.6 * tk) * (1.0 - Math.pow(tk, 5.0));
                 phases[k] += (2.0 * Math.PI * freqs[k]) / SAMPLE_RATE;
-                s += (Math.sin(phases[k]) * 0.90 + Math.sin(phases[k] * 2.0) * 0.10) * env * amps[k];
+                s += Math.sin(phases[k]) * a * d * (k == 0 ? 0.16 : 0.20);
             }
-            out[i] = (short) (Math.tanh(s * 1.1) * Short.MAX_VALUE);
-        }
-        return out;
-    }
-
-    /**
-     * Soft airy lift for voice/round message send.
-     */
-    private static short[] synthesizeSoftLift() {
-        int durationMs = 46;
-        int count = (SAMPLE_RATE * durationMs) / 1000;
-        short[] out = new short[count];
-        double phase = 0.0;
-        double lp = 0.0;
-        Random rng = new Random(77L);
-        for (int i = 0; i < count; i++) {
-            double t = (double) i / count;
-            double env = Math.min(1.0, i / 70.0) * Math.exp(-3.8 * t);
-            double freq = 390.0 + 360.0 * (1.0 - Math.exp(-5.0 * t));
-            phase += (2.0 * Math.PI * freq) / SAMPLE_RATE;
-            double n = rng.nextDouble() * 2.0 - 1.0;
-            lp += 0.22 * (n - lp);
-            double sample = (Math.sin(phase) * 0.32 + lp * 0.08 * Math.exp(-6.0 * t)) * env;
-            out[i] = (short) (Math.tanh(sample * 1.1) * Short.MAX_VALUE);
+            out[i] = (short) (Math.max(-1.0, Math.min(1.0, s)) * Short.MAX_VALUE);
         }
         return out;
     }

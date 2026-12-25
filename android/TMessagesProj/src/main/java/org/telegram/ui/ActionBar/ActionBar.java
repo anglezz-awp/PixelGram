@@ -2575,12 +2575,16 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             }
         }
         if (glassDrawable != null && !glassOnlyBack && drawGlassTitle) {
+            final float adaptiveTitleAlpha = (adaptiveBackgroundHideTitle && searchFactor <= 0.01f && actionModeFactor <= 0.01f)
+                    ? (1.0f - onTopAnimated) : 1.0f;
             if ((centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) && titleTextView[0] != null && titleTextView[0].getVisibility() == View.VISIBLE) {
                 int titleWidth = (int) Math.ceil(titleTextView[0].getTextWidth()) + p * 2 + dp(48);
                 int titleLeft = (getWidth() - titleWidth) / 2 + Math.round(titleTextView[0].getTranslationX());
                 glassDrawable.setBounds(titleLeft, t, titleLeft + titleWidth, b);
-                if (!solidHeader && !doNotDrawCenterGlass) {
+                if (!solidHeader && !doNotDrawCenterGlass && adaptiveTitleAlpha > 0.01f) {
+                    glassDrawable.setAlpha((int) (255 * adaptiveTitleAlpha));
                     glassDrawable.draw(canvas);
+                    glassDrawable.setAlpha(255);
                 }
             } else {
                 final int menuWidthWithPadding = menuWidth + ((hasForcedMenuWidth || hasForcedMenuMinWidth) ? (menuWidth > 0 ? p : 0) : (int) (p * animatorHasMenuItems.getFloatValue()));
@@ -2607,8 +2611,10 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 }
 
                 glassDrawable.setBounds(left, t, right, b);
-                if (!solidHeader && !doNotDrawCenterGlass) {
+                if (!solidHeader && !doNotDrawCenterGlass && adaptiveTitleAlpha > 0.01f) {
+                    glassDrawable.setAlpha((int) (255 * adaptiveTitleAlpha));
                     glassDrawable.draw(canvas);
+                    glassDrawable.setAlpha(255);
                 }
             }
         }

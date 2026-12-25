@@ -2990,6 +2990,12 @@ public class LocaleController {
             }
         }
         if (user == null || user.status == null || user.status.expires == 0 || UserObject.isDeleted(user) || user instanceof TLRPC.TL_userEmpty) {
+            if (user != null && !user.self && !UserObject.isDeleted(user) && !(user instanceof TLRPC.TL_userEmpty) && org.pixelgram.PixelGramConfig.saveLastSeenHistory) {
+                long approx = org.pixelgram.ghost.GhostStore.getApproxLastSeen(currentAccount, user.id);
+                if (approx > 0) {
+                    return formatApproxLastSeen(approx);
+                }
+            }
             return getString("ALongTimeAgo", R.string.ALongTimeAgo);
         } else {
             int currentTime = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
@@ -3001,17 +3007,47 @@ public class LocaleController {
             } else {
                 if (user.status.expires == -1) {
                     return getString("Invisible", R.string.Invisible);
-                } else if (user.status.expires == -100 || user.status.expires == -1000) {
-                    return getString("Lately", R.string.Lately);
-                } else if (user.status.expires == -101 || user.status.expires == -1001) {
-                    return getString("WithinAWeek", R.string.WithinAWeek);
-                } else if (user.status.expires == -102 || user.status.expires == -1002) {
-                    return getString("WithinAMonth", R.string.WithinAMonth);
+                } else if (user.status.expires == -100 || user.status.expires == -1000
+                        || user.status.expires == -101 || user.status.expires == -1001
+                        || user.status.expires == -102 || user.status.expires == -1002) {
+                    if (!user.self && org.pixelgram.PixelGramConfig.saveLastSeenHistory) {
+                        long approx = org.pixelgram.ghost.GhostStore.getApproxLastSeen(currentAccount, user.id);
+                        if (approx > 0) {
+                            return formatApproxLastSeen(approx);
+                        }
+                    }
+                    if (user.status.expires == -100 || user.status.expires == -1000) {
+                        return getString("Lately", R.string.Lately);
+                    } else if (user.status.expires == -101 || user.status.expires == -1001) {
+                        return getString("WithinAWeek", R.string.WithinAWeek);
+                    } else {
+                        return getString("WithinAMonth", R.string.WithinAMonth);
+                    }
                 } else {
                     return formatDateOnline(user.status.expires, madeShorter);
                 }
             }
         }
+    }
+
+    private static String formatApproxLastSeen(long seenSec) {
+        long ms = seenSec * 1000L;
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar then = java.util.Calendar.getInstance();
+        then.setTimeInMillis(ms);
+        String timeStr = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(ms));
+        boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+        if (now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return ru ? ("был(а) в ~" + timeStr) : ("last seen ~" + timeStr);
+        }
+        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)) {
+            return ru ? ("был(а) вчера в ~" + timeStr) : ("last seen yesterday ~" + timeStr);
+        }
+        String dayStr = new java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(new java.util.Date(ms));
+        return ru ? ("был(а) " + dayStr + " в ~" + timeStr) : ("last seen " + dayStr + " ~" + timeStr);
     }
 
     private String escapeString(String str) {

@@ -4936,6 +4936,70 @@ public class ChatActivity extends BaseFragment implements
                 return super.requestChildRectangleOnScreen(child, rect, immediate);
             }
 
+            private int pgAnchorPointerId = -1;
+            private float pgAnchorX;
+            private float pgAnchorY;
+            private int pgLastSelectMsgId = 0;
+
+            private void pgSelectUnderAnchor() {
+                if (pgAnchorPointerId == -1 || !actionBar.isActionModeShowed() || isReport()) {
+                    return;
+                }
+                View child = findChildViewUnder(pgAnchorX, pgAnchorY);
+                if (child instanceof ChatMessageCell) {
+                    MessageObject msg = ((ChatMessageCell) child).getMessageObject();
+                    if (msg != null && msg.getId() != 0 && msg.getId() != pgLastSelectMsgId) {
+                        int idx = msg.getDialogId() == dialog_id ? 0 : 1;
+                        if (selectedMessagesIds[idx].indexOfKey(msg.getId()) < 0) {
+                            pgLastSelectMsgId = msg.getId();
+                            addToSelectedMessages(msg, true);
+                            updateVisibleRows();
+                            updateActionModeTitle();
+                            org.pixelgram.pixel.PixelHaptics.tick(this);
+                        }
+                    }
+                }
+            }
+
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent e) {
+                int act = e.getActionMasked();
+                if (act == MotionEvent.ACTION_DOWN) {
+                    pgAnchorPointerId = e.getPointerId(0);
+                    pgAnchorX = e.getX(0);
+                    pgAnchorY = e.getY(0);
+                    pgLastSelectMsgId = 0;
+                } else if (act == MotionEvent.ACTION_POINTER_DOWN) {
+                    if (pgAnchorPointerId != -1 && actionBar.isActionModeShowed() && !isReport()) {
+                        int aIdx = e.findPointerIndex(pgAnchorPointerId);
+                        if (aIdx >= 0) {
+                            pgAnchorX = e.getX(aIdx);
+                            pgAnchorY = e.getY(aIdx);
+                            pgSelectUnderAnchor();
+                        }
+                    }
+                } else if (act == MotionEvent.ACTION_MOVE) {
+                    if (pgAnchorPointerId != -1 && e.getPointerCount() >= 2 && actionBar.isActionModeShowed() && !isReport()) {
+                        int aIdx = e.findPointerIndex(pgAnchorPointerId);
+                        if (aIdx >= 0) {
+                            pgAnchorX = e.getX(aIdx);
+                            pgAnchorY = e.getY(aIdx);
+                            pgSelectUnderAnchor();
+                        }
+                    }
+                } else if (act == MotionEvent.ACTION_POINTER_UP) {
+                    int liftedId = e.getPointerId(e.getActionIndex());
+                    if (liftedId == pgAnchorPointerId) {
+                        pgAnchorPointerId = -1;
+                        pgLastSelectMsgId = 0;
+                    }
+                } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    pgAnchorPointerId = -1;
+                    pgLastSelectMsgId = 0;
+                }
+                return super.dispatchTouchEvent(e);
+            }
+
             @Override
             public boolean onInterceptTouchEvent(MotionEvent e) {
                 textSelectionHelper.checkSelectionCancel(e);
@@ -5218,7 +5282,7 @@ public class ChatActivity extends BaseFragment implements
                 if (e != null) {
                     wasManualScroll = true;
                 }
-                if (isTopicsSidebarEnabled() && slidingView == null && processTopicsPanelSwipe(e)) {
+                if (isTopicsSidebarEnabled() && !isSavedMessagesSidebar() && slidingView == null && processTopicsPanelSwipe(e)) {
                     return;
                 }
                 if (e != null && e.getAction() == MotionEvent.ACTION_DOWN && !startedTrackingSlidingView && !maybeStartTrackingSlidingView && slidingView == null && !inPreviewMode) {

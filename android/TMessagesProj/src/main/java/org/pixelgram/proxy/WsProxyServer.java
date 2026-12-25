@@ -85,6 +85,7 @@ public final class WsProxyServer {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final AtomicLong SESSION_COUNTER = new AtomicLong(0);
     private static final Set<Session> ACTIVE_SESSIONS = new CopyOnWriteArraySet<>();
+    private static volatile int lastWorkingMirror = 0;
 
     private static volatile ServerSocket serverSocket;
     private static volatile Thread acceptThread;
@@ -269,11 +270,11 @@ public final class WsProxyServer {
                 : "Активен (резерв) · 127.0.0.1:" + activePort;
 
         executor = new ThreadPoolExecutor(
-                2,
-                32,
+                4,
+                64,
                 60L,
                 TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(32),
+                new LinkedBlockingQueue<>(64),
                 r -> {
                     Thread t = new Thread(r, "pixelgram-ws-proxy");
                     t.setDaemon(true);
@@ -626,7 +627,9 @@ public final class WsProxyServer {
         private volatile boolean wsConnected = false;
         private volatile boolean receivedServerData = false;
         private volatile boolean closed = false;
-        private final AtomicInteger mirrorIndex = new AtomicInteger(0);
+        private final AtomicInteger mirrorAttempts = new AtomicInteger(0);
+        private final int startMirror = lastWorkingMirror;
+        private int currentMirrorIdx = lastWorkingMirror;
         private static final int MAX_UNACKED_BYTES = 512 * 1024;
         private final List<byte[]> unackedPlainFrames = new ArrayList<>();
         private int unackedBytes = 0;
@@ -768,9 +771,12 @@ public final class WsProxyServer {
                 close();
                 return;
             }
-            int idx = mirrorIndex.get();
+            int totalMirrors = Math.max(1, CF_DOMAINS.length);
+            int idx = (startMirror + mirrorAttempts.get()) % totalMirrors;
+            currentMirrorIdx = idx;
             String url = getWsUrl(targetDc, idx);
-            int timeoutMs = Math.max(2000, Math.min(12000, PixelGramConfig.wsProxyConnectTimeoutMs));
+            int baseTimeout = Math.max(2000, Math.min(6000, PixelGramConfig.wsProxyConnectTimeoutMs));
+            int timeoutMs = mirrorAttempts.get() == 0 ? Math.min(3500, baseTimeout) : baseTimeout;
             try {
                 WebSocket ws = new WebSocketFactory()
                         .setConnectionTimeout(timeoutMs)
@@ -804,6 +810,7 @@ public final class WsProxyServer {
                             if (!receivedServerData) {
                                 synchronized (unackedPlainFrames) {
                                     receivedServerData = true;
+                                    lastWorkingMirror = currentMirrorIdx;
                                     unackedPlainFrames.clear();
                                     unackedBytes = 0;
                                 }
@@ -848,10 +855,10 @@ public final class WsProxyServer {
                 close();
                 return;
             }
-            if (!receivedServerData && mirrorIndex.get() < Math.min(4, CF_DOMAINS.length)) {
-                mirrorIndex.incrementAndGet();
+            int maxAttempts = Math.min(8, CF_DOMAINS.length);
+            if (!receivedServerData && mirrorAttempts.incrementAndGet() < maxAttempts) {
                 try {
-                    Thread.sleep(150);
+                    Thread.sleep(50);
                 } catch (InterruptedException ignored) {
                 }
                 if (closed) return;

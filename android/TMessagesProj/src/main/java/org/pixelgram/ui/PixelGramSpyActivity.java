@@ -946,7 +946,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 } else if (position == saveReadTimeRow) {
                     tc.setTextAndCheck(ru ? "Сохранять дату чтения" : "Save message read date", PixelGramConfig.saveReadHistoryTime, true);
                 } else if (position == saveOnlineTimeRow) {
-                    tc.setTextAndCheck(ru ? "История статусов контактов" : "Contact status history", PixelGramConfig.saveLastSeenHistory, true);
+                    tc.setTextAndCheck(ru ? "Сохранять последний онлайн" : "Save last seen", PixelGramConfig.saveLastSeenHistory, true);
                 }
             } else if (type == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;

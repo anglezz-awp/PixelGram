@@ -50,11 +50,12 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GhostStore extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "pixelgram_ghost.db";
-    private static final int DB_VERSION = 5;
+    private static final int DB_VERSION = 6;
 
     private static volatile GhostStore instance;
     private static final Set<String> DELETED_KEYS = ConcurrentHashMap.newKeySet();
     private static final ConcurrentHashMap<String, Integer> REVISION_COUNTS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> LAST_SEEN_APPROX = new ConcurrentHashMap<>();
     private static volatile boolean cacheWarmed = false;
 
     public static final class ActivityLogEntry {
@@ -176,6 +177,11 @@ public final class GhostStore extends SQLiteOpenHelper {
                         REVISION_COUNTS.put(makeKey(c.getInt(0), c.getLong(1), c.getInt(2)), c.getInt(3));
                     }
                 }
+                try (Cursor c = db.rawQuery("SELECT account, user_id, seen_sec FROM last_seen_approx", null)) {
+                    while (c.moveToNext()) {
+                        LAST_SEEN_APPROX.put(c.getInt(0) + ":" + c.getLong(1), c.getLong(2));
+                    }
+                }
                 cacheWarmed = true;
                 if (!autoCleanRanOnce) {
                     autoCleanRanOnce = true;
@@ -208,6 +214,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         createV3Tables(db);
         createV4Tables(db);
         ensureV5Columns(db);
+        createV6Tables(db);
     }
 
     @Override
@@ -224,6 +231,17 @@ public final class GhostStore extends SQLiteOpenHelper {
         if (oldVersion < 5) {
             ensureV5Columns(db);
         }
+        if (oldVersion < 6) {
+            createV6Tables(db);
+        }
+    }
+
+    private void createV6Tables(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS last_seen_approx (" +
+                "account INTEGER NOT NULL, " +
+                "user_id INTEGER NOT NULL, " +
+                "seen_sec INTEGER NOT NULL, " +
+                "PRIMARY KEY(account, user_id))");
     }
 
     private void ensureV5Columns(SQLiteDatabase db) {
@@ -1189,6 +1207,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         LAST_LOGGED_EVENT.clear();
         USER_WAS_ONLINE.clear();
         LAST_OFFLINE_EXPIRES.clear();
+        LAST_SEEN_APPROX.clear();
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 SQLiteDatabase db = getInstance().getWritableDatabase();
@@ -1198,6 +1217,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 db.delete("secret_media", null, null);
                 db.delete("activity_log", null, null);
                 db.delete("read_outbox_marks", null, null);
+                db.delete("last_seen_approx", null, null);
                 File dir = getSecretMediaDir();
                 File[] files = dir.listFiles();
                 if (files != null) {
@@ -1350,6 +1370,39 @@ public final class GhostStore extends SQLiteOpenHelper {
         return new UserActivitySummary(lastOnline, lastOffline, recent);
     }
 
+    public static long getApproxLastSeen(int account, long userId) {
+        if (userId <= 0) return 0L;
+        Long v = LAST_SEEN_APPROX.get(account + ":" + userId);
+        return v != null ? v : 0L;
+    }
+
+    public static void recordApproxLastSeen(int account, long userId, long seenSec) {
+        if (!PixelGramConfig.saveLastSeenHistory || userId <= 0 || seenSec <= 0) {
+            return;
+        }
+        String key = account + ":" + userId;
+        Long prev = LAST_SEEN_APPROX.get(key);
+        if (prev != null && seenSec <= prev) {
+            return;
+        }
+        if (prev != null && seenSec - prev < 30L) {
+            LAST_SEEN_APPROX.put(key, seenSec);
+            return;
+        }
+        LAST_SEEN_APPROX.put(key, seenSec);
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                SQLiteDatabase db = getInstance().getWritableDatabase();
+                ContentValues cv = new ContentValues(3);
+                cv.put("account", account);
+                cv.put("user_id", userId);
+                cv.put("seen_sec", seenSec);
+                db.insertWithOnConflict("last_seen_approx", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
     public static void recordUserStatusAsync(int account, long userId, TLRPC.UserStatus status) {
         if (!PixelGramConfig.saveLastSeenHistory || userId <= 0 || status == null) {
             return;
@@ -1361,6 +1414,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         if (status instanceof TLRPC.TL_userStatusOnline) {
             type = "online";
             evSec = System.currentTimeMillis() / 1000L;
+            recordApproxLastSeen(account, userId, evSec);
             Boolean prevOnline = USER_WAS_ONLINE.put(userKey, Boolean.TRUE);
             String dedupKey = account + ":online:" + userId;
             long nowMs = System.currentTimeMillis();
@@ -1377,6 +1431,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         } else if (status instanceof TLRPC.TL_userStatusOffline) {
             type = "offline";
             evSec = status.expires > 0 ? status.expires : (System.currentTimeMillis() / 1000L);
+            recordApproxLastSeen(account, userId, evSec);
             USER_WAS_ONLINE.put(userKey, Boolean.FALSE);
             if (status.expires > 0) {
                 Long prevExp = LAST_OFFLINE_EXPIRES.put(userKey, (long) status.expires);
@@ -1405,6 +1460,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             }
             type = "offline";
             evSec = System.currentTimeMillis() / 1000L;
+            recordApproxLastSeen(account, userId, evSec);
             hiddenExit = true;
             String dedupKey = account + ":offline:" + userId;
             LAST_LOGGED_EVENT.put(dedupKey, System.currentTimeMillis());

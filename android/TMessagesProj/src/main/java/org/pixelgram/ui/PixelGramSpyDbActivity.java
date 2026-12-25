@@ -661,17 +661,23 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             toggleItemSelection(item);
             return;
         }
-        if (!longPress && onlyChatId == null && item.dialogId != 0) {
+        if (longPress) {
+            PixelHaptics.tick(row);
+            selectionMode = true;
+            toggleItemSelection(item);
+            return;
+        }
+        if (onlyChatId == null && item.dialogId != 0) {
             presentFragment(new PixelGramSpyDbActivity(item.dialogId, item.peerName));
             return;
         }
-        boolean media = !TextUtils.isEmpty(item.savedPath) && new java.io.File(item.savedPath).isFile();
-        if (!longPress && media) {
-            openSpyMediaViewer(item, item.savedPath);
-            return;
-        }
-        boolean ru = PixelGramUiHelper.isRu();
         View bubble = row.getTag() instanceof View ? (View) row.getTag() : row;
+        showMessageOptions(bubble, item);
+    }
+
+    private void showMessageOptions(View bubble, GhostStore.SpyDbItem item) {
+        boolean media = !TextUtils.isEmpty(item.savedPath) && new java.io.File(item.savedPath).isFile();
+        boolean ru = PixelGramUiHelper.isRu();
         ItemOptions options = ItemOptions.makeOptions(this, bubble);
         boolean hasSource = item.dialogId != 0 && item.msgId > 0;
         options.addIf(hasSource, R.drawable.menu_reply, ru ? "Ответить" : "Reply", () -> openSource(item, true));
@@ -1200,7 +1206,51 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 if (!hasThumb) {
                     mediaThumb.setImageDrawable(null);
                     mediaThumb.setVisibility(View.GONE);
+                    mediaThumb.setOnClickListener(null);
+                    mediaThumb.setOnLongClickListener(null);
+                } else {
+                    final GhostStore.SpyDbItem itemRef = e;
+                    mediaThumb.setOnClickListener(v -> {
+                        if (selectionMode) {
+                            toggleItemSelection(itemRef);
+                        } else {
+                            openSpyMediaViewer(itemRef, itemRef.savedPath);
+                        }
+                    });
+                    mediaThumb.setOnLongClickListener(v -> {
+                        PixelHaptics.tick(v);
+                        if (!selectionMode) selectionMode = true;
+                        toggleItemSelection(itemRef);
+                        return true;
+                    });
                 }
+                final GhostStore.SpyDbItem rowItemRef = e;
+                row.setOnClickListener(v -> {
+                    if (selectionMode) {
+                        toggleItemSelection(rowItemRef);
+                    } else {
+                        showMessageOptions(bubbleWrap, rowItemRef);
+                    }
+                });
+                row.setOnLongClickListener(v -> {
+                    PixelHaptics.tick(v);
+                    if (!selectionMode) selectionMode = true;
+                    toggleItemSelection(rowItemRef);
+                    return true;
+                });
+                bubbleWrap.setOnClickListener(v -> {
+                    if (selectionMode) {
+                        toggleItemSelection(rowItemRef);
+                    } else {
+                        showMessageOptions(bubbleWrap, rowItemRef);
+                    }
+                });
+                bubbleWrap.setOnLongClickListener(v -> {
+                    PixelHaptics.tick(v);
+                    if (!selectionMode) selectionMode = true;
+                    toggleItemSelection(rowItemRef);
+                    return true;
+                });
                 if (hasThumb && ("[Фото]".equals(e.text) || TextUtils.isEmpty(e.text))) {
                     body.setVisibility(View.GONE);
                 } else {

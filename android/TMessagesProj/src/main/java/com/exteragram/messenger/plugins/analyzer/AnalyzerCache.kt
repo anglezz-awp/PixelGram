@@ -76,9 +76,10 @@ class AnalyzerCache(private val root: File) {
     }
 
     private val hex64 = Regex("^[0-9a-f]{64}$")
+    private val safeBuildId = Regex("^[0-9a-zA-Z._-]{8,64}$")
 
     private fun file(buildId: String, sha256: String, name: String): File {
-        require(hex64.matches(buildId) && hex64.matches(sha256)) { "Invalid cache key" }
+        require(safeBuildId.matches(buildId) && hex64.matches(sha256)) { "Invalid cache key" }
         return File(File(root, buildId), sha256 + "." + name.toByteArray().sha256Hex().take(NAME_KEY_LENGTH) + EXT)
     }
 
