@@ -59,6 +59,29 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private float lastTouchRawX = -1f;
     private float lastTouchRawY = -1f;
     private long lastLongPressMs = 0L;
+    private boolean dragSelectActive = false;
+    private int dragLastPos = -1;
+    private float dragPointerY = 0f;
+    private float dragPointerX = 0f;
+    private int dragAutoScrollDir = 0; // -1 up, +1 down, 0 none
+    private final Runnable dragAutoScrollRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!dragSelectActive || dragAutoScrollDir == 0 || listView == null) {
+                return;
+            }
+            int dy = dragAutoScrollDir * AndroidUtilities.dp(10);
+            listView.scrollBy(0, dy);
+            View under = listView.findChildViewUnder(dragPointerX, dragPointerY);
+            if (under != null) {
+                int pos = listView.getChildAdapterPosition(under);
+                if (pos >= 0 && pos < items.size()) {
+                    selectDragRange(pos);
+                }
+            }
+            AndroidUtilities.runOnUIThread(this, 16);
+        }
+    };
     private org.telegram.ui.ActionBar.ActionBarMenuItem saveSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem deleteSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem forwardSelectedMenuItem;
@@ -118,6 +141,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     @Override
     public void onPause() {
         super.onPause();
+        stopDragSelect();
         Activity act = getParentActivity();
         if (act != null && act.getWindow() != null && !prevSecureFlag) {
             act.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
@@ -409,11 +433,29 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         listView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
             @Override
             public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
-                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                int act = e.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_DOWN) {
                     lastTouchRawX = e.getRawX();
                     lastTouchRawY = e.getRawY();
+                    dragPointerX = e.getX();
+                    dragPointerY = e.getY();
+                } else if (dragSelectActive && act == android.view.MotionEvent.ACTION_MOVE) {
+                    handleDragSelectMove(e);
+                    return true;
+                } else if (dragSelectActive && (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL)) {
+                    stopDragSelect();
                 }
                 return false;
+            }
+
+            @Override
+            public void onTouchEvent(@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
+                int act = e.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_MOVE) {
+                    handleDragSelectMove(e);
+                } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                    stopDragSelect();
+                }
             }
         });
         listView.setOnItemClickListener((view, position) -> handleMessagePress(view, position, false));
@@ -667,7 +709,60 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 .show();
     }
 
-    private void selectItemOnLongPress(View anchor, GhostStore.SpyDbItem it) {
+    private void stopDragSelect() {
+        dragSelectActive = false;
+        dragAutoScrollDir = 0;
+        dragLastPos = -1;
+        AndroidUtilities.cancelRunOnUIThread(dragAutoScrollRunnable);
+    }
+
+    private void handleDragSelectMove(android.view.MotionEvent e) {
+        if (!dragSelectActive || listView == null) return;
+        dragPointerX = e.getX();
+        dragPointerY = e.getY();
+        View under = listView.findChildViewUnder(dragPointerX, dragPointerY);
+        if (under != null) {
+            int pos = listView.getChildAdapterPosition(under);
+            if (pos >= 0 && pos < items.size()) {
+                selectDragRange(pos);
+            }
+        }
+        int edge = AndroidUtilities.dp(68);
+        int h = listView.getHeight();
+        int newDir = 0;
+        if (dragPointerY < edge) newDir = -1;
+        else if (h > 0 && dragPointerY > h - edge) newDir = 1;
+        if (newDir != dragAutoScrollDir) {
+            dragAutoScrollDir = newDir;
+            AndroidUtilities.cancelRunOnUIThread(dragAutoScrollRunnable);
+            if (newDir != 0) {
+                AndroidUtilities.runOnUIThread(dragAutoScrollRunnable, 16);
+            }
+        }
+    }
+
+    private void selectDragRange(int curPos) {
+        if (curPos < 0 || curPos >= items.size()) return;
+        if (dragLastPos < 0) dragLastPos = curPos;
+        int from = Math.min(dragLastPos, curPos);
+        int to = Math.max(dragLastPos, curPos);
+        boolean changed = false;
+        for (int i = from; i <= to; i++) {
+            String k = itemKey(items.get(i));
+            if (selectedKeys.add(k)) {
+                changed = true;
+            }
+        }
+        dragLastPos = curPos;
+        if (changed) {
+            selectionMode = true;
+            PixelHaptics.tick(listView);
+            updateSubtitle();
+            if (adapter != null) adapter.notifyDataSetChanged();
+        }
+    }
+
+    private void selectItemOnLongPress(View anchor, int position, GhostStore.SpyDbItem it) {
         if (it == null) return;
         long now = android.os.SystemClock.uptimeMillis();
         if (now - lastLongPressMs < 250L) {
@@ -677,16 +772,58 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         String k = itemKey(it);
         selectionMode = true;
         selectedKeys.add(k);
+        dragSelectActive = true;
+        dragLastPos = position;
+        dragAutoScrollDir = 0;
+        if (listView != null && listView.getParent() != null) {
+            listView.getParent().requestDisallowInterceptTouchEvent(true);
+        }
         PixelHaptics.tick(anchor != null ? anchor : listView);
         updateSubtitle();
         if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
+    private String findClickedUrl(TextView tv, float rawX, float rawY) {
+        if (tv == null || tv.getVisibility() != View.VISIBLE || rawX < 0f || rawY < 0f) return null;
+        CharSequence cs = tv.getText();
+        if (!(cs instanceof android.text.Spanned)) return null;
+        android.text.Layout layout = tv.getLayout();
+        if (layout == null) return null;
+        int[] loc = new int[2];
+        tv.getLocationOnScreen(loc);
+        float localX = rawX - loc[0] - tv.getTotalPaddingLeft() + tv.getScrollX();
+        float localY = rawY - loc[1] - tv.getTotalPaddingTop() + tv.getScrollY();
+        if (localX < 0 || localY < 0 || localY > layout.getHeight()) return null;
+        int line = layout.getLineForVertical((int) localY);
+        int off = layout.getOffsetForHorizontal(line, localX);
+        android.text.style.URLSpan[] spans = ((android.text.Spanned) cs).getSpans(off, off, android.text.style.URLSpan.class);
+        if (spans != null && spans.length > 0 && !TextUtils.isEmpty(spans[0].getURL())) {
+            return spans[0].getURL();
+        }
+        return null;
+    }
+
+    private CharSequence linkifyMessageText(String rawText, int linkColor) {
+        if (TextUtils.isEmpty(rawText)) return "";
+        android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(rawText);
+        try {
+            android.text.util.Linkify.addLinks(sb, android.text.util.Linkify.WEB_URLS);
+            android.text.style.URLSpan[] spans = sb.getSpans(0, sb.length(), android.text.style.URLSpan.class);
+            for (android.text.style.URLSpan sp : spans) {
+                int s = sb.getSpanStart(sp);
+                int e = sb.getSpanEnd(sp);
+                sb.setSpan(new android.text.style.ForegroundColorSpan(linkColor), s, e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        } catch (Throwable ignored) {
+        }
+        return sb;
     }
 
     private void handleMessagePress(View row, int position, boolean longPress) {
         if (position < 0 || position >= items.size()) return;
         GhostStore.SpyDbItem item = items.get(position);
         if (longPress) {
-            selectItemOnLongPress(row, item);
+            selectItemOnLongPress(row, position, item);
             return;
         }
         if (selectionMode) {
@@ -698,13 +835,23 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             return;
         }
         View bubble = row.getTag() instanceof View ? (View) row.getTag() : row;
-        if (onlyChatId != null && bubble instanceof LinearLayout && !TextUtils.isEmpty(item.savedPath)) {
-            View maybeThumb = ((LinearLayout) bubble).getChildAt(0);
-            if (maybeThumb instanceof ImageView && maybeThumb.getVisibility() == View.VISIBLE && lastTouchRawX >= 0f && lastTouchRawY >= 0f) {
-                android.graphics.Rect rect = new android.graphics.Rect();
-                if (maybeThumb.getGlobalVisibleRect(rect)
-                        && rect.contains(Math.round(lastTouchRawX), Math.round(lastTouchRawY))) {
-                    openSpyMediaViewer(item, item.savedPath);
+        if (onlyChatId != null && bubble instanceof LinearLayout) {
+            LinearLayout bl = (LinearLayout) bubble;
+            if (!TextUtils.isEmpty(item.savedPath)) {
+                View maybeThumb = bl.getChildAt(0);
+                if (maybeThumb instanceof ImageView && maybeThumb.getVisibility() == View.VISIBLE && lastTouchRawX >= 0f && lastTouchRawY >= 0f) {
+                    android.graphics.Rect rect = new android.graphics.Rect();
+                    if (maybeThumb.getGlobalVisibleRect(rect)
+                            && rect.contains(Math.round(lastTouchRawX), Math.round(lastTouchRawY))) {
+                        openSpyMediaViewer(item, item.savedPath);
+                        return;
+                    }
+                }
+            }
+            if (bl.getChildCount() > 1 && bl.getChildAt(1) instanceof TextView) {
+                String clickedUrl = findClickedUrl((TextView) bl.getChildAt(1), lastTouchRawX, lastTouchRawY);
+                if (!TextUtils.isEmpty(clickedUrl) && getParentActivity() != null) {
+                    org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), clickedUrl);
                     return;
                 }
             }
@@ -1256,36 +1403,43 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 row.setOnLongClickListener(null);
                 row.setClickable(false);
                 row.setLongClickable(false);
-                if (hasThumb && ("[Фото]".equals(e.text) || TextUtils.isEmpty(e.text))) {
+                boolean hasLink = !TextUtils.isEmpty(e.text) && android.util.Patterns.WEB_URL.matcher(e.text).find();
+                if (hasThumb && !hasLink && ("[Фото]".equals(e.text) || TextUtils.isEmpty(e.text))) {
                     body.setVisibility(View.GONE);
                 } else {
                     body.setVisibility(View.VISIBLE);
-                    body.setText(e.text);
+                    int linkClr = org.telegram.ui.ActionBar.Theme.getColor(e.isOut
+                            ? org.telegram.ui.ActionBar.Theme.key_chat_messageLinkOut
+                            : org.telegram.ui.ActionBar.Theme.key_chat_messageLinkIn);
+                    if (linkClr == 0) linkClr = r.primary;
+                    body.setText(linkifyMessageText(e.text, linkClr));
                     int textClr = org.telegram.ui.ActionBar.Theme.getColor(e.isOut
                             ? org.telegram.ui.ActionBar.Theme.key_chat_messageTextOut
                             : org.telegram.ui.ActionBar.Theme.key_chat_messageTextIn);
                     body.setTextColor(textClr != 0 ? textClr : r.onSurface);
                 }
                 String timeStr = e.timestampSec > 0 ? timeOnlyFmt.format(new Date(e.timestampSec * 1000L)) : "";
+                String markToken;
                 String tag;
                 int tagColor;
                 if ("edited".equals(e.kind)) {
-                    tag = ru ? "✏️ изм. " : "✏️ edit ";
+                    markToken = ru ? "изм." : "edit";
+                    tag = "✏️ " + markToken + " ";
                     tagColor = r.tertiary;
                 } else if ("ttl".equals(e.kind)) {
+                    markToken = "⏱";
                     tag = "⏱ ";
                     tagColor = r.secondary;
                 } else {
-                    tag = org.pixelgram.PixelGramConfig.antiDeleteMark == 3
-                            ? (org.pixelgram.PixelGramConfig.antiDeleteCustomMark + " ")
-                            : "🗑 ";
+                    markToken = org.pixelgram.PixelGramConfig.antiDeleteMark == 3
+                            ? (TextUtils.isEmpty(org.pixelgram.PixelGramConfig.antiDeleteCustomMark) ? "🗑" : org.pixelgram.PixelGramConfig.antiDeleteCustomMark.trim())
+                            : (org.pixelgram.PixelGramConfig.antiDeleteMark == 0 ? (ru ? "удалено" : "deleted") : "🗑");
+                    tag = markToken + " ";
                     tagColor = org.pixelgram.PixelGramConfig.antiDeleteMarkColor != 0
                             ? org.pixelgram.PixelGramConfig.antiDeleteMarkColor
                             : r.primary;
                 }
-                android.text.SpannableStringBuilder sb = new android.text.SpannableStringBuilder(tag + timeStr);
-                sb.setSpan(new android.text.style.ForegroundColorSpan(tagColor), 0, tag.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                meta.setText(sb);
+                meta.setText(org.pixelgram.ghost.GhostHelper.tintMarkInText(tag + timeStr, markToken, tagColor));
                 meta.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(e.isOut
                         ? org.telegram.ui.ActionBar.Theme.key_chat_outTimeText
                         : org.telegram.ui.ActionBar.Theme.key_chat_inTimeText));
@@ -1325,7 +1479,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             badge.setTextColor(badgeColor);
             time.setText(e.timestampSec > 0 ? fmt.format(new Date(e.timestampSec * 1000L)) : "");
             time.setTextColor(r.onSurfaceVariant);
-            body.setText(e.text);
+            body.setText(linkifyMessageText(e.text, r.primary));
             body.setTextColor(r.onSurface);
         }
     }

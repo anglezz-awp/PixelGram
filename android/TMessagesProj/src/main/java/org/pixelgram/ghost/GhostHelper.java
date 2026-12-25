@@ -337,13 +337,91 @@ public final class GhostHelper {
             default:
                 return timeCs;
         }
-        String s = timeCs.toString();
+        return tintMarkInText(timeCs, mark, PixelGramConfig.antiDeleteMarkColor);
+    }
+
+    public static CharSequence tintMarkInText(CharSequence text, String mark, int color) {
+        if (text == null || TextUtils.isEmpty(mark) || color == 0) {
+            return text;
+        }
+        String s = text.toString();
         int idx = s.indexOf(mark);
-        if (idx < 0) return timeCs;
-        android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder(timeCs);
-        ssb.setSpan(new android.text.style.ForegroundColorSpan(PixelGramConfig.antiDeleteMarkColor),
+        if (idx < 0) return text;
+        android.text.SpannableStringBuilder ssb = new android.text.SpannableStringBuilder(text);
+        if (containsEmojiOrPictograph(mark)) {
+            android.graphics.drawable.Drawable tinted = buildTintedMarkDrawable(mark, color);
+            if (tinted != null) {
+                int sz = org.telegram.messenger.AndroidUtilities.dp(12.5f);
+                tinted.setBounds(0, 0, sz, sz);
+                ssb.setSpan(new CenteredImageSpan(tinted), idx, idx + mark.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                return ssb;
+            }
+        }
+        ssb.setSpan(new android.text.style.ForegroundColorSpan(color),
                 idx, idx + mark.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return ssb;
+    }
+
+    private static boolean containsEmojiOrPictograph(String s) {
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            if (cp >= 0x2600 && cp <= 0x27BF) return true;
+            if (cp >= 0x1F000 && cp <= 0x1FAFF) return true;
+            if (cp == 0xFE0F || cp == 0x200D) return true;
+            i += Character.charCount(cp);
+        }
+        return false;
+    }
+
+    private static android.graphics.drawable.Drawable buildTintedMarkDrawable(String mark, int color) {
+        android.content.Context ctx = org.telegram.messenger.ApplicationLoader.applicationContext;
+        if (ctx == null) return null;
+        try {
+            int sizePx = org.telegram.messenger.AndroidUtilities.dp(13f);
+            if ("🗑".equals(mark) || "🗑️".equals(mark)) {
+                android.graphics.drawable.Drawable d = androidx.core.content.ContextCompat.getDrawable(ctx, org.telegram.messenger.R.drawable.msg_delete);
+                if (d != null) {
+                    d = d.mutate();
+                    d.setColorFilter(new android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN));
+                    return d;
+                }
+            }
+            // Render custom emoji/sticker glyph to a small bitmap and tint its alpha mask solidly
+            int bmpSize = Math.max(24, sizePx * 2);
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(bmpSize, bmpSize, android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+            android.text.TextPaint tp = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            tp.setTextAlign(android.graphics.Paint.Align.CENTER);
+            tp.setTextSize(bmpSize * 0.78f);
+            tp.setColor(0xFFFFFFFF);
+            android.graphics.Paint.FontMetrics fm = tp.getFontMetrics();
+            float baseline = (bmpSize - (fm.bottom - fm.top)) / 2f - fm.top;
+            c.drawText(mark, bmpSize / 2f, baseline, tp);
+            android.graphics.drawable.BitmapDrawable bd = new android.graphics.drawable.BitmapDrawable(ctx.getResources(), bmp);
+            bd.setColorFilter(new android.graphics.PorterDuffColorFilter(color, android.graphics.PorterDuff.Mode.SRC_IN));
+            return bd;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static final class CenteredImageSpan extends android.text.style.ImageSpan {
+        CenteredImageSpan(android.graphics.drawable.Drawable d) {
+            super(d, ALIGN_BOTTOM);
+        }
+
+        @Override
+        public void draw(android.graphics.Canvas canvas, CharSequence text, int start, int end,
+                         float x, int top, int y, int bottom, android.graphics.Paint paint) {
+            android.graphics.drawable.Drawable b = getDrawable();
+            canvas.save();
+            android.graphics.Paint.FontMetricsInt fm = paint.getFontMetricsInt();
+            int centerY = y + (fm.descent + fm.ascent) / 2;
+            int transY = centerY - b.getBounds().height() / 2;
+            canvas.translate(x, transY);
+            b.draw(canvas);
+            canvas.restore();
+        }
     }
 
     private static boolean isRu() {

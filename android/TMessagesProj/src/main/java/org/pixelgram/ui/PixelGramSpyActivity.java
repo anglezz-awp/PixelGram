@@ -102,7 +102,6 @@ public class PixelGramSpyActivity extends BaseFragment {
     private int dbAutoCleanRow;
     private int dbExportRow;
     private int dbImportRow;
-    private int dbImportClipboardRow;
     private int dbClearRow;
     private int dbInfoRow;
 
@@ -169,7 +168,6 @@ public class PixelGramSpyActivity extends BaseFragment {
         dbAutoCleanRow = rowCount++;
         dbExportRow = rowCount++;
         dbImportRow = rowCount++;
-        dbImportClipboardRow = rowCount++;
         dbClearRow = rowCount++;
         dbInfoRow = rowCount++;
     }
@@ -258,9 +256,9 @@ public class PixelGramSpyActivity extends BaseFragment {
         } else if (position == dbAutoCleanRow) {
             title = ru ? "Автоочистка базы" : "Database auto-clean";
             desc = ru ? "Автоматически удаляет старые записи выбранных категорий по истечении заданного количества дней." : "Automatically deletes old spy database records after the chosen number of days.";
-        } else if (position == dbStatsRow || position == dbSnapshotsRow || position == dbExportRow || position == dbImportRow || position == dbImportClipboardRow || position == dbClearRow) {
+        } else if (position == dbStatsRow || position == dbSnapshotsRow || position == dbExportRow || position == dbImportRow || position == dbClearRow) {
             title = ru ? "База Шпиона" : "Spy Database";
-            desc = ru ? "Просмотр всех удалёнок и редакций, экспорт базы в JSON-файл, импорт из файла или буфера обмена и очистка." : "Browse deleted/edited DB, export/import JSON, or clear records.";
+            desc = ru ? "Просмотр всех удалёнок и редакций, экспорт и импорт базы через JSON-файл и очистка." : "Browse deleted/edited DB, export/import JSON file, or clear records.";
         }
         if (title == null) return;
         PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
@@ -498,12 +496,6 @@ public class PixelGramSpyActivity extends BaseFragment {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
             startActivityForResult(intent, REQ_IMPORT_SPY_DB);
-        } else if (position == dbImportClipboardRow) {
-            PixelGramUiHelper.showInputDialog(getParentActivity(),
-                    ru ? "Импорт базы из JSON" : "Import Spy DB JSON",
-                    "{ \"format\": \"pixelgram-spy-backup\", ... }", "",
-                    InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-                    this::importJsonString);
         } else if (position == dbClearRow) {
             PixelHaptics.warning();
             new AlertDialog.Builder(getParentActivity())
@@ -868,8 +860,7 @@ public class PixelGramSpyActivity extends BaseFragment {
             }
             if (position == antiDeleteMarkRow || position == antiDeleteMarkColorRow || position == spyExclusionsRow || position == openSecretArchiveRow || position == openActivityLogsRow
                     || position == dbStatsRow || position == dbSnapshotsRow || position == dbAutoCleanRow
-                    || position == dbExportRow || position == dbImportRow
-                    || position == dbImportClipboardRow || position == dbClearRow) {
+                    || position == dbExportRow || position == dbImportRow || position == dbClearRow) {
                 return TYPE_SETTINGS;
             }
             return TYPE_CHECK;
@@ -994,8 +985,6 @@ public class PixelGramSpyActivity extends BaseFragment {
                     sc.setTextAndValue(ru ? "Экспорт базы (.json)" : "Export DB (.json)", "JSON", true);
                 } else if (position == dbImportRow) {
                     sc.setText(ru ? "Импорт базы из файла" : "Import DB from file", true);
-                } else if (position == dbImportClipboardRow) {
-                    sc.setText(ru ? "Импорт базы из текста" : "Import DB from JSON", true);
                 } else if (position == dbClearRow) {
                     sc.setText(ru ? "Очистить базу Шпиона" : "Clear Spy Database", false);
                 }

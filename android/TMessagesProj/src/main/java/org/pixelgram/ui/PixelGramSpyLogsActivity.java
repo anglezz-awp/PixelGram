@@ -116,11 +116,33 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
             if (pos >= 0 && pos < entries.size()) {
                 PixelGramUiHelper.tapFeedback(v);
                 GhostStore.ActivityLogEntry e = entries.get(pos);
+                if (e.peerId != 0) {
+                    android.os.Bundle args = new android.os.Bundle();
+                    if (e.peerId > 0) {
+                        args.putLong("user_id", e.peerId);
+                    } else {
+                        args.putLong("chat_id", -e.peerId);
+                    }
+                    presentFragment(new org.telegram.ui.ProfileActivity(args));
+                } else {
+                    String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
+                    AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                            ru ? "Запись скопирована" : "Entry copied").show();
+                }
+            }
+        });
+        listView.setOnItemLongClickListener((v, pos) -> {
+            if (pos >= 0 && pos < entries.size()) {
+                PixelHaptics.tick(v);
+                GhostStore.ActivityLogEntry e = entries.get(pos);
                 String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
                 AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
                         ru ? "Запись скопирована" : "Entry copied").show();
+                return true;
             }
+            return false;
         });
 
         return fragmentView;
