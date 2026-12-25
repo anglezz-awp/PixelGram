@@ -2010,6 +2010,18 @@ public class AndroidUtilities {
             }
         }
         if (isPrivate) {
+            // Allow Telegram's own recorded round video temp files inside files/cache
+            try {
+                File roundCacheDir = new File(ApplicationLoader.getFilesDirFixed(), "cache").getCanonicalFile();
+                File targetFile = new File(pathString).getCanonicalFile();
+                String targetName = targetFile.getName();
+                if (roundCacheDir.equals(targetFile.getParentFile())
+                        && targetName.startsWith("round_video_")
+                        && targetName.endsWith(".mp4")) {
+                    return false;
+                }
+            } catch (Throwable ignored) {
+            }
             return true;
         }
         if (lower.endsWith(".attheme")) {
