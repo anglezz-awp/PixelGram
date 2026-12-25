@@ -67,6 +67,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             "TonalSpot", "Expressive", "FruitSalad", "Vibrant", "Neutral",
             "Monochrome", "Rainbow", "Fidelity", "Content", "OLED"
     };
+    private static final String[] CUSTOM_PRESET_LABELS_RU = {
+            "Свой", "Pixel Material", "Yougram Снег", "OLED Минимал", "Стекло"
+    };
+    private static final String[] CUSTOM_PRESET_LABELS_EN = {
+            "Custom", "Pixel Material", "Yougram Snow", "OLED Minimal", "Liquid Glass"
+    };
 
     private RecyclerListView listView;
     private ListAdapter listAdapter;
@@ -77,6 +83,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     private int previewSpacerRow;
 
     private int m3HeaderRow;
+    private int customPresetRow;
     private int darkModeRow;
     private int designRow, settingsLayoutRow, systemColorRow;
     private int m3EnableRow;
@@ -134,6 +141,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     private int hideUnreadRow;
     private int bottomBarRow;
     private int threeDotsMenuRow;
+    private int resetPresetRow;
     private int resetThemeColorsRow;
     private int endSpacerRow;
 
@@ -164,6 +172,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         previewSpacerRow = rowCount++;
 
         m3HeaderRow = rowCount++;
+        customPresetRow = rowCount++;
         darkModeRow = rowCount++;
         designRow = rowCount++;
         settingsLayoutRow = rowCount++;
@@ -223,6 +232,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         hideUnreadRow = rowCount++;
         bottomBarRow = rowCount++;
         threeDotsMenuRow = rowCount++;
+        resetPresetRow = rowCount++;
         resetThemeColorsRow = rowCount++;
         endSpacerRow = rowCount++;
     }
@@ -266,7 +276,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         boolean ru = PixelGramUiHelper.isRu();
         String title = null;
         String desc = null;
-        if (position == darkModeRow) {
+        if (position == customPresetRow) {
+            title = ru ? "Пресет кастома" : "Custom preset";
+            desc = ru ? "Независимые профили оформления (по умолчанию «Свой»). В каждом пресете можно свободно менять любые цвета, формы, фон, снежинки и панели — при переключении все ваши правки автоматически сохраняются."
+                    : "Independent customization profiles (defaults to Custom). Every preset remembers its own colors, shapes, background, snowfall, and bar tweaks when you switch.";
+        } else if (position == darkModeRow) {
             title = ru ? "Тёмный режим" : "Dark Mode";
             desc = ru ? "Переключает светлую и тёмную тему оформления приложения (отключая системное авто-переключение)." : "Toggles light and dark theme.";
         } else if (position == settingsLayoutRow) {
@@ -774,7 +788,31 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
     private void onRowClick(View view, int position) {
         boolean ru = PixelGramUiHelper.isRu();
-        if (position == darkModeRow) {
+        if (position == customPresetRow) {
+            String[] presetLabels = ru ? CUSTOM_PRESET_LABELS_RU : CUSTOM_PRESET_LABELS_EN;
+            boolean dark = Theme.isCurrentThemeDark();
+            int[][] swatches = new int[PixelGramConfig.CUSTOM_PRESET_COUNT][];
+            for (int i = 0; i < PixelGramConfig.CUSTOM_PRESET_COUNT; i++) {
+                int s = PixelGramConfig.getCustomPresetPreviewSeed(i);
+                int v = PixelGramConfig.getCustomPresetPreviewVariant(i);
+                float c = PixelGramConfig.getCustomPresetPreviewContrast(i);
+                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateRoles(s, dark, v, c);
+                swatches[i] = new int[]{r.primary, r.primaryContainer, r.tertiary, r.surface};
+            }
+            showToneChoiceDialog(ru ? "Пресет кастома" : "Custom preset", presetLabels, PixelGramConfig.customPresetIndex, swatches, idx -> {
+                if (idx == PixelGramConfig.customPresetIndex) return;
+                PixelGramConfig.setCustomPreset(idx);
+                org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
+                updateRows();
+                Theme.refreshThemeColors(true, false);
+                if (LaunchActivity.instance != null) {
+                    LaunchActivity.instance.updateSnowOverlay();
+                    LaunchActivity.instance.rebuildAllFragments(true);
+                } else {
+                    syncThemeUi();
+                }
+            });
+        } else if (position == darkModeRow) {
             boolean targetDark = !Theme.isCurrentThemeDark();
             Theme.selectedAutoNightType = Theme.AUTO_NIGHT_TYPE_NONE;
             Theme.saveAutoNightThemeConfig();
@@ -1107,6 +1145,31 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             showBottomBarDialog();
         } else if (position == threeDotsMenuRow) {
             showThreeDotsMenuDialog();
+        } else if (position == resetPresetRow) {
+            if (getParentActivity() == null) return;
+            String[] presetLabels = ru ? CUSTOM_PRESET_LABELS_RU : CUSTOM_PRESET_LABELS_EN;
+            String activeName = presetLabels[Math.max(0, Math.min(presetLabels.length - 1, PixelGramConfig.customPresetIndex))];
+            PixelHaptics.warning();
+            new AlertDialog.Builder(getParentActivity())
+                    .setTitle(ru ? ("Сбросить пресет «" + activeName + "»?") : ("Reset preset \"" + activeName + "\"?"))
+                    .setMessage(ru ? "К исходным настройкам вернётся только выбранный пресет. Остальные пресеты сохранятся."
+                            : "Only the active preset will be restored to defaults. All other presets stay untouched.")
+                    .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
+                        PixelGramConfig.resetCurrentCustomPreset();
+                        org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
+                        updateRows();
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        Theme.refreshThemeColors(true, false);
+                        if (LaunchActivity.instance != null) {
+                            LaunchActivity.instance.updateSnowOverlay();
+                            LaunchActivity.instance.rebuildAllFragments(true);
+                        } else {
+                            syncThemeUi();
+                        }
+                    })
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                    .show();
         } else if (position == resetThemeColorsRow) {
             if (getParentActivity() == null) return;
             PixelHaptics.warning();
@@ -2344,8 +2407,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 }
             } else if (type == TYPE_SETTINGS) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
-                cell.setTextColor(Theme.getColor(position == resetThemeColorsRow ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText));
-                if (position == m3VariantRow) {
+                cell.setTextColor(Theme.getColor((position == resetThemeColorsRow || position == resetPresetRow) ? Theme.key_text_RedBold : Theme.key_windowBackgroundWhiteBlackText));
+                if (position == customPresetRow) {
+                    String[] presetLabels = ru ? CUSTOM_PRESET_LABELS_RU : CUSTOM_PRESET_LABELS_EN;
+                    String activeName = presetLabels[Math.max(0, Math.min(presetLabels.length - 1, PixelGramConfig.customPresetIndex))];
+                    cell.setTextAndValue(ru ? "Пресет кастома" : "Custom preset", activeName, div);
+                } else if (position == m3VariantRow) {
                     String v = VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))];
                     cell.setTextAndValue(ru ? "Темы" : "Themes", v, div);
                 } else if (position == m3ContrastRow) {
@@ -2403,6 +2470,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     cell.setText(ru ? "Настройки нижней панели" : "Bottom bar settings", div);
                 } else if (position == threeDotsMenuRow) {
                     cell.setText(ru ? "Меню трёх точек (чаты)" : "Chats 3-dot menu", div);
+                } else if (position == resetPresetRow) {
+                    cell.setTextColor(Theme.getColor(Theme.key_text_RedBold));
+                    cell.setText(ru ? "Сбросить текущий пресет" : "Reset current preset", div);
                 } else if (position == resetThemeColorsRow) {
                     cell.setTextColor(Theme.getColor(Theme.key_text_RedBold));
                     cell.setText(ru ? "Сбросить цвета темы" : "Reset theme colors", div);
