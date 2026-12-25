@@ -1205,7 +1205,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     private void checkUi_optionalTabsVisible(boolean animated) {
         if (tabsView != null) {
-            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown, animated);
+            tabsView.setViewVisible(tabs[INDEX_NEWS], newsTabShown && !org.pixelgram.PixelGramConfig.hideNewsTab, animated);
             tabsView.setViewVisible(tabs[INDEX_CONTACTS], !newsTabShown && !org.pixelgram.PixelGramConfig.hideContactsTab, animated);
             tabsView.setViewVisible(tabs[INDEX_SETTINGS], (!callsTabShown || org.pixelgram.PixelGramConfig.hideCallsTab) && !org.pixelgram.PixelGramConfig.hideSettingsTab, animated);
             tabsView.setViewVisible(tabs[INDEX_CALLS], callsTabShown && !org.pixelgram.PixelGramConfig.hideCallsTab, animated);

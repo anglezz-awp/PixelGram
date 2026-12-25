@@ -194,8 +194,16 @@ android {
 
         python {
             version = "3.11"
-            def pyProp = getProps("python.build")
-            buildPython(pyProp ? pyProp : "C:\\Users\\pivoz\\AppData\\Local\\Programs\\Python\\Python311\\python.exe")
+            def pyProp = getProps("python.build") ?: System.getenv("CHAQUOPY_PYTHON")
+            if (!pyProp) {
+                def localPy311 = new File(System.getenv("LOCALAPPDATA") ?: "", "Programs/Python/Python311/python.exe")
+                if (localPy311.isFile()) {
+                    pyProp = localPy311.absolutePath
+                } else {
+                    pyProp = "python3.11"
+                }
+            }
+            buildPython(pyProp)
             pip {
                 install("beautifulsoup4")
                 install("packaging")

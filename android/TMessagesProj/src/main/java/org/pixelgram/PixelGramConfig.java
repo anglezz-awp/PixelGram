@@ -133,6 +133,7 @@ public final class PixelGramConfig {
     public static boolean folderHideUnread = false;
     public static boolean hideAllChatsTab = false;
     public static boolean openArchiveOnPullDown = false;
+    public static boolean hideNewsTab = false;
     public static boolean hideContactsTab = false;
     public static boolean hideCallsTab = false;
     public static boolean hideSettingsTab = false;
@@ -597,6 +598,7 @@ public final class PixelGramConfig {
         folderHideUnread = p.getBoolean("folderHideUnread", false);
         hideAllChatsTab = p.getBoolean("hideAllChatsTab", false);
         openArchiveOnPullDown = p.getBoolean("openArchiveOnPullDown", false);
+        hideNewsTab = p.getBoolean("hideNewsTab", false);
         hideContactsTab = p.getBoolean("hideContactsTab", false);
         hideCallsTab = p.getBoolean("hideCallsTab", false);
         hideSettingsTab = p.getBoolean("hideSettingsTab", false);
@@ -729,6 +731,7 @@ public final class PixelGramConfig {
                 .putBoolean("folderHideUnread", folderHideUnread)
                 .putBoolean("hideAllChatsTab", hideAllChatsTab)
                 .putBoolean("openArchiveOnPullDown", openArchiveOnPullDown)
+                .putBoolean("hideNewsTab", hideNewsTab)
                 .putBoolean("hideContactsTab", hideContactsTab)
                 .putBoolean("hideCallsTab", hideCallsTab)
                 .putBoolean("hideSettingsTab", hideSettingsTab)
@@ -916,6 +919,7 @@ public final class PixelGramConfig {
         folderHideUnread = false;
         hideAllChatsTab = false;
         openArchiveOnPullDown = false;
+        hideNewsTab = false;
         hideContactsTab = false;
         hideCallsTab = false;
         hideSettingsTab = false;
@@ -1092,6 +1096,7 @@ public final class PixelGramConfig {
             visual.put("customColorComposerBtn", customColorComposerBtn);
             visual.put("customColorBadge", customColorBadge);
             visual.put("monochromeUiIcons", monochromeUiIcons);
+            visual.put("hideNewsTab", hideNewsTab);
             visual.put("hideContactsTab", hideContactsTab);
             visual.put("hideCallsTab", hideCallsTab);
             visual.put("hideSettingsTab", hideSettingsTab);
@@ -1307,6 +1312,7 @@ public final class PixelGramConfig {
                 customColorComposerBtn = visual.optInt("customColorComposerBtn", customColorComposerBtn);
                 customColorBadge = visual.optInt("customColorBadge", customColorBadge);
                 monochromeUiIcons = visual.optBoolean("monochromeUiIcons", monochromeUiIcons);
+                hideNewsTab = visual.optBoolean("hideNewsTab", hideNewsTab);
                 hideContactsTab = visual.optBoolean("hideContactsTab", hideContactsTab);
                 hideCallsTab = visual.optBoolean("hideCallsTab", hideCallsTab);
                 hideSettingsTab = visual.optBoolean("hideSettingsTab", hideSettingsTab);

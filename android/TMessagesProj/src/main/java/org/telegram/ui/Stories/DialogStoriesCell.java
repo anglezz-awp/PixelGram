@@ -2223,7 +2223,8 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     }
 
     private void checkUi_titleVisibility() {
-        final float progress = MathUtils.clamp(Math.min(collapsedProgress, collapsedProgress2), 0, 1);
+        final boolean hideForCenterTitle = org.pixelgram.PixelGramConfig.centerActionBarTitle && type != TYPE_ARCHIVE;
+        final float progress = hideForCenterTitle ? 0f : MathUtils.clamp(Math.min(collapsedProgress, collapsedProgress2), 0, 1);
         final float titleVisibility = animatorHasTitleText.getFloatValue();
         final float logoVisibility = 1f - titleVisibility;
         final float titleAlpha = titleVisibility * progress;

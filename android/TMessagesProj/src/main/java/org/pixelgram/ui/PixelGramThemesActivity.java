@@ -1202,9 +1202,10 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
         String[] labels = ru
-                ? new String[]{"Скрыть вкладку «Контакты»", "Скрыть вкладку «Звонки»", "Скрыть вкладку «Настройки»", "Скрыть вкладку «Профиль»"}
-                : new String[]{"Hide Contacts tab", "Hide Calls tab", "Hide Settings tab", "Hide Profile tab"};
+                ? new String[]{"Скрыть вкладку «Новости / Лента»", "Скрыть вкладку «Контакты»", "Скрыть вкладку «Звонки»", "Скрыть вкладку «Настройки»", "Скрыть вкладку «Профиль»"}
+                : new String[]{"Hide News / Feed tab", "Hide Contacts tab", "Hide Calls tab", "Hide Settings tab", "Hide Profile tab"};
         boolean[] checked = new boolean[]{
+                PixelGramConfig.hideNewsTab,
                 PixelGramConfig.hideContactsTab,
                 PixelGramConfig.hideCallsTab,
                 PixelGramConfig.hideSettingsTab,
@@ -1226,10 +1227,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 .setTitle(ru ? "Нижняя панель" : "Bottom Navigation Bar")
                 .setView(box)
                 .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
-                    PixelGramConfig.hideContactsTab = checked[0];
-                    PixelGramConfig.hideCallsTab = checked[1];
-                    PixelGramConfig.hideSettingsTab = checked[2];
-                    PixelGramConfig.hideProfileTab = checked[3];
+                    PixelGramConfig.hideNewsTab = checked[0];
+                    PixelGramConfig.hideContactsTab = checked[1];
+                    PixelGramConfig.hideCallsTab = checked[2];
+                    PixelGramConfig.hideSettingsTab = checked[3];
+                    PixelGramConfig.hideProfileTab = checked[4];
                     PixelGramConfig.save();
                     applyUiRefresh();
                 })
