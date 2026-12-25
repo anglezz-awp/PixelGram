@@ -2786,8 +2786,17 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     req.to_peer = inputPeer;
                     req.silent = !notify || MessagesController.getNotificationsSettings(currentAccount).getBoolean("silent_" + peer, false);
                     if (replyToTopMsg != null) {
-                        req.top_msg_id = replyToTopMsg.getId();
-                        req.flags |= 512;
+                        if (replyToTopMsg.isTopicMainMessage) {
+                            req.top_msg_id = replyToTopMsg.getId();
+                            req.flags |= 512;
+                        } else {
+                            req.reply_to = new TLRPC.TL_inputReplyToMessage();
+                            req.reply_to.reply_to_msg_id = replyToTopMsg.getId();
+                            if (replyToTopMsg.replyToForumTopic != null) {
+                                req.reply_to.top_msg_id = (int) replyToTopMsg.replyToForumTopic.id;
+                                req.reply_to.flags |= 1;
+                            }
+                        }
                     }
                     if (scheduleDate != 0) {
                         req.schedule_date = scheduleDate;

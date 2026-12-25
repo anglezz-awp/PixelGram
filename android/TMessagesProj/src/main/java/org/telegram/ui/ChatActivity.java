@@ -15412,8 +15412,9 @@ public class ChatActivity extends BaseFragment implements
                 chatAdapter.checkRemoveBotForumRowsStartThreadRow(true);
             }
         }
+        MessageObject replyTarget = replyingMessageObject != null ? replyingMessageObject : getThreadMessage();
         int result = serverForwardMessages.isEmpty() ? 0
-                : getSendMessagesHelper().sendMessage(serverForwardMessages, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+                : getSendMessagesHelper().sendMessage(serverForwardMessages, dialog_id, fromMyName, hideCaption, notify, scheduleDate, 0, replyTarget, -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
         if (scheduleDate == 0) {
             for (MessageObject copy : copyForwardMessages) {
                 getSendMessagesHelper().processForwardFromMyName(copy, dialog_id, payStars,
@@ -16081,7 +16082,8 @@ public class ChatActivity extends BaseFragment implements
                 final SimpleTextView replyObjectHintTextView = replyLayout.current().objHint;
 
                 String restrictionReason = MessagesController.getInstance(currentAccount).getRestrictionReason(messageObjectToReply.messageOwner.restriction_reason);
-                chatActivityEnterView.setForceShowSendButton(false, false);
+                boolean keepForwardSendBtn = messagePreviewParams != null && messagePreviewParams.forwardMessages != null && !messagePreviewParams.forwardMessages.messages.isEmpty();
+                chatActivityEnterView.setForceShowSendButton(keepForwardSendBtn, false);
                 CharSequence name = null;
                 if (messageObjectToReply.isForwarded() && messageObjectToReply.getDialogId() != dialog_id) {
                     if (messageObjectToReply.messageOwner.fwd_from.from_id != null) {

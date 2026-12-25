@@ -262,12 +262,413 @@ public final class PixelGramConfig {
         int customColorBadge;
     }
 
+    public static final int CUSTOM_PRESET_COUNT = 5;
+    public static int customPresetIndex = 0; // 0=Custom, 1=Pixel Material, 2=Yougram Snow, 3=OLED Minimal, 4=Liquid Glass
+
+    private static final class CustomPreset {
+        boolean fullMaterialDesign;
+        boolean m3Enabled;
+        boolean m3UseSystemAccent;
+        int m3SeedColor;
+        int m3Variant;
+        float m3ContrastLevel;
+        int uiTransparency;
+        boolean monochromeUiIcons;
+        boolean uiThemedIcon;
+        int avatarShape;
+        int avatarCornerRadius;
+        int bubbleRadius;
+        int uiCardRadiusDp;
+        int uiCardMarginDp;
+        int uiCardGapDp;
+        boolean yougramChatGrid;
+        boolean yougramSnowfall;
+        boolean snowEverywhere;
+        boolean chatSnowfall;
+        int chatBgMode;
+        String chatBgImagePath;
+        boolean hideBubbleTail;
+        boolean timeWithSeconds;
+        boolean showOnlineStatusInDialogs;
+        boolean dontRoundNumbers;
+        boolean centerActionBarTitle;
+        boolean hideFloatingButton;
+        boolean hideSearchBar;
+        boolean showDownloadBadge;
+        int tabViewMode;
+        boolean tabIndicatorStroke;
+        boolean hideUnreadCount;
+        boolean foldersAtBottom;
+        int folderViewMode;
+        boolean folderIndicatorStroke;
+        boolean folderHideUnread;
+        boolean hideAllChatsTab;
+        int customColorPrimary;
+        int customColorActionBarBg;
+        int customColorActionBarFg;
+        int customColorCardBg;
+        int customColorOutBubble;
+        int customColorOutBubbleText;
+        int customColorInBubble;
+        int customColorComposerBg;
+        int customColorComposerBtn;
+        int customColorBadge;
+    }
+
+    private static final CustomPreset[] customPresets = new CustomPreset[CUSTOM_PRESET_COUNT];
+    static {
+        for (int i = 0; i < CUSTOM_PRESET_COUNT; i++) {
+            customPresets[i] = createDefaultCustomPreset(i);
+        }
+    }
+
     private static final StyleProfile pixelProfile = createDefaultProfile(0);
     private static final StyleProfile yougramProfile = createDefaultProfile(1);
 
     private static volatile boolean loaded = false;
 
     private PixelGramConfig() {
+    }
+
+    private static CustomPreset createDefaultCustomPreset(int index) {
+        CustomPreset cp = new CustomPreset();
+        cp.fullMaterialDesign = false;
+        cp.m3Enabled = true;
+        cp.m3UseSystemAccent = false;
+        cp.m3SeedColor = 0xFF917BBD;
+        cp.m3Variant = 0;
+        cp.m3ContrastLevel = 0.0f;
+        cp.uiTransparency = 28;
+        cp.monochromeUiIcons = false;
+        cp.uiThemedIcon = false;
+        cp.avatarShape = 1;
+        cp.avatarCornerRadius = 50;
+        cp.bubbleRadius = 17;
+        cp.uiCardRadiusDp = org.pixelgram.ui.M3Tokens.CORNER_MEDIUM;
+        cp.uiCardMarginDp = 12;
+        cp.uiCardGapDp = 2;
+        cp.yougramChatGrid = false;
+        cp.yougramSnowfall = false;
+        cp.snowEverywhere = false;
+        cp.chatSnowfall = false;
+        cp.chatBgMode = 0;
+        cp.chatBgImagePath = "";
+        cp.hideBubbleTail = false;
+        cp.timeWithSeconds = false;
+        cp.showOnlineStatusInDialogs = false;
+        cp.dontRoundNumbers = false;
+        cp.centerActionBarTitle = false;
+        cp.hideFloatingButton = true;
+        cp.hideSearchBar = false;
+        cp.showDownloadBadge = true;
+        cp.tabViewMode = 0;
+        cp.tabIndicatorStroke = false;
+        cp.hideUnreadCount = false;
+        cp.foldersAtBottom = false;
+        cp.folderViewMode = 2;
+        cp.folderIndicatorStroke = false;
+        cp.folderHideUnread = false;
+        cp.hideAllChatsTab = false;
+
+        if (index == 1) {
+            // Pixel Material (default PixelGram icon sky blue)
+            cp.fullMaterialDesign = true;
+            cp.m3SeedColor = 0xFF8CCBF7;
+            cp.m3Variant = 0;
+            cp.uiTransparency = 0;
+            cp.avatarShape = 1;
+            cp.bubbleRadius = 20;
+            cp.uiCardRadiusDp = 20;
+            cp.chatBgMode = 0;
+            cp.centerActionBarTitle = true;
+        } else if (index == 2) {
+            // Yougram Snow
+            cp.fullMaterialDesign = false;
+            cp.m3SeedColor = 0xFF5FA8EA;
+            cp.m3Variant = 1;
+            cp.uiTransparency = 24;
+            cp.avatarShape = 3;
+            cp.bubbleRadius = 18;
+            cp.yougramChatGrid = true;
+            cp.yougramSnowfall = true;
+            cp.chatSnowfall = true;
+            cp.chatBgMode = 1;
+        } else if (index == 3) {
+            // OLED Minimal
+            cp.fullMaterialDesign = false;
+            cp.m3SeedColor = 0xFFA8C7FA;
+            cp.m3Variant = 9;
+            cp.m3ContrastLevel = 0.5f;
+            cp.uiTransparency = 10;
+            cp.monochromeUiIcons = true;
+            cp.avatarShape = 1;
+            cp.bubbleRadius = 16;
+            cp.uiCardRadiusDp = 16;
+            cp.hideBubbleTail = true;
+            cp.chatBgMode = 3;
+        } else if (index == 4) {
+            // Liquid Glass (neutral icy glass, no aquamarine)
+            cp.fullMaterialDesign = false;
+            cp.m3SeedColor = 0xFF7FA6D6;
+            cp.m3Variant = 4;
+            cp.uiTransparency = 65;
+            cp.avatarShape = 2;
+            cp.bubbleRadius = 22;
+            cp.uiCardRadiusDp = 22;
+            cp.chatBgMode = 2;
+        }
+        return cp;
+    }
+
+    public static int getCustomPresetDefaultSeed(int index) {
+        return createDefaultCustomPreset(index).m3SeedColor;
+    }
+
+    public static int getCustomPresetPreviewSeed(int index) {
+        load();
+        int idx = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, index));
+        if (idx == customPresetIndex) return m3SeedColor;
+        return customPresets[idx].m3SeedColor;
+    }
+
+    public static int getCustomPresetPreviewVariant(int index) {
+        load();
+        int idx = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, index));
+        if (idx == customPresetIndex) return m3Variant;
+        return customPresets[idx].m3Variant;
+    }
+
+    public static float getCustomPresetPreviewContrast(int index) {
+        load();
+        int idx = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, index));
+        if (idx == customPresetIndex) return m3ContrastLevel;
+        return customPresets[idx].m3ContrastLevel;
+    }
+
+    private static void captureLiveToCustomPreset(CustomPreset cp) {
+        cp.fullMaterialDesign = fullMaterialDesign;
+        cp.m3Enabled = m3Enabled;
+        cp.m3UseSystemAccent = m3UseSystemAccent;
+        cp.m3SeedColor = m3SeedColor;
+        cp.m3Variant = m3Variant;
+        cp.m3ContrastLevel = m3ContrastLevel;
+        cp.uiTransparency = uiTransparency;
+        cp.monochromeUiIcons = monochromeUiIcons;
+        cp.uiThemedIcon = uiThemedIcon;
+        cp.avatarShape = avatarShape;
+        cp.avatarCornerRadius = avatarCornerRadius;
+        cp.bubbleRadius = org.telegram.messenger.SharedConfig.bubbleRadius;
+        cp.uiCardRadiusDp = uiCardRadiusDp;
+        cp.uiCardMarginDp = uiCardMarginDp;
+        cp.uiCardGapDp = uiCardGapDp;
+        cp.yougramChatGrid = yougramChatGrid;
+        cp.yougramSnowfall = yougramSnowfall;
+        cp.snowEverywhere = snowEverywhere;
+        cp.chatSnowfall = chatSnowfall;
+        cp.chatBgMode = chatBgMode;
+        cp.chatBgImagePath = chatBgImagePath != null ? chatBgImagePath : "";
+        cp.hideBubbleTail = hideBubbleTail;
+        cp.timeWithSeconds = timeWithSeconds;
+        cp.showOnlineStatusInDialogs = showOnlineStatusInDialogs;
+        cp.dontRoundNumbers = dontRoundNumbers;
+        cp.centerActionBarTitle = centerActionBarTitle;
+        cp.hideFloatingButton = hideFloatingButton;
+        cp.hideSearchBar = hideSearchBar;
+        cp.showDownloadBadge = showDownloadBadge;
+        cp.tabViewMode = tabViewMode;
+        cp.tabIndicatorStroke = tabIndicatorStroke;
+        cp.hideUnreadCount = hideUnreadCount;
+        cp.foldersAtBottom = foldersAtBottom;
+        cp.folderViewMode = folderViewMode;
+        cp.folderIndicatorStroke = folderIndicatorStroke;
+        cp.folderHideUnread = folderHideUnread;
+        cp.hideAllChatsTab = hideAllChatsTab;
+        cp.customColorPrimary = customColorPrimary;
+        cp.customColorActionBarBg = customColorActionBarBg;
+        cp.customColorActionBarFg = customColorActionBarFg;
+        cp.customColorCardBg = customColorCardBg;
+        cp.customColorOutBubble = customColorOutBubble;
+        cp.customColorOutBubbleText = customColorOutBubbleText;
+        cp.customColorInBubble = customColorInBubble;
+        cp.customColorComposerBg = customColorComposerBg;
+        cp.customColorComposerBtn = customColorComposerBtn;
+        cp.customColorBadge = customColorBadge;
+    }
+
+    private static void applyCustomPresetToLive(CustomPreset cp) {
+        fullMaterialDesign = cp.fullMaterialDesign;
+        m3Enabled = cp.m3Enabled;
+        m3UseSystemAccent = cp.m3UseSystemAccent;
+        m3SeedColor = cp.m3SeedColor;
+        m3Variant = cp.m3Variant;
+        m3ContrastLevel = cp.m3ContrastLevel;
+        uiTransparency = cp.uiTransparency;
+        monochromeUiIcons = cp.monochromeUiIcons;
+        uiThemedIcon = cp.uiThemedIcon;
+        avatarShape = cp.avatarShape;
+        avatarCornerRadius = cp.avatarCornerRadius;
+        int br = Math.max(4, Math.min(28, cp.bubbleRadius));
+        org.telegram.messenger.SharedConfig.bubbleRadius = br;
+        if (ApplicationLoader.applicationContext != null) {
+            org.telegram.messenger.MessagesController.getGlobalMainSettings()
+                    .edit().putInt("bubbleRadius", br).apply();
+        }
+        uiCardRadiusDp = cp.uiCardRadiusDp;
+        uiCardMarginDp = cp.uiCardMarginDp;
+        uiCardGapDp = cp.uiCardGapDp;
+        yougramChatGrid = cp.yougramChatGrid;
+        yougramSnowfall = cp.yougramSnowfall;
+        snowEverywhere = cp.snowEverywhere;
+        chatSnowfall = cp.chatSnowfall;
+        chatBgMode = cp.chatBgMode;
+        chatBgImagePath = cp.chatBgImagePath != null ? cp.chatBgImagePath : "";
+        hideBubbleTail = cp.hideBubbleTail;
+        timeWithSeconds = cp.timeWithSeconds;
+        showOnlineStatusInDialogs = cp.showOnlineStatusInDialogs;
+        dontRoundNumbers = cp.dontRoundNumbers;
+        centerActionBarTitle = cp.centerActionBarTitle;
+        hideFloatingButton = cp.hideFloatingButton;
+        hideSearchBar = cp.hideSearchBar;
+        showDownloadBadge = cp.showDownloadBadge;
+        tabViewMode = cp.tabViewMode;
+        tabIndicatorStroke = cp.tabIndicatorStroke;
+        hideUnreadCount = cp.hideUnreadCount;
+        foldersAtBottom = cp.foldersAtBottom;
+        folderViewMode = cp.folderViewMode;
+        folderIndicatorStroke = cp.folderIndicatorStroke;
+        folderHideUnread = cp.folderHideUnread;
+        hideAllChatsTab = cp.hideAllChatsTab;
+        customColorPrimary = cp.customColorPrimary;
+        customColorActionBarBg = cp.customColorActionBarBg;
+        customColorActionBarFg = cp.customColorActionBarFg;
+        customColorCardBg = cp.customColorCardBg;
+        customColorOutBubble = cp.customColorOutBubble;
+        customColorOutBubbleText = cp.customColorOutBubbleText;
+        customColorInBubble = cp.customColorInBubble;
+        customColorComposerBg = cp.customColorComposerBg;
+        customColorComposerBtn = cp.customColorComposerBtn;
+        customColorBadge = cp.customColorBadge;
+    }
+
+    private static void loadCustomPresetFromPrefs(SharedPreferences p, String prefix, CustomPreset cp, CustomPreset def) {
+        cp.fullMaterialDesign = p.getBoolean(prefix + "fullMaterialDesign", def.fullMaterialDesign);
+        cp.m3Enabled = p.getBoolean(prefix + "m3Enabled", def.m3Enabled);
+        cp.m3UseSystemAccent = p.getBoolean(prefix + "m3UseSystemAccent", def.m3UseSystemAccent);
+        cp.m3SeedColor = p.getInt(prefix + "m3SeedColor", def.m3SeedColor);
+        cp.m3Variant = p.getInt(prefix + "m3Variant", def.m3Variant);
+        cp.m3ContrastLevel = p.getFloat(prefix + "m3ContrastLevel", def.m3ContrastLevel);
+        cp.uiTransparency = Math.max(0, Math.min(100, p.getInt(prefix + "uiTransparency", def.uiTransparency)));
+        cp.monochromeUiIcons = p.getBoolean(prefix + "monochromeUiIcons", def.monochromeUiIcons);
+        cp.uiThemedIcon = p.getBoolean(prefix + "uiThemedIcon", def.uiThemedIcon);
+        cp.avatarShape = p.getInt(prefix + "avatarShape", def.avatarShape);
+        cp.avatarCornerRadius = p.getInt(prefix + "avatarCornerRadius", def.avatarCornerRadius);
+        cp.bubbleRadius = p.getInt(prefix + "bubbleRadius", def.bubbleRadius);
+        cp.uiCardRadiusDp = p.getInt(prefix + "uiCardRadiusDp", def.uiCardRadiusDp);
+        cp.uiCardMarginDp = p.getInt(prefix + "uiCardMarginDp", def.uiCardMarginDp);
+        cp.uiCardGapDp = p.getInt(prefix + "uiCardGapDp", def.uiCardGapDp);
+        cp.yougramChatGrid = p.getBoolean(prefix + "yougramChatGrid", def.yougramChatGrid);
+        cp.yougramSnowfall = p.getBoolean(prefix + "yougramSnowfall", def.yougramSnowfall);
+        cp.snowEverywhere = p.getBoolean(prefix + "snowEverywhere", def.snowEverywhere);
+        cp.chatSnowfall = p.getBoolean(prefix + "chatSnowfall", def.chatSnowfall);
+        cp.chatBgMode = p.getInt(prefix + "chatBgMode", def.chatBgMode);
+        cp.chatBgImagePath = p.getString(prefix + "chatBgImagePath", def.chatBgImagePath);
+        cp.hideBubbleTail = p.getBoolean(prefix + "hideBubbleTail", def.hideBubbleTail);
+        cp.timeWithSeconds = p.getBoolean(prefix + "timeWithSeconds", def.timeWithSeconds);
+        cp.showOnlineStatusInDialogs = p.getBoolean(prefix + "showOnlineStatusInDialogs", def.showOnlineStatusInDialogs);
+        cp.dontRoundNumbers = p.getBoolean(prefix + "dontRoundNumbers", def.dontRoundNumbers);
+        cp.centerActionBarTitle = p.getBoolean(prefix + "centerActionBarTitle", def.centerActionBarTitle);
+        cp.hideFloatingButton = p.getBoolean(prefix + "hideFloatingButton", def.hideFloatingButton);
+        cp.hideSearchBar = p.getBoolean(prefix + "hideSearchBar", def.hideSearchBar);
+        cp.showDownloadBadge = p.getBoolean(prefix + "showDownloadBadge", def.showDownloadBadge);
+        cp.tabViewMode = p.getInt(prefix + "tabViewMode", def.tabViewMode);
+        cp.tabIndicatorStroke = p.getBoolean(prefix + "tabIndicatorStroke", def.tabIndicatorStroke);
+        cp.hideUnreadCount = p.getBoolean(prefix + "hideUnreadCount", def.hideUnreadCount);
+        cp.foldersAtBottom = p.getBoolean(prefix + "foldersAtBottom", def.foldersAtBottom);
+        cp.folderViewMode = p.getInt(prefix + "folderViewMode", def.folderViewMode);
+        cp.folderIndicatorStroke = p.getBoolean(prefix + "folderIndicatorStroke", def.folderIndicatorStroke);
+        cp.folderHideUnread = p.getBoolean(prefix + "folderHideUnread", def.folderHideUnread);
+        cp.hideAllChatsTab = p.getBoolean(prefix + "hideAllChatsTab", def.hideAllChatsTab);
+        cp.customColorPrimary = p.getInt(prefix + "customColorPrimary", 0);
+        cp.customColorActionBarBg = p.getInt(prefix + "customColorActionBarBg", 0);
+        cp.customColorActionBarFg = p.getInt(prefix + "customColorActionBarFg", 0);
+        cp.customColorCardBg = p.getInt(prefix + "customColorCardBg", 0);
+        cp.customColorOutBubble = p.getInt(prefix + "customColorOutBubble", 0);
+        cp.customColorOutBubbleText = p.getInt(prefix + "customColorOutBubbleText", 0);
+        cp.customColorInBubble = p.getInt(prefix + "customColorInBubble", 0);
+        cp.customColorComposerBg = p.getInt(prefix + "customColorComposerBg", 0);
+        cp.customColorComposerBtn = p.getInt(prefix + "customColorComposerBtn", 0);
+        cp.customColorBadge = p.getInt(prefix + "customColorBadge", 0);
+    }
+
+    private static void writeCustomPresetToPrefs(SharedPreferences.Editor ed, String prefix, CustomPreset cp) {
+        ed.putBoolean(prefix + "fullMaterialDesign", cp.fullMaterialDesign)
+                .putBoolean(prefix + "m3Enabled", cp.m3Enabled)
+                .putBoolean(prefix + "m3UseSystemAccent", cp.m3UseSystemAccent)
+                .putInt(prefix + "m3SeedColor", cp.m3SeedColor)
+                .putInt(prefix + "m3Variant", cp.m3Variant)
+                .putFloat(prefix + "m3ContrastLevel", cp.m3ContrastLevel)
+                .putInt(prefix + "uiTransparency", cp.uiTransparency)
+                .putBoolean(prefix + "monochromeUiIcons", cp.monochromeUiIcons)
+                .putBoolean(prefix + "uiThemedIcon", cp.uiThemedIcon)
+                .putInt(prefix + "avatarShape", cp.avatarShape)
+                .putInt(prefix + "avatarCornerRadius", cp.avatarCornerRadius)
+                .putInt(prefix + "bubbleRadius", cp.bubbleRadius)
+                .putInt(prefix + "uiCardRadiusDp", cp.uiCardRadiusDp)
+                .putInt(prefix + "uiCardMarginDp", cp.uiCardMarginDp)
+                .putInt(prefix + "uiCardGapDp", cp.uiCardGapDp)
+                .putBoolean(prefix + "yougramChatGrid", cp.yougramChatGrid)
+                .putBoolean(prefix + "yougramSnowfall", cp.yougramSnowfall)
+                .putBoolean(prefix + "snowEverywhere", cp.snowEverywhere)
+                .putBoolean(prefix + "chatSnowfall", cp.chatSnowfall)
+                .putInt(prefix + "chatBgMode", cp.chatBgMode)
+                .putString(prefix + "chatBgImagePath", cp.chatBgImagePath != null ? cp.chatBgImagePath : "")
+                .putBoolean(prefix + "hideBubbleTail", cp.hideBubbleTail)
+                .putBoolean(prefix + "timeWithSeconds", cp.timeWithSeconds)
+                .putBoolean(prefix + "showOnlineStatusInDialogs", cp.showOnlineStatusInDialogs)
+                .putBoolean(prefix + "dontRoundNumbers", cp.dontRoundNumbers)
+                .putBoolean(prefix + "centerActionBarTitle", cp.centerActionBarTitle)
+                .putBoolean(prefix + "hideFloatingButton", cp.hideFloatingButton)
+                .putBoolean(prefix + "hideSearchBar", cp.hideSearchBar)
+                .putBoolean(prefix + "showDownloadBadge", cp.showDownloadBadge)
+                .putInt(prefix + "tabViewMode", cp.tabViewMode)
+                .putBoolean(prefix + "tabIndicatorStroke", cp.tabIndicatorStroke)
+                .putBoolean(prefix + "hideUnreadCount", cp.hideUnreadCount)
+                .putBoolean(prefix + "foldersAtBottom", cp.foldersAtBottom)
+                .putInt(prefix + "folderViewMode", cp.folderViewMode)
+                .putBoolean(prefix + "folderIndicatorStroke", cp.folderIndicatorStroke)
+                .putBoolean(prefix + "folderHideUnread", cp.folderHideUnread)
+                .putBoolean(prefix + "hideAllChatsTab", cp.hideAllChatsTab)
+                .putInt(prefix + "customColorPrimary", cp.customColorPrimary)
+                .putInt(prefix + "customColorActionBarBg", cp.customColorActionBarBg)
+                .putInt(prefix + "customColorActionBarFg", cp.customColorActionBarFg)
+                .putInt(prefix + "customColorCardBg", cp.customColorCardBg)
+                .putInt(prefix + "customColorOutBubble", cp.customColorOutBubble)
+                .putInt(prefix + "customColorOutBubbleText", cp.customColorOutBubbleText)
+                .putInt(prefix + "customColorInBubble", cp.customColorInBubble)
+                .putInt(prefix + "customColorComposerBg", cp.customColorComposerBg)
+                .putInt(prefix + "customColorComposerBtn", cp.customColorComposerBtn)
+                .putInt(prefix + "customColorBadge", cp.customColorBadge);
+    }
+
+    public static synchronized void setCustomPreset(int index) {
+        load();
+        int target = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, index));
+        if (target == customPresetIndex) {
+            return;
+        }
+        captureLiveToCustomPreset(customPresets[customPresetIndex]);
+        customPresetIndex = target;
+        applyCustomPresetToLive(customPresets[customPresetIndex]);
+        org.pixelgram.ui.AvatarShapeHelper.clearCache();
+        save();
+    }
+
+    public static synchronized void resetCurrentCustomPreset() {
+        load();
+        customPresets[customPresetIndex] = createDefaultCustomPreset(customPresetIndex);
+        applyCustomPresetToLive(customPresets[customPresetIndex]);
+        org.pixelgram.ui.AvatarShapeHelper.clearCache();
+        save();
     }
 
     private static StyleProfile createDefaultProfile(int style) {
@@ -640,6 +1041,28 @@ public final class PixelGramConfig {
         for (String s : p.getStringSet("ghostExcludedChats", new HashSet<>())) {
             try { ghostExcludedChats.add(Long.parseLong(s)); } catch (Throwable ignored) {}
         }
+
+        customPresetIndex = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, p.getInt("customPresetIndex", 0)));
+        if (p.getBoolean("customPresetsInit_v1", false)) {
+            for (int i = 0; i < CUSTOM_PRESET_COUNT; i++) {
+                loadCustomPresetFromPrefs(p, "custom_p" + i + "_", customPresets[i], createDefaultCustomPreset(i));
+            }
+            applyCustomPresetToLive(customPresets[customPresetIndex]);
+        } else {
+            for (int i = 0; i < CUSTOM_PRESET_COUNT; i++) {
+                customPresets[i] = createDefaultCustomPreset(i);
+            }
+            // Keep all existing user customizations inside preset 0 ("Свой")
+            captureLiveToCustomPreset(customPresets[0]);
+            SharedPreferences.Editor mig = p.edit()
+                    .putBoolean("customPresetsInit_v1", true)
+                    .putInt("customPresetIndex", 0);
+            for (int i = 0; i < CUSTOM_PRESET_COUNT; i++) {
+                writeCustomPresetToPrefs(mig, "custom_p" + i + "_", customPresets[i]);
+            }
+            mig.apply();
+            customPresetIndex = 0;
+        }
     }
 
     public static synchronized void save() {
@@ -647,8 +1070,13 @@ public final class PixelGramConfig {
             return;
         }
         captureLiveToProfile(activeProfile());
+        if (customPresetIndex >= 0 && customPresetIndex < CUSTOM_PRESET_COUNT && customPresets[customPresetIndex] != null) {
+            captureLiveToCustomPreset(customPresets[customPresetIndex]);
+        }
         SharedPreferences.Editor ed = prefs().edit()
                 .putBoolean("styleProfilesInit_v1", true)
+                .putBoolean("customPresetsInit_v1", true)
+                .putInt("customPresetIndex", customPresetIndex)
                 .putBoolean("wsProxyEnabled", wsProxyEnabled)
                 .putInt("wsProxyPort", wsProxyPort)
                 .putString("wsProxySecret", wsProxySecret)
@@ -774,6 +1202,9 @@ public final class PixelGramConfig {
         writeProfileToPrefs(ed, "", activeProfile());
         writeProfileToPrefs(ed, "pixel_", pixelProfile);
         writeProfileToPrefs(ed, "yg_", yougramProfile);
+        for (int i = 0; i < CUSTOM_PRESET_COUNT; i++) {
+            writeCustomPresetToPrefs(ed, "custom_p" + i + "_", customPresets[i]);
+        }
         ed.apply();
     }
 
@@ -955,6 +1386,12 @@ public final class PixelGramConfig {
         cameraRememberLast = false;
         spyExcludedChats.clear();
         ghostExcludedChats.clear();
+
+        customPresetIndex = 0;
+        for (int i = 0; i < CUSTOM_PRESET_COUNT; i++) {
+            customPresets[i] = createDefaultCustomPreset(i);
+        }
+        captureLiveToCustomPreset(customPresets[0]);
 
         loaded = true;
         save();

@@ -183,6 +183,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     private TextView titleView;
     private TextView subtitleView;
     private TextView versionView;
+    private TextView updateBannerView;
     public boolean hasMainTabs;
 
     private View navigationBar;
@@ -485,6 +486,20 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             presentFragment(new DebugSettingsActivity());
         });
 
+        updateBannerView = new TextView(context);
+        updateBannerView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+        updateBannerView.setTypeface(AndroidUtilities.bold());
+        updateBannerView.setGravity(Gravity.CENTER);
+        updateBannerView.setPadding(dp(18), dp(10), dp(18), dp(10));
+        updateBannerView.setVisibility(View.GONE);
+        updateBannerView.setOnClickListener(v -> {
+            org.pixelgram.PixelGramUpdater.ReleaseInfo upd = org.pixelgram.PixelGramUpdater.getAvailableUpdate();
+            if (upd != null && getParentActivity() != null) {
+                org.pixelgram.PixelGramUpdater.downloadAndInstall(getParentActivity(), upd);
+            }
+        });
+        updateBannerState();
+
         navigationBar = new View(context);
 //        fragmentView.addView(navigationBar, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL));
 
@@ -519,7 +534,12 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 listView.adapter.update(true);
             }
         } else if (id == NotificationCenter.updateInterfaces) {
+            boolean wasVisible = updateBannerView != null && updateBannerView.getVisibility() == View.VISIBLE;
             setInfo();
+            boolean nowVisible = updateBannerView != null && updateBannerView.getVisibility() == View.VISIBLE;
+            if (wasVisible != nowVisible && listView != null) {
+                listView.adapter.update(false);
+            }
         } else if (id == NotificationCenter.newSuggestionsAvailable) {
             if (listView != null) {
                 listView.adapter.update(true);
@@ -549,6 +569,25 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         subtitleView.setText(sb);
 
         versionView.setText(getVersionName());
+        updateBannerState();
+    }
+
+    private void updateBannerState() {
+        if (updateBannerView == null) return;
+        org.pixelgram.PixelGramUpdater.ReleaseInfo upd = org.pixelgram.PixelGramUpdater.getAvailableUpdate();
+        if (upd == null) {
+            updateBannerView.setVisibility(View.GONE);
+            return;
+        }
+        boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+        org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(roles.primaryContainer);
+        bg.setCornerRadius(dp(16));
+        updateBannerView.setBackground(bg);
+        updateBannerView.setTextColor(roles.onPrimaryContainer);
+        updateBannerView.setText(ru ? ("Доступно обновление " + upd.version + " · Скачать") : ("Update available " + upd.version + " · Download"));
+        updateBannerView.setVisibility(View.VISIBLE);
     }
 
 
@@ -930,6 +969,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(SettingCell.Factory.of(22, 0xFFF45255, 0xFFDF3955, 0, getString(R.string.DebugClearLogs)));
         }
 
+        if (org.pixelgram.PixelGramUpdater.getAvailableUpdate() != null && updateBannerView != null) {
+            updateBannerState();
+            items.add(UItem.asCustomShadow(updateBannerView));
+        }
         items.add(UItem.asCustomShadow(versionView));
     }
 

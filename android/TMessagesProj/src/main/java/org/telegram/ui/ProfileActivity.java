@@ -14313,13 +14313,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     break;
                 case VIEW_TYPE_VERSION:
                 default: {
+                    android.widget.LinearLayout wrap = new android.widget.LinearLayout(mContext);
+                    wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
                     TextInfoPrivacyCell cell = new TextInfoPrivacyCell(mContext, 10, resourcesProvider);
                     cell.getTextView().setGravity(Gravity.CENTER_HORIZONTAL);
                     ThemeBind.textColor(cell.getTextView(), Theme.key_windowBackgroundWhiteGrayText3, resourcesProvider);
                     cell.getTextView().setMovementMethod(null);
                     cell.setText(AndroidUtilities.getBuildVersionInfo());
                     cell.getTextView().setPadding(0, AndroidUtilities.dp(14), 0, AndroidUtilities.dp(14));
-                    view = cell;
+                    wrap.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                    View updateBanner = org.pixelgram.PixelGramUpdater.createUpdateBannerView(mContext, getParentActivity());
+                    wrap.addView(updateBanner, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 4, 16, 12));
+                    org.pixelgram.PixelGramUpdater.checkInBackground(() -> {
+                        if (getParentActivity() != null) {
+                            org.pixelgram.PixelGramUpdater.bindUpdateBannerView(updateBanner, getParentActivity());
+                        }
+                    });
+                    view = wrap;
                     break;
                 }
                 case VIEW_TYPE_SUGGESTION: {
