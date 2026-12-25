@@ -32,6 +32,7 @@
 #include <QtGui/QPainterPath>
 #include <QtGui/QPixmap>
 #include <QtGui/QPixmapCache>
+#include <QtGui/QScreen>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QWidget>
 #include <cmath>
@@ -987,147 +988,170 @@ bool PaintChatBackground(
 	const auto isDark = roles.surface.lightness() < 128;
 	const auto w = fullRect.width();
 	const auto h = fullRect.height();
+	const auto dpr = std::max(1.0, p.device() ? p.device()->devicePixelRatioF() : 1.0);
 
-	p.save();
-	p.setClipRect(clipRect, Qt::IntersectClip);
-	p.translate(fullRect.topLeft());
+	// Cache rendered chat background per (size, mode, palette, image mtime) so high-refresh snow
+	// and typing never re-rasterize thousands of pattern primitives every frame.
+	struct BgCacheKey {
+		int w = 0;
+		int h = 0;
+		int mode = 0;
+		int dpr100 = 100;
+		QRgb surface = 0;
+		QRgb primary = 0;
+		QRgb secondaryContainer = 0;
+		QString imagePath;
+		qint64 mtime = 0;
 
-	if (mode == 2) {
-		// Theme gradient (neutral surface tones matching Android)
-		auto c1 = roles.surfaceContainerLowest;
-		auto c2 = roles.surfaceContainerLow;
-		auto c3 = Ui::BlendColors(
-			roles.surfaceContainer,
-			roles.secondaryContainer,
-			isDark ? 0.16 : 0.12);
-		QLinearGradient grad(0, 0, w, h);
-		grad.setColorAt(0.0, c1);
-		grad.setColorAt(0.5, c2);
-		grad.setColorAt(1.0, c3);
-		p.fillRect(0, 0, w, h, grad);
-		p.restore();
-		return true;
-	}
+		bool operator==(const BgCacheKey &o) const = default;
+	};
+	static BgCacheKey kBgKey;
+	static QPixmap kBgPixmap;
 
-	if (mode == 3) {
-		// Solid
-		p.fillRect(0, 0, w, h, roles.surface);
-		p.restore();
-		return true;
-	}
-
+	qint64 mtime = 0;
 	if (mode == 8 && !imagePath.isEmpty()) {
-		static QString kCachedPath;
-		static qint64 kCachedMtime = 0;
-		static QPixmap kCachedPixmap;
 		const auto fi = QFileInfo(imagePath);
-		const auto mtime = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0;
-		if (kCachedPath != imagePath || kCachedMtime != mtime) {
-			kCachedPath = imagePath;
-			kCachedMtime = mtime;
-			kCachedPixmap = QPixmap();
+		mtime = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0;
+	}
+	const auto key = BgCacheKey{
+		.w = w,
+		.h = h,
+		.mode = mode,
+		.dpr100 = int(std::round(dpr * 100.0)),
+		.surface = roles.surface.rgba(),
+		.primary = roles.primary.rgba(),
+		.secondaryContainer = roles.secondaryContainer.rgba(),
+		.imagePath = (mode == 8) ? imagePath : QString(),
+		.mtime = mtime,
+	};
+
+	if (!(kBgKey == key) || kBgPixmap.isNull()) {
+		kBgKey = key;
+		kBgPixmap = QPixmap();
+
+		QPixmap buf(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)));
+		buf.setDevicePixelRatio(dpr);
+		buf.fill(Qt::transparent);
+		QPainter bp(&buf);
+		bool ok = true;
+
+		if (mode == 2) {
+			auto c1 = roles.surfaceContainerLowest;
+			auto c2 = roles.surfaceContainerLow;
+			auto c3 = Ui::BlendColors(
+				roles.surfaceContainer,
+				roles.secondaryContainer,
+				isDark ? 0.16 : 0.12);
+			QLinearGradient grad(0, 0, w, h);
+			grad.setColorAt(0.0, c1);
+			grad.setColorAt(0.5, c2);
+			grad.setColorAt(1.0, c3);
+			bp.fillRect(0, 0, w, h, grad);
+		} else if (mode == 3) {
+			bp.fillRect(0, 0, w, h, roles.surface);
+		} else if (mode == 8 && !imagePath.isEmpty()) {
 			QImageReader reader(imagePath);
 			reader.setAutoTransform(true);
 			const auto img = reader.read();
 			if (!img.isNull()) {
-				kCachedPixmap = QPixmap::fromImage(img);
+				const auto src = QPixmap::fromImage(img);
+				const auto bw = float64(src.width());
+				const auto bh = float64(src.height());
+				const auto scale = std::max(w / bw, h / bh);
+				const auto sw = bw * scale;
+				const auto sh = bh * scale;
+				const auto left = (w - sw) * 0.5;
+				const auto top = (h - sh) * 0.5;
+				bp.setRenderHint(QPainter::SmoothPixmapTransform, true);
+				bp.drawPixmap(QRectF(left, top, sw, sh), src, src.rect());
+			} else {
+				ok = false;
+			}
+		} else {
+			bp.fillRect(0, 0, w, h, roles.surface);
+			bp.setRenderHint(QPainter::Antialiasing, true);
+
+			if (mode == 4) {
+				const auto color = isDark ? QColor(255, 255, 255, 0x26) : QColor(0, 0, 0, 0x1A);
+				bp.setPen(Qt::NoPen);
+				bp.setBrush(color);
+				const auto step = float64(style::ConvertScale(24));
+				const auto r = std::max(1.2, style::ConvertScale(16) / 10.0);
+				for (auto x = step * 0.5; x < w; x += step) {
+					for (auto y = step * 0.5; y < h; y += step) {
+						bp.drawEllipse(QPointF(x, y), r, r);
+					}
+				}
+			} else if (mode == 5) {
+				const auto color = isDark ? QColor(255, 255, 255, 0x1C) : QColor(0, 0, 0, 0x12);
+				bp.setPen(QPen(color, std::max(1.0, style::ConvertScale(1) * 0.9)));
+				bp.setBrush(Qt::NoBrush);
+				const auto step = float64(style::ConvertScale(24));
+				for (auto x = -float64(h); x < w + h; x += step) {
+					bp.drawLine(QPointF(x, 0), QPointF(x + h, h));
+				}
+			} else if (mode == 6) {
+				auto color = roles.primary;
+				color.setAlphaF(isDark ? 0.22 : 0.16);
+				bp.setPen(QPen(color, std::max(1.0, style::ConvertScale(1) * 1.1)));
+				bp.setBrush(Qt::NoBrush);
+				const auto stepY = float64(style::ConvertScale(28));
+				const auto amp = float64(style::ConvertScale(7));
+				const auto waveLen = float64(style::ConvertScale(64));
+				constexpr auto kTwoPi = 6.283185307179586;
+				for (auto y = stepY * 0.5; y < h + stepY; y += stepY) {
+					QPainterPath path;
+					path.moveTo(0, y);
+					for (auto x = 0.0; x <= w + 12.0; x += 12.0) {
+						const auto yy = y + std::sin(x * kTwoPi / waveLen) * amp;
+						path.lineTo(x, yy);
+					}
+					bp.drawPath(path);
+				}
+			} else if (mode == 7) {
+				auto color = roles.primary;
+				color.setAlphaF(isDark ? 0.22 : 0.16);
+				bp.setPen(QPen(color, std::max(1.2, style::ConvertScale(1) * 1.1)));
+				bp.setBrush(Qt::NoBrush);
+				const auto step = float64(style::ConvertScale(44));
+				const auto rBig = float64(style::ConvertScale(13));
+				const auto rSmall = float64(style::ConvertScale(6));
+				int rowIdx = 0;
+				for (auto y = step * 0.5; y < h + step; y += step) {
+					const auto offsetX = (rowIdx % 2 == 1) ? (step * 0.5) : 0.0;
+					int colIdx = 0;
+					for (auto x = -step * 0.5 + offsetX; x < w + step; x += step) {
+						const auto r = (colIdx % 2 == 0) ? rBig : rSmall;
+						bp.drawEllipse(QPointF(x, y), r, r);
+						++colIdx;
+					}
+					++rowIdx;
+				}
+			} else {
+				const auto color = isDark ? QColor(255, 255, 255, 0x1D) : QColor(0, 0, 0, 0x13);
+				bp.setPen(QPen(color, std::max(1.0, style::ConvertScale(1) * 0.85)));
+				bp.setBrush(Qt::NoBrush);
+				const auto step = float64(style::ConvertScale(26));
+				for (auto x = step * 0.5; x < w; x += step) {
+					bp.drawLine(QPointF(x, 0), QPointF(x, h));
+				}
+				for (auto y = step * 0.5; y < h; y += step) {
+					bp.drawLine(QPointF(0, y), QPointF(w, y));
+				}
 			}
 		}
-		if (!kCachedPixmap.isNull()) {
-			const auto bw = float64(kCachedPixmap.width());
-			const auto bh = float64(kCachedPixmap.height());
-			const auto scale = std::max(w / bw, h / bh);
-			const auto sw = bw * scale;
-			const auto sh = bh * scale;
-			const auto left = (w - sw) * 0.5;
-			const auto top = (h - sh) * 0.5;
-			p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-			p.drawPixmap(QRectF(left, top, sw, sh), kCachedPixmap, kCachedPixmap.rect());
-			p.restore();
-			return true;
+		bp.end();
+		if (ok) {
+			kBgPixmap = std::move(buf);
 		}
-		p.restore();
+	}
+
+	if (kBgPixmap.isNull()) {
 		return false;
 	}
-
-	// Base surface fill for pattern modes (1=Grid, 4=Dots, 5=Diagonal, 6=Waves, 7=Circles)
-	p.fillRect(0, 0, w, h, roles.surface);
-	p.setRenderHint(QPainter::Antialiasing, true);
-
-	if (mode == 4) {
-		// Dots pattern
-		const auto color = isDark ? QColor(255, 255, 255, 0x26) : QColor(0, 0, 0, 0x1A);
-		p.setPen(Qt::NoPen);
-		p.setBrush(color);
-		const auto step = float64(style::ConvertScale(24));
-		const auto r = std::max(1.2, style::ConvertScale(16) / 10.0);
-		for (auto x = step * 0.5; x < w; x += step) {
-			for (auto y = step * 0.5; y < h; y += step) {
-				p.drawEllipse(QPointF(x, y), r, r);
-			}
-		}
-	} else if (mode == 5) {
-		// Diagonal lines
-		const auto color = isDark ? QColor(255, 255, 255, 0x1C) : QColor(0, 0, 0, 0x12);
-		p.setPen(QPen(color, std::max(1.0, style::ConvertScale(1) * 0.9)));
-		p.setBrush(Qt::NoBrush);
-		const auto step = float64(style::ConvertScale(24));
-		for (auto x = -float64(h); x < w + h; x += step) {
-			p.drawLine(QPointF(x, 0), QPointF(x + h, h));
-		}
-	} else if (mode == 6) {
-		// Waves pattern
-		auto color = roles.primary;
-		color.setAlphaF(isDark ? 0.22 : 0.16);
-		p.setPen(QPen(color, std::max(1.0, style::ConvertScale(1) * 1.1)));
-		p.setBrush(Qt::NoBrush);
-		const auto stepY = float64(style::ConvertScale(28));
-		const auto amp = float64(style::ConvertScale(7));
-		const auto waveLen = float64(style::ConvertScale(64));
-		constexpr auto kTwoPi = 6.283185307179586;
-		for (auto y = stepY * 0.5; y < h + stepY; y += stepY) {
-			QPainterPath path;
-			path.moveTo(0, y);
-			for (auto x = 0.0; x <= w + 12.0; x += 12.0) {
-				const auto yy = y + std::sin(x * kTwoPi / waveLen) * amp;
-				path.lineTo(x, yy);
-			}
-			p.drawPath(path);
-		}
-	} else if (mode == 7) {
-		// Hollow circles pattern
-		auto color = roles.primary;
-		color.setAlphaF(isDark ? 0.22 : 0.16);
-		p.setPen(QPen(color, std::max(1.2, style::ConvertScale(1) * 1.1)));
-		p.setBrush(Qt::NoBrush);
-		const auto step = float64(style::ConvertScale(44));
-		const auto rBig = float64(style::ConvertScale(13));
-		const auto rSmall = float64(style::ConvertScale(6));
-		int rowIdx = 0;
-		for (auto y = step * 0.5; y < h + step; y += step) {
-			const auto offsetX = (rowIdx % 2 == 1) ? (step * 0.5) : 0.0;
-			int colIdx = 0;
-			for (auto x = -step * 0.5 + offsetX; x < w + step; x += step) {
-				const auto r = (colIdx % 2 == 0) ? rBig : rSmall;
-				p.drawEllipse(QPointF(x, y), r, r);
-				++colIdx;
-			}
-			++rowIdx;
-		}
-	} else {
-		// Grid (mode 1)
-		const auto color = isDark ? QColor(255, 255, 255, 0x1D) : QColor(0, 0, 0, 0x13);
-		p.setPen(QPen(color, std::max(1.0, style::ConvertScale(1) * 0.85)));
-		p.setBrush(Qt::NoBrush);
-		const auto step = float64(style::ConvertScale(26));
-		for (auto x = step * 0.5; x < w; x += step) {
-			p.drawLine(QPointF(x, 0), QPointF(x, h));
-		}
-		for (auto y = step * 0.5; y < h; y += step) {
-			p.drawLine(QPointF(0, y), QPointF(w, y));
-		}
-	}
-
+	p.save();
+	p.setClipRect(clipRect, Qt::IntersectClip);
+	p.drawPixmap(fullRect.topLeft(), kBgPixmap);
 	p.restore();
 	return true;
 }
@@ -1219,7 +1243,6 @@ void PaintSnowfall(
 	p.setClipRect(bounds, Qt::IntersectClip);
 	p.translate(bounds.topLeft());
 	p.setRenderHint(QPainter::Antialiasing, true);
-	p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
 	for (int i = 0; i < count; ++i) {
 		const auto k = i % 16;
@@ -1260,12 +1283,21 @@ void PaintSnowfall(
 
 	p.restore();
 
-	if (host && host->isVisible() && !host->property("_pgSnowPending").toBool()) {
+	if (host && host->isVisible() && (!host->window() || !host->window()->isMinimized())
+		&& !host->property("_pgSnowPending").toBool()) {
 		host->setProperty("_pgSnowPending", true);
-		QTimer::singleShot(33, host, [wPtr = QPointer<QWidget>(host)] {
+		auto hz = 60.0;
+		if (const auto scr = host->screen()) {
+			const auto r = scr->refreshRate();
+			if (r >= 60.0 && r <= 360.0) {
+				hz = r;
+			}
+		}
+		const auto intervalMs = std::max(4, int(std::floor(1000.0 / hz)));
+		QTimer::singleShot(intervalMs, Qt::PreciseTimer, host, [wPtr = QPointer<QWidget>(host)] {
 			if (wPtr) {
 				wPtr->setProperty("_pgSnowPending", false);
-				if (wPtr->isVisible()) {
+				if (wPtr->isVisible() && (!wPtr->window() || !wPtr->window()->isMinimized())) {
 					wPtr->update();
 				}
 			}
