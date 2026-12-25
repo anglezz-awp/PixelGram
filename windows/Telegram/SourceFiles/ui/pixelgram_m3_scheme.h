@@ -1,6 +1,11 @@
 #pragma once
 
 #include <QtGui/QColor>
+#include <QtCore/QRect>
+#include <QtCore/QString>
+
+class QPainter;
+class QWidget;
 
 namespace PixelGram {
 
@@ -52,5 +57,19 @@ struct M3SchemeRoles {
 [[nodiscard]] QColor GetM3SeedColor();
 void SetM3SeedColor(const QColor &color);
 void ApplyM3Scheme(const QColor &seed, bool isDark);
+
+[[nodiscard]] QString ChatBgModeTitle(int mode);
+bool PaintChatBackground(
+	QPainter &p,
+	const QRect &fullRect,
+	const QRect &clipRect,
+	int mode,
+	const QString &imagePath);
+void PaintSnowfall(
+	QPainter &p,
+	const QRect &bounds,
+	bool isDark,
+	bool dense,
+	QWidget *host = nullptr);
 
 } // namespace PixelGram

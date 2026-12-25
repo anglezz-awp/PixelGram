@@ -55,8 +55,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtCore/QDateTime>
+#include <QtCore/QDir>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QTimer>
 #include <QtGui/QMouseEvent>
+#include <QtWidgets/QApplication>
+#include <QtWidgets/QFileDialog>
 #include <array>
 #include <cmath>
 
@@ -186,9 +191,27 @@ protected:
 		const auto &cfg = CurrentConfig();
 		const auto &roles = CurrentM3Roles();
 		const auto radius = style::ConvertScale(22);
+		const auto cardRect = rect().adjusted(0, 0, -1, -1);
+		QPainterPath cardClip;
+		cardClip.addRoundedRect(QRectF(cardRect), radius, radius);
+		p.save();
+		p.setClipPath(cardClip);
+		if (cfg.chatBgMode == 0
+			|| !PixelGram::PaintChatBackground(p, cardRect, cardRect, cfg.chatBgMode, cfg.chatBgImagePath)) {
+			p.fillRect(cardRect, PgCardBg());
+		}
+		if (cfg.snowInChat) {
+			PixelGram::PaintSnowfall(
+				p,
+				cardRect,
+				roles.surface.lightness() < 128,
+				false,
+				this);
+		}
+		p.restore();
 		p.setPen(QPen(PgCardBorder(), 1.));
-		p.setBrush(PgCardBg());
-		p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), radius, radius);
+		p.setBrush(Qt::NoBrush);
+		p.drawRoundedRect(cardRect, radius, radius);
 
 		const auto pad = style::ConvertScale(16);
 		const auto avSize = style::ConvertScale(36);
@@ -2276,6 +2299,84 @@ private:
 				*shapeVal = AvatarShapeName(CurrentConfig().avatarShape);
 				preview->update();
 			});
+		});
+
+		// Фон чата (как на Android: 9 вариантов)
+		const auto repaintAllWidgets = [] {
+			for (const auto w : QApplication::allWidgets()) {
+				w->update();
+			}
+		};
+		const auto chatBgVal = std::make_shared<rpl::variable<QString>>(
+			PixelGram::ChatBgModeTitle(cfg.chatBgMode));
+		const auto chatBgBtn = AddButtonWithLabel(
+			content,
+			rpl::single(u"Фон чата"_q),
+			chatBgVal->value(),
+			st::settingsButtonNoIcon);
+		chatBgBtn->setClickedCallback([=] {
+			const auto cur = std::clamp(CurrentConfig().chatBgMode, 0, 8);
+			ShowChoiceBox(
+				controller(),
+				u"Фон чата"_q,
+				{
+					u"Стандартный (тема)"_q,
+					u"Сетка"_q,
+					u"Градиент темы"_q,
+					u"Однотонный"_q,
+					u"Узор: точки"_q,
+					u"Узор: диагональ"_q,
+					u"Узор: волны"_q,
+					u"Узор: круги"_q,
+					u"Своя картинка"_q,
+				},
+				cur,
+				[=](int idx) {
+					if (idx == 8) {
+						const auto picked = QFileDialog::getOpenFileName(
+							window(),
+							u"Выберите картинку для фона чата"_q,
+							QString(),
+							u"Изображения (*.png *.jpg *.jpeg *.webp *.bmp)"_q);
+						if (picked.isEmpty()) {
+							return;
+						}
+						const auto fi = QFileInfo(picked);
+						auto ext = fi.suffix().toLower();
+						if (ext.isEmpty()) {
+							ext = u"png"_q;
+						}
+						const auto dir = cWorkingDir() + u"tdata"_q;
+						QDir().mkpath(dir);
+						const auto dst = dir + u"/pixelgram_chat_bg."_q + ext;
+						QFile::remove(dst);
+						if (QFile::copy(picked, dst)) {
+							CurrentConfig().chatBgImagePath = dst;
+						} else {
+							CurrentConfig().chatBgImagePath = picked;
+						}
+						CurrentConfig().chatBgMode = 8;
+					} else {
+						CurrentConfig().chatBgMode = std::clamp(idx, 0, 7);
+					}
+					SaveConfig();
+					*chatBgVal = PixelGram::ChatBgModeTitle(CurrentConfig().chatBgMode);
+					preview->update();
+					repaintAllWidgets();
+				});
+		});
+
+		AddToggle(content, rpl::single(u"Снежинки на фоне чата"_q), cfg.snowInChat, [=](bool val) {
+			CurrentConfig().snowInChat = val;
+			SaveConfig();
+			preview->update();
+			repaintAllWidgets();
+		});
+
+		AddToggle(content, rpl::single(u"Снежинки в списке чатов"_q), cfg.snowInDialogs, [=](bool val) {
+			CurrentConfig().snowInDialogs = val;
+			SaveConfig();
+			repaintAllWidgets();
 		});
 
 		Ui::AddSkip(content, 8);

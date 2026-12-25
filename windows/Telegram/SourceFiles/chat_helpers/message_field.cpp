@@ -72,6 +72,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QApplication>
 
 #include <QtWidgets/QScrollBar>
+#include <QtGui/QAbstractTextDocumentLayout>
+#include <QtGui/QTextBlock>
+#include <QtGui/QTextLayout>
 
 namespace {
 
@@ -733,8 +736,37 @@ public:
 		const auto textEdit = _field->rawTextEdit();
 		_lastLen = _field->getTextWithTags().text.length();
 
+		const auto liveCaretRect = [=]() -> QRect {
+			const auto cursor = textEdit->textCursor();
+			const auto block = cursor.block();
+			const auto layout = block.layout();
+			const auto docLayout = textEdit->document()
+				? textEdit->document()->documentLayout()
+				: nullptr;
+			if (layout && docLayout) {
+				const auto posInBlock = cursor.positionInBlock();
+				const auto line = layout->lineForTextPosition(posInBlock);
+				if (line.isValid()) {
+					const auto blockRect = docLayout->blockBoundingRect(block);
+					const auto hScroll = textEdit->horizontalScrollBar()
+						? textEdit->horizontalScrollBar()->value()
+						: 0;
+					const auto vScroll = textEdit->verticalScrollBar()
+						? textEdit->verticalScrollBar()->value()
+						: 0;
+					const auto cx = int(std::round(
+						blockRect.left() + line.cursorToX(posInBlock) - hScroll));
+					const auto cy = int(std::round(
+						blockRect.top() + line.y() - vScroll));
+					const auto ch = std::max(1, int(std::round(line.height())));
+					return QRect(cx, cy, std::max(2, textEdit->cursorWidth()), ch);
+				}
+			}
+			return textEdit->cursorRect();
+		};
+
 		const auto syncCaretImmediate = [=] {
-			const auto live = textEdit->cursorRect();
+			const auto live = liveCaretRect();
 			_prevCaretRect = live;
 			_targetCaretRect = live;
 			_caretAnim.stop();
@@ -767,7 +799,7 @@ public:
 				return;
 			}
 			const auto curLen = _field->getTextWithTags().text.length();
-			const auto curRect = textEdit->cursorRect();
+			const auto curRect = liveCaretRect();
 			_targetCaretRect = curRect;
 			if (curLen > _lastLen) {
 				_burstType = BurstType::Typing;
@@ -795,7 +827,7 @@ public:
 			if (!cfg.typingAnimation) {
 				return;
 			}
-			const auto target = textEdit->cursorRect();
+			const auto target = liveCaretRect();
 			if (_targetCaretRect != target) {
 				const auto bigJump = _targetCaretRect.isValid()
 					&& (std::abs(target.y() - _targetCaretRect.y()) > target.height() * 2);
@@ -850,9 +882,38 @@ protected:
 			}
 		}
 
-		// Paint smooth floating caret (always anchored to live cursorRect so it never lags on scroll)
+		// Paint smooth floating caret anchored to exact QTextLayout line geometry
 		if (_field->rawTextEdit()->hasFocus()) {
-			const auto liveTarget = _field->rawTextEdit()->cursorRect();
+			const auto textEdit = _field->rawTextEdit();
+			QRect liveTarget;
+			const auto cursor = textEdit->textCursor();
+			const auto block = cursor.block();
+			const auto layout = block.layout();
+			const auto docLayout = textEdit->document()
+				? textEdit->document()->documentLayout()
+				: nullptr;
+			if (layout && docLayout) {
+				const auto posInBlock = cursor.positionInBlock();
+				const auto line = layout->lineForTextPosition(posInBlock);
+				if (line.isValid()) {
+					const auto blockRect = docLayout->blockBoundingRect(block);
+					const auto hScroll = textEdit->horizontalScrollBar()
+						? textEdit->horizontalScrollBar()->value()
+						: 0;
+					const auto vScroll = textEdit->verticalScrollBar()
+						? textEdit->verticalScrollBar()->value()
+						: 0;
+					const auto cx = int(std::round(
+						blockRect.left() + line.cursorToX(posInBlock) - hScroll));
+					const auto cy = int(std::round(
+						blockRect.top() + line.y() - vScroll));
+					const auto ch = std::max(1, int(std::round(line.height())));
+					liveTarget = QRect(cx, cy, std::max(2, textEdit->cursorWidth()), ch);
+				}
+			}
+			if (!liveTarget.isValid()) {
+				liveTarget = textEdit->cursorRect();
+			}
 			if (liveTarget.isValid() && rect().intersects(liveTarget)) {
 				const auto animating = _caretAnim.animating() && _prevCaretRect.isValid();
 				const auto t = animating ? _caretAnim.value(1.) : 1.;

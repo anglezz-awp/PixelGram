@@ -648,6 +648,10 @@ void SaveConfig() {
 	root["m3ContrastLevel"] = cfg.m3ContrastLevel;
 	root["classicTelegramSettings"] = cfg.classicTelegramSettings;
 	root["materialChatList"] = cfg.materialChatList;
+	root["chatBgMode"] = cfg.chatBgMode;
+	root["chatBgImagePath"] = cfg.chatBgImagePath;
+	root["snowInDialogs"] = cfg.snowInDialogs;
+	root["snowInChat"] = cfg.snowInChat;
 
 	root["wsProxyEnabled"] = cfg.wsProxyEnabled;
 	root["wsProxyPort"] = cfg.wsProxyPort;
@@ -956,6 +960,13 @@ void LoadConfig() {
 	if (root.contains("m3ContrastLevel")) cfg.m3ContrastLevel = root["m3ContrastLevel"].toDouble();
 	if (root.contains("classicTelegramSettings")) cfg.classicTelegramSettings = root["classicTelegramSettings"].toBool();
 	if (root.contains("materialChatList")) cfg.materialChatList = root["materialChatList"].toBool();
+	if (root.contains("chatBgMode")) cfg.chatBgMode = std::clamp(root["chatBgMode"].toInt(0), 0, 8);
+	if (root.contains("chatBgImagePath")) cfg.chatBgImagePath = root["chatBgImagePath"].toString();
+	if (cfg.chatBgMode == 8 && (cfg.chatBgImagePath.isEmpty() || !QFile::exists(cfg.chatBgImagePath))) {
+		cfg.chatBgMode = 0;
+	}
+	if (root.contains("snowInDialogs")) cfg.snowInDialogs = root["snowInDialogs"].toBool();
+	if (root.contains("snowInChat")) cfg.snowInChat = root["snowInChat"].toBool();
 
 	if (root.contains("wsProxyEnabled")) cfg.wsProxyEnabled = root["wsProxyEnabled"].toBool();
 	if (root.contains("wsProxyDisableTls")) cfg.wsProxyDisableTls = root["wsProxyDisableTls"].toBool();

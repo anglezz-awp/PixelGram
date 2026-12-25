@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "window/themes/window_theme.h"
 #include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_m3_scheme.h"
 #include "data/data_wall_paper.h"
 #include "styles/style_window.h"
 
@@ -397,6 +398,14 @@ void SectionWidget::PaintBackground(
 	}
 	const auto fill = QSize(widget->width(), fillHeight);
 	PaintBackground(p, theme, fill, clip, paused);
+	if (PixelGram::CurrentConfig().snowInChat) {
+		PixelGram::PaintSnowfall(
+			p,
+			QRect(QPoint(0, 0), fill),
+			Window::Theme::IsNightMode(),
+			true,
+			paused ? nullptr : widget.get());
+	}
 }
 
 void SectionWidget::PaintBackground(
@@ -405,6 +414,16 @@ void SectionWidget::PaintBackground(
 		QSize fill,
 		QRect clip,
 		bool paused) {
+	const auto &pgCfg = PixelGram::CurrentConfig();
+	if (pgCfg.chatBgMode != 0
+		&& PixelGram::PaintChatBackground(
+			p,
+			QRect(QPoint(0, 0), fill),
+			clip,
+			pgCfg.chatBgMode,
+			pgCfg.chatBgImagePath)) {
+		return;
+	}
 	const auto bgTheme = Window::Theme::Background();
 	const auto isUserChosenWallPaper = bgTheme
 		&& (Data::IsCustomWallPaper(bgTheme->paper())

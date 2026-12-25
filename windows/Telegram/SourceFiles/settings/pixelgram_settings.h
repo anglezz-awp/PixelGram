@@ -188,6 +188,12 @@ struct Config {
 	bool classicTelegramSettings = true;
 	bool materialChatList = true;
 
+	// Chat Background & Snowfall (matches Android)
+	int chatBgMode = 0; // 0=Default, 1=Grid, 2=Gradient, 3=Solid, 4=Dots, 5=Diagonal, 6=Waves, 7=Circles, 8=Image
+	QString chatBgImagePath;
+	bool snowInDialogs = false;
+	bool snowInChat = false;
+
 	// WS-Proxy (Local MTProto -> WebSocket Proxy)
 	bool wsProxyEnabled = true;
 	int wsProxyPort = 1443;

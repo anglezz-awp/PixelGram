@@ -1132,6 +1132,21 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		.narrow = (fullWidth < st::columnMinimalWidthLeft / 2),
 		.insideCommunity = communityModeShown(),
 	};
+	const auto snowGuard = gsl::finally([&] {
+		if (!PixelGram::CurrentConfig().snowInDialogs) {
+			return;
+		}
+		p.resetTransform();
+		const auto vis = visibleRegion().boundingRect();
+		const auto snowBounds = vis.isEmpty() ? rect() : vis;
+		const auto isDark = PixelGram::CurrentM3Roles().surface.lightness() < 128;
+		PixelGram::PaintSnowfall(
+			p,
+			snowBounds,
+			isDark,
+			false,
+			videoPaused ? nullptr : this);
+	});
 	const auto fillGuard = gsl::finally([&] {
 		// We translate painter down, but it'll be cropped below rect.
 		const auto &roles = PixelGram::CurrentM3Roles();
