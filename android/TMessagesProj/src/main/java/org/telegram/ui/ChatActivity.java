@@ -4937,15 +4937,16 @@ public class ChatActivity extends BaseFragment implements
             }
 
             private int pgAnchorPointerId = -1;
+            private int pgScrollPointerId = -1;
             private float pgAnchorX;
             private float pgAnchorY;
+            private float pgLastScrollY;
+            private float pgScrollAccumSlop;
+            private boolean pgMultiDragConsumed;
             private int pgLastSelectMsgId = 0;
 
-            private void pgSelectUnderAnchor() {
-                if (pgAnchorPointerId == -1 || !actionBar.isActionModeShowed() || isReport()) {
-                    return;
-                }
-                View child = findChildViewUnder(pgAnchorX, pgAnchorY);
+            private void pgSelectAt(float x, float y) {
+                View child = findChildViewUnder(x, y);
                 if (child instanceof ChatMessageCell) {
                     MessageObject msg = ((ChatMessageCell) child).getMessageObject();
                     if (msg != null && msg.getId() != 0 && msg.getId() != pgLastSelectMsgId) {
@@ -4961,13 +4962,31 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
+            private void pgSelectUnderAnchor(float sweptDy) {
+                if (pgAnchorPointerId == -1 || !actionBar.isActionModeShowed() || isReport()) {
+                    return;
+                }
+                float absDy = Math.abs(sweptDy);
+                if (absDy > AndroidUtilities.dp(24)) {
+                    int steps = Math.min(8, (int) (absDy / AndroidUtilities.dp(20)));
+                    for (int s = 1; s <= steps; s++) {
+                        float sampleY = pgAnchorY + (sweptDy > 0 ? -1f : 1f) * (absDy * s / (steps + 1f));
+                        pgSelectAt(pgAnchorX, sampleY);
+                    }
+                }
+                pgSelectAt(pgAnchorX, pgAnchorY);
+            }
+
             @Override
             public boolean dispatchTouchEvent(MotionEvent e) {
                 int act = e.getActionMasked();
                 if (act == MotionEvent.ACTION_DOWN) {
                     pgAnchorPointerId = e.getPointerId(0);
+                    pgScrollPointerId = -1;
                     pgAnchorX = e.getX(0);
                     pgAnchorY = e.getY(0);
+                    pgScrollAccumSlop = 0f;
+                    pgMultiDragConsumed = false;
                     pgLastSelectMsgId = 0;
                 } else if (act == MotionEvent.ACTION_POINTER_DOWN) {
                     if (pgAnchorPointerId != -1 && actionBar.isActionModeShowed() && !isReport()) {
@@ -4975,7 +4994,14 @@ public class ChatActivity extends BaseFragment implements
                         if (aIdx >= 0) {
                             pgAnchorX = e.getX(aIdx);
                             pgAnchorY = e.getY(aIdx);
-                            pgSelectUnderAnchor();
+                            pgSelectUnderAnchor(0f);
+                        }
+                        int newIdx = e.getActionIndex();
+                        int newId = e.getPointerId(newIdx);
+                        if (pgScrollPointerId == -1 && newId != pgAnchorPointerId) {
+                            pgScrollPointerId = newId;
+                            pgLastScrollY = e.getY(newIdx);
+                            pgScrollAccumSlop = 0f;
                         }
                     }
                 } else if (act == MotionEvent.ACTION_MOVE) {
@@ -4984,18 +5010,70 @@ public class ChatActivity extends BaseFragment implements
                         if (aIdx >= 0) {
                             pgAnchorX = e.getX(aIdx);
                             pgAnchorY = e.getY(aIdx);
-                            pgSelectUnderAnchor();
                         }
+                        if (pgScrollPointerId == -1) {
+                            for (int i = 0; i < e.getPointerCount(); i++) {
+                                int pid = e.getPointerId(i);
+                                if (pid != pgAnchorPointerId) {
+                                    pgScrollPointerId = pid;
+                                    pgLastScrollY = e.getY(i);
+                                    pgScrollAccumSlop = 0f;
+                                    break;
+                                }
+                            }
+                        }
+                        int sIdx = pgScrollPointerId != -1 ? e.findPointerIndex(pgScrollPointerId) : -1;
+                        if (sIdx >= 0) {
+                            float curScrollY = e.getY(sIdx);
+                            float dy = pgLastScrollY - curScrollY;
+                            pgLastScrollY = curScrollY;
+                            if (!pgMultiDragConsumed) {
+                                pgScrollAccumSlop += Math.abs(dy);
+                                if (pgScrollAccumSlop >= AndroidUtilities.touchSlop) {
+                                    pgMultiDragConsumed = true;
+                                    MotionEvent cancel = MotionEvent.obtain(e.getDownTime(), e.getEventTime(), MotionEvent.ACTION_CANCEL, e.getX(), e.getY(), 0);
+                                    super.dispatchTouchEvent(cancel);
+                                    cancel.recycle();
+                                    if (chatLayoutManager != null) {
+                                        chatLayoutManager.setCanScrollVertically(true);
+                                    }
+                                }
+                            }
+                            if (pgMultiDragConsumed && Math.abs(dy) >= 0.5f) {
+                                if (chatLayoutManager != null) {
+                                    chatLayoutManager.setCanScrollVertically(true);
+                                }
+                                scrollBy(0, Math.round(dy));
+                                pgSelectUnderAnchor(dy);
+                                return true;
+                            }
+                        }
+                        pgSelectUnderAnchor(0f);
                     }
                 } else if (act == MotionEvent.ACTION_POINTER_UP) {
                     int liftedId = e.getPointerId(e.getActionIndex());
+                    if (liftedId == pgScrollPointerId) {
+                        pgScrollPointerId = -1;
+                        pgScrollAccumSlop = 0f;
+                    }
                     if (liftedId == pgAnchorPointerId) {
                         pgAnchorPointerId = -1;
+                        pgScrollPointerId = -1;
                         pgLastSelectMsgId = 0;
                     }
+                    if (pgMultiDragConsumed) {
+                        return true;
+                    }
                 } else if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) {
+                    boolean consumed = pgMultiDragConsumed;
                     pgAnchorPointerId = -1;
+                    pgScrollPointerId = -1;
+                    pgScrollAccumSlop = 0f;
+                    pgMultiDragConsumed = false;
                     pgLastSelectMsgId = 0;
+                    if (consumed) {
+                        return true;
+                    }
                 }
                 return super.dispatchTouchEvent(e);
             }

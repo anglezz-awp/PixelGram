@@ -16362,6 +16362,9 @@ public class MessagesController extends BaseController implements NotificationCe
                     }
                 }
             }
+            if (!updates.out && user != null && !user.bot && !user.self && updates.date > 0) {
+                org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, user.id, updates.date);
+            }
             if (!updates.out && user != null && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - updates.date) < 30) {
                 onlinePrivacy.put(user.id, updates.date);
                 updateStatus = true;
@@ -16981,6 +16984,9 @@ public class MessagesController extends BaseController implements NotificationCe
                                 }
                                 return false;
                             }
+                            if (!message.out && a == 1 && !user.bot && !user.self && message.date > 0) {
+                                org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, userId, message.date);
+                            }
                             if (!message.out && a == 1 && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - message.date) < 30) {
                                 onlinePrivacy.put(userId, message.date);
                                 interfaceUpdateMask |= UPDATE_MASK_STATUS;
@@ -17219,6 +17225,10 @@ public class MessagesController extends BaseController implements NotificationCe
                     markAsReadMessagesOutbox.put(update.peer.user_id, update.max_id);
                     dialogId = update.peer.user_id;
                     TLRPC.User user = getUser(update.peer.user_id);
+                    if (update.peer.user_id > 0 && update.peer.user_id != getUserConfig().getClientUserId() && (user == null || !user.bot)) {
+                        long readSeen = date > 0 ? date : getConnectionsManager().getCurrentTime();
+                        org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, update.peer.user_id, readSeen);
+                    }
                     if (user != null && user.status != null && user.status.expires <= 0 && Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
                         onlinePrivacy.put(update.peer.user_id, date);
                         interfaceUpdateMask |= UPDATE_MASK_STATUS;
@@ -17301,9 +17311,6 @@ public class MessagesController extends BaseController implements NotificationCe
                 } else if (baseUpdate instanceof TL_update.TL_updateUserTyping) {
                     TL_update.TL_updateUserTyping update = (TL_update.TL_updateUserTyping) baseUpdate;
                     userId = update.user_id;
-                    if (userId > 0) {
-                        org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, userId, System.currentTimeMillis() / 1000L);
-                    }
                     action = update.action;
                     chatId = 0;
                     threadId = update.top_msg_id;
@@ -17408,6 +17415,10 @@ public class MessagesController extends BaseController implements NotificationCe
                                 printChanged = true;
                             }
                         }
+                    }
+                    if (userId > 0 && userId != getUserConfig().getClientUserId()) {
+                        long typingSeen = date > 0 ? date : getConnectionsManager().getCurrentTime();
+                        org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, userId, typingSeen);
                     }
                     if (Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
                         onlinePrivacy.put(userId, date);
@@ -17571,6 +17582,10 @@ public class MessagesController extends BaseController implements NotificationCe
                         newUser.action = new TLRPC.TL_sendMessageTypingAction();
                         arr.add(newUser);
                         printChanged = true;
+                    }
+                    if (encryptedChat.user_id > 0 && encryptedChat.user_id != getUserConfig().getClientUserId()) {
+                        long encSeen = date > 0 ? date : getConnectionsManager().getCurrentTime();
+                        org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, encryptedChat.user_id, encSeen);
                     }
                     if (Math.abs(getConnectionsManager().getCurrentTime() - date) < 30) {
                         onlinePrivacy.put(encryptedChat.user_id, date);
@@ -18002,6 +18017,15 @@ public class MessagesController extends BaseController implements NotificationCe
             } else if (baseUpdate instanceof TL_update.TL_updateMessageReactions) {
                 TL_update.TL_updateMessageReactions update = (TL_update.TL_updateMessageReactions) baseUpdate;
                 long dialogId = MessageObject.getPeerId(update.peer);
+                if (update.reactions != null && update.reactions.recent_reactions != null) {
+                    long myId = getUserConfig().getClientUserId();
+                    for (int ri = 0; ri < update.reactions.recent_reactions.size(); ri++) {
+                        TLRPC.MessagePeerReaction pr = update.reactions.recent_reactions.get(ri);
+                        if (pr != null && pr.peer_id != null && pr.peer_id.user_id > 0 && pr.peer_id.user_id != myId && pr.date > 0) {
+                            org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, pr.peer_id.user_id, pr.date);
+                        }
+                    }
+                }
 
                 getMessagesStorage().updateMessageReactions(dialogId, update.msg_id, update.reactions);
 

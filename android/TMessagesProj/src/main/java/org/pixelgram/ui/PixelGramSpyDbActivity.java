@@ -56,6 +56,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     private final java.util.HashSet<Long> excludedChatIds = new java.util.HashSet<>();
     private boolean selectionMode = false;
     private final java.util.HashSet<String> selectedKeys = new java.util.HashSet<>();
+    private float lastTouchRawX = -1f;
+    private float lastTouchRawY = -1f;
+    private long lastLongPressMs = 0L;
     private org.telegram.ui.ActionBar.ActionBarMenuItem saveSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem deleteSelectedMenuItem;
     private org.telegram.ui.ActionBar.ActionBarMenuItem forwardSelectedMenuItem;
@@ -403,6 +406,16 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         adapter = new SpyDbAdapter(context);
         listView.setAdapter(adapter);
         ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.FILL, 0, onlyChatId == null ? 48 : 0, 0, 0));
+        listView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            @Override
+            public boolean onInterceptTouchEvent(@NonNull RecyclerView rv, @NonNull android.view.MotionEvent e) {
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    lastTouchRawX = e.getRawX();
+                    lastTouchRawY = e.getRawY();
+                }
+                return false;
+            }
+        });
         listView.setOnItemClickListener((view, position) -> handleMessagePress(view, position, false));
         listView.setOnItemLongClickListener((view, position) -> {
             handleMessagePress(view, position, true);
@@ -654,16 +667,29 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 .show();
     }
 
+    private void selectItemOnLongPress(View anchor, GhostStore.SpyDbItem it) {
+        if (it == null) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastLongPressMs < 250L) {
+            return;
+        }
+        lastLongPressMs = now;
+        String k = itemKey(it);
+        selectionMode = true;
+        selectedKeys.add(k);
+        PixelHaptics.tick(anchor != null ? anchor : listView);
+        updateSubtitle();
+        if (adapter != null) adapter.notifyDataSetChanged();
+    }
+
     private void handleMessagePress(View row, int position, boolean longPress) {
         if (position < 0 || position >= items.size()) return;
         GhostStore.SpyDbItem item = items.get(position);
-        if (selectionMode) {
-            toggleItemSelection(item);
+        if (longPress) {
+            selectItemOnLongPress(row, item);
             return;
         }
-        if (longPress) {
-            PixelHaptics.tick(row);
-            selectionMode = true;
+        if (selectionMode) {
             toggleItemSelection(item);
             return;
         }
@@ -672,6 +698,17 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             return;
         }
         View bubble = row.getTag() instanceof View ? (View) row.getTag() : row;
+        if (onlyChatId != null && bubble instanceof LinearLayout && !TextUtils.isEmpty(item.savedPath)) {
+            View maybeThumb = ((LinearLayout) bubble).getChildAt(0);
+            if (maybeThumb instanceof ImageView && maybeThumb.getVisibility() == View.VISIBLE && lastTouchRawX >= 0f && lastTouchRawY >= 0f) {
+                android.graphics.Rect rect = new android.graphics.Rect();
+                if (maybeThumb.getGlobalVisibleRect(rect)
+                        && rect.contains(Math.round(lastTouchRawX), Math.round(lastTouchRawY))) {
+                    openSpyMediaViewer(item, item.savedPath);
+                    return;
+                }
+            }
+        }
         showMessageOptions(bubble, item);
     }
 
@@ -1206,51 +1243,19 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 if (!hasThumb) {
                     mediaThumb.setImageDrawable(null);
                     mediaThumb.setVisibility(View.GONE);
-                    mediaThumb.setOnClickListener(null);
-                    mediaThumb.setOnLongClickListener(null);
-                } else {
-                    final GhostStore.SpyDbItem itemRef = e;
-                    mediaThumb.setOnClickListener(v -> {
-                        if (selectionMode) {
-                            toggleItemSelection(itemRef);
-                        } else {
-                            openSpyMediaViewer(itemRef, itemRef.savedPath);
-                        }
-                    });
-                    mediaThumb.setOnLongClickListener(v -> {
-                        PixelHaptics.tick(v);
-                        if (!selectionMode) selectionMode = true;
-                        toggleItemSelection(itemRef);
-                        return true;
-                    });
                 }
-                final GhostStore.SpyDbItem rowItemRef = e;
-                row.setOnClickListener(v -> {
-                    if (selectionMode) {
-                        toggleItemSelection(rowItemRef);
-                    } else {
-                        showMessageOptions(bubbleWrap, rowItemRef);
-                    }
-                });
-                row.setOnLongClickListener(v -> {
-                    PixelHaptics.tick(v);
-                    if (!selectionMode) selectionMode = true;
-                    toggleItemSelection(rowItemRef);
-                    return true;
-                });
-                bubbleWrap.setOnClickListener(v -> {
-                    if (selectionMode) {
-                        toggleItemSelection(rowItemRef);
-                    } else {
-                        showMessageOptions(bubbleWrap, rowItemRef);
-                    }
-                });
-                bubbleWrap.setOnLongClickListener(v -> {
-                    PixelHaptics.tick(v);
-                    if (!selectionMode) selectionMode = true;
-                    toggleItemSelection(rowItemRef);
-                    return true;
-                });
+                mediaThumb.setOnClickListener(null);
+                mediaThumb.setOnLongClickListener(null);
+                mediaThumb.setClickable(false);
+                mediaThumb.setLongClickable(false);
+                bubbleWrap.setOnClickListener(null);
+                bubbleWrap.setOnLongClickListener(null);
+                bubbleWrap.setClickable(false);
+                bubbleWrap.setLongClickable(false);
+                row.setOnClickListener(null);
+                row.setOnLongClickListener(null);
+                row.setClickable(false);
+                row.setLongClickable(false);
                 if (hasThumb && ("[Фото]".equals(e.text) || TextUtils.isEmpty(e.text))) {
                     body.setVisibility(View.GONE);
                 } else {
@@ -1295,10 +1300,14 @@ public class PixelGramSpyDbActivity extends BaseFragment {
 
             PixelGramUiHelper.styleCardItem(card, position == 0, position == items.size() - 1);
             boolean isSelected = selectionMode && selectedKeys.contains(itemKey(e));
-            if (isSelected && card.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
-                android.graphics.drawable.GradientDrawable gd = (android.graphics.drawable.GradientDrawable) card.getBackground().mutate();
-                gd.setColor(androidx.core.graphics.ColorUtils.blendARGB(r.surfaceContainerHigh, r.primary, 0.25f));
-                gd.setStroke(AndroidUtilities.dp(2f), r.primary);
+            if (isSelected) {
+                if (card.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+                    android.graphics.drawable.GradientDrawable gd = (android.graphics.drawable.GradientDrawable) card.getBackground().mutate();
+                    gd.setColor(androidx.core.graphics.ColorUtils.blendARGB(r.surfaceContainerHigh, r.primary, 0.25f));
+                    gd.setStroke(AndroidUtilities.dp(2f), r.primary);
+                } else {
+                    card.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 52));
+                }
             }
             String prefix;
             int badgeColor;

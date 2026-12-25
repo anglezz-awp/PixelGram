@@ -21,7 +21,7 @@ public final class PixelGramConfig {
     public static boolean wsProxyEnabled = true;
     public static int wsProxyPort = 10808;
     public static String wsProxySecret = "";
-    public static boolean wsProxyDisableTls = false;
+    public static boolean wsProxyDisableTls = true;
     public static boolean wsProxyAutoDisableOnVpn = true;
     public static boolean proxyPausedByVpn = false;
     public static boolean wsProxyPreferKws = false;
@@ -475,7 +475,7 @@ public final class PixelGramConfig {
             wsProxyPort = 10808;
         }
         wsProxySecret = p.getString("wsProxySecret", "");
-        wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", false);
+        wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", true);
         wsProxyAutoDisableOnVpn = p.getBoolean("wsProxyAutoDisableOnVpn", true);
         proxyPausedByVpn = p.getBoolean("proxyPausedByVpn", false);
         wsProxyPreferKws = p.getBoolean("wsProxyPreferKws", false);
@@ -831,7 +831,7 @@ public final class PixelGramConfig {
         wsProxyEnabled = true;
         wsProxyPort = 10808;
         wsProxySecret = generateRandomSecret();
-        wsProxyDisableTls = false;
+        wsProxyDisableTls = true;
         wsProxyAutoDisableOnVpn = true;
         proxyPausedByVpn = false;
         wsProxyPreferKws = false;

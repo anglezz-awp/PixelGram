@@ -25,6 +25,7 @@ import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.secretmedia.EncryptedFileInputStream;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 
@@ -1376,27 +1377,43 @@ public final class GhostStore extends SQLiteOpenHelper {
         return v != null ? v : 0L;
     }
 
+    private static long getServerNowSec(int account) {
+        try {
+            int t = ConnectionsManager.getInstance(account).getCurrentTime();
+            if (t > 1_000_000_000) {
+                return t;
+            }
+        } catch (Throwable ignored) {
+        }
+        return System.currentTimeMillis() / 1000L;
+    }
+
     public static void recordApproxLastSeen(int account, long userId, long seenSec) {
         if (!PixelGramConfig.saveLastSeenHistory || userId <= 0 || seenSec <= 0) {
             return;
         }
+        long serverNow = getServerNowSec(account);
+        if (seenSec > serverNow + 60L) {
+            seenSec = serverNow;
+        }
+        final long finalSeenSec = seenSec;
         String key = account + ":" + userId;
         Long prev = LAST_SEEN_APPROX.get(key);
-        if (prev != null && seenSec <= prev) {
+        if (prev != null && finalSeenSec <= prev) {
             return;
         }
-        if (prev != null && seenSec - prev < 30L) {
-            LAST_SEEN_APPROX.put(key, seenSec);
+        if (prev != null && finalSeenSec - prev < 15L) {
+            LAST_SEEN_APPROX.put(key, finalSeenSec);
             return;
         }
-        LAST_SEEN_APPROX.put(key, seenSec);
+        LAST_SEEN_APPROX.put(key, finalSeenSec);
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 SQLiteDatabase db = getInstance().getWritableDatabase();
                 ContentValues cv = new ContentValues(3);
                 cv.put("account", account);
                 cv.put("user_id", userId);
-                cv.put("seen_sec", seenSec);
+                cv.put("seen_sec", finalSeenSec);
                 db.insertWithOnConflict("last_seen_approx", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
             } catch (Throwable ignored) {
             }
@@ -1410,10 +1427,11 @@ public final class GhostStore extends SQLiteOpenHelper {
         String userKey = account + ":" + userId;
         String type;
         long evSec;
+        long serverNow = getServerNowSec(account);
         boolean hiddenExit = false;
         if (status instanceof TLRPC.TL_userStatusOnline) {
             type = "online";
-            evSec = System.currentTimeMillis() / 1000L;
+            evSec = serverNow;
             recordApproxLastSeen(account, userId, evSec);
             Boolean prevOnline = USER_WAS_ONLINE.put(userKey, Boolean.TRUE);
             String dedupKey = account + ":online:" + userId;
@@ -1430,7 +1448,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             LAST_LOGGED_EVENT.put(dedupKey, nowMs);
         } else if (status instanceof TLRPC.TL_userStatusOffline) {
             type = "offline";
-            evSec = status.expires > 0 ? status.expires : (System.currentTimeMillis() / 1000L);
+            evSec = status.expires > 0 ? Math.min(status.expires, serverNow + 60L) : serverNow;
             recordApproxLastSeen(account, userId, evSec);
             USER_WAS_ONLINE.put(userKey, Boolean.FALSE);
             if (status.expires > 0) {
@@ -1459,7 +1477,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 if (previous == null || !"online".equals(previous.eventType)) return;
             }
             type = "offline";
-            evSec = System.currentTimeMillis() / 1000L;
+            evSec = serverNow;
             recordApproxLastSeen(account, userId, evSec);
             hiddenExit = true;
             String dedupKey = account + ":offline:" + userId;
