@@ -672,6 +672,16 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         if (listView.adapter != null) {
             listView.adapter.update(false);
         }
+        org.pixelgram.PixelGramUpdater.checkInBackground(() -> {
+            if (updateBannerView != null && listView != null && listView.adapter != null) {
+                boolean wasVisible = updateBannerView.getVisibility() == View.VISIBLE;
+                updateBannerState();
+                boolean nowVisible = updateBannerView.getVisibility() == View.VISIBLE;
+                if (wasVisible != nowVisible) {
+                    listView.adapter.update(false);
+                }
+            }
+        });
     }
 
     private void setActionBarVisibilityFactor(float factor) {
