@@ -6991,6 +6991,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     @Override
     protected void onPause() {
         super.onPause();
+        org.pixelgram.PixelGramUpdater.onHostPause(this);
         isResumed = false;
         LauncherIconController.flushPendingIcon();
         WidgetMedia.onAppPaused(true);
@@ -7200,6 +7201,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
 
     @Override
     protected void onDestroy() {
+        org.pixelgram.PixelGramUpdater.onHostDestroy(this);
         GramWalletStorageAuth.onActivityDestroyed(this);
         PipCoordinator.getInstance().onActivityDestroy(this);
         isActive = false;
@@ -7382,6 +7384,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             showUpdateActivity(UserConfig.selectedAccount, SharedConfig.pendingAppUpdate, true);
         }
         checkAppUpdate(false, null);
+        org.pixelgram.PixelGramUpdater.onHostResume(this);
         org.pixelgram.PixelGramUpdater.checkOnLaunch(this);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
