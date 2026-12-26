@@ -2041,9 +2041,9 @@ public class AndroidUtilities {
                 if (appCacheDir.equals(targetParent) && targetName.startsWith("pg_forward_ttl_")) {
                     return false;
                 }
-                // Allow fallback external-storage media cache files ONLY when getCacheDir() fell back to internal cache
+                // Allow fallback/internal media cache files in both cacheDir and files/cache
                 // (never expose databases/, shared_prefs/, files/plugins/, etc.)
-                if (appCacheDir.equals(targetParent)
+                if ((appCacheDir.equals(targetParent) || filesCacheDir.equals(targetParent))
                         && (targetName.endsWith(".jpg") || targetName.endsWith(".jpeg") || targetName.endsWith(".png")
                         || targetName.endsWith(".webp") || targetName.endsWith(".mp4") || targetName.endsWith(".ogg")
                         || targetName.endsWith(".mp3") || targetName.endsWith(".m4a") || targetName.endsWith(".pdf")

@@ -891,7 +891,15 @@ public final class PixelGramConfig {
             wsProxyPort = 10808;
         }
         wsProxySecret = p.getString("wsProxySecret", "");
-        wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", true);
+        if (!p.getBoolean("wsProxyWsDefault_v2", false)) {
+            wsProxyDisableTls = true;
+            p.edit()
+                    .putBoolean("wsProxyDisableTls", true)
+                    .putBoolean("wsProxyWsDefault_v2", true)
+                    .apply();
+        } else {
+            wsProxyDisableTls = p.getBoolean("wsProxyDisableTls", true);
+        }
         wsProxyAutoDisableOnVpn = p.getBoolean("wsProxyAutoDisableOnVpn", true);
         proxyPausedByVpn = p.getBoolean("proxyPausedByVpn", false);
         wsProxyPreferKws = p.getBoolean("wsProxyPreferKws", false);

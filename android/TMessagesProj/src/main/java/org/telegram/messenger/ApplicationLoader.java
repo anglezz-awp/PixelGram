@@ -525,8 +525,8 @@ public class ApplicationLoader extends Application {
                                 currentNetworkInfo = null;
                                 Utilities.stageQueue.cancelRunnable(recover);
                                 if (restored) {
-                                    // Coalesce rapid handovers and avoid redundant getDifference() wakeups on brief network flaps.
-                                    Utilities.stageQueue.postRunnable(recover, 2500);
+                                    // Coalesce rapid handovers and let Android finish selecting routes.
+                                    Utilities.stageQueue.postRunnable(recover, 1000);
                                 }
                                 Utilities.stageQueue.postRunnable(() -> {
                                     for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
