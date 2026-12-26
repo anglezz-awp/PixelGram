@@ -429,13 +429,14 @@ public final class PixelGramUpdater {
         }
 
         final AtomicBoolean cancelled = new AtomicBoolean(false);
-        final java.util.concurrent.atomic.AtomicReference<HttpsURLConnection> activeConn = new java.util.concurrent.atomic.AtomicReference<>();
+        final java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
         Runnable cancelAction = () -> {
             cancelled.set(true);
-            HttpsURLConnection c = activeConn.getAndSet(null);
-            if (c != null) {
+            for (HttpsURLConnection c : activeConns) {
                 try { c.disconnect(); } catch (Throwable ignored) {}
             }
+            activeConns.clear();
         };
 
         M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
@@ -498,72 +499,131 @@ public final class PixelGramUpdater {
                     }
                 }
 
-                HttpsURLConnection conn = openAllowedHttps(info.apkUrl);
-                activeConn.set(conn);
+                // Probe whether server supports HTTP Range + resolve CDN URL once
+                long totalSize = -1L;
+                String resolvedUrl = info.apkUrl;
+                boolean supportsRange = false;
                 try {
-                    int code = conn.getResponseCode();
-                    if (code != HttpsURLConnection.HTTP_OK) {
-                        throw new IllegalStateException("HTTP " + code);
-                    }
-                    long total = conn.getContentLengthLong();
-                    if (total > MAX_APK_BYTES) {
-                        throw new SecurityException("APK too large");
-                    }
-                    MessageDigest sha = MessageDigest.getInstance("SHA-256");
-                    try (InputStream in = conn.getInputStream();
-                         FileOutputStream out = new FileOutputStream(tmpFile)) {
-                        byte[] buf = new byte[32768];
-                        long readTotal = 0L;
-                        int lastPct = -1;
-                        int n;
-                        while ((n = in.read(buf)) != -1) {
-                            if (cancelled.get()) {
-                                break;
-                            }
-                            readTotal += n;
-                            if (readTotal > MAX_APK_BYTES) {
-                                throw new SecurityException("APK exceeded size limit");
-                            }
-                            out.write(buf, 0, n);
-                            sha.update(buf, 0, n);
-                            if (total > 0) {
-                                int pct = (int) Math.min(100, (readTotal * 100L) / total);
-                                if (pct != lastPct) {
-                                    lastPct = pct;
-                                    final int pVal = pct;
-                                    final float mbDone = readTotal / (1024f * 1024f);
-                                    final float mbTotal = total / (1024f * 1024f);
-                                    AndroidUtilities.runOnUIThread(() -> {
-                                        if (!progressDlg.isShowing()) return;
-                                        progressBar.setIndeterminate(false);
-                                        progressBar.setProgress(pVal);
-                                        statusTv.setText(String.format(Locale.US,
-                                                ru ? "%.1f / %.1f МБ (%d%%)" : "%.1f / %.1f MB (%d%%)",
-                                                mbDone, mbTotal, pVal));
-                                    });
+                    HttpsURLConnection probe = openAllowedHttps(info.apkUrl, null, "bytes=0-0");
+                    activeConns.add(probe);
+                    try {
+                        int pCode = probe.getResponseCode();
+                        String finalU = probe.getURL() != null ? probe.getURL().toString() : null;
+                        if (isAllowedGitHubUrl(finalU)) {
+                            resolvedUrl = finalU;
+                        }
+                        if (pCode == HttpsURLConnection.HTTP_PARTIAL) {
+                            String cr = probe.getHeaderField("Content-Range");
+                            long parsedTotal = parseContentRangeTotal(cr);
+                            if (parsedTotal > 0L) {
+                                if (parsedTotal > MAX_APK_BYTES) {
+                                    throw new SecurityException("APK too large");
                                 }
+                                totalSize = parsedTotal;
+                                supportsRange = true;
                             }
+                        } else if (pCode == HttpsURLConnection.HTTP_OK) {
+                            long cl = probe.getContentLengthLong();
+                            if (cl > MAX_APK_BYTES) {
+                                throw new SecurityException("APK too large");
+                            }
+                            if (cl > 0L) totalSize = cl;
                         }
-                        out.flush();
+                    } finally {
+                        activeConns.remove(probe);
+                        probe.disconnect();
                     }
-                    if (cancelled.get()) {
+                } catch (SecurityException se) {
+                    throw se;
+                } catch (Throwable probeErr) {
+                    android.util.Log.w(LOG_TAG, "Range probe failed, falling back to single stream: " + probeErr.getMessage());
+                }
+
+                if (cancelled.get()) {
+                    if (tmpFile.exists()) tmpFile.delete();
+                    return;
+                }
+
+                final java.util.concurrent.atomic.AtomicLong readTotal = new java.util.concurrent.atomic.AtomicLong(0L);
+                final long startMs = android.os.SystemClock.elapsedRealtime();
+                final long[] lastUiMs = {0L};
+                final long[] lastSpeedMs = {startMs};
+                final long[] lastSpeedBytes = {0L};
+                final float[] smoothedBps = {0f};
+                final long uiTotal = totalSize;
+
+                final Object uiLock = new Object();
+                Runnable updateUi = () -> {
+                    final String text;
+                    final int pct;
+                    final boolean hasTotal = uiTotal > 0L;
+                    synchronized (uiLock) {
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        if (now - lastUiMs[0] < 180L) return;
+                        lastUiMs[0] = now;
+                        long done = readTotal.get();
+                        long dtMs = Math.max(1L, now - lastSpeedMs[0]);
+                        if (dtMs >= 400L) {
+                            float instBps = ((done - lastSpeedBytes[0]) * 1000f) / dtMs;
+                            smoothedBps[0] = smoothedBps[0] <= 0f ? instBps : (smoothedBps[0] * 0.6f + instBps * 0.4f);
+                            lastSpeedMs[0] = now;
+                            lastSpeedBytes[0] = done;
+                        }
+                        String speedStr = formatSpeed(smoothedBps[0], ru);
+                        if (hasTotal) {
+                            pct = (int) Math.min(100, (done * 100L) / uiTotal);
+                            float mbDone = done / (1024f * 1024f);
+                            float mbTotal = uiTotal / (1024f * 1024f);
+                            text = String.format(Locale.US,
+                                    ru ? "%.1f / %.1f МБ (%d%%)%s" : "%.1f / %.1f MB (%d%%)%s",
+                                    mbDone, mbTotal, pct, speedStr);
+                        } else {
+                            pct = 0;
+                            float mbDone = done / (1024f * 1024f);
+                            text = String.format(Locale.US,
+                                    ru ? "%.1f МБ%s" : "%.1f MB%s", mbDone, speedStr);
+                        }
+                    }
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!progressDlg.isShowing()) return;
+                        if (hasTotal) {
+                            progressBar.setIndeterminate(false);
+                            progressBar.setProgress(pct);
+                        }
+                        statusTv.setText(text);
+                    });
+                };
+
+                boolean downloaded = false;
+                if (supportsRange && totalSize >= 2L * 1024L * 1024L) {
+                    downloaded = downloadParallelRanges(
+                            resolvedUrl, info.apkUrl, tmpFile, totalSize,
+                            cancelled, activeConns, readTotal, updateUi);
+                }
+                if (!downloaded && !cancelled.get()) {
+                    readTotal.set(0L);
+                    lastSpeedMs[0] = android.os.SystemClock.elapsedRealtime();
+                    lastSpeedBytes[0] = 0L;
+                    smoothedBps[0] = 0f;
+                    downloadSingleStream(
+                            info.apkUrl, tmpFile, uiTotal,
+                            cancelled, activeConns, readTotal, updateUi);
+                }
+
+                if (cancelled.get()) {
+                    if (tmpFile.exists()) tmpFile.delete();
+                    return;
+                }
+                if (!TextUtils.isEmpty(expectedSha)) {
+                    String actualSha = computeFileSha256(tmpFile);
+                    if (!expectedSha.equalsIgnoreCase(actualSha)) {
                         tmpFile.delete();
-                        return;
+                        throw new SecurityException("SHA-256 mismatch");
                     }
-                    if (!TextUtils.isEmpty(expectedSha)) {
-                        String actualSha = bytesToHex(sha.digest());
-                        if (!expectedSha.equalsIgnoreCase(actualSha)) {
-                            tmpFile.delete();
-                            throw new SecurityException("SHA-256 mismatch");
-                        }
-                    }
-                    if (apkFile.exists()) apkFile.delete();
-                    if (!tmpFile.renameTo(apkFile)) {
-                        throw new IllegalStateException("Cannot finalize APK file");
-                    }
-                } finally {
-                    activeConn.compareAndSet(conn, null);
-                    conn.disconnect();
+                }
+                if (apkFile.exists()) apkFile.delete();
+                if (!tmpFile.renameTo(apkFile)) {
+                    throw new IllegalStateException("Cannot finalize APK file");
                 }
             } catch (Throwable e) {
                 if (tmpFile != null && tmpFile.exists()) tmpFile.delete();
@@ -725,11 +785,209 @@ public final class PixelGramUpdater {
         return null;
     }
 
+    private static final int DOWNLOAD_THREADS = 4;
+    private static final int IO_BUFFER_BYTES = 128 * 1024;
+
+    private static long parseContentRangeTotal(String contentRange) {
+        if (TextUtils.isEmpty(contentRange)) return -1L;
+        int slash = contentRange.lastIndexOf('/');
+        if (slash < 0 || slash + 1 >= contentRange.length()) return -1L;
+        String totalStr = contentRange.substring(slash + 1).trim();
+        if ("*".equals(totalStr)) return -1L;
+        try {
+            return Long.parseLong(totalStr);
+        } catch (Throwable ignored) {
+            return -1L;
+        }
+    }
+
+    private static String formatSpeed(float bps, boolean ru) {
+        if (bps <= 1024f) return "";
+        if (bps >= 1024f * 1024f) {
+            return String.format(Locale.US, ru ? " · %.1f МБ/с" : " · %.1f MB/s", bps / (1024f * 1024f));
+        }
+        return String.format(Locale.US, ru ? " · %.0f КБ/с" : " · %.0f KB/s", bps / 1024f);
+    }
+
+    private static String computeFileSha256(File file) throws Exception {
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new java.io.BufferedInputStream(new FileInputStream(file), IO_BUFFER_BYTES)) {
+            byte[] buf = new byte[IO_BUFFER_BYTES];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                sha.update(buf, 0, n);
+            }
+        }
+        return bytesToHex(sha.digest());
+    }
+
+    private static boolean downloadParallelRanges(
+            String primaryUrl,
+            String fallbackUrl,
+            File tmpFile,
+            long totalSize,
+            AtomicBoolean cancelled,
+            java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns,
+            java.util.concurrent.atomic.AtomicLong readTotal,
+            Runnable updateUi
+    ) {
+        try (java.io.RandomAccessFile raf = new java.io.RandomAccessFile(tmpFile, "rw")) {
+            raf.setLength(totalSize);
+        } catch (Throwable e) {
+            android.util.Log.w(LOG_TAG, "Cannot preallocate temp APK: " + e.getMessage());
+            return false;
+        }
+
+        final int chunks = DOWNLOAD_THREADS;
+        final long chunkSize = (totalSize + chunks - 1L) / chunks;
+        final AtomicBoolean failed = new AtomicBoolean(false);
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(chunks);
+        final java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>(chunks);
+
+        try {
+            for (int i = 0; i < chunks; i++) {
+                final long start = i * chunkSize;
+                if (start >= totalSize) break;
+                final long end = Math.min(totalSize - 1L, start + chunkSize - 1L);
+                final long expectedLen = (end - start) + 1L;
+                final int partIdx = i;
+                futures.add(pool.submit(() -> {
+                    long written = 0L;
+                    byte[] buf = new byte[IO_BUFFER_BYTES];
+                    for (int attempt = 0; attempt < 3 && written < expectedLen; attempt++) {
+                        if (cancelled.get() || failed.get()) return;
+                        String targetUrl = (attempt == 0) ? primaryUrl : fallbackUrl;
+                        long rangeStart = start + written;
+                        HttpsURLConnection conn = null;
+                        try {
+                            conn = openAllowedHttps(targetUrl, null, "bytes=" + rangeStart + "-" + end);
+                            activeConns.add(conn);
+                            int code = conn.getResponseCode();
+                            if (code != HttpsURLConnection.HTTP_PARTIAL) {
+                                throw new IllegalStateException("Part " + partIdx + " HTTP " + code);
+                            }
+                            try (InputStream in = new java.io.BufferedInputStream(conn.getInputStream(), IO_BUFFER_BYTES);
+                                 java.io.RandomAccessFile raf = new java.io.RandomAccessFile(tmpFile, "rw")) {
+                                raf.seek(rangeStart);
+                                int n;
+                                while (written < expectedLen && (n = in.read(buf, 0, (int) Math.min(buf.length, expectedLen - written))) != -1) {
+                                    if (cancelled.get() || failed.get()) return;
+                                    raf.write(buf, 0, n);
+                                    written += n;
+                                    readTotal.addAndGet(n);
+                                    updateUi.run();
+                                }
+                            }
+                        } catch (Throwable e) {
+                            if (cancelled.get() || failed.get()) return;
+                            android.util.Log.w(LOG_TAG, "Part " + partIdx + " attempt " + (attempt + 1) + " failed: " + e.getMessage());
+                            if (attempt == 2) {
+                                failed.set(true);
+                                return;
+                            }
+                            try { Thread.sleep(300L * (attempt + 1)); } catch (InterruptedException ie) {
+                                Thread.currentThread().interrupt();
+                                failed.set(true);
+                                return;
+                            }
+                        } finally {
+                            if (conn != null) {
+                                activeConns.remove(conn);
+                                try { conn.disconnect(); } catch (Throwable ignored) {}
+                            }
+                        }
+                    }
+                    if (written != expectedLen) {
+                        failed.set(true);
+                    }
+                }));
+            }
+            for (java.util.concurrent.Future<?> f : futures) {
+                try {
+                    f.get();
+                } catch (Throwable e) {
+                    failed.set(true);
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        return !failed.get() && !cancelled.get() && readTotal.get() == totalSize;
+    }
+
+    private static void downloadSingleStream(
+            String apkUrl,
+            File tmpFile,
+            long knownTotal,
+            AtomicBoolean cancelled,
+            java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns,
+            java.util.concurrent.atomic.AtomicLong readTotal,
+            Runnable updateUi
+    ) throws Exception {
+        Throwable lastErr = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (cancelled.get()) return;
+            readTotal.set(0L);
+            HttpsURLConnection conn = null;
+            try {
+                conn = openAllowedHttps(apkUrl, null, null);
+                activeConns.add(conn);
+                int code = conn.getResponseCode();
+                if (code != HttpsURLConnection.HTTP_OK) {
+                    throw new IllegalStateException("HTTP " + code);
+                }
+                long total = conn.getContentLengthLong();
+                if (total > MAX_APK_BYTES) {
+                    throw new SecurityException("APK too large");
+                }
+                try (InputStream in = new java.io.BufferedInputStream(conn.getInputStream(), IO_BUFFER_BYTES);
+                     java.io.BufferedOutputStream out = new java.io.BufferedOutputStream(new FileOutputStream(tmpFile), IO_BUFFER_BYTES)) {
+                    byte[] buf = new byte[IO_BUFFER_BYTES];
+                    long done = 0L;
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        if (cancelled.get()) return;
+                        done += n;
+                        if (done > MAX_APK_BYTES) {
+                            throw new SecurityException("APK exceeded size limit");
+                        }
+                        out.write(buf, 0, n);
+                        readTotal.set(done);
+                        updateUi.run();
+                    }
+                    out.flush();
+                }
+                long finalDone = readTotal.get();
+                long expected = total > 0L ? total : knownTotal;
+                if (expected > 0L && finalDone != expected) {
+                    throw new java.io.IOException("Incomplete download: " + finalDone + "/" + expected);
+                }
+                return;
+            } catch (SecurityException se) {
+                throw se;
+            } catch (Throwable e) {
+                lastErr = e;
+                if (cancelled.get()) return;
+            } finally {
+                if (conn != null) {
+                    activeConns.remove(conn);
+                    try { conn.disconnect(); } catch (Throwable ignored) {}
+                }
+            }
+        }
+        if (lastErr instanceof Exception) throw (Exception) lastErr;
+        throw new IllegalStateException(lastErr != null ? lastErr.getMessage() : "Download failed");
+    }
+
     private static HttpsURLConnection openAllowedHttps(String rawUrl) throws Exception {
-        return openAllowedHttps(rawUrl, null);
+        return openAllowedHttps(rawUrl, null, null);
     }
 
     private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader) throws Exception {
+        return openAllowedHttps(rawUrl, acceptHeader, null);
+    }
+
+    private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader, String rangeHeader) throws Exception {
         String current = rawUrl;
         for (int i = 0; i <= MAX_REDIRECTS; i++) {
             if (!isAllowedGitHubUrl(current)) {
@@ -738,11 +996,15 @@ public final class PixelGramUpdater {
             URL url = new URL(current);
             HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(10_000);
-            conn.setReadTimeout(20_000);
+            conn.setConnectTimeout(8_000);
+            conn.setReadTimeout(15_000);
             conn.setRequestProperty("User-Agent", "PixelGram-Android/" + getCurrentVersion());
+            conn.setRequestProperty("Accept-Encoding", "identity");
             if (!TextUtils.isEmpty(acceptHeader)) {
                 conn.setRequestProperty("Accept", acceptHeader);
+            }
+            if (!TextUtils.isEmpty(rangeHeader)) {
+                conn.setRequestProperty("Range", rangeHeader);
             }
             int code;
             try {
