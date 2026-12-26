@@ -61,6 +61,12 @@ public class PixelGramChatExclusionActivity extends BaseFragment {
             if (d.id > 0) {
                 TLRPC.User u = getMessagesController().getUser(d.id);
                 if (u != null) title = UserObject.getUserName(u);
+            } else if (org.telegram.messenger.DialogObject.isEncryptedDialog(d.id)) {
+                TLRPC.EncryptedChat ec = getMessagesController().getEncryptedChat(org.telegram.messenger.DialogObject.getEncryptedChatId(d.id));
+                if (ec != null) {
+                    TLRPC.User eu = getMessagesController().getUser(ec.user_id);
+                    if (eu != null) title = "🔒 " + UserObject.getUserName(eu);
+                }
             } else {
                 TLRPC.Chat c = getMessagesController().getChat(-d.id);
                 if (c != null && !TextUtils.isEmpty(c.title)) title = c.title;
@@ -78,7 +84,9 @@ public class PixelGramChatExclusionActivity extends BaseFragment {
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle(mode == MODE_SPY
                 ? (ru ? "Исключения Шпиона" : "Spy Exclusions")
-                : (ru ? "Исключения Призрака" : "Ghost Exclusions"));
+                : (PixelGramConfig.ghostListMode == 1
+                        ? (ru ? "Призрак: только для выбранных" : "Ghost: only selected")
+                        : (ru ? "Исключения Призрака" : "Ghost Exclusions")));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {

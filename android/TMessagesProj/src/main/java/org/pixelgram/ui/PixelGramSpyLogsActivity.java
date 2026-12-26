@@ -57,7 +57,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
         final int gen = loadGeneration.incrementAndGet();
         final String filter = currentFilter;
         Utilities.globalQueue.postRunnable(() -> {
-            List<GhostStore.ActivityLogEntry> loaded = GhostStore.getActivityLogsSync(filter, 300);
+            List<GhostStore.ActivityLogEntry> loaded = GhostStore.getActivityLogsSync(currentAccount, filter, 300);
             AndroidUtilities.runOnUIThread(() -> {
                 if (fragmentView == null || getParentActivity() == null || loadGeneration.get() != gen) {
                     return;
@@ -118,12 +118,31 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                 GhostStore.ActivityLogEntry e = entries.get(pos);
                 if (e.peerId != 0) {
                     android.os.Bundle args = new android.os.Bundle();
-                    if (e.peerId > 0) {
-                        args.putLong("user_id", e.peerId);
+                    boolean openOk = false;
+                    if (org.telegram.messenger.DialogObject.isEncryptedDialog(e.peerId)) {
+                        org.telegram.tgnet.TLRPC.EncryptedChat ec = getMessagesController().getEncryptedChat(
+                                org.telegram.messenger.DialogObject.getEncryptedChatId(e.peerId));
+                        if (ec != null && ec.user_id != 0) {
+                            args.putLong("user_id", ec.user_id);
+                            openOk = presentFragment(new org.telegram.ui.ProfileActivity(args));
+                        }
+                    } else if (e.peerId > 0) {
+                        if (getMessagesController().getUser(e.peerId) != null) {
+                            args.putLong("user_id", e.peerId);
+                            openOk = presentFragment(new org.telegram.ui.ProfileActivity(args));
+                        }
                     } else {
-                        args.putLong("chat_id", -e.peerId);
+                        if (getMessagesController().getChat(-e.peerId) != null) {
+                            args.putLong("chat_id", -e.peerId);
+                            openOk = presentFragment(new org.telegram.ui.ProfileActivity(args));
+                        }
                     }
-                    presentFragment(new org.telegram.ui.ProfileActivity(args));
+                    if (!openOk) {
+                        String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
+                        AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                                ru ? "Профиль недоступен — запись скопирована" : "Profile unavailable — entry copied").show();
+                    }
                 } else {
                     String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
                     AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
@@ -155,17 +174,27 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
         String[] opts = ru
                 ? new String[]{"Показать всё", "Только прочтения сообщений", "Только онлайн / последний вход", "Очистить журнал"}
                 : new String[]{"Show all", "Only read timestamps", "Only online / last seen", "Clear log"};
-        PixelGramUiHelper.showChoiceDialog(act, ru ? "Фильтр журнала" : "Filter Log", opts, -1, idx -> {
+        int selectedIdx = "read".equals(currentFilter) ? 1 : ("online".equals(currentFilter) ? 2 : 0);
+        PixelGramUiHelper.showChoiceDialog(act, ru ? "Фильтр журнала" : "Filter Log", opts, selectedIdx, idx -> {
             if (idx == 0) currentFilter = "all";
             else if (idx == 1) currentFilter = "read";
             else if (idx == 2) currentFilter = "online";
             else {
-                PixelHaptics.warning();
-                loadGeneration.incrementAndGet();
-                GhostStore.clearActivityLogsAsync();
-                entries.clear();
-                if (adapter != null) adapter.notifyDataSetChanged();
-                if (emptyView != null) emptyView.setVisibility(View.VISIBLE);
+                Activity a = getParentActivity();
+                if (a == null || a.isFinishing()) return;
+                new org.telegram.ui.ActionBar.AlertDialog.Builder(a)
+                        .setTitle(ru ? "Очистить журнал активности?" : "Clear activity log?")
+                        .setMessage(ru ? "Все записи онлайн/офлайн и прочтений будут удалены." : "All activity log entries will be deleted.")
+                        .setPositiveButton(ru ? "Очистить" : "Clear", (d, w) -> {
+                            PixelHaptics.warning();
+                            loadGeneration.incrementAndGet();
+                            GhostStore.clearActivityLogsAsync();
+                            entries.clear();
+                            if (adapter != null) adapter.notifyDataSetChanged();
+                            if (emptyView != null) emptyView.setVisibility(View.VISIBLE);
+                        })
+                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .show();
                 return;
             }
             reloadData();

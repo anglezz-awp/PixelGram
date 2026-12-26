@@ -196,7 +196,7 @@ public final class WsProxyServer {
         }
     }
 
-    private static void restoreAfterVpnPause() {
+    private static synchronized void restoreAfterVpnPause() {
         boolean shouldStartWs = pausedByVpn && PixelGramConfig.wsProxyEnabled;
         boolean shouldRestoreSys = PixelGramConfig.proxyPausedByVpn;
         pausedByVpn = false;
@@ -211,7 +211,21 @@ public final class WsProxyServer {
         }
     }
 
-    private static void handleVpnStateChanged(boolean vpnActive) {
+    private static boolean isSystemProxyPointingToLocalWs() {
+        try {
+            SharedPreferences p = MessagesController.getGlobalMainSettings();
+            if (!"127.0.0.1".equals(p.getString("proxy_ip", ""))) {
+                return false;
+            }
+            int port = p.getInt("proxy_port", 0);
+            int curActive = activePort;
+            return port > 0 && (port == curActive || port == PixelGramConfig.wsProxyPort);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static synchronized void handleVpnStateChanged(boolean vpnActive) {
         if (!PixelGramConfig.wsProxyAutoDisableOnVpn) {
             return;
         }
@@ -222,16 +236,19 @@ public final class WsProxyServer {
             } catch (Throwable ignored) {
             }
             boolean runningNow = isRunning();
+            boolean localProxyConfigured = isSystemProxyPointingToLocalWs();
             if (runningNow) {
                 pausedByVpn = true;
             }
-            if (wasSystemProxy) {
+            if (wasSystemProxy && !localProxyConfigured) {
                 PixelGramConfig.proxyPausedByVpn = true;
                 PixelGramConfig.save();
+            } else if (wasSystemProxy && runningNow) {
+                PixelGramConfig.proxyPausedByVpn = false;
             }
             if (runningNow) {
                 stopInternal(true);
-            } else if (wasSystemProxy) {
+            } else if (wasSystemProxy && !localProxyConfigured) {
                 setSystemProxyEnabled(false);
             }
         } else {
@@ -392,6 +409,10 @@ public final class WsProxyServer {
 
     public static synchronized void stop() {
         pausedByVpn = false;
+        if (PixelGramConfig.proxyPausedByVpn) {
+            PixelGramConfig.proxyPausedByVpn = false;
+            PixelGramConfig.save();
+        }
         stopInternal(false);
     }
 
@@ -553,29 +574,31 @@ public final class WsProxyServer {
         }
     }
 
-    private static Endpoint resolveEndpoint(int dc, int mirrorIndex, boolean forceTls) {
+    private static List<Endpoint> buildCandidateEndpoints(int dc) {
+        List<Endpoint> list = new ArrayList<>(10);
         String custom = PixelGramConfig.wsProxyCustomDomain != null ? PixelGramConfig.wsProxyCustomDomain.trim() : "";
         boolean customValid = !TextUtils.isEmpty(custom) && PixelGramConfig.isValidCustomDomain(custom);
-        String host;
-        boolean isCfMirror = false;
-        int cfIdx = -1;
-        if (customValid && mirrorIndex == 0) {
-            host = custom.contains("{dc}") ? custom.replace("{dc}", String.valueOf(dc)) : ("kws" + dc + "." + custom);
-            isCfMirror = false; // Never downgrade arbitrary custom domains to plaintext ws://
-        } else if (PixelGramConfig.wsProxyPreferKws && mirrorIndex == 0) {
-            host = "kws" + dc + ".web.telegram.org";
-        } else {
-            cfIdx = PixelGramConfig.wsProxyPreferKws ? mirrorIndex - 1 : mirrorIndex;
-            if (customValid) cfIdx--;
-            if (cfIdx >= 0 && cfIdx < CF_DOMAINS.length) {
-                host = "kws" + dc + "." + CF_DOMAINS[cfIdx];
-                isCfMirror = true;
-            } else {
-                host = "kws" + dc + ".web.telegram.org";
+        if (customValid) {
+            String host = custom.contains("{dc}") ? custom.replace("{dc}", String.valueOf(dc)) : ("kws" + dc + "." + custom);
+            list.add(new Endpoint(host, 443, true, -1));
+        }
+        if (PixelGramConfig.wsProxyPreferKws) {
+            list.add(new Endpoint("kws" + dc + ".web.telegram.org", 443, true, -1));
+        }
+        int total = Math.max(1, CF_DOMAINS.length);
+        int startIdx = Math.abs(LAST_WORKING_MIRROR.get()) % total;
+        boolean disableTls = PixelGramConfig.wsProxyDisableTls;
+        for (int i = 0; i < Math.min(6, total); i++) {
+            int idx = (startIdx + i) % total;
+            list.add(new Endpoint("kws" + dc + "." + CF_DOMAINS[idx], disableTls ? 80 : 443, !disableTls, idx));
+        }
+        if (disableTls) {
+            for (int i = 0; i < Math.min(2, total); i++) {
+                int idx = (startIdx + i) % total;
+                list.add(new Endpoint("kws" + dc + "." + CF_DOMAINS[idx], 443, true, idx));
             }
         }
-        boolean useTls = forceTls || !isCfMirror || !PixelGramConfig.wsProxyDisableTls;
-        return new Endpoint(host, useTls ? 443 : 80, useTls, cfIdx);
+        return list;
     }
 
     private static byte[] hexToBytes(String hex) {
@@ -646,8 +669,9 @@ public final class WsProxyServer {
             this.endpoint = endpoint;
         }
 
-        static RawWsClient connect(Endpoint ep, int timeoutMs) throws Exception {
+        static RawWsClient connect(Endpoint ep, int timeoutMs, java.util.function.Consumer<Socket> socketHook) throws Exception {
             Socket raw = new Socket();
+            if (socketHook != null) socketHook.accept(raw);
             try {
                 raw.setTcpNoDelay(true);
                 raw.setKeepAlive(true);
@@ -703,13 +727,23 @@ public final class WsProxyServer {
                     throw new IOException("WS handshake header too large");
                 }
                 String resp = hdr.toString();
-                int eol = resp.indexOf("\r\n");
-                String statusLine = eol > 0 ? resp.substring(0, eol) : resp;
-                if (!statusLine.contains(" 101 ")) {
+                String[] lines = resp.split("\r\n");
+                String statusLine = lines.length > 0 ? lines[0] : "";
+                if (!statusLine.matches("^HTTP/1\\.[01] 101(\\s.*|$)")) {
                     throw new IOException("WS handshake rejected: " + statusLine);
                 }
-                String lower = resp.toLowerCase(Locale.US);
-                if (!lower.contains("sec-websocket-accept: " + expectedAccept.toLowerCase(Locale.US))) {
+                boolean acceptOk = false;
+                for (int li = 1; li < lines.length; li++) {
+                    int colon = lines[li].indexOf(':');
+                    if (colon <= 0) continue;
+                    String k = lines[li].substring(0, colon).trim();
+                    if ("sec-websocket-accept".equalsIgnoreCase(k)) {
+                        String v = lines[li].substring(colon + 1).trim();
+                        acceptOk = expectedAccept.equals(v);
+                        break;
+                    }
+                }
+                if (!acceptOk) {
                     throw new IOException("WS invalid Sec-WebSocket-Accept");
                 }
 
@@ -802,9 +836,11 @@ public final class WsProxyServer {
         private final Socket client;
         private OutputStream clientOut;
         private volatile RawWsClient ws;
+        private volatile Socket connectingSocket;
         private volatile Thread wsReaderThread;
         private volatile boolean receivedServerData = false;
-        private volatile boolean closed = false;
+        private volatile boolean failoverAttempted = false;
+        private final java.util.concurrent.atomic.AtomicBoolean closedFlag = new java.util.concurrent.atomic.AtomicBoolean(false);
         private final AtomicLong txBytes = new AtomicLong(0);
         private final AtomicLong rxBytes = new AtomicLong(0);
 
@@ -867,7 +903,7 @@ public final class WsProxyServer {
 
                 // Connect upstream synchronously before streaming (fast ~140ms on cached mirror!)
                 RawWsClient connected = connectWithFailover();
-                if (connected == null || closed) {
+                if (connected == null || closedFlag.get()) {
                     closeReason = "connect_failed";
                     return;
                 }
@@ -877,7 +913,7 @@ public final class WsProxyServer {
                 byte[] plainBuf = new byte[STREAM_CHUNK_BYTES];
                 byte[] encBuf = new byte[STREAM_CHUNK_BYTES];
 
-                while (!closed) {
+                while (!closedFlag.get()) {
                     int n = in.read(readBuf);
                     if (n < 0) {
                         closeReason = "client_eof";
@@ -886,13 +922,12 @@ public final class WsProxyServer {
                     if (n == 0) continue;
 
                     int pLen = cltDec.update(readBuf, 0, n, plainBuf, 0);
-                    RawWsClient curWs = ws;
-                    if (curWs == null) {
-                        closeReason = "ws_null";
-                        break;
-                    }
-
                     synchronized (stateLock) {
+                        RawWsClient curWs = ws;
+                        if (curWs == null || closedFlag.get()) {
+                            closeReason = "ws_null";
+                            break;
+                        }
                         if (!receivedServerData && !replayOverflowed) {
                             if (replayBytes + pLen <= MAX_REPLAY_BYTES) {
                                 replayChunks.add(Arrays.copyOf(plainBuf, pLen));
@@ -923,19 +958,21 @@ public final class WsProxyServer {
             int baseTimeout = PixelGramConfig.wsProxyConnectTimeoutMs > 0
                     ? Math.max(2000, Math.min(8000, PixelGramConfig.wsProxyConnectTimeoutMs))
                     : DEFAULT_CONNECT_TIMEOUT_MS;
-            // Keep failover snappy (default config is 6000 -> cap first attempt at 3500ms)
+            // Keep failover snappy (default config is 6000 -> cap per-mirror attempt at 3500ms)
             int timeoutMs = Math.min(baseTimeout, 3500);
-            int total = Math.max(1, CF_DOMAINS.length);
-            int startIdx = LAST_WORKING_MIRROR.get() % total;
+            List<Endpoint> candidates = buildCandidateEndpoints(targetDc);
 
-            // Try up to 6 fast ws:// mirrors, then up to 2 wss:// mirrors as fallback
-            for (int attempt = 0; attempt < 8 && !closed; attempt++) {
-                boolean forceTls = attempt >= 6;
-                int idx = (startIdx + attempt) % total;
-                Endpoint ep = resolveEndpoint(targetDc, idx, forceTls);
+            for (Endpoint ep : candidates) {
+                if (closedFlag.get()) break;
                 long t0 = SystemClock.elapsedRealtime();
                 try {
-                    RawWsClient c = RawWsClient.connect(ep, timeoutMs);
+                    RawWsClient c = RawWsClient.connect(ep, timeoutMs, sock -> {
+                        connectingSocket = sock;
+                        if (closedFlag.get()) {
+                            try { sock.close(); } catch (IOException ignored) {}
+                        }
+                    });
+                    connectingSocket = null;
                     long dt = SystemClock.elapsedRealtime() - t0;
                     Log.i(LOG_TAG, "#" + id + " DC" + targetDc + " connected " + (ep.tls ? "wss://" : "ws://")
                             + ep.host + " in " + dt + "ms");
@@ -944,6 +981,7 @@ public final class WsProxyServer {
                     }
                     return c;
                 } catch (Throwable e) {
+                    connectingSocket = null;
                     long dt = SystemClock.elapsedRealtime() - t0;
                     Log.w(LOG_TAG, "#" + id + " DC" + targetDc + " fail " + (ep.tls ? "wss://" : "ws://")
                             + ep.host + " (" + dt + "ms): " + e.getMessage());
@@ -954,6 +992,10 @@ public final class WsProxyServer {
 
         private void startWsSession(RawWsClient connected) throws Exception {
             synchronized (stateLock) {
+                if (closedFlag.get()) {
+                    connected.close();
+                    return;
+                }
                 generateRelayInit(protoTag, dcIdx);
                 ws = connected;
                 connected.sendFrame(0x2, relayInit, 0, relayInit.length);
@@ -979,7 +1021,7 @@ public final class WsProxyServer {
             String reason = "ws_eof";
             try {
                 InputStream in = curWs.in;
-                while (!closed && ws == curWs) {
+                while (!closedFlag.get() && ws == curWs) {
                     int b0 = in.read();
                     if (b0 < 0) {
                         reason = "ws_eof";
@@ -1003,6 +1045,11 @@ public final class WsProxyServer {
                     }
                     if (payloadLen < 0 || payloadLen > MAX_WS_FRAME_BYTES) {
                         reason = "bad_frame_len:" + payloadLen;
+                        break;
+                    }
+                    // RFC 6455: control frames (Close/Ping/Pong) MUST have payload <= 125 bytes
+                    if ((opcode & 0x08) != 0 && payloadLen > 125) {
+                        reason = "bad_ctrl_len:" + payloadLen;
                         break;
                     }
                     byte[] srvMask = null;
@@ -1072,12 +1119,13 @@ public final class WsProxyServer {
             } catch (Throwable e) {
                 reason = "rx_" + e.getClass().getSimpleName() + (e.getMessage() != null ? ":" + e.getMessage() : "");
             } finally {
-                // If upstream dropped BEFORE first server byte, attempt one clean mirror failover
-                if (!closed && !receivedServerData && !replayOverflowed && ws == curWs) {
+                // If upstream dropped BEFORE first server byte, attempt strictly ONE mirror failover
+                if (!closedFlag.get() && !receivedServerData && !replayOverflowed && !failoverAttempted && ws == curWs) {
+                    failoverAttempted = true;
                     curWs.close();
                     ws = null;
                     RawWsClient next = connectWithFailover();
-                    if (next != null && !closed) {
+                    if (next != null && !closedFlag.get()) {
                         try {
                             startWsSession(next);
                             return;
@@ -1132,14 +1180,22 @@ public final class WsProxyServer {
             close("closed");
         }
 
+        private static String fmtBytes(long b) {
+            return b < 10240 ? (b + "B") : ((b / 1024) + "KB");
+        }
+
         void close(String reason) {
-            if (closed) return;
-            closed = true;
+            if (!closedFlag.compareAndSet(false, true)) return;
             ACTIVE_SESSIONS.remove(this);
             long dur = SystemClock.elapsedRealtime() - startMs;
             if (txBytes.get() > 0 || rxBytes.get() > 0 || !"eof".equals(reason)) {
                 Log.i(LOG_TAG, "#" + id + " DC" + targetDc + " closed (" + reason + ") dur=" + dur
-                        + "ms tx=" + (txBytes.get() / 1024) + "KB rx=" + (rxBytes.get() / 1024) + "KB");
+                        + "ms tx=" + fmtBytes(txBytes.get()) + " rx=" + fmtBytes(rxBytes.get()));
+            }
+            Socket cs = connectingSocket;
+            connectingSocket = null;
+            if (cs != null) {
+                try { cs.close(); } catch (Throwable ignored) {}
             }
             RawWsClient cur = ws;
             ws = null;

@@ -62,6 +62,8 @@ public final class LinkGuard {
     private static final ThreadLocal<Boolean> BYPASS_ONCE = new ThreadLocal<>();
     private static final AtomicBoolean INITIALIZED = new AtomicBoolean(false);
     private static final AtomicBoolean UPDATING_DB = new AtomicBoolean(false);
+    private static final java.util.concurrent.ExecutorService LINKGUARD_EXEC =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
 
     private static final class PendingAnchor {
         final String url;
@@ -255,7 +257,7 @@ public final class LinkGuard {
         if (!INITIALIZED.compareAndSet(false, true)) {
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        LINKGUARD_EXEC.execute(() -> {
             loadLocalDatabase();
             if (PixelGramConfig.linkGuardEnabled && PixelGramConfig.linkGuardUseDatabase) {
                 long ageMs = System.currentTimeMillis() - lastDbUpdatedMs;
@@ -303,7 +305,7 @@ public final class LinkGuard {
             try {
                 Uri cleaned = cleanTrackers(Uri.parse(raw));
                 if (cleaned != null && !cleaned.toString().equals(raw)) {
-                    PixelGramConfig.linkGuardStatsCleaned++;
+                    PixelGramConfig.addLinkGuardCleaned(1L);
                     changed = true;
                     m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(cleaned.toString()));
                 }
@@ -385,6 +387,10 @@ public final class LinkGuard {
     }
 
     private static HttpURLConnection openFollowingRedirects(String initialUrl) throws Exception {
+        return openFollowingRedirects(initialUrl, "application/octet-stream,*/*", 12000, 45000);
+    }
+
+    private static HttpURLConnection openFollowingRedirects(String initialUrl, String acceptHeader, int connectTimeoutMs, int readTimeoutMs) throws Exception {
         String current = initialUrl;
         for (int hop = 0; hop < 8; hop++) {
             URL url = new URL(current);
@@ -395,14 +401,20 @@ public final class LinkGuard {
                 throw new java.io.IOException("Unsafe redirect host blocked");
             }
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(45000);
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("GET");
             conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 PixelGram/1.0");
-            conn.setRequestProperty("Accept", "application/octet-stream,*/*");
+            conn.setRequestProperty("Accept", acceptHeader != null ? acceptHeader : "*/*");
             conn.setRequestProperty("Accept-Encoding", "identity");
-            int code = conn.getResponseCode();
+            int code;
+            try {
+                code = conn.getResponseCode();
+            } catch (Throwable e) {
+                conn.disconnect();
+                throw e;
+            }
             if (code == HttpURLConnection.HTTP_MOVED_PERM
                     || code == HttpURLConnection.HTTP_MOVED_TEMP
                     || code == HttpURLConnection.HTTP_SEE_OTHER
@@ -427,7 +439,7 @@ public final class LinkGuard {
             }
             return;
         }
-        Utilities.globalQueue.postRunnable(() -> {
+        LINKGUARD_EXEC.execute(() -> {
             boolean ok = false;
             String errSummary = "";
             try {
@@ -770,12 +782,12 @@ public final class LinkGuard {
             }
         }
 
-        boolean internal = Browser.isInternalUri(uri, null);
         String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase(Locale.US) : "";
         if (TextUtils.isEmpty(scheme) && (rawStr.toLowerCase(Locale.US).startsWith("www.") || rawStr.contains("."))) {
             uri = Uri.parse("https://" + rawStr);
             scheme = "https";
         }
+        boolean internal = Browser.isInternalUri(uri, null);
 
         int removedTrackers = 0;
         if (PixelGramConfig.linkGuardCleanOnOpen && ("http".equals(scheme) || "https".equals(scheme)) && !internal) {
@@ -783,7 +795,7 @@ public final class LinkGuard {
             Uri cleaned = cleanTrackers(uri);
             if (!cleaned.equals(uri)) {
                 removedTrackers = Math.max(1, beforeCount - countQueryParams(cleaned));
-                PixelGramConfig.linkGuardStatsCleaned += removedTrackers;
+                PixelGramConfig.addLinkGuardCleaned(removedTrackers);
                 PixelGramConfig.save();
                 uri = cleaned;
             }
@@ -819,7 +831,7 @@ public final class LinkGuard {
         if (alwaysMode || shouldWarn) {
             if (resolveUiActivity(context) != null) {
                 if (shouldWarn) {
-                    PixelGramConfig.linkGuardStatsWarned++;
+                    PixelGramConfig.incrementLinkGuardWarned();
                     PixelGramConfig.save();
                 }
                 showWarningDialog(context, uri, uri, result, trustedSource, proceedCallback);
@@ -937,7 +949,7 @@ public final class LinkGuard {
             }
         }
 
-        Utilities.globalQueue.postRunnable(() -> {
+        LINKGUARD_EXEC.execute(() -> {
             Uri finalUri = expandRedirects(startUri);
             int cleanedTotal = initialCleaned;
             if (PixelGramConfig.linkGuardCleanOnOpen) {
@@ -946,7 +958,7 @@ public final class LinkGuard {
                 if (!cleaned.equals(finalUri)) {
                     int delta = Math.max(1, before - countQueryParams(cleaned));
                     cleanedTotal += delta;
-                    PixelGramConfig.linkGuardStatsCleaned += delta;
+                    PixelGramConfig.addLinkGuardCleaned(delta);
                     PixelGramConfig.save();
                     finalUri = cleaned;
                 }
@@ -974,7 +986,7 @@ public final class LinkGuard {
                 if (alwaysMode || shouldWarn) {
                     if (resolveUiActivity(context) != null) {
                         if (result.score > 0) {
-                            PixelGramConfig.linkGuardStatsWarned++;
+                            PixelGramConfig.incrementLinkGuardWarned();
                             PixelGramConfig.save();
                         }
                         showWarningDialog(context, startUri, resolved, result, trustedSource, proceedCallback);
@@ -1061,10 +1073,8 @@ public final class LinkGuard {
             if (TextUtils.isEmpty(domain) || isLocalHost(domain) || isIpAddress(domain)) return -1;
             String ascii = IDN.toASCII(domain).toLowerCase(Locale.US);
             if (!ascii.matches("^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$") || !isSafePublicHost(ascii)) return -1;
-            conn = openFollowingRedirects("https://rdap.org/domain/" + java.net.URLEncoder.encode(ascii, "UTF-8"));
-            conn.setConnectTimeout(3000);
-            conn.setReadTimeout(3500);
-            conn.setRequestProperty("Accept", "application/rdap+json, application/json");
+            conn = openFollowingRedirects("https://rdap.org/domain/" + java.net.URLEncoder.encode(ascii, "UTF-8"),
+                    "application/rdap+json, application/json", 3000, 3500);
             if (conn.getResponseCode() != 200) {
                 return -1;
             }
@@ -1125,7 +1135,14 @@ public final class LinkGuard {
         if (!candidate.contains(".") || candidate.matches(".*\\s.*")) {
             return null;
         }
-        String shownReg = extractRegistrableDomain(normalizeHost(candidate));
+        String candNorm = normalizeHost(candidate);
+        String candTld = getTld(candNorm);
+        boolean looksLikeDomainOrIp = isIpAddress(candNorm)
+                || (!TextUtils.isEmpty(candTld) && (candTld.matches("^[a-z]{2,24}$") || candTld.matches("^xn--[a-z0-9-]+$")));
+        if (!looksLikeDomainOrIp) {
+            return null;
+        }
+        String shownReg = extractRegistrableDomain(candNorm);
         String realReg = extractRegistrableDomain(normalizeHost(uri.getHost()));
         if (!TextUtils.isEmpty(shownReg) && !TextUtils.isEmpty(realReg) && !shownReg.equals(realReg)) {
             return shownReg;
@@ -1291,7 +1308,7 @@ public final class LinkGuard {
             ProceedCallback proceedCallback
     ) {
         Activity activity = resolveUiActivity(context);
-        if (activity == null || activity.isFinishing()) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             try {
                 android.widget.Toast.makeText(
                         ApplicationLoader.applicationContext,
@@ -1362,12 +1379,15 @@ public final class LinkGuard {
         }
 
         AlertDialog dialog = builder.create();
-        dialog.show();
-        if (result.level == RiskLevel.DANGEROUS) {
-            android.view.View negBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
-            if (negBtn instanceof android.widget.TextView) {
-                ((android.widget.TextView) negBtn).setTextColor(0xFFE53935);
+        try {
+            dialog.show();
+            if (result.level == RiskLevel.DANGEROUS) {
+                android.view.View negBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+                if (negBtn instanceof android.widget.TextView) {
+                    ((android.widget.TextView) negBtn).setTextColor(0xFFE53935);
+                }
             }
+        } catch (Throwable ignored) {
         }
     }
 
@@ -1401,6 +1421,7 @@ public final class LinkGuard {
     private static String extractRegistrableDomain(String host) {
         String norm = normalizeHost(host);
         if (TextUtils.isEmpty(norm)) return "";
+        if (isIpAddress(norm) || isLocalHost(norm)) return norm;
         String[] parts = norm.split("\\.");
         if (parts.length <= 2) return norm;
         String tail2 = parts[parts.length - 2] + "." + parts[parts.length - 1];
@@ -1411,7 +1432,11 @@ public final class LinkGuard {
     }
 
     private static boolean isLocalHost(String host) {
-        return "localhost".equals(host) || "127.0.0.1".equals(host) || "::1".equals(host);
+        if (TextUtils.isEmpty(host)) return false;
+        String h = host.toLowerCase(Locale.US);
+        return "localhost".equals(h) || h.endsWith(".localhost")
+                || "127.0.0.1".equals(h) || h.startsWith("127.")
+                || "0.0.0.0".equals(h) || "::1".equals(h) || "[::1]".equals(h);
     }
 
     private static boolean isIpAddress(String host) {
@@ -1469,8 +1494,18 @@ public final class LinkGuard {
 
         List<String> allBrands = new ArrayList<>(BUILTIN_BRANDS);
         allBrands.addAll(db.brands);
-        if (allBrands.contains(sld)) {
+        if (hashSectionContains(db.whitRaw, reg) || hashSectionContains(db.whitRaw, host)) {
             return null;
+        }
+        if (allBrands.contains(sld)) {
+            String tld = getTld(reg);
+            if ("com".equals(tld) || "org".equals(tld) || "net".equals(tld) || "io".equals(tld)
+                    || "ru".equals(tld) || "me".equals(tld) || "dev".equals(tld) || "app".equals(tld)
+                    || "co".equals(tld) || "gov".equals(tld) || "edu".equals(tld) || "tv".equals(tld)) {
+                return null;
+            }
+            // Suspicious TLD carrying a known brand SLD (e.g., telegram.xyz, paypal.click)
+            return sld;
         }
 
         int subdomainCount = Math.max(0, labels.length - regParts.length);

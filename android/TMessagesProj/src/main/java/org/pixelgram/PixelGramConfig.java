@@ -39,11 +39,19 @@ public final class PixelGramConfig {
     public static boolean linkGuardUseDatabase = true;
     public static boolean forceInAppBrowser = true;
     public static boolean browserBlockDangerousRedirects = true;
-    public static Set<String> linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    public static long linkGuardStatsCleaned = 0L;
-    public static long linkGuardStatsWarned = 0L;
+    public static final Set<String> linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public static volatile long linkGuardStatsCleaned = 0L;
+    public static volatile long linkGuardStatsWarned = 0L;
     public static String linkGuardDbBuilt = "";
     public static int linkGuardDbEntries = 0;
+
+    public static synchronized void addLinkGuardCleaned(long delta) {
+        if (delta > 0) linkGuardStatsCleaned += delta;
+    }
+
+    public static synchronized void incrementLinkGuardWarned() {
+        linkGuardStatsWarned++;
+    }
 
     // Ghost Mode
     public static boolean ghostMode = false;
@@ -158,6 +166,12 @@ public final class PixelGramConfig {
     public static boolean timeWithSeconds = false;
     public static int doubleTapInAction = 0; // 0=Reaction, 1=Reply, 2=Copy, 3=Forward, 4=Translate, 5=None
     public static int doubleTapOutAction = 0; // 0=Reaction, 1=Reply, 2=Copy, 3=Forward, 4=Edit, 5=Delete, 6=None
+    // Customizable selection bar bottom buttons: 0=Reply, 1=Forward, 2=Forward without author, 3=Copy, 4=Delete, 5=Pin, 6=Hide
+    public static int selBarLeftAction = 0;
+    public static int selBarRightAction = 1;
+    // Customizable context menu slots: 0=Reply, 1=Forward, 2=Forward without author, 3=Hide
+    public static int ctxReplyAction = 0;
+    public static int ctxForwardAction = 1;
     public static boolean alwaysSendHdPhotos = false;
     public static boolean boostNetworkSpeed = false;
     public static boolean cameraAdvanced = false;
@@ -509,6 +523,7 @@ public final class PixelGramConfig {
         avatarCornerRadius = cp.avatarCornerRadius;
         int br = Math.max(4, Math.min(28, cp.bubbleRadius));
         org.telegram.messenger.SharedConfig.bubbleRadius = br;
+        activeProfile().bubbleRadius = br;
         if (ApplicationLoader.applicationContext != null) {
             org.telegram.messenger.MessagesController.getGlobalMainSettings()
                     .edit().putInt("bubbleRadius", br).apply();
@@ -901,7 +916,7 @@ public final class PixelGramConfig {
         linkGuardUseDatabase = p.getBoolean("linkGuardUseDatabase", true);
         forceInAppBrowser = p.getBoolean("forceInAppBrowser", true);
         browserBlockDangerousRedirects = p.getBoolean("browserBlockDangerousRedirects", true);
-        linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        linkGuardWhitelist.clear();
         Set<String> storedWl = p.getStringSet("linkGuardWhitelist", Collections.emptySet());
         if (storedWl != null) {
             for (String item : storedWl) {
@@ -970,13 +985,13 @@ public final class PixelGramConfig {
         }
         applyProfileToLive(activeProfile());
 
-        pixelHapticMode = p.getInt("pixelHapticMode", 0);
+        pixelHapticMode = Math.max(0, Math.min(3, p.getInt("pixelHapticMode", 0)));
         pixelRecordHaptics = p.getBoolean("pixelRecordHaptics", true);
         pixelSoundsEnabled = p.getBoolean("pixelSoundsEnabled", true);
         pixelSwipeCancelSound = false;
-        pixelSoundVolume = p.getInt("pixelSoundVolume", 75);
+        pixelSoundVolume = Math.max(10, Math.min(100, p.getInt("pixelSoundVolume", 75)));
         pixelMotionEnabled = p.getBoolean("pixelMotionEnabled", true);
-        pixelMotionSpeed = p.getInt("pixelMotionSpeed", 100);
+        pixelMotionSpeed = Math.max(50, Math.min(200, p.getInt("pixelMotionSpeed", 100)));
         customCameraEnabled = p.getBoolean("customCameraEnabled", true);
         roundKeepZoom = p.getBoolean("roundKeepZoom", true);
         uiThemedIcon = p.getBoolean("uiThemedIcon", false);
@@ -1022,8 +1037,12 @@ public final class PixelGramConfig {
         hideBubbleTail = p.getBoolean("hideBubbleTail", false);
         showOnlineStatusInDialogs = p.getBoolean("showOnlineStatusInDialogs", false);
         timeWithSeconds = p.getBoolean("timeWithSeconds", false);
-        doubleTapInAction = p.getInt("doubleTapInAction", 0);
-        doubleTapOutAction = p.getInt("doubleTapOutAction", 0);
+        doubleTapInAction = Math.max(0, Math.min(5, p.getInt("doubleTapInAction", 0)));
+        doubleTapOutAction = Math.max(0, Math.min(6, p.getInt("doubleTapOutAction", 0)));
+        selBarLeftAction = Math.max(0, Math.min(6, p.getInt("selBarLeftAction", 0)));
+        selBarRightAction = Math.max(0, Math.min(6, p.getInt("selBarRightAction", 1)));
+        ctxReplyAction = Math.max(0, Math.min(3, p.getInt("ctxReplyAction", 0)));
+        ctxForwardAction = Math.max(0, Math.min(3, p.getInt("ctxForwardAction", 1)));
         alwaysSendHdPhotos = p.getBoolean("alwaysSendHdPhotos", false);
         boostNetworkSpeed = p.getBoolean("boostNetworkSpeed", false);
         cameraAdvanced = p.getBoolean("cameraAdvanced", false);
@@ -1184,6 +1203,10 @@ public final class PixelGramConfig {
                 .putBoolean("timeWithSeconds", timeWithSeconds)
                 .putInt("doubleTapInAction", doubleTapInAction)
                 .putInt("doubleTapOutAction", doubleTapOutAction)
+                .putInt("selBarLeftAction", selBarLeftAction)
+                .putInt("selBarRightAction", selBarRightAction)
+                .putInt("ctxReplyAction", ctxReplyAction)
+                .putInt("ctxForwardAction", ctxForwardAction)
                 .putBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos)
                 .putBoolean("boostNetworkSpeed", boostNetworkSpeed)
                 .putBoolean("cameraAdvanced", cameraAdvanced)
@@ -1235,7 +1258,7 @@ public final class PixelGramConfig {
 
     public static synchronized String ensureSecret() {
         load();
-        if (wsProxySecret == null || wsProxySecret.length() != 32
+        if (wsProxySecret == null || !wsProxySecret.matches("^[0-9a-fA-F]{32}$")
                 || "00000000000000000000000000000001".equals(wsProxySecret)
                 || "00000000000000000000000000000000".equals(wsProxySecret)) {
             wsProxySecret = generateRandomSecret();
@@ -1290,6 +1313,10 @@ public final class PixelGramConfig {
 
         antiDelete = true;
         antiDeleteMark = 0;
+        antiDeleteCustomMark = "удалено";
+        antiDeleteMarkColor = 0;
+        linkGuardDbBuilt = "";
+        linkGuardDbEntries = 0;
         bypassForwardProtection = true;
         saveMessageRevisions = true;
         saveSecretMedia = true;
@@ -1314,6 +1341,9 @@ public final class PixelGramConfig {
         classicTelegramSettings = true;
         chatSnowfall = false;
         chatBgMode = 0;
+        chatBgImagePath = "";
+        uiThemedIcon = false;
+        customCameraEnabled = true;
         uiInterfaceStyle = 0;
         liquidGlassEnabled = false;
         applyProfileToLive(pixelProfile);
@@ -1338,7 +1368,7 @@ public final class PixelGramConfig {
         downloadPathMode = 0;
         mapProvider = 0;
         centerActionBarTitle = false;
-        hideFloatingButton = false;
+        hideFloatingButton = true;
         hideSearchBar = false;
         showDownloadBadge = true;
         tabViewMode = 0;
@@ -1375,6 +1405,10 @@ public final class PixelGramConfig {
         timeWithSeconds = false;
         doubleTapInAction = 0;
         doubleTapOutAction = 0;
+        selBarLeftAction = 0;
+        selBarRightAction = 1;
+        ctxReplyAction = 0;
+        ctxForwardAction = 1;
         alwaysSendHdPhotos = false;
         boostNetworkSpeed = false;
         cameraAdvanced = false;
@@ -1456,11 +1490,14 @@ public final class PixelGramConfig {
             ghost.put("confirmStickers", confirmStickers);
             ghost.put("confirmVoice", confirmVoice);
             ghost.put("confirmRound", confirmRound);
+            ghost.put("ghostListMode", ghostListMode);
             root.put("ghost", ghost);
 
             JSONObject spy = new JSONObject();
             spy.put("antiDelete", antiDelete);
             spy.put("antiDeleteMark", antiDeleteMark);
+            spy.put("antiDeleteCustomMark", antiDeleteCustomMark != null ? antiDeleteCustomMark : "удалено");
+            spy.put("antiDeleteMarkColor", antiDeleteMarkColor);
             spy.put("bypassForwardProtection", bypassForwardProtection);
             spy.put("saveMessageRevisions", saveMessageRevisions);
             spy.put("saveSecretMedia", saveSecretMedia);
@@ -1554,6 +1591,42 @@ public final class PixelGramConfig {
             visual.put("folderIndicatorStroke", folderIndicatorStroke);
             visual.put("folderHideUnread", folderHideUnread);
             visual.put("hideAllChatsTab", hideAllChatsTab);
+            visual.put("customPresetIndex", customPresetIndex);
+            visual.put("bubbleRadius", org.telegram.messenger.SharedConfig.bubbleRadius);
+            visual.put("customCameraEnabled", customCameraEnabled);
+            visual.put("roundKeepZoom", roundKeepZoom);
+            visual.put("uiThemedIcon", uiThemedIcon);
+            visual.put("dontRoundNumbers", dontRoundNumbers);
+            visual.put("downloadPathMode", downloadPathMode);
+            visual.put("mapProvider", mapProvider);
+            visual.put("centerActionBarTitle", centerActionBarTitle);
+            visual.put("hideFloatingButton", hideFloatingButton);
+            visual.put("hideSearchBar", hideSearchBar);
+            visual.put("showDownloadBadge", showDownloadBadge);
+            visual.put("tabViewMode", tabViewMode);
+            visual.put("tabIndicatorStroke", tabIndicatorStroke);
+            visual.put("hideUnreadCount", hideUnreadCount);
+            visual.put("foldersAtBottom", foldersAtBottom);
+            visual.put("openArchiveOnPullDown", openArchiveOnPullDown);
+            visual.put("localPremium", localPremium);
+            visual.put("hideBubbleTail", hideBubbleTail);
+            visual.put("showOnlineStatusInDialogs", showOnlineStatusInDialogs);
+            visual.put("timeWithSeconds", timeWithSeconds);
+            visual.put("doubleTapInAction", doubleTapInAction);
+            visual.put("doubleTapOutAction", doubleTapOutAction);
+            visual.put("selBarLeftAction", selBarLeftAction);
+            visual.put("selBarRightAction", selBarRightAction);
+            visual.put("ctxReplyAction", ctxReplyAction);
+            visual.put("ctxForwardAction", ctxForwardAction);
+            visual.put("alwaysSendHdPhotos", alwaysSendHdPhotos);
+            visual.put("boostNetworkSpeed", boostNetworkSpeed);
+            visual.put("cameraAdvanced", cameraAdvanced);
+            visual.put("cameraSeamlessSwitch", cameraSeamlessSwitch);
+            visual.put("cameraExtendedFps", cameraExtendedFps);
+            visual.put("cameraStabilization", cameraStabilization);
+            visual.put("cameraRoundDefault", cameraRoundDefault);
+            visual.put("cameraInAttachBar", cameraInAttachBar);
+            visual.put("cameraRememberLast", cameraRememberLast);
             root.put("visual", visual);
 
             return root.toString(2);
@@ -1623,7 +1696,7 @@ public final class PixelGramConfig {
         return s.contains(".") ? s : null;
     }
 
-    public static boolean importConfigJson(String jsonText) {
+    public static synchronized boolean importConfigJson(String jsonText) {
         if (jsonText == null || jsonText.trim().isEmpty()) {
             return false;
         }
@@ -1658,11 +1731,17 @@ public final class PixelGramConfig {
                 confirmStickers = ghost.optBoolean("confirmStickers", confirmStickers);
                 confirmVoice = ghost.optBoolean("confirmVoice", confirmVoice);
                 confirmRound = ghost.optBoolean("confirmRound", confirmRound);
+                ghostListMode = Math.max(0, Math.min(1, ghost.optInt("ghostListMode", ghostListMode)));
             }
             JSONObject spy = root.optJSONObject("spy");
             if (spy != null) {
                 antiDelete = spy.optBoolean("antiDelete", antiDelete);
-                antiDeleteMark = spy.optInt("antiDeleteMark", antiDeleteMark);
+                antiDeleteMark = Math.max(0, Math.min(3, spy.optInt("antiDeleteMark", antiDeleteMark)));
+                String customMark = spy.optString("antiDeleteCustomMark", antiDeleteCustomMark);
+                if (customMark != null && !customMark.trim().isEmpty()) {
+                    antiDeleteCustomMark = customMark.trim().substring(0, Math.min(customMark.trim().length(), 32));
+                }
+                antiDeleteMarkColor = spy.optInt("antiDeleteMarkColor", antiDeleteMarkColor);
                 bypassForwardProtection = spy.optBoolean("bypassForwardProtection", bypassForwardProtection);
                 saveMessageRevisions = spy.optBoolean("saveMessageRevisions", saveMessageRevisions);
                 saveSecretMedia = spy.optBoolean("saveSecretMedia", saveSecretMedia);
@@ -1683,7 +1762,7 @@ public final class PixelGramConfig {
                 linkGuardAggressive = lg.optBoolean("aggressive", linkGuardAggressive);
                 linkGuardExpandShort = lg.optBoolean("expandShort", linkGuardExpandShort);
                 linkGuardCheckAge = lg.optBoolean("checkAge", linkGuardCheckAge);
-                linkGuardShowMode = lg.optInt("showMode", linkGuardShowMode);
+                linkGuardShowMode = Math.max(0, Math.min(1, lg.optInt("showMode", linkGuardShowMode)));
                 linkGuardUseDatabase = lg.optBoolean("useDatabase", linkGuardUseDatabase);
                 forceInAppBrowser = lg.optBoolean("forceInAppBrowser", forceInAppBrowser);
                 browserBlockDangerousRedirects = lg.optBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
@@ -1715,7 +1794,7 @@ public final class PixelGramConfig {
                     }
                 }
                 m3Variant = Math.max(0, Math.min(9, visual.optInt("m3Variant", m3Variant)));
-                m3ContrastLevel = (float) visual.optDouble("m3ContrastLevel", m3ContrastLevel);
+                m3ContrastLevel = Math.max(-1f, Math.min(1f, (float) visual.optDouble("m3ContrastLevel", m3ContrastLevel)));
                 uiTransparency = Math.max(0, Math.min(100, visual.optInt("uiTransparency", uiTransparency)));
                 avatarShape = Math.max(0, Math.min(6, visual.optInt("avatarShape", avatarShape)));
                 avatarCornerRadius = Math.max(0, Math.min(50, visual.optInt("avatarCornerRadius", avatarCornerRadius)));
@@ -1724,14 +1803,17 @@ public final class PixelGramConfig {
                 uiCardGapDp = Math.max(0, Math.min(8, visual.optInt("uiCardGapDp", uiCardGapDp)));
                 uiCompactRows = visual.optBoolean("uiCompactRows", uiCompactRows);
                 uiLargePixelHeader = visual.optBoolean("uiLargePixelHeader", uiLargePixelHeader);
+                boolean hasGrid = visual.has("yougramChatGrid");
                 yougramChatGrid = visual.optBoolean("yougramChatGrid", yougramChatGrid);
                 yougramSnowfall = visual.optBoolean("yougramSnowfall", yougramSnowfall);
                 chatSnowfall = visual.optBoolean("chatSnowfall", chatSnowfall);
                 chatBgMode = Math.max(0, Math.min(8, visual.optInt("chatBgMode", chatBgMode)));
                 if (chatBgMode == 7 && (chatBgImagePath == null || !new java.io.File(chatBgImagePath).isFile())) chatBgMode = 0;
-                yougramChatGrid = chatBgMode == 1;
+                if (!hasGrid) {
+                    yougramChatGrid = chatBgMode == 1;
+                }
                 snowEverywhere = visual.optBoolean("snowEverywhere", snowEverywhere);
-                pixelHapticMode = Math.max(0, Math.min(2, visual.optInt("pixelHapticMode", pixelHapticMode)));
+                pixelHapticMode = Math.max(0, Math.min(3, visual.optInt("pixelHapticMode", pixelHapticMode)));
                 pixelRecordHaptics = visual.optBoolean("pixelRecordHaptics", pixelRecordHaptics);
                 pixelSoundsEnabled = visual.optBoolean("pixelSoundsEnabled", pixelSoundsEnabled);
                 pixelSwipeCancelSound = visual.optBoolean("pixelSwipeCancelSound", pixelSwipeCancelSound);
@@ -1770,7 +1852,52 @@ public final class PixelGramConfig {
                 folderHideUnread = visual.optBoolean("folderHideUnread", folderHideUnread);
                 hideAllChatsTab = visual.optBoolean("hideAllChatsTab", hideAllChatsTab);
                 spyAutoCleanMask = visual.optInt("spyAutoCleanMask", spyAutoCleanMask);
+                customPresetIndex = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, visual.optInt("customPresetIndex", customPresetIndex)));
+                if (visual.has("bubbleRadius")) {
+                    int br = Math.max(4, Math.min(28, visual.optInt("bubbleRadius", org.telegram.messenger.SharedConfig.bubbleRadius)));
+                    org.telegram.messenger.SharedConfig.bubbleRadius = br;
+                    activeProfile().bubbleRadius = br;
+                    if (ApplicationLoader.applicationContext != null) {
+                        org.telegram.messenger.MessagesController.getGlobalMainSettings()
+                                .edit().putInt("bubbleRadius", br).apply();
+                    }
+                }
+                customCameraEnabled = visual.optBoolean("customCameraEnabled", customCameraEnabled);
+                roundKeepZoom = visual.optBoolean("roundKeepZoom", roundKeepZoom);
+                uiThemedIcon = visual.optBoolean("uiThemedIcon", uiThemedIcon);
+                dontRoundNumbers = visual.optBoolean("dontRoundNumbers", dontRoundNumbers);
+                downloadPathMode = Math.max(0, Math.min(2, visual.optInt("downloadPathMode", downloadPathMode)));
+                mapProvider = Math.max(0, Math.min(3, visual.optInt("mapProvider", mapProvider)));
+                centerActionBarTitle = visual.optBoolean("centerActionBarTitle", centerActionBarTitle);
+                hideFloatingButton = visual.optBoolean("hideFloatingButton", hideFloatingButton);
+                hideSearchBar = visual.optBoolean("hideSearchBar", hideSearchBar);
+                showDownloadBadge = visual.optBoolean("showDownloadBadge", showDownloadBadge);
+                tabViewMode = Math.max(0, Math.min(2, visual.optInt("tabViewMode", tabViewMode)));
+                tabIndicatorStroke = visual.optBoolean("tabIndicatorStroke", tabIndicatorStroke);
+                hideUnreadCount = visual.optBoolean("hideUnreadCount", hideUnreadCount);
+                foldersAtBottom = visual.optBoolean("foldersAtBottom", foldersAtBottom);
+                openArchiveOnPullDown = visual.optBoolean("openArchiveOnPullDown", openArchiveOnPullDown);
+                localPremium = visual.optBoolean("localPremium", localPremium);
+                hideBubbleTail = visual.optBoolean("hideBubbleTail", hideBubbleTail);
+                showOnlineStatusInDialogs = visual.optBoolean("showOnlineStatusInDialogs", showOnlineStatusInDialogs);
+                timeWithSeconds = visual.optBoolean("timeWithSeconds", timeWithSeconds);
+                doubleTapInAction = Math.max(0, Math.min(5, visual.optInt("doubleTapInAction", doubleTapInAction)));
+                doubleTapOutAction = Math.max(0, Math.min(6, visual.optInt("doubleTapOutAction", doubleTapOutAction)));
+                selBarLeftAction = Math.max(0, Math.min(6, visual.optInt("selBarLeftAction", selBarLeftAction)));
+                selBarRightAction = Math.max(0, Math.min(6, visual.optInt("selBarRightAction", selBarRightAction)));
+                ctxReplyAction = Math.max(0, Math.min(3, visual.optInt("ctxReplyAction", ctxReplyAction)));
+                ctxForwardAction = Math.max(0, Math.min(3, visual.optInt("ctxForwardAction", ctxForwardAction)));
+                alwaysSendHdPhotos = visual.optBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos);
+                boostNetworkSpeed = visual.optBoolean("boostNetworkSpeed", boostNetworkSpeed);
+                cameraAdvanced = visual.optBoolean("cameraAdvanced", cameraAdvanced);
+                cameraSeamlessSwitch = visual.optBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch);
+                cameraExtendedFps = visual.optBoolean("cameraExtendedFps", cameraExtendedFps);
+                cameraStabilization = visual.optBoolean("cameraStabilization", cameraStabilization);
+                cameraRoundDefault = Math.max(0, Math.min(2, visual.optInt("cameraRoundDefault", cameraRoundDefault)));
+                cameraInAttachBar = visual.optBoolean("cameraInAttachBar", cameraInAttachBar);
+                cameraRememberLast = visual.optBoolean("cameraRememberLast", cameraRememberLast);
             }
+            org.pixelgram.ui.AvatarShapeHelper.clearCache();
             save();
             return true;
         } catch (Throwable e) {

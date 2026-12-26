@@ -133,22 +133,21 @@ public class CameraZoomBar extends LinearLayout {
         }
         if (presetValues.isEmpty()) {
             if (minZoom <= 0.78f) {
-                float wideVal = Math.round(minZoom * 10f) / 10f;
-                if (wideVal >= 0.8f) wideVal = 0.6f;
+                float wideVal = Math.max(minZoom, Math.round(minZoom * 10f) / 10f);
                 presetValues.add(wideVal);
             }
             presetValues.add(1.0f);
-            if (maxZoom >= 1.85f) {
+            if (maxZoom >= 2.0f) {
                 presetValues.add(2.0f);
             }
-            if (maxZoom >= 2.85f && maxZoom < 12f) {
+            if (maxZoom >= 3.0f && maxZoom < 12f) {
                 presetValues.add(3.0f);
             } else if (maxZoom >= 12f) {
                 presetValues.add(3.0f);
                 presetValues.add(10.0f);
-                presetValues.add(maxZoom >= 45f ? 50.0f : Math.round(maxZoom));
+                presetValues.add(maxZoom >= 50f ? 50.0f : (float) Math.floor(maxZoom));
             }
-            if (maxZoom >= 4.5f && maxZoom < 12f) {
+            if (maxZoom >= 5.0f && maxZoom < 12f) {
                 presetValues.add(5.0f);
             }
         }

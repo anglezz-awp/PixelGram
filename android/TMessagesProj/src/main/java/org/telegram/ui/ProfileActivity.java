@@ -14325,8 +14325,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     View updateBanner = org.pixelgram.PixelGramUpdater.createUpdateBannerView(mContext, getParentActivity());
                     wrap.addView(updateBanner, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 16, 4, 16, 12));
                     org.pixelgram.PixelGramUpdater.checkInBackground(() -> {
-                        if (getParentActivity() != null) {
-                            org.pixelgram.PixelGramUpdater.bindUpdateBannerView(updateBanner, getParentActivity());
+                        android.app.Activity act = getParentActivity();
+                        if (act != null && !act.isFinishing() && fragmentView != null) {
+                            org.pixelgram.PixelGramUpdater.bindUpdateBannerView(updateBanner, act);
                         }
                     });
                     view = wrap;

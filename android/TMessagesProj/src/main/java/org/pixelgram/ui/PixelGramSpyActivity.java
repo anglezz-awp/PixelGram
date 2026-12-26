@@ -117,6 +117,7 @@ public class PixelGramSpyActivity extends BaseFragment {
         Utilities.globalQueue.postRunnable(() -> {
             int[] stats = GhostStore.getStatsSync();
             AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentView == null || getParentActivity() == null) return;
                 dbStats = stats;
                 if (listAdapter != null) {
                     boolean ru = PixelGramUiHelper.isRu();
@@ -217,6 +218,9 @@ public class PixelGramSpyActivity extends BaseFragment {
         } else if (position == antiDeleteMarkRow) {
             title = ru ? "Метка удалённых" : "Deleted mark";
             desc = ru ? "Выбирает, как обозначать удалённые сообщения в чате: словом «удалено», иконкой 🗑 или без метки." : "Chooses how deleted messages are marked in chat.";
+        } else if (position == antiDeleteMarkColorRow) {
+            title = ru ? "Цвет метки удалённых" : "Deleted mark color";
+            desc = ru ? "Задаёт цвет текстовой или иконочной метки удалённого сообщения рядом со временем." : "Sets the tint color of the deleted-message mark near the timestamp.";
         } else if (position == revisionsRow) {
             title = ru ? "История изменений (редакции)" : "Save edit revisions";
             desc = ru ? "Записывает предыдущие версии сообщений перед тем, как собеседник их отредактирует." : "Saves previous versions of messages before edits.";
@@ -532,6 +536,7 @@ public class PixelGramSpyActivity extends BaseFragment {
             final long finalBytes = dbBytes;
             final int finalActivity = activityCount;
             AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentView == null || getParentActivity() == null) return;
                 dbStats = stats;
                 if (listAdapter != null) {
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbStatsRow,
@@ -740,6 +745,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                     Utilities.globalQueue.postRunnable(() -> {
                         int removed = GhostStore.cleanOlderThanSync(finalDays, mask);
                         AndroidUtilities.runOnUIThread(() -> {
+                            if (fragmentView == null || getParentActivity() == null) return;
                             PixelHaptics.success();
                             PixelSoundEngine.playSuccess();
                             refreshStats();
@@ -757,6 +763,7 @@ public class PixelGramSpyActivity extends BaseFragment {
         Utilities.globalQueue.postRunnable(() -> {
             int[] res = GhostStore.importDatabaseJson(currentAccount, json);
             AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentView == null || getParentActivity() == null) return;
                 PixelHaptics.success();
                 PixelSoundEngine.playSuccess();
                 refreshStats();
@@ -776,12 +783,15 @@ public class PixelGramSpyActivity extends BaseFragment {
         }
         Uri uri = data.getData();
         boolean ru = PixelGramUiHelper.isRu();
-        if (requestCode == REQ_EXPORT_SPY_DB && pendingExportJson != null) {
-            final String payload = pendingExportJson;
+        if (requestCode == REQ_EXPORT_SPY_DB) {
+            final String cachedPayload = pendingExportJson;
             pendingExportJson = null;
+            final android.content.ContentResolver cr = getParentActivity().getContentResolver();
+            final int acc = currentAccount;
             Utilities.globalQueue.postRunnable(() -> {
+                String payload = cachedPayload != null ? cachedPayload : GhostStore.exportDatabaseJson(acc);
                 boolean ok = false;
-                try (OutputStream os = getParentActivity().getContentResolver().openOutputStream(uri)) {
+                try (OutputStream os = cr.openOutputStream(uri)) {
                     if (os != null) {
                         os.write(payload.getBytes(StandardCharsets.UTF_8));
                         os.flush();
@@ -792,6 +802,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 }
                 boolean finalOk = ok;
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
                     if (finalOk) {
                         PixelHaptics.success();
                         PixelSoundEngine.playSuccess();
@@ -804,19 +815,43 @@ public class PixelGramSpyActivity extends BaseFragment {
                 });
             });
         } else if (requestCode == REQ_IMPORT_SPY_DB) {
+            final android.content.ContentResolver cr = getParentActivity().getContentResolver();
             Utilities.globalQueue.postRunnable(() -> {
                 StringBuilder sb = new StringBuilder();
-                try (InputStream is = getParentActivity().getContentResolver().openInputStream(uri);
-                     BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        sb.append(line).append('\n');
+                boolean readOk = false;
+                boolean tooLarge = false;
+                final int maxChars = 4 * 1024 * 1024;
+                try (InputStream is = cr.openInputStream(uri)) {
+                    if (is != null) {
+                        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = br.readLine()) != null) {
+                                if (sb.length() + line.length() > maxChars) {
+                                    tooLarge = true;
+                                    break;
+                                }
+                                sb.append(line).append('\n');
+                            }
+                            readOk = !tooLarge;
+                        }
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
-                String text = sb.toString();
-                AndroidUtilities.runOnUIThread(() -> importJsonString(text));
+                final boolean ok = readOk && sb.length() > 0;
+                final boolean overLimit = tooLarge;
+                final String text = sb.toString();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
+                    if (!ok) {
+                        PixelHaptics.warning();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                                overLimit ? (ru ? "Файл слишком большой (макс. 4 МБ)" : "File too large (max 4 MB)")
+                                        : (ru ? "Не удалось прочитать файл" : "Failed to read file")).show();
+                        return;
+                    }
+                    importJsonString(text);
+                });
             });
         }
     }

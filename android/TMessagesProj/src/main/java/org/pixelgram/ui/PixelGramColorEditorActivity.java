@@ -125,7 +125,6 @@ public class PixelGramColorEditorActivity extends BaseFragment {
     private void applyThemeRefresh() {
         Theme.refreshThemeColors();
         PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
-        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, false);
         if (previewView != null) {
             previewView.invalidate();
             PixelMotion.popView(previewView);
@@ -167,7 +166,9 @@ public class PixelGramColorEditorActivity extends BaseFragment {
             case 8: PixelGramConfig.customColorComposerBtn = color; break;
             case 9: PixelGramConfig.customColorBadge = color; break;
         }
-        PixelGramConfig.m3Enabled = true;
+        if (color != 0) {
+            PixelGramConfig.m3Enabled = true;
+        }
         PixelGramConfig.save();
         applyThemeRefresh();
     }

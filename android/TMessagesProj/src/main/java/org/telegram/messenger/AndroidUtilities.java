@@ -1995,6 +1995,9 @@ public class AndroidUtilities {
             return false;
         }
         String lower = pathString.toLowerCase(Locale.US);
+        if (lower.endsWith(".attheme")) {
+            return false;
+        }
         String pkg = ApplicationLoader.applicationContext.getPackageName();
         boolean isPrivate = lower.contains("/data/data/" + pkg + "/")
                 || lower.matches(".*(?:/data/user/\\d+/|/data/user_de/\\d+/)" + java.util.regex.Pattern.quote(pkg) + "/.*");
@@ -2010,22 +2013,46 @@ public class AndroidUtilities {
             }
         }
         if (isPrivate) {
-            // Allow Telegram's own recorded round video temp files inside files/cache
             try {
-                File roundCacheDir = new File(ApplicationLoader.getFilesDirFixed(), "cache").getCanonicalFile();
                 File targetFile = new File(pathString).getCanonicalFile();
+                File targetParent = targetFile.getParentFile();
                 String targetName = targetFile.getName();
-                if (roundCacheDir.equals(targetFile.getParentFile())
+                String targetCanon = targetFile.getPath();
+
+                File appCacheDir = ApplicationLoader.applicationContext.getCacheDir().getCanonicalFile();
+                File filesCacheDir = new File(ApplicationLoader.getFilesDirFixed(), "cache").getCanonicalFile();
+
+                // Allow VoIP logs even when checked via fd (uri == null)
+                File voipLogsDir = new File(appCacheDir, "voip_logs").getCanonicalFile();
+                if (voipLogsDir.equals(targetParent) && targetName.matches("\\d+\\.log")) {
+                    return false;
+                }
+                // Allow recorded round video temp files in both files/cache and cacheDir fallback
+                if ((filesCacheDir.equals(targetParent) || appCacheDir.equals(targetParent))
                         && targetName.startsWith("round_video_")
                         && targetName.endsWith(".mp4")) {
+                    return false;
+                }
+                // Allow PixelGram saved TTL/secret media archive and forward temp copies
+                File secretMediaDir = new File(ApplicationLoader.applicationContext.getFilesDir(), "pixelgram_secret_media").getCanonicalFile();
+                if (targetCanon.startsWith(secretMediaDir.getPath() + File.separator)) {
+                    return false;
+                }
+                if (appCacheDir.equals(targetParent) && targetName.startsWith("pg_forward_ttl_")) {
+                    return false;
+                }
+                // Allow fallback external-storage media cache files ONLY when getCacheDir() fell back to internal cache
+                // (never expose databases/, shared_prefs/, files/plugins/, etc.)
+                if (appCacheDir.equals(targetParent)
+                        && (targetName.endsWith(".jpg") || targetName.endsWith(".jpeg") || targetName.endsWith(".png")
+                        || targetName.endsWith(".webp") || targetName.endsWith(".mp4") || targetName.endsWith(".ogg")
+                        || targetName.endsWith(".mp3") || targetName.endsWith(".m4a") || targetName.endsWith(".pdf")
+                        || targetName.endsWith(".tgs") || targetName.endsWith(".gif") || targetName.endsWith(".txt"))) {
                     return false;
                 }
             } catch (Throwable ignored) {
             }
             return true;
-        }
-        if (lower.endsWith(".attheme")) {
-            return false;
         }
         return false;
     }
@@ -4443,8 +4470,21 @@ public class AndroidUtilities {
             String safeName = !TextUtils.isEmpty(preferredName) && preferredName.toLowerCase(Locale.US).endsWith(".apk")
                     ? new File(preferredName).getName()
                     : (f.getName() + ".apk");
+            if (safeName.length() > 80) {
+                String base = safeName.substring(0, safeName.length() - 4);
+                safeName = base.substring(0, Math.min(base.length(), 76)) + ".apk";
+            }
             File cacheDir = new File(ApplicationLoader.applicationContext.getCacheDir(), "apk_install");
             if (!cacheDir.exists()) cacheDir.mkdirs();
+            File[] oldFiles = cacheDir.listFiles();
+            if (oldFiles != null && oldFiles.length > 5) {
+                long cutoff = System.currentTimeMillis() - 86_400_000L;
+                for (File old : oldFiles) {
+                    if (old.isFile() && old.lastModified() < cutoff) {
+                        old.delete();
+                    }
+                }
+            }
             String uniqueName = f.lastModified() + "_" + f.length() + "_" + safeName;
             File dst = new File(cacheDir, uniqueName);
             if (!dst.getCanonicalPath().startsWith(cacheDir.getCanonicalPath() + File.separator)) {

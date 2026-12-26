@@ -53,6 +53,7 @@ public final class M3SchemeGenerator {
         public int actionBar, onActionBar;
         public int inBubble, onInBubble, outBubble, onOutBubble;
         public int composer, composerIcon, composerSend, badge;
+        public int cardBg;
         public int primary;
         public int onPrimary;
         public int primaryContainer;
@@ -273,6 +274,33 @@ public final class M3SchemeGenerator {
         return resolveRoles(seed, dark, variant, contrast, PixelGramConfig.useSystemColor() ? 0 : PixelGramConfig.customColorPrimary);
     }
 
+    /** Override-free base scheme roles for pickers (preset, variant, contrast, accent). */
+    public static Roles generateBaseRoles(int seed, boolean dark, int variant, double contrast) {
+        PaletteCache entry = cache.get();
+        if (entry.roles == null || entry.seed != seed || entry.dark != dark
+                || entry.variant != variant || entry.contrast != contrast) {
+            entry.roles = baseRoles(seed, dark, variant, contrast);
+            entry.seed = seed;
+            entry.dark = dark;
+            entry.variant = variant;
+            entry.contrast = contrast;
+        }
+        Roles r = entry.roles.copy();
+        r.onAccentFill = contrastInkFor(r.accentFill);
+        r.actionBar = r.surface;
+        r.onActionBar = r.onSurface;
+        r.inBubble = r.surfaceContainerHigh;
+        r.onInBubble = r.onSurface;
+        r.outBubble = r.primaryContainer;
+        r.onOutBubble = r.onPrimaryContainer;
+        r.composer = PixelGramConfig.fullMaterialDesign ? r.surfaceContainerHigh : r.surfaceContainer;
+        r.composerIcon = r.onSurfaceVariant;
+        r.composerSend = r.primary;
+        r.badge = r.accentFill;
+        r.cardBg = r.surfaceContainer;
+        return r;
+    }
+
     // Drawing list rows must not recompute the entire HCT scheme on every frame.
     private static final class PaletteCache {
         int seed, variant;
@@ -342,7 +370,7 @@ public final class M3SchemeGenerator {
         r.composerIcon = custom(PixelGramConfig.customColorComposerBtn, r.onSurfaceVariant);
         r.composerSend = custom(PixelGramConfig.customColorComposerBtn, r.primary);
         r.badge = custom(PixelGramConfig.customColorBadge, r.accentFill);
-        r.surfaceContainer = custom(PixelGramConfig.customColorCardBg, r.surfaceContainer);
+        r.cardBg = custom(PixelGramConfig.customColorCardBg, r.surfaceContainer);
         return r;
     }
 
@@ -625,7 +653,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_profile_actionPressedBackground, blend(r.accentFill, r.onAccentFill, 0.10f));
         colors.put(Theme.key_profile_verifiedCheck, r.onPrimary);
         colors.put(Theme.key_chats_verifiedCheck, r.onPrimary);
-        colors.put(Theme.key_switchTrackBlueThumbChecked, r.onPrimary);
+        colors.put(Theme.key_switchTrackBlueThumbChecked, r.onAccentFill);
         colors.put(Theme.key_switchTrackBlueThumb, contrastInkFor(r.outline));
         colors.put(Theme.key_chat_inFileProgress, r.onPrimary);
         colors.put(Theme.key_chat_inFileProgressSelected, r.onPrimary);
@@ -786,14 +814,15 @@ public final class M3SchemeGenerator {
         int compBg = r.composer;
         int compBtn = r.composerIcon;
         int compSend = r.composerSend;
+        int compInk = PixelGramConfig.customColorComposerBg == 0 ? r.onSurface : contrastInkFor(compBg);
         colors.put(Theme.key_chat_messagePanelBackground, compBg);
-        colors.put(Theme.key_chat_messagePanelText, PixelGramConfig.customColorComposerBg == 0 ? r.onSurface : contrastInkFor(compBg));
-        colors.put(Theme.key_chat_messagePanelHint, r.onSurfaceVariant);
+        colors.put(Theme.key_chat_messagePanelText, compInk);
+        colors.put(Theme.key_chat_messagePanelHint, PixelGramConfig.customColorComposerBg == 0 ? r.onSurfaceVariant : ((compInk & 0x00FFFFFF) | 0x99000000));
         colors.put(Theme.key_chat_messagePanelIcons, compBtn);
         colors.put(Theme.key_chat_messagePanelSend, compSend);
         colors.put(Theme.key_chat_messagePanelCursor, r.primary);
         colors.put(Theme.key_chat_messagePanelVoiceBackground, compSend);
-        colors.put(Theme.key_chat_messagePanelVoicePressed, r.onPrimary);
+        colors.put(Theme.key_chat_messagePanelVoicePressed, contrastInkFor(compSend));
         colors.put(Theme.key_chat_recordedVoiceBackground, r.primary);
         colors.put(Theme.key_chat_recordedVoiceDarkerBackground, r.secondary);
         colors.put(Theme.key_chat_recordedVoicePlayPause, r.onPrimary);

@@ -68,10 +68,26 @@ public final class PixelGramUpdater {
     private static final int MAX_REDIRECTS = 5;
     private static final long MAX_APK_BYTES = 250L * 1024L * 1024L;
     private static final String LOG_TAG = "PixelGramUpdater";
+    private static final java.util.concurrent.ExecutorService UPDATER_EXEC =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "pixelgram-updater");
+                t.setDaemon(true);
+                return t;
+            });
+    private static final AtomicBoolean DOWNLOADING = new AtomicBoolean(false);
 
     private static volatile boolean launchDialogShownThisProcess = false;
     private static volatile boolean checking = false;
     private static volatile ReleaseInfo availableUpdate = null;
+
+    private static final class FetchResult {
+        final boolean ok;
+        final ReleaseInfo info;
+        FetchResult(boolean ok, ReleaseInfo info) {
+            this.ok = ok;
+            this.info = info;
+        }
+    }
 
     public static final class ReleaseInfo {
         public final String tagName;
@@ -135,38 +151,42 @@ public final class PixelGramUpdater {
         }
         loadCached();
         long lastCheck = prefs().getLong(KEY_LAST_CHECK_MS, 0L);
-        if (System.currentTimeMillis() - lastCheck < SETTINGS_CHECK_INTERVAL_MS || checking || !ApplicationLoader.isNetworkOnline()) {
+        long delta = System.currentTimeMillis() - lastCheck;
+        if ((delta >= 0 && delta < SETTINGS_CHECK_INTERVAL_MS) || checking || !ApplicationLoader.isNetworkOnline()) {
             if (onDone != null) {
                 AndroidUtilities.runOnUIThread(onDone);
             }
             return;
         }
         checking = true;
-        Utilities.globalQueue.postRunnable(() -> {
+        UPDATER_EXEC.execute(() -> {
             try {
-                ReleaseInfo found = fetchLatestRelease();
-                SharedPreferences.Editor ed = prefs().edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis());
-                if (found != null && isNewerVersion(found.version, getCurrentVersion())) {
-                    String prevTag = prefs().getString(KEY_CACHED_TAG, "");
-                    if (!TextUtils.equals(prevTag, found.tagName)) {
-                        ed.putInt(KEY_SNOOZE_REMAINING, 0);
+                FetchResult fr = fetchLatestRelease();
+                if (fr.ok) {
+                    ReleaseInfo found = fr.info;
+                    SharedPreferences.Editor ed = prefs().edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis());
+                    if (found != null && isNewerVersion(found.version, getCurrentVersion())) {
+                        String prevTag = prefs().getString(KEY_CACHED_TAG, "");
+                        if (!TextUtils.equals(prevTag, found.tagName)) {
+                            ed.putInt(KEY_SNOOZE_REMAINING, 0);
+                        }
+                        availableUpdate = found;
+                        ed.putString(KEY_CACHED_TAG, found.tagName)
+                                .putString(KEY_CACHED_APK_URL, found.apkUrl)
+                                .putString(KEY_CACHED_APK_NAME, found.apkName)
+                                .putLong(KEY_CACHED_APK_SIZE, found.apkSize)
+                                .putString(KEY_CACHED_SUMS_URL, found.sumsUrl != null ? found.sumsUrl : "");
+                        android.util.Log.i(LOG_TAG, "Update available: " + found.tagName + " (current: " + getCurrentVersion() + ")");
+                    } else {
+                        availableUpdate = null;
+                        ed.remove(KEY_CACHED_TAG)
+                                .remove(KEY_CACHED_APK_URL)
+                                .remove(KEY_CACHED_APK_NAME)
+                                .remove(KEY_CACHED_APK_SIZE)
+                                .remove(KEY_CACHED_SUMS_URL);
                     }
-                    availableUpdate = found;
-                    ed.putString(KEY_CACHED_TAG, found.tagName)
-                            .putString(KEY_CACHED_APK_URL, found.apkUrl)
-                            .putString(KEY_CACHED_APK_NAME, found.apkName)
-                            .putLong(KEY_CACHED_APK_SIZE, found.apkSize)
-                            .putString(KEY_CACHED_SUMS_URL, found.sumsUrl != null ? found.sumsUrl : "");
-                    android.util.Log.i(LOG_TAG, "Update available: " + found.tagName + " (current: " + getCurrentVersion() + ")");
-                } else {
-                    availableUpdate = null;
-                    ed.remove(KEY_CACHED_TAG)
-                            .remove(KEY_CACHED_APK_URL)
-                            .remove(KEY_CACHED_APK_NAME)
-                            .remove(KEY_CACHED_APK_SIZE)
-                            .remove(KEY_CACHED_SUMS_URL);
+                    ed.apply();
                 }
-                ed.apply();
             } catch (Throwable e) {
                 android.util.Log.w(LOG_TAG, "Background check failed: " + e.getMessage());
                 FileLog.e("PixelGramUpdater background check failed", e);
@@ -249,7 +269,8 @@ public final class PixelGramUpdater {
         loadCached();
 
         long lastCheck = prefs().getLong(KEY_LAST_CHECK_MS, 0L);
-        if (System.currentTimeMillis() - lastCheck < CHECK_INTERVAL_MS && availableUpdate != null) {
+        long delta = System.currentTimeMillis() - lastCheck;
+        if (delta >= 0 && delta < CHECK_INTERVAL_MS && availableUpdate != null) {
             handleLaunchPrompt(activity, availableUpdate);
             return;
         }
@@ -266,34 +287,37 @@ public final class PixelGramUpdater {
         }
 
         checking = true;
-        Utilities.globalQueue.postRunnable(() -> {
+        UPDATER_EXEC.execute(() -> {
             ReleaseInfo found = null;
             try {
-                found = fetchLatestRelease();
-                SharedPreferences.Editor ed = prefs().edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis());
-                if (found != null && isNewerVersion(found.version, getCurrentVersion())) {
-                    String prevTag = prefs().getString(KEY_CACHED_TAG, "");
-                    if (!TextUtils.equals(prevTag, found.tagName)) {
-                        ed.putInt(KEY_SNOOZE_REMAINING, 0);
+                FetchResult fr = fetchLatestRelease();
+                if (fr.ok) {
+                    found = fr.info;
+                    SharedPreferences.Editor ed = prefs().edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis());
+                    if (found != null && isNewerVersion(found.version, getCurrentVersion())) {
+                        String prevTag = prefs().getString(KEY_CACHED_TAG, "");
+                        if (!TextUtils.equals(prevTag, found.tagName)) {
+                            ed.putInt(KEY_SNOOZE_REMAINING, 0);
+                        }
+                        availableUpdate = found;
+                        ed.putString(KEY_CACHED_TAG, found.tagName)
+                                .putString(KEY_CACHED_APK_URL, found.apkUrl)
+                                .putString(KEY_CACHED_APK_NAME, found.apkName)
+                                .putLong(KEY_CACHED_APK_SIZE, found.apkSize)
+                                .putString(KEY_CACHED_SUMS_URL, found.sumsUrl != null ? found.sumsUrl : "");
+                        android.util.Log.i(LOG_TAG, "Launch check found update: " + found.tagName + " (current: " + getCurrentVersion() + ")");
+                    } else {
+                        availableUpdate = null;
+                        ed.remove(KEY_CACHED_TAG)
+                                .remove(KEY_CACHED_APK_URL)
+                                .remove(KEY_CACHED_APK_NAME)
+                                .remove(KEY_CACHED_APK_SIZE)
+                                .remove(KEY_CACHED_SUMS_URL);
+                        android.util.Log.i(LOG_TAG, "Up to date: " + getCurrentVersion() + " (remote: " + (found != null ? found.tagName : "null") + ")");
+                        found = null;
                     }
-                    availableUpdate = found;
-                    ed.putString(KEY_CACHED_TAG, found.tagName)
-                            .putString(KEY_CACHED_APK_URL, found.apkUrl)
-                            .putString(KEY_CACHED_APK_NAME, found.apkName)
-                            .putLong(KEY_CACHED_APK_SIZE, found.apkSize)
-                            .putString(KEY_CACHED_SUMS_URL, found.sumsUrl != null ? found.sumsUrl : "");
-                    android.util.Log.i(LOG_TAG, "Launch check found update: " + found.tagName + " (current: " + getCurrentVersion() + ")");
-                } else {
-                    availableUpdate = null;
-                    ed.remove(KEY_CACHED_TAG)
-                            .remove(KEY_CACHED_APK_URL)
-                            .remove(KEY_CACHED_APK_NAME)
-                            .remove(KEY_CACHED_APK_SIZE)
-                            .remove(KEY_CACHED_SUMS_URL);
-                    android.util.Log.i(LOG_TAG, "Up to date: " + getCurrentVersion() + " (remote: " + (found != null ? found.tagName : "null") + ")");
-                    found = null;
+                    ed.apply();
                 }
-                ed.apply();
             } catch (Throwable e) {
                 android.util.Log.w(LOG_TAG, "Launch check failed: " + e.getMessage());
                 FileLog.e("PixelGramUpdater check failed", e);
@@ -310,8 +334,12 @@ public final class PixelGramUpdater {
         });
     }
 
+    private static boolean isActivityAlive(Activity activity) {
+        return activity != null && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
     private static void handleLaunchPrompt(Activity activity, ReleaseInfo info) {
-        if (launchDialogShownThisProcess || activity == null || activity.isFinishing() || info == null) {
+        if (launchDialogShownThisProcess || !isActivityAlive(activity) || info == null) {
             return;
         }
         SharedPreferences p = prefs();
@@ -326,12 +354,11 @@ public final class PixelGramUpdater {
             launchDialogShownThisProcess = true;
             return;
         }
-        launchDialogShownThisProcess = true;
         AndroidUtilities.runOnUIThread(() -> maybeShowLaunchDialog(activity, info), 600L);
     }
 
     private static void maybeShowLaunchDialog(Activity activity, ReleaseInfo info) {
-        if (activity == null || activity.isFinishing() || info == null) {
+        if (launchDialogShownThisProcess || !isActivityAlive(activity) || info == null) {
             return;
         }
         String ignoredTag = prefs().getString(KEY_IGNORED_TAG, "");
@@ -360,39 +387,57 @@ public final class PixelGramUpdater {
                     .setNegativeButton(ru ? "Больше не показывать" : "Don't show again", (d, w) ->
                             prefs().edit().putString(KEY_IGNORED_TAG, info.tagName).apply())
                     .show();
+            launchDialogShownThisProcess = true;
         } catch (Throwable e) {
             FileLog.e(e);
         }
     }
 
     public static void downloadAndInstall(Activity activity, ReleaseInfo info) {
-        if (activity == null || activity.isFinishing() || info == null || !isAllowedGitHubUrl(info.apkUrl)) {
+        if (!isActivityAlive(activity) || info == null || !isAllowedGitHubUrl(info.apkUrl)) {
+            return;
+        }
+        if (!DOWNLOADING.compareAndSet(false, true)) {
             return;
         }
         boolean ru = PixelGramUiHelper.isRu();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 && !activity.getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(activity)
-                    .setTitle(ru ? "Разрешение на установку" : "Install permission")
-                    .setMessage(ru
-                            ? "Разрешите PixelGram установку неизвестных приложений, затем нажмите «Скачать» ещё раз."
-                            : "Allow PixelGram to install unknown apps, then tap Download again.")
-                    .setPositiveButton(ru ? "Открыть настройки" : "Open settings", (d, w) -> {
-                        try {
-                            Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    Uri.parse("package:" + activity.getPackageName()));
-                            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            activity.startActivity(i);
-                        } catch (Throwable e) {
-                            FileLog.e(e);
-                        }
-                    })
-                    .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
-                    .show();
+            DOWNLOADING.set(false);
+            try {
+                new AlertDialog.Builder(activity)
+                        .setTitle(ru ? "Разрешение на установку" : "Install permission")
+                        .setMessage(ru
+                                ? "Разрешите PixelGram установку неизвестных приложений, затем нажмите «Скачать» ещё раз."
+                                : "Allow PixelGram to install unknown apps, then tap Download again.")
+                        .setPositiveButton(ru ? "Открыть настройки" : "Open settings", (d, w) -> {
+                            try {
+                                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:" + activity.getPackageName()));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                activity.startActivity(i);
+                            } catch (Throwable e) {
+                                FileLog.e(e);
+                            }
+                        })
+                        .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                        .show();
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
             return;
         }
 
         final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final java.util.concurrent.atomic.AtomicReference<HttpsURLConnection> activeConn = new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable cancelAction = () -> {
+            cancelled.set(true);
+            HttpsURLConnection c = activeConn.getAndSet(null);
+            if (c != null) {
+                try { c.disconnect(); } catch (Throwable ignored) {}
+            }
+        };
+
         M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
         LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -412,16 +457,24 @@ public final class PixelGramUpdater {
         lp.topMargin = AndroidUtilities.dp(12);
         container.addView(progressBar, lp);
 
-        AlertDialog progressDlg = new AlertDialog.Builder(activity)
-                .setTitle(ru ? ("Загрузка PixelGram " + info.version) : ("Downloading PixelGram " + info.version))
-                .setView(container)
-                .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, w) -> cancelled.set(true))
-                .setOnDismissListener(d -> cancelled.set(true))
-                .create();
-        progressDlg.setCancelable(false);
-        progressDlg.show();
+        AlertDialog progressDlg;
+        try {
+            progressDlg = new AlertDialog.Builder(activity)
+                    .setTitle(ru ? ("Загрузка PixelGram " + info.version) : ("Downloading PixelGram " + info.version))
+                    .setView(container)
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, w) -> cancelAction.run())
+                    .setOnDismissListener(d -> cancelAction.run())
+                    .create();
+            progressDlg.setCancelable(false);
+            progressDlg.show();
+        } catch (Throwable e) {
+            DOWNLOADING.set(false);
+            FileLog.e(e);
+            return;
+        }
 
-        Utilities.globalQueue.postRunnable(() -> {
+        UPDATER_EXEC.execute(() -> {
+            File tmpFile = null;
             File apkFile = null;
             String errorMsg = null;
             try {
@@ -429,17 +482,24 @@ public final class PixelGramUpdater {
                 if (!dir.exists() && !dir.mkdirs()) {
                     throw new IllegalStateException("Cannot create cache dir");
                 }
-                apkFile = new File(dir, "pixelgram_update_" + info.version.replaceAll("[^0-9A-Za-z._-]", "_") + ".apk");
-                if (!apkFile.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) {
+                String safeVer = info.version.replaceAll("[^0-9A-Za-z._-]", "_");
+                apkFile = new File(dir, "pixelgram_update_" + safeVer + ".apk");
+                tmpFile = new File(dir, "pixelgram_update_" + safeVer + ".apk.tmp");
+                if (!apkFile.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)
+                        || !tmpFile.getCanonicalPath().startsWith(dir.getCanonicalPath() + File.separator)) {
                     throw new SecurityException("Invalid output path");
                 }
 
                 String expectedSha = null;
                 if (!TextUtils.isEmpty(info.sumsUrl) && isAllowedGitHubUrl(info.sumsUrl)) {
                     expectedSha = fetchExpectedSha256(info.sumsUrl, info.apkName);
+                    if (TextUtils.isEmpty(expectedSha)) {
+                        throw new SecurityException("SHA-256 checksum missing or unreachable");
+                    }
                 }
 
                 HttpsURLConnection conn = openAllowedHttps(info.apkUrl);
+                activeConn.set(conn);
                 try {
                     int code = conn.getResponseCode();
                     if (code != HttpsURLConnection.HTTP_OK) {
@@ -451,7 +511,7 @@ public final class PixelGramUpdater {
                     }
                     MessageDigest sha = MessageDigest.getInstance("SHA-256");
                     try (InputStream in = conn.getInputStream();
-                         FileOutputStream out = new FileOutputStream(apkFile)) {
+                         FileOutputStream out = new FileOutputStream(tmpFile)) {
                         byte[] buf = new byte[32768];
                         long readTotal = 0L;
                         int lastPct = -1;
@@ -487,25 +547,31 @@ public final class PixelGramUpdater {
                         out.flush();
                     }
                     if (cancelled.get()) {
-                        apkFile.delete();
+                        tmpFile.delete();
                         return;
                     }
                     if (!TextUtils.isEmpty(expectedSha)) {
                         String actualSha = bytesToHex(sha.digest());
                         if (!expectedSha.equalsIgnoreCase(actualSha)) {
-                            apkFile.delete();
+                            tmpFile.delete();
                             throw new SecurityException("SHA-256 mismatch");
                         }
                     }
+                    if (apkFile.exists()) apkFile.delete();
+                    if (!tmpFile.renameTo(apkFile)) {
+                        throw new IllegalStateException("Cannot finalize APK file");
+                    }
                 } finally {
+                    activeConn.compareAndSet(conn, null);
                     conn.disconnect();
                 }
             } catch (Throwable e) {
-                if (apkFile != null && apkFile.exists()) {
-                    apkFile.delete();
-                }
+                if (tmpFile != null && tmpFile.exists()) tmpFile.delete();
+                if (apkFile != null && apkFile.exists() && errorMsg == null) apkFile.delete();
                 errorMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 FileLog.e("PixelGramUpdater download failed", e);
+            } finally {
+                DOWNLOADING.set(false);
             }
 
             final File readyApk = apkFile;
@@ -515,15 +581,19 @@ public final class PixelGramUpdater {
                     if (progressDlg.isShowing()) progressDlg.dismiss();
                 } catch (Throwable ignored) {
                 }
-                if (cancelled.get() || activity.isFinishing()) {
+                if (cancelled.get() || !isActivityAlive(activity)) {
+                    if (readyApk != null && readyApk.exists()) readyApk.delete();
                     return;
                 }
                 if (finalError != null || readyApk == null || !readyApk.isFile()) {
-                    new AlertDialog.Builder(activity)
-                            .setTitle(ru ? "Ошибка загрузки" : "Download failed")
-                            .setMessage(finalError != null ? finalError : (ru ? "Не удалось скачать APK." : "Failed to download APK."))
-                            .setPositiveButton("OK", null)
-                            .show();
+                    try {
+                        new AlertDialog.Builder(activity)
+                                .setTitle(ru ? "Ошибка загрузки" : "Download failed")
+                                .setMessage(finalError != null ? finalError : (ru ? "Не удалось скачать APK." : "Failed to download APK."))
+                                .setPositiveButton("OK", null)
+                                .show();
+                    } catch (Throwable ignored) {
+                    }
                     return;
                 }
                 launchApkInstaller(activity, readyApk);
@@ -550,13 +620,13 @@ public final class PixelGramUpdater {
         }
     }
 
-    private static ReleaseInfo fetchLatestRelease() throws Exception {
+    private static FetchResult fetchLatestRelease() throws Exception {
         HttpsURLConnection conn = openAllowedHttps(LATEST_RELEASE_API, "application/vnd.github+json");
         try {
             int code = conn.getResponseCode();
             if (code != HttpsURLConnection.HTTP_OK) {
                 android.util.Log.w(LOG_TAG, "GitHub API returned HTTP " + code);
-                return null;
+                return new FetchResult(false, null);
             }
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
@@ -570,38 +640,54 @@ public final class PixelGramUpdater {
             }
             JSONObject root = new JSONObject(sb.toString());
             if (root.optBoolean("draft", false) || root.optBoolean("prerelease", false)) {
-                return null;
+                return new FetchResult(true, null);
             }
             String tagName = root.optString("tag_name", "").trim();
             if (TextUtils.isEmpty(tagName)) {
-                return null;
+                return new FetchResult(false, null);
             }
             JSONArray assets = root.optJSONArray("assets");
             if (assets == null) {
-                return null;
+                return new FetchResult(true, null);
             }
             String apkUrl = null;
             String apkName = null;
             long apkSize = 0L;
+            int bestRank = -1;
             String sumsUrl = null;
+            String[] abis = Build.SUPPORTED_ABIS != null ? Build.SUPPORTED_ABIS : new String[0];
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject a = assets.optJSONObject(i);
                 if (a == null) continue;
                 String name = a.optString("name", "");
                 String url = a.optString("browser_download_url", "");
                 if (!isAllowedGitHubUrl(url)) continue;
-                if (name.toLowerCase(Locale.US).endsWith(".apk")) {
-                    apkUrl = url;
-                    apkName = name;
-                    apkSize = a.optLong("size", 0L);
+                String low = name.toLowerCase(Locale.US);
+                if (low.endsWith(".apk")) {
+                    int rank = 1;
+                    if (low.contains("universal") || (!low.contains("arm64") && !low.contains("armeabi") && !low.contains("x86"))) {
+                        rank = 2;
+                    }
+                    for (int ai = 0; ai < abis.length; ai++) {
+                        if (low.contains(abis[ai].toLowerCase(Locale.US))) {
+                            rank = Math.max(rank, 10 - Math.min(ai, 5));
+                            break;
+                        }
+                    }
+                    if (rank > bestRank) {
+                        bestRank = rank;
+                        apkUrl = url;
+                        apkName = name;
+                        apkSize = a.optLong("size", 0L);
+                    }
                 } else if (name.toUpperCase(Locale.US).startsWith("SHA256SUMS") && name.endsWith(".txt")) {
                     sumsUrl = url;
                 }
             }
             if (TextUtils.isEmpty(apkUrl)) {
-                return null;
+                return new FetchResult(true, null);
             }
-            return new ReleaseInfo(tagName, normalizeVersion(tagName), apkUrl, apkName, apkSize, sumsUrl);
+            return new FetchResult(true, new ReleaseInfo(tagName, normalizeVersion(tagName), apkUrl, apkName, apkSize, sumsUrl));
         } finally {
             conn.disconnect();
         }
@@ -620,11 +706,13 @@ public final class PixelGramUpdater {
             try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 int lines = 0;
-                while ((line = br.readLine()) != null && lines++ < 50) {
+                while ((line = br.readLine()) != null && lines++ < 500) {
                     String trimmed = line.trim();
-                    if (trimmed.contains(apkName)) {
-                        String[] parts = trimmed.split("\\s+");
-                        if (parts.length >= 2 && parts[0].matches("^[0-9a-fA-F]{64}$")) {
+                    String[] parts = trimmed.split("\\s+", 2);
+                    if (parts.length == 2 && parts[0].matches("^[0-9a-fA-F]{64}$")) {
+                        String fileField = parts[1].trim();
+                        if (fileField.startsWith("*")) fileField = fileField.substring(1).trim();
+                        if (fileField.equals(apkName)) {
                             return parts[0];
                         }
                     }
@@ -656,7 +744,13 @@ public final class PixelGramUpdater {
             if (!TextUtils.isEmpty(acceptHeader)) {
                 conn.setRequestProperty("Accept", acceptHeader);
             }
-            int code = conn.getResponseCode();
+            int code;
+            try {
+                code = conn.getResponseCode();
+            } catch (Throwable e) {
+                conn.disconnect();
+                throw e;
+            }
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
                 conn.disconnect();

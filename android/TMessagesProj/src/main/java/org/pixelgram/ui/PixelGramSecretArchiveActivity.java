@@ -51,6 +51,14 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
     private ArchiveAdapter adapter;
     private TextView emptyView;
     private final List<GhostStore.SecretMediaEntry> entries = new ArrayList<>();
+    private final java.util.concurrent.atomic.AtomicInteger loadGeneration = new java.util.concurrent.atomic.AtomicInteger(0);
+    private final android.util.LruCache<String, Bitmap> thumbCache =
+            new android.util.LruCache<String, Bitmap>(6 * 1024 * 1024) {
+                @Override
+                protected int sizeOf(String key, Bitmap value) {
+                    return value == null ? 0 : value.getByteCount();
+                }
+            };
 
     @Override
     public boolean onFragmentCreate() {
@@ -59,10 +67,20 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         return true;
     }
 
+    @Override
+    public void onFragmentDestroy() {
+        super.onFragmentDestroy();
+        thumbCache.evictAll();
+    }
+
     private void reloadData() {
+        final int gen = loadGeneration.incrementAndGet();
         Utilities.globalQueue.postRunnable(() -> {
             List<GhostStore.SecretMediaEntry> loaded = GhostStore.getSecretMediaListSync();
             AndroidUtilities.runOnUIThread(() -> {
+                if (fragmentView == null || getParentActivity() == null || loadGeneration.get() != gen) {
+                    return;
+                }
                 entries.clear();
                 entries.addAll(loaded);
                 if (adapter != null) {
@@ -126,20 +144,27 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         Activity act = getParentActivity();
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
+        if (entry == null || android.text.TextUtils.isEmpty(entry.savedPath) || !new java.io.File(entry.savedPath).isFile()) {
+            org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                    ru ? "Файл не найден" : "File not found").show();
+            return;
+        }
         boolean isVideo = "video".equals(entry.mediaType) || "gif".equals(entry.mediaType);
 
         LinearLayout container = new LinearLayout(act);
         container.setOrientation(LinearLayout.VERTICAL);
         container.setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(12), AndroidUtilities.dp(16), AndroidUtilities.dp(8));
 
+        VideoView videoRef = null;
         if (isVideo) {
             VideoView vv = new VideoView(act);
-            vv.setVideoURI(Uri.parse("file://" + entry.savedPath));
+            videoRef = vv;
+            vv.setVideoURI(Uri.fromFile(new java.io.File(entry.savedPath)));
             vv.setOnPreparedListener(mp -> {
                 mp.setLooping(true);
                 vv.start();
             });
-            vv.setOnErrorListener((mp, what, extra) -> false);
+            vv.setOnErrorListener((mp, what, extra) -> true);
             container.addView(vv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 300, Gravity.CENTER));
         } else {
             ImageView iv = new ImageView(act);
@@ -164,23 +189,39 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
                 " • " + formatBytes(entry.fileSize));
         container.addView(meta);
 
-        new AlertDialog.Builder(act)
+        final VideoView stopRef = videoRef;
+        AlertDialog dlg = new AlertDialog.Builder(act)
                 .setTitle(entry.senderName)
                 .setView(container)
                 .setPositiveButton(ru ? "В Галерею" : "Save to Gallery", (d, w) -> {
-                    PixelHaptics.success();
-                    PixelSoundEngine.playSuccess();
                     GhostStore.saveStoredFileToPublicGalleryAsync(act, entry.savedPath, isVideo);
                 })
                 .setNeutralButton(ru ? "Удалить" : "Delete", (d, w) -> {
-                    PixelHaptics.warning();
-                    Utilities.globalQueue.postRunnable(() -> {
-                        GhostStore.deleteSecretMediaSync(entry.id);
-                        reloadData();
-                    });
+                    Activity a = getParentActivity();
+                    if (a == null || a.isFinishing()) return;
+                    new AlertDialog.Builder(a)
+                            .setTitle(ru ? "Удалить из архива?" : "Delete from archive?")
+                            .setPositiveButton(ru ? "Удалить" : "Delete", (dd, ww) -> {
+                                PixelHaptics.warning();
+                                Utilities.globalQueue.postRunnable(() -> {
+                                    GhostStore.deleteSecretMediaSync(entry.id);
+                                    reloadData();
+                                });
+                            })
+                            .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                            .show();
                 })
                 .setNegativeButton(ru ? "Закрыть" : "Close", null)
-                .show();
+                .setOnDismissListener(d -> {
+                    if (stopRef != null) {
+                        try { stopRef.stopPlayback(); } catch (Throwable ignored) {}
+                    }
+                })
+                .create();
+        if (dlg.getWindow() != null && !PixelGramConfig.allowSecretScreenshots) {
+            dlg.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        }
+        dlg.show();
     }
 
     private static Bitmap decodeSampledBitmap(String path, int reqW, int reqH) {
@@ -280,13 +321,27 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
             boolean isVideo = "video".equals(e.mediaType) || "gif".equals(e.mediaType);
             if (!isVideo) {
                 thumb.clearColorFilter();
-                Bitmap bmp = decodeSampledBitmap(e.savedPath, 160, 160);
-                if (bmp != null) {
-                    thumb.setImageBitmap(bmp);
+                final String path = e.savedPath;
+                thumb.setTag(path);
+                Bitmap cached = thumbCache.get(path);
+                if (cached != null && !cached.isRecycled()) {
+                    thumb.setImageBitmap(cached);
                 } else {
                     thumb.setImageResource(R.drawable.msg_gallery);
+                    Utilities.globalQueue.postRunnable(() -> {
+                        Bitmap bmp = decodeSampledBitmap(path, 160, 160);
+                        if (bmp != null) {
+                            thumbCache.put(path, bmp);
+                            AndroidUtilities.runOnUIThread(() -> {
+                                if (path.equals(thumb.getTag()) && !bmp.isRecycled()) {
+                                    thumb.setImageBitmap(bmp);
+                                }
+                            });
+                        }
+                    });
                 }
             } else {
+                thumb.setTag(null);
                 thumb.setImageResource(R.drawable.msg_gallery);
                 thumb.setColorFilter(PixelGramConfig.usesMaterialColors() ? roles.primary : Color.WHITE);
             }

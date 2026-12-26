@@ -250,9 +250,11 @@ public class PixelGramProxyActivity extends BaseFragment {
         } else if (position == portRow) {
             showPortDialog();
         } else if (position == timeoutRow) {
-            String[] labels = new String[]{"3 000 ms (Быстро)", "4 500 ms (По умолчанию)", "8 000 ms (Стабильно)", "12 000 ms (Слабая сеть)"};
-            int[] values = new int[]{3000, 4500, 8000, 12000};
-            int sel = 1;
+            String[] labels = ru
+                    ? new String[]{"3 000 ms (Быстро)", "4 500 ms (Средне)", "6 000 ms (По умолчанию)", "8 000 ms (Стабильно)"}
+                    : new String[]{"3 000 ms (Fast)", "4 500 ms (Balanced)", "6 000 ms (Default)", "8 000 ms (Stable)"};
+            int[] values = new int[]{3000, 4500, 6000, 8000};
+            int sel = 2;
             for (int i = 0; i < values.length; i++) {
                 if (PixelGramConfig.wsProxyConnectTimeoutMs == values[i]) {
                     sel = i;
@@ -358,6 +360,9 @@ public class PixelGramProxyActivity extends BaseFragment {
         String val = WsProxyServer.getStatusText() + " · " + WsProxyServer.getActiveSessionCount() + vpnNote;
         PixelGramUiHelper.updateSettingsValueAt(listView, statusRow,
                 ru ? "Статус" : "Status", val, true);
+        PixelGramUiHelper.updateSettingsValueAt(listView, copyLinkRow,
+                ru ? "Копировать tg://proxy" : "Copy tg://proxy link",
+                "127.0.0.1:" + WsProxyServer.getActivePort(), false);
     }
 
     private String shortSecret() {
@@ -433,18 +438,19 @@ public class PixelGramProxyActivity extends BaseFragment {
     }
 
     private void showPortDialog() {
-        if (getParentActivity() == null) return;
+        android.app.Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
-        EditText edit = new EditText(getParentActivity());
+        EditText edit = new EditText(act);
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         edit.setText(String.valueOf(PixelGramConfig.wsProxyPort));
         edit.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         int pad = AndroidUtilities.dp(20);
-        FrameLayout container = new FrameLayout(getParentActivity());
+        FrameLayout container = new FrameLayout(act);
         container.setPadding(pad, AndroidUtilities.dp(8), pad, 0);
         container.addView(edit, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
-        new AlertDialog.Builder(getParentActivity())
+        new AlertDialog.Builder(act)
                 .setTitle(ru ? "Порт локального WS-Proxy" : "Local WS-Proxy Port")
                 .setView(container)
                 .setPositiveButton(LocaleController.getString(R.string.OK), (d, w) -> {
@@ -457,9 +463,12 @@ public class PixelGramProxyActivity extends BaseFragment {
                             PixelGramUiHelper.updateSettingsValueAt(listView, portRow,
                                     ru ? "Локальный порт" : "Local Port",
                                     String.valueOf(port), true);
+                            return;
                         }
                     } catch (Throwable ignored) {
                     }
+                    BulletinFactory.of(this).createErrorBulletin(
+                            ru ? "Порт должен быть от 1024 до 65535" : "Port must be between 1024 and 65535").show();
                 })
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .show();
@@ -573,7 +582,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                 } else if (position == secretRow) {
                     cell.setTextAndValue(ru ? "Секрет (сменить)" : "Secret", shortSecret(), div);
                 } else if (position == copyLinkRow) {
-                    cell.setTextAndValue(ru ? "Скопировать ссылку tg://proxy" : "Copy tg://proxy link", "127.0.0.1:" + WsProxyServer.getActivePort(), div);
+                    cell.setTextAndValue(ru ? "Копировать tg://proxy" : "Copy tg://proxy link", "127.0.0.1:" + WsProxyServer.getActivePort(), div);
                 }
             } else if (type == TYPE_INFO) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;

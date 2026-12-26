@@ -284,13 +284,14 @@ public class PixelGramSecurityActivity extends BaseFragment {
                                 "example.com", "",
                                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
                                 raw -> {
-                                    String clean = raw.toLowerCase(java.util.Locale.US)
-                                            .replace("https://", "").replace("http://", "")
-                                            .split("/")[0].replaceAll("^www\\.", "").trim();
-                                    if (!clean.isEmpty() && clean.contains(".")) {
+                                    String clean = PixelGramConfig.normalizeWhitelistDomain(raw);
+                                    if (clean != null) {
                                         PixelGramConfig.linkGuardWhitelist.add(clean);
                                         PixelGramConfig.save();
                                         if (listAdapter != null) listAdapter.notifyItemChanged(lgWhitelistRow);
+                                    } else {
+                                        BulletinFactory.of(this).createErrorBulletin(
+                                                ru ? "Некорректный домен" : "Invalid domain").show();
                                     }
                                 });
                     } else {

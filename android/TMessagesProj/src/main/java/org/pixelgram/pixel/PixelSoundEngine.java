@@ -86,7 +86,7 @@ public final class PixelSoundEngine {
     private static void playSound(int soundId, float gain, long cooldownMs) {
         ensureInit();
         SoundPool sp = soundPool;
-        if (sp == null || soundId == 0) return;
+        if (sp == null || soundId == 0 || PixelGramConfig.pixelSoundVolume <= 0) return;
         long now = android.os.SystemClock.uptimeMillis();
         Long prev = LAST_PLAY_MS.get(soundId);
         if (prev != null && now - prev < cooldownMs) return;
@@ -98,11 +98,15 @@ public final class PixelSoundEngine {
         }
     }
 
+    private static volatile boolean initializing = false;
+
     private static void ensureInit() {
-        if (initialized) return;
+        if (initialized || initializing) return;
         synchronized (PixelSoundEngine.class) {
-            if (initialized) return;
-            initialized = true;
+            if (initialized || initializing) return;
+            Context ctxCheck = ApplicationLoader.applicationContext;
+            if (ctxCheck == null) return;
+            initializing = true;
             INIT_EXEC.execute(() -> {
                 try {
                     Context ctx = ApplicationLoader.applicationContext;
@@ -134,7 +138,10 @@ public final class PixelSoundEngine {
                     idMenu = loadWav(sp, new File(dir, "menu.wav"), synthSoftDrop(14, 420f, 290f, 0.20f));
                     idTab = loadWav(sp, new File(dir, "tab.wav"), synthSoftDrop(13, 240f, 145f, 0.24f));
                     soundPool = sp;
+                    initialized = true;
                 } catch (Throwable ignored) {
+                } finally {
+                    initializing = false;
                 }
             });
         }

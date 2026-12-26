@@ -440,7 +440,7 @@ class InstallPluginBottomSheet(
     }
 
     private fun startAnalysis() {
-        val installedPath = if (isUpdate) PluginsController.getInstance().getPluginPath(plugin.getId()) else null
+        val installedPath = if (isUpdate) runCatching { PluginsController.getInstance().getPluginPath(plugin.getId()) }.getOrNull() else null
         val request = PluginAnalyzer.Request(
             filePath = params.filePath,
             name = File(params.filePath).name,
@@ -1250,6 +1250,18 @@ class InstallPluginBottomSheet(
                 AndroidUtilities.runOnUIThread {
                     when {
                         dismissed -> finalCopy?.delete()
+                        cancellationRequested -> {
+                            finalCopy?.delete()
+                            delayedLoadingRunnable?.let(AndroidUtilities::cancelRunOnUIThread)
+                            delayedLoadingRunnable = null
+                            button.isLoading = false
+                            setCancelable(true)
+                            setCanDismissWithSwipe(true)
+                            setCanDismissWithTouchOutside(true)
+                            installing = false
+                            cancellationRequested = false
+                            applyButtonState(true)
+                        }
                         finalCopy == null -> {
                             delayedLoadingRunnable?.let(AndroidUtilities::cancelRunOnUIThread)
                             delayedLoadingRunnable = null
@@ -1276,6 +1288,18 @@ class InstallPluginBottomSheet(
             AndroidUtilities.runOnUIThread {
                 when {
                     dismissed -> if (copy != snapshot) copy?.delete()
+                    cancellationRequested -> {
+                        if (copy != snapshot) copy?.delete()
+                        delayedLoadingRunnable?.let(AndroidUtilities::cancelRunOnUIThread)
+                        delayedLoadingRunnable = null
+                        button.isLoading = false
+                        setCancelable(true)
+                        setCanDismissWithSwipe(true)
+                        setCanDismissWithTouchOutside(true)
+                        installing = false
+                        cancellationRequested = false
+                        applyButtonState(true)
+                    }
                     copy == null -> restartAnalysis()
                     else -> {
                         if (copy != snapshot) {

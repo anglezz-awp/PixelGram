@@ -65,7 +65,9 @@ public final class ScamBaseController {
         }
         // Avoid duplicate profile rows when the real Python scam_base_writer plugin is active
         try {
-            if (com.exteragram.messenger.plugins.PluginsController.getInstance().getPlugins().containsKey("scam_base_writer")) {
+            com.exteragram.messenger.plugins.Plugin pyScam =
+                    com.exteragram.messenger.plugins.PluginsController.getInstance().getPlugins().get("scam_base_writer");
+            if (pyScam != null && pyScam.isEnabled()) {
                 return false;
             }
         } catch (Throwable ignored) {

@@ -17225,7 +17225,7 @@ public class MessagesController extends BaseController implements NotificationCe
                     markAsReadMessagesOutbox.put(update.peer.user_id, update.max_id);
                     dialogId = update.peer.user_id;
                     TLRPC.User user = getUser(update.peer.user_id);
-                    if (update.peer.user_id > 0 && update.peer.user_id != getUserConfig().getClientUserId() && (user == null || !user.bot)) {
+                    if (update.peer.user_id > 0 && update.peer.user_id != 777000 && update.peer.user_id != getUserConfig().getClientUserId() && (user == null || !user.bot)) {
                         long readSeen = date > 0 ? date : getConnectionsManager().getCurrentTime();
                         org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, update.peer.user_id, readSeen);
                     }
@@ -17416,7 +17416,8 @@ public class MessagesController extends BaseController implements NotificationCe
                             }
                         }
                     }
-                    if (userId > 0 && userId != getUserConfig().getClientUserId()) {
+                    TLRPC.User typingUser = getUser(userId);
+                    if (userId > 0 && userId != 777000 && userId != getUserConfig().getClientUserId() && (typingUser == null || !typingUser.bot)) {
                         long typingSeen = date > 0 ? date : getConnectionsManager().getCurrentTime();
                         org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, userId, typingSeen);
                     }
@@ -18021,8 +18022,11 @@ public class MessagesController extends BaseController implements NotificationCe
                     long myId = getUserConfig().getClientUserId();
                     for (int ri = 0; ri < update.reactions.recent_reactions.size(); ri++) {
                         TLRPC.MessagePeerReaction pr = update.reactions.recent_reactions.get(ri);
-                        if (pr != null && pr.peer_id != null && pr.peer_id.user_id > 0 && pr.peer_id.user_id != myId && pr.date > 0) {
-                            org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, pr.peer_id.user_id, pr.date);
+                        if (pr != null && pr.peer_id != null && pr.peer_id.user_id > 0 && pr.peer_id.user_id != 777000 && pr.peer_id.user_id != myId && pr.date > 0) {
+                            TLRPC.User ru = getUser(pr.peer_id.user_id);
+                            if (ru == null || !ru.bot) {
+                                org.pixelgram.ghost.GhostStore.recordApproxLastSeen(currentAccount, pr.peer_id.user_id, pr.date);
+                            }
                         }
                     }
                 }

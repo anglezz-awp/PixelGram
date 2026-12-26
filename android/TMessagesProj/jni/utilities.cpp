@@ -131,7 +131,7 @@ extern "C" JNIEXPORT jboolean Java_org_pixelgram_security_AppIntegrityGuard_nati
         }
     }
 
-    if (sigs == nullptr || env->GetArrayLength(sigs) != 1) {
+    if (sigs == nullptr || env->GetArrayLength(sigs) < 1) {
         return JNI_FALSE;
     }
 

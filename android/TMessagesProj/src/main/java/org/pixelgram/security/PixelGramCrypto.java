@@ -60,6 +60,8 @@ public final class PixelGramCrypto {
                         cachedKey = ((KeyStore.SecretKeyEntry) entry).getSecretKey();
                         return cachedKey;
                     }
+                    FileLog.e("PixelGramCrypto: existing alias is not a SecretKeyEntry, refusing to overwrite");
+                    return null;
                 }
                 KeyGenerator keyGenerator = KeyGenerator.getInstance(
                         KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE);
@@ -113,27 +115,43 @@ public final class PixelGramCrypto {
     }
 
     public static String decrypt(String stored) {
+        String out = decryptOrNull(stored);
+        return out != null ? out : "[Ошибка расшифровки]";
+    }
+
+    public static String decryptOrNull(String stored) {
         if (TextUtils.isEmpty(stored) || !stored.startsWith(PREFIX_V1)) {
             return stored;
         }
-        SecretKey key = getOrCreateKey();
-        if (key == null) {
-            return "[Ошибка расшифровки]";
-        }
+        String b64 = stored.substring(PREFIX_V1.length());
+        byte[] combined;
         try {
-            String b64 = stored.substring(PREFIX_V1.length());
-            byte[] combined = Base64.decode(b64, Base64.NO_WRAP);
-            if (combined.length <= GCM_IV_LENGTH) {
-                return "[Ошибка расшифровки]";
-            }
-            GCMParameterSpec spec = new GCMParameterSpec(GCM_TAG_BITS, combined, 0, GCM_IV_LENGTH);
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, key, spec);
-            byte[] plainBytes = cipher.doFinal(combined, GCM_IV_LENGTH, combined.length - GCM_IV_LENGTH);
-            return new String(plainBytes, StandardCharsets.UTF_8);
+            combined = Base64.decode(b64, Base64.NO_WRAP);
         } catch (Throwable e) {
-            FileLog.e("PixelGramCrypto: decrypt failed", e);
-            return "[Ошибка расшифровки]";
+            FileLog.e("PixelGramCrypto: base64 decode failed", e);
+            return null;
         }
+        if (combined.length < GCM_IV_LENGTH + 16) {
+            return null;
+        }
+        for (int attempt = 0; attempt < 2; attempt++) {
+            SecretKey key = getOrCreateKey();
+            if (key == null) {
+                return null;
+            }
+            try {
+                GCMParameterSpec spec = new GCMParameterSpec(GCM_TAG_BITS, combined, 0, GCM_IV_LENGTH);
+                Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+                cipher.init(Cipher.DECRYPT_MODE, key, spec);
+                byte[] plainBytes = cipher.doFinal(combined, GCM_IV_LENGTH, combined.length - GCM_IV_LENGTH);
+                return new String(plainBytes, StandardCharsets.UTF_8);
+            } catch (Throwable e) {
+                FileLog.e("PixelGramCrypto: decrypt failed (attempt " + attempt + ")", e);
+                synchronized (LOCK) {
+                    cachedKey = null;
+                }
+            }
+        }
+        return null;
     }
 }

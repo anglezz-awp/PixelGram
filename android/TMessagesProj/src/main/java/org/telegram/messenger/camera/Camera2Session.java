@@ -911,7 +911,7 @@ public class Camera2Session {
         if (jpegOrientation != OrientationEventListener.ORIENTATION_UNKNOWN) {
             deviceDeg = jpegOrientation;
         } else {
-            deviceDeg = displayOrientation;
+            deviceDeg = (360 - displayOrientation) % 360;
         }
         // Matches CameraSession / Android Camera2 official formula:
         // Front camera mirrors horizontally, so subtract deviceDeg; rear adds deviceDeg.

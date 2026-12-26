@@ -175,11 +175,20 @@ public class PixelGramConfigsActivity extends BaseFragment {
                         ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
             }
         } else if (position == shareTextRow) {
+            Activity act = getParentActivity();
+            if (act == null || act.isFinishing()) return;
             PixelGramUiHelper.tapFeedback(view);
-            Intent share = new Intent(Intent.ACTION_SEND);
-            share.setType("text/plain");
-            share.putExtra(Intent.EXTRA_TEXT, PixelGramConfig.exportConfigJson());
-            getParentActivity().startActivity(Intent.createChooser(share, ru ? "Поделиться конфигом PixelGram" : "Share PixelGram Config"));
+            String json = PixelGramConfig.exportConfigJson();
+            try {
+                Intent share = new Intent(Intent.ACTION_SEND);
+                share.setType("text/plain");
+                share.putExtra(Intent.EXTRA_TEXT, json);
+                act.startActivity(Intent.createChooser(share, ru ? "Поделиться конфигом PixelGram" : "Share PixelGram Config"));
+            } catch (Throwable ignored) {
+                AndroidUtilities.addToClipboard(json);
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                        ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
+            }
         } else if (position == importFileRow) {
             PixelGramUiHelper.tapFeedback(view);
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -201,10 +210,13 @@ public class PixelGramConfigsActivity extends BaseFragment {
                             : "All visual, proxy, and privacy settings will be restored to defaults.")
                     .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
                         PixelGramConfig.resetToDefaults();
+                        Utilities.globalQueue.postRunnable(() -> {
+                            if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
+                            else WsProxyServer.stop();
+                        });
                         PixelHaptics.success();
                         PixelSoundEngine.playSuccess();
                         Theme.refreshThemeColors();
-                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.didSetNewTheme, false, false);
                         PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
                         if (listAdapter != null) listAdapter.notifyDataSetChanged();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
@@ -309,7 +321,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
             PixelSoundEngine.playSuccess();
             final boolean enableProxy = PixelGramConfig.wsProxyEnabled;
             Utilities.globalQueue.postRunnable(() -> {
-                if (enableProxy) WsProxyServer.start();
+                if (enableProxy) WsProxyServer.restart();
                 else WsProxyServer.stop();
             });
             Theme.refreshThemeColors();

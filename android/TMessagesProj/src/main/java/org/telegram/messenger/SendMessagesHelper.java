@@ -2773,6 +2773,9 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     if (replyToTopMsg.isTopicMainMessage) {
                         newMsg.reply_to.forum_topic = true;
                         newMsg.reply_to.flags |= 8;
+                    } else if (replyToTopMsg.getDialogId() != peer) {
+                        newMsg.reply_to.reply_to_peer_id = getMessagesController().getPeer(replyToTopMsg.getDialogId());
+                        newMsg.reply_to.flags |= 1;
                     }
                 }
 
@@ -2795,6 +2798,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                             if (replyToTopMsg.replyToForumTopic != null) {
                                 req.reply_to.top_msg_id = (int) replyToTopMsg.replyToForumTopic.id;
                                 req.reply_to.flags |= 1;
+                            } else if (replyToTopMsg.messageOwner != null && replyToTopMsg.messageOwner.reply_to != null && replyToTopMsg.messageOwner.reply_to.forum_topic) {
+                                int tid = replyToTopMsg.messageOwner.reply_to.reply_to_top_id != 0
+                                        ? replyToTopMsg.messageOwner.reply_to.reply_to_top_id
+                                        : replyToTopMsg.messageOwner.reply_to.reply_to_msg_id;
+                                if (tid != 0) {
+                                    req.reply_to.top_msg_id = tid;
+                                    req.reply_to.flags |= 1;
+                                }
+                            }
+                            if (replyToTopMsg.getDialogId() != peer) {
+                                req.reply_to.reply_to_peer_id = getMessagesController().getInputPeer(replyToTopMsg.getDialogId());
+                                req.reply_to.flags |= 2;
                             }
                         }
                     }
@@ -2832,7 +2847,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                     }
                     if (suggestionParams != null) {
                         req.suggested_post = suggestionParams.toTl();
-                        if (replyToTopMsg != null) {
+                        if (replyToTopMsg != null && req.reply_to == null) {
                             req.reply_to = new TLRPC.TL_inputReplyToMessage();
                             req.reply_to.reply_to_msg_id = replyToTopMsg.getId();
                         }

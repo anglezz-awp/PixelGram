@@ -535,6 +535,11 @@ class PluginRepositoriesActivity : BasePreferencesActivity(), NotificationCenter
     }
 
     override fun onBackPressed(invoked: Boolean): Boolean {
+        if (closeOpenMenuOverlay(invoked)) return false
+        if (hasShownSheet()) {
+            if (invoked) closeSheet()
+            return false
+        }
         if (searching) {
             if (invoked) {
                 actionBar.closeSearchField()

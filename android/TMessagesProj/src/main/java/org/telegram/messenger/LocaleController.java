@@ -3032,10 +3032,22 @@ public class LocaleController {
 
     private static String formatApproxLastSeen(long seenSec) {
         long ms = seenSec * 1000L;
+        java.util.Locale locale = LocaleController.getInstance().getCurrentLocale();
+        if (locale == null) {
+            locale = java.util.Locale.getDefault();
+        }
         java.util.Calendar now = java.util.Calendar.getInstance();
         java.util.Calendar then = java.util.Calendar.getInstance();
         then.setTimeInMillis(ms);
-        String timeStr = new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(ms));
+        boolean is24 = true;
+        try {
+            if (ApplicationLoader.applicationContext != null) {
+                is24 = android.text.format.DateFormat.is24HourFormat(ApplicationLoader.applicationContext);
+            }
+        } catch (Throwable ignored) {
+        }
+        String timePattern = is24 ? "HH:mm" : "h:mm a";
+        String timeStr = new java.text.SimpleDateFormat(timePattern, locale).format(new java.util.Date(ms));
         boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
         if (now.get(java.util.Calendar.YEAR) == then.get(java.util.Calendar.YEAR)
                 && now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)) {
@@ -3046,7 +3058,7 @@ public class LocaleController {
                 && now.get(java.util.Calendar.DAY_OF_YEAR) == then.get(java.util.Calendar.DAY_OF_YEAR)) {
             return ru ? ("был(а) вчера в ~" + timeStr) : ("last seen yesterday ~" + timeStr);
         }
-        String dayStr = new java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(new java.util.Date(ms));
+        String dayStr = new java.text.SimpleDateFormat("d MMM", locale).format(new java.util.Date(ms));
         return ru ? ("был(а) " + dayStr + " в ~" + timeStr) : ("last seen " + dayStr + " ~" + timeStr);
     }
 

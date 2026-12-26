@@ -39,7 +39,7 @@ public final class PixelGramPluginEngine {
         public String author;
         public String version;
         public String description;
-        public boolean enabled;
+        public volatile boolean enabled;
         public boolean builtIn;
         public String type; // builtin | command | replace | script
         public String match; // trigger command (.cmd) or regex/substring
@@ -84,6 +84,8 @@ public final class PixelGramPluginEngine {
     }
 
     private static final List<PluginEntry> PLUGINS = new CopyOnWriteArrayList<>();
+    private static final Object PLUGINS_LOCK = new Object();
+    private static final java.util.concurrent.ExecutorService SAVE_EXEC = java.util.concurrent.Executors.newSingleThreadExecutor();
     private static volatile boolean initialized = false;
 
     private PixelGramPluginEngine() {
@@ -283,18 +285,21 @@ public final class PixelGramPluginEngine {
         saveToDisk();
     }
 
-    public static void upsertPlugin(PluginEntry entry) {
+    public static boolean upsertPlugin(PluginEntry entry) {
         init();
-        if (entry == null || TextUtils.isEmpty(entry.id) || "scam_base_writer".equals(entry.id)) return;
-        for (int i = 0; i < PLUGINS.size(); i++) {
-            if (PLUGINS.get(i).id.equals(entry.id)) {
-                PLUGINS.set(i, entry);
-                saveToDisk();
-                return;
+        if (entry == null || TextUtils.isEmpty(entry.id) || "scam_base_writer".equals(entry.id)) return false;
+        synchronized (PLUGINS_LOCK) {
+            for (int i = 0; i < PLUGINS.size(); i++) {
+                if (PLUGINS.get(i).id.equals(entry.id)) {
+                    PLUGINS.set(i, entry);
+                    saveToDisk();
+                    return true;
+                }
             }
+            PLUGINS.add(0, entry);
         }
-        PLUGINS.add(0, entry);
         saveToDisk();
+        return true;
     }
 
     /**
@@ -315,8 +320,7 @@ public final class PixelGramPluginEngine {
                         PluginEntry e = PluginEntry.fromJson(arr.optJSONObject(i));
                         if (e != null) {
                             e.builtIn = false;
-                            upsertPlugin(e);
-                            count++;
+                            if (upsertPlugin(e)) count++;
                         }
                     }
                     return count;
@@ -328,8 +332,7 @@ public final class PixelGramPluginEngine {
                             PluginEntry e = PluginEntry.fromJson(arr.optJSONObject(i));
                             if (e != null) {
                                 e.builtIn = false;
-                                upsertPlugin(e);
-                                count++;
+                                if (upsertPlugin(e)) count++;
                             }
                         }
                         return count;
@@ -337,8 +340,7 @@ public final class PixelGramPluginEngine {
                         PluginEntry e = PluginEntry.fromJson(obj);
                         if (e != null) {
                             e.builtIn = false;
-                            upsertPlugin(e);
-                            return 1;
+                            return upsertPlugin(e) ? 1 : 0;
                         }
                     }
                 }
@@ -351,7 +353,7 @@ public final class PixelGramPluginEngine {
 
         // Parse .js script format with // @name, // @author, // @command, // @match, // @description
         PluginEntry jsPlugin = new PluginEntry();
-        jsPlugin.id = "js_" + System.currentTimeMillis();
+        jsPlugin.id = "js_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         jsPlugin.name = extractHeader(trimmed, "name", "Custom JS Plugin");
         jsPlugin.author = extractHeader(trimmed, "author", "User");
         jsPlugin.version = extractHeader(trimmed, "version", "1.0");
@@ -511,15 +513,27 @@ public final class PixelGramPluginEngine {
 
     private static final int MAX_REGEX_PATTERN_LEN = 256;
     private static final int MAX_REGEX_INPUT_LEN = 4096;
+    private static final Pattern REDOS_NESTED_QUANTIFIER = Pattern.compile("\\([^()]*[+*][^()]*\\)[+*]");
+
+    private static boolean isPotentiallyUnsafeRegex(String pattern, String input) {
+        return pattern.length() > MAX_REGEX_PATTERN_LEN
+                || input.length() > MAX_REGEX_INPUT_LEN
+                || REDOS_NESTED_QUANTIFIER.matcher(pattern).find();
+    }
 
     private static String runReplacePlugin(PluginEntry e, String text) {
         if (TextUtils.isEmpty(e.match)) return text;
         String rep = e.script != null ? e.script : "";
-        if (e.match.length() > MAX_REGEX_PATTERN_LEN || text.length() > MAX_REGEX_INPUT_LEN) {
+        if (isPotentiallyUnsafeRegex(e.match, text)) {
             return text.replace(e.match, rep);
         }
         try {
-            return text.replaceAll(e.match, rep);
+            Pattern p = Pattern.compile(e.match);
+            try {
+                return p.matcher(text).replaceAll(rep);
+            } catch (IllegalArgumentException | IndexOutOfBoundsException badRep) {
+                return p.matcher(text).replaceAll(Matcher.quoteReplacement(rep));
+            }
         } catch (Throwable ignored) {
             return text.replace(e.match, rep);
         }
@@ -528,7 +542,7 @@ public final class PixelGramPluginEngine {
     private static String runScriptExpression(PluginEntry e, String text) {
         if (TextUtils.isEmpty(e.script)) return text;
         if (!TextUtils.isEmpty(e.match)) {
-            if (e.match.length() > MAX_REGEX_PATTERN_LEN || text.length() > MAX_REGEX_INPUT_LEN) {
+            if (isPotentiallyUnsafeRegex(e.match, text)) {
                 if (!text.contains(e.match)) {
                     return text;
                 }
@@ -575,18 +589,23 @@ public final class PixelGramPluginEngine {
         if (candidate == null) candidate = body.trim();
 
         if (candidate.contains("$text")) {
-            return candidate.replace("$text", text);
+            String tpl = candidate;
+            if (tpl.length() >= 2 && ((tpl.startsWith("\"") && tpl.endsWith("\""))
+                    || (tpl.startsWith("'") && tpl.endsWith("'")))) {
+                tpl = tpl.substring(1, tpl.length() - 1);
+            }
+            return tpl.replace("$text", text);
         }
 
         String out = text;
-        if (candidate.contains(".toUpperCase()")) out = out.toUpperCase(Locale.getDefault());
-        if (candidate.contains(".toLowerCase()")) out = out.toLowerCase(Locale.getDefault());
-        if (candidate.contains(".trim()")) out = out.trim();
-        if (candidate.contains(".reverse()")) out = new StringBuilder(out).reverse().toString();
-
-        Matcher repM = Pattern.compile("\\.replace\\(\\s*[\"']([^\"']*)[\"']\\s*,\\s*[\"']([^\"']*)[\"']\\s*\\)").matcher(candidate);
-        while (repM.find()) {
-            out = out.replace(repM.group(1), repM.group(2));
+        Matcher chainM = Pattern.compile("\\.(toUpperCase|toLowerCase|trim|reverse)\\(\\)|\\.replace\\(\\s*[\"']([^\"']*)[\"']\\s*,\\s*[\"']([^\"']*)[\"']\\s*\\)").matcher(candidate);
+        while (chainM.find()) {
+            String fn = chainM.group(1);
+            if ("toUpperCase".equals(fn)) out = out.toUpperCase(Locale.getDefault());
+            else if ("toLowerCase".equals(fn)) out = out.toLowerCase(Locale.getDefault());
+            else if ("trim".equals(fn)) out = out.trim();
+            else if ("reverse".equals(fn)) out = new StringBuilder(out).reverse().toString();
+            else if (chainM.group(2) != null) out = out.replace(chainM.group(2), chainM.group(3));
         }
 
         Matcher suffixM = Pattern.compile("text(?:\\.[a-zA-Z0-9_()\"', ]+)*\\s*\\+\\s*[\"']([^\"']*)[\"']").matcher(candidate);
@@ -638,7 +657,9 @@ public final class PixelGramPluginEngine {
                 int startPos = this.pos;
                 if (eat('(')) {
                     x = parseExpression();
-                    eat(')');
+                    if (!eat(')')) {
+                        throw new RuntimeException("Missing ')'");
+                    }
                 } else if ((ch >= '0' && ch <= '9') || ch == '.') {
                     while ((ch >= '0' && ch <= '9') || ch == '.') nextChar();
                     x = Double.parseDouble(str.substring(startPos, this.pos));
@@ -668,7 +689,7 @@ public final class PixelGramPluginEngine {
             for (int i = 0; i < arr.length(); i++) {
                 PluginEntry e = PluginEntry.fromJson(arr.optJSONObject(i));
                 if (e != null) {
-                    if (e.builtIn) {
+                    if (e.builtIn && !"smart_commands".equals(e.id) && !"scam_base_writer".equals(e.id)) {
                         droppedBuiltin = true;
                         continue;
                     }
@@ -683,24 +704,34 @@ public final class PixelGramPluginEngine {
         }
     }
 
-    private static synchronized void saveToDisk() {
+    private static void saveToDisk() {
+        final JSONArray arr = new JSONArray();
+        for (PluginEntry e : PLUGINS) {
+            arr.put(e.toJson());
+        }
+        final String payload;
         try {
-            JSONArray arr = new JSONArray();
-            for (PluginEntry e : PLUGINS) {
-                arr.put(e.toJson());
-            }
-            File f = getStoreFile();
-            File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
-            try (FileOutputStream fos = new FileOutputStream(tmp)) {
-                fos.write(arr.toString(2).getBytes(StandardCharsets.UTF_8));
-                fos.flush();
-                fos.getFD().sync();
-            }
-            if (!tmp.renameTo(f)) {
-                tmp.delete();
-            }
+            payload = arr.toString(2);
         } catch (Throwable e) {
             FileLog.e(e);
+            return;
         }
+        SAVE_EXEC.execute(() -> {
+            try {
+                File f = getStoreFile();
+                File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
+                try (FileOutputStream fos = new FileOutputStream(tmp)) {
+                    fos.write(payload.getBytes(StandardCharsets.UTF_8));
+                    fos.flush();
+                    fos.getFD().sync();
+                }
+                if (!tmp.renameTo(f)) {
+                    FileLog.w("PixelGramPluginEngine: renameTo failed for " + f.getName());
+                    tmp.delete();
+                }
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        });
     }
 }

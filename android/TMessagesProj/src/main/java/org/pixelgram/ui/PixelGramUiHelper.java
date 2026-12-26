@@ -99,10 +99,59 @@ public final class PixelGramUiHelper {
             dia.setAddDuration(PixelMotion.scaleDuration(220L));
             dia.setRemoveDuration(PixelMotion.scaleDuration(180L));
         }
+        listView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
+            private View pressedRow;
+            private float downX, downY;
+
+            private void releasePressed() {
+                if (pressedRow != null) {
+                    PixelMotion.springScale(pressedRow, 1.0f,
+                            androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM, 0.68f);
+                    pressedRow = null;
+                }
+            }
+
+            @Override
+            public boolean onInterceptTouchEvent(@androidx.annotation.NonNull RecyclerView rv, @androidx.annotation.NonNull android.view.MotionEvent e) {
+                int act = e.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_DOWN && PixelGramConfig.pixelMotionEnabled) {
+                    releasePressed();
+                    View child = rv.findChildViewUnder(e.getX(), e.getY());
+                    if (child instanceof TextCheckCell || child instanceof TextSettingsCell) {
+                        pressedRow = child;
+                        downX = e.getX();
+                        downY = e.getY();
+                        PixelMotion.springScale(child, 0.982f,
+                                androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM,
+                                androidx.dynamicanimation.animation.SpringForce.DAMPING_RATIO_NO_BOUNCY);
+                    }
+                } else if (act == android.view.MotionEvent.ACTION_MOVE && pressedRow != null) {
+                    if (Math.hypot(e.getX() - downX, e.getY() - downY) > AndroidUtilities.touchSlop) {
+                        releasePressed();
+                    }
+                } else if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                    releasePressed();
+                }
+                return false;
+            }
+
+            @Override
+            public void onTouchEvent(@androidx.annotation.NonNull RecyclerView rv, @androidx.annotation.NonNull android.view.MotionEvent e) {
+                int act = e.getActionMasked();
+                if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                    releasePressed();
+                }
+            }
+        });
     }
 
     public static void styleCardItem(View view, boolean isFirst, boolean isLast) {
         if (view == null) return;
+        if (view.getScaleX() != 1f || view.getScaleY() != 1f) {
+            PixelMotion.springScale(view, 1.0f,
+                    androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM,
+                    androidx.dynamicanimation.animation.SpringForce.DAMPING_RATIO_NO_BOUNCY);
+        }
         boolean useClassicLayout = !PixelGramConfig.usesMaterialColors();
         if (useClassicLayout) {
             view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
@@ -115,7 +164,7 @@ public final class PixelGramUiHelper {
             float bottom = isLast ? large : inner;
 
             float alphaFactor = PixelGramConfig.fullMaterialDesign ? 1f : 1f - (Math.max(0, Math.min(100, PixelGramConfig.uiTransparency)) / 100f) * 0.30f;
-            int cardBg = Theme.multAlpha(roles.surfaceContainer, alphaFactor);
+            int cardBg = Theme.multAlpha(roles.cardBg, alphaFactor);
             GradientDrawable gd = new GradientDrawable();
             gd.setColor(cardBg);
             if (!PixelGramConfig.fullMaterialDesign && PixelGramConfig.uiTransparency >= 35) {
@@ -390,6 +439,10 @@ public final class PixelGramUiHelper {
         private final android.graphics.Path path = new android.graphics.Path();
         private boolean enabled;
         private int iconColor = Color.WHITE;
+        private boolean hasCustomColor = false;
+        private int alpha = 255;
+        private final android.graphics.DashPathEffect dashEffect = new android.graphics.DashPathEffect(
+                new float[]{AndroidUtilities.dp(2.8f), AndroidUtilities.dp(2.2f)}, 0f);
 
         public GhostHeaderDrawable(boolean enabled) {
             this.enabled = enabled;
@@ -410,6 +463,7 @@ public final class PixelGramUiHelper {
 
         public void setIconColor(int color) {
             this.iconColor = color;
+            this.hasCustomColor = true;
             invalidateSelf();
         }
 
@@ -421,7 +475,11 @@ public final class PixelGramUiHelper {
 
         @Override
         public void setAlpha(int alpha) {
-            invalidateSelf();
+            int clamped = Math.max(0, Math.min(255, alpha));
+            if (this.alpha != clamped) {
+                this.alpha = clamped;
+                invalidateSelf();
+            }
         }
 
         @Override
@@ -464,7 +522,7 @@ public final class PixelGramUiHelper {
             path.quadTo(left + seg * 0.5f, bot + waveH * 0.4f, left, bot - h * 0.06f);
             path.close();
 
-            int c = Theme.getColor(Theme.key_actionBarDefaultIcon);
+            int c = hasCustomColor ? iconColor : Theme.getColor(Theme.key_actionBarDefaultIcon);
             if (c == 0) c = iconColor;
 
             float eyeY = top + (bot - top) * 0.42f;
@@ -474,20 +532,19 @@ public final class PixelGramUiHelper {
             if (enabled) {
                 int saved = canvas.saveLayer(b.left, b.top, b.right, b.bottom, null);
                 fillPaint.setColor(c);
-                fillPaint.setAlpha(255);
+                fillPaint.setAlpha(alpha);
                 canvas.drawPath(path, fillPaint);
                 canvas.drawCircle(cx - eyeDx, eyeY, eyeR, eyePaint);
                 canvas.drawCircle(cx + eyeDx, eyeY, eyeR, eyePaint);
                 canvas.restoreToCount(saved);
             } else {
                 strokePaint.setColor(c);
-                strokePaint.setAlpha(145);
+                strokePaint.setAlpha(Math.round(145 * (alpha / 255f)));
                 strokePaint.setStrokeWidth(AndroidUtilities.dp(1.7f));
-                strokePaint.setPathEffect(new android.graphics.DashPathEffect(
-                        new float[]{AndroidUtilities.dp(2.8f), AndroidUtilities.dp(2.2f)}, 0f));
+                strokePaint.setPathEffect(dashEffect);
                 canvas.drawPath(path, strokePaint);
                 fillPaint.setColor(c);
-                fillPaint.setAlpha(135);
+                fillPaint.setAlpha(Math.round(135 * (alpha / 255f)));
                 canvas.drawCircle(cx - eyeDx, eyeY, eyeR * 0.85f, fillPaint);
                 canvas.drawCircle(cx + eyeDx, eyeY, eyeR * 0.85f, fillPaint);
             }

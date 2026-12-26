@@ -62,6 +62,7 @@ abstract class PluginCatalogDao {
         SELECT e.* FROM entries e
         LEFT JOIN metadata m ON m.documentId = e.documentId
         WHERE e.repositoryId IN (SELECT repositoryId FROM repositories)
+          AND (m.error IS NULL)
           AND (
             LOWER(COALESCE(m.name, '')) LIKE '%' || :query || '%' ESCAPE '\'
             OR LOWER(COALESCE(m.description, '')) LIKE '%' || :query || '%' ESCAPE '\'
@@ -70,7 +71,7 @@ abstract class PluginCatalogDao {
             OR LOWER(e.fileName) LIKE '%' || :query || '%' ESCAPE '\'
           )
         ORDER BY e.date DESC, e.entryId DESC
-        LIMIT 150
+        LIMIT 300
     """)
     abstract fun searchEntries(query: String): List<CatalogEntryWithMetadata>
 

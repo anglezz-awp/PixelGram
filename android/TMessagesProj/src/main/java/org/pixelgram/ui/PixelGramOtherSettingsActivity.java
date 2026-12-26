@@ -46,6 +46,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     private int chatsHeaderRow;
     private int doubleTapInRow;
     private int doubleTapOutRow;
+    private int selBarLeftRow;
+    private int selBarRightRow;
+    private int ctxReplyRow;
+    private int ctxForwardRow;
     private int alwaysHdRow;
     private int disableAdsRow;
     private int localPremiumRow;
@@ -85,6 +89,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         chatsHeaderRow = rowCount++;
         doubleTapInRow = rowCount++;
         doubleTapOutRow = rowCount++;
+        selBarLeftRow = rowCount++;
+        selBarRightRow = rowCount++;
+        ctxReplyRow = rowCount++;
+        ctxForwardRow = rowCount++;
         alwaysHdRow = rowCount++;
         disableAdsRow = rowCount++;
         localPremiumRow = rowCount++;
@@ -165,6 +173,18 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         } else if (position == doubleTapOutRow) {
             title = ru ? "Двойное нажатие на исходящие" : "Double tap on outgoing";
             desc = ru ? "Выбирает действие (реакция, ответ, копирование, пересылка, редактирование, удаление) при двойном нажатии на своё сообщение." : "Sets action on double tap for outgoing messages.";
+        } else if (position == selBarLeftRow || position == selBarRightRow) {
+            title = position == selBarLeftRow
+                    ? (ru ? "Нижняя кнопка выделения (слева)" : "Selection bar button (left)")
+                    : (ru ? "Нижняя кнопка выделения (справа)" : "Selection bar button (right)");
+            desc = ru ? "Заменяет стандартные кнопки «Ответить» / «Переслать» на нижней панели при выделении сообщений — например, на «Переслать без автора», «Копировать», «Удалить», «Закрепить» или скрывает кнопку."
+                    : "Replaces the bottom selection bar Reply / Forward buttons with Forward without author, Copy, Delete, Pin, or hides them.";
+        } else if (position == ctxReplyRow || position == ctxForwardRow) {
+            title = position == ctxReplyRow
+                    ? (ru ? "Меню сообщения: «Ответить»" : "Context menu: Reply")
+                    : (ru ? "Меню сообщения: «Переслать»" : "Context menu: Forward");
+            desc = ru ? "Позволяет заменить или скрыть пункт «Ответить» / «Переслать» в контекстном меню сообщения, например на «Переслать без автора»."
+                    : "Replaces or hides the Reply / Forward entry in the message context menu (e.g. with Forward without author).";
         } else if (position == alwaysHdRow) {
             title = ru ? "Отправлять фото всегда в HD" : "Always send photos in HD";
             desc = ru ? "Автоматически включает высокое разрешение (HD) при отправке фотографий." : "Automatically enables HD quality for outgoing photos.";
@@ -504,12 +524,15 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     private void applyUiRefresh() {
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.mainUserInfoChanged);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.dialogsNeedReload);
-        if (LaunchActivity.instance != null) {
-            LaunchActivity.instance.rebuildAllFragments(false);
-        }
+        AndroidUtilities.runOnUIThread(() -> {
+            if (LaunchActivity.instance != null && !LaunchActivity.instance.isFinishing()) {
+                LaunchActivity.instance.rebuildAllFragments(false);
+            }
+        }, 180L);
     }
 
     private void onRowClick(View view, int position) {
+        if (position < 0) return;
         boolean ru = PixelGramUiHelper.isRu();
         if (position == doubleTapInRow) {
             String[] opts = ru
@@ -533,6 +556,36 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                         PixelGramUiHelper.updateSettingsValueAt(listView, doubleTapOutRow,
                                 ru ? "Двойное нажатие (исходящие)" : "Double tap (outgoing)", opts[idx], true);
                     });
+        } else if (position == selBarLeftRow || position == selBarRightRow) {
+            boolean isLeft = position == selBarLeftRow;
+            String[] opts = ru
+                    ? new String[]{"Ответить", "Переслать", "Переслать без автора", "Копировать", "Удалить", "Закрепить", "Скрыть"}
+                    : new String[]{"Reply", "Forward", "Forward without author", "Copy", "Delete", "Pin", "Hide"};
+            String label = isLeft
+                    ? (ru ? "Нижняя кнопка (слева)" : "Selection bar (left)")
+                    : (ru ? "Нижняя кнопка (справа)" : "Selection bar (right)");
+            int cur = isLeft ? PixelGramConfig.selBarLeftAction : PixelGramConfig.selBarRightAction;
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(), label, opts, cur, idx -> {
+                if (isLeft) PixelGramConfig.selBarLeftAction = idx;
+                else PixelGramConfig.selBarRightAction = idx;
+                PixelGramConfig.save();
+                PixelGramUiHelper.updateSettingsValueAt(listView, position, label, opts[idx], true);
+            });
+        } else if (position == ctxReplyRow || position == ctxForwardRow) {
+            boolean isReply = position == ctxReplyRow;
+            String[] opts = ru
+                    ? new String[]{"Ответить", "Переслать", "Переслать без автора", "Скрыть"}
+                    : new String[]{"Reply", "Forward", "Forward without author", "Hide"};
+            String label = isReply
+                    ? (ru ? "Меню: «Ответить»" : "Context menu: Reply")
+                    : (ru ? "Меню: «Переслать»" : "Context menu: Forward");
+            int cur = isReply ? PixelGramConfig.ctxReplyAction : PixelGramConfig.ctxForwardAction;
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(), label, opts, cur, idx -> {
+                if (isReply) PixelGramConfig.ctxReplyAction = idx;
+                else PixelGramConfig.ctxForwardAction = idx;
+                PixelGramConfig.save();
+                PixelGramUiHelper.updateSettingsValueAt(listView, position, label, opts[idx], true);
+            });
         } else if (position == alwaysHdRow) {
             PixelGramConfig.alwaysSendHdPhotos = !PixelGramConfig.alwaysSendHdPhotos;
             PixelGramConfig.save();
@@ -688,6 +741,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 return TYPE_SPACER;
             }
             if (position == doubleTapInRow || position == doubleTapOutRow
+                    || position == selBarLeftRow || position == selBarRightRow
+                    || position == ctxReplyRow || position == ctxForwardRow
                     || position == camRoundDefaultRow || position == downloadPathRow || position == mapProviderRow) {
                 return TYPE_SETTINGS;
             }
@@ -746,6 +801,24 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                             : new String[]{"Reaction", "Reply", "Copy", "Forward", "Edit", "Delete", "None"};
                     sc.setTextAndValue(ru ? "Двойное нажатие (исходящие)" : "Double tap (outgoing)",
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.doubleTapOutAction))], div);
+                } else if (position == selBarLeftRow || position == selBarRightRow) {
+                    boolean isLeft = position == selBarLeftRow;
+                    String[] opts = ru
+                            ? new String[]{"Ответить", "Переслать", "Без автора", "Копировать", "Удалить", "Закрепить", "Скрыто"}
+                            : new String[]{"Reply", "Forward", "No author", "Copy", "Delete", "Pin", "Hidden"};
+                    int val = isLeft ? PixelGramConfig.selBarLeftAction : PixelGramConfig.selBarRightAction;
+                    sc.setTextAndValue(isLeft ? (ru ? "Нижняя кнопка (слева)" : "Selection bar (left)")
+                                    : (ru ? "Нижняя кнопка (справа)" : "Selection bar (right)"),
+                            opts[Math.max(0, Math.min(opts.length - 1, val))], div);
+                } else if (position == ctxReplyRow || position == ctxForwardRow) {
+                    boolean isReply = position == ctxReplyRow;
+                    String[] opts = ru
+                            ? new String[]{"Ответить", "Переслать", "Без автора", "Скрыто"}
+                            : new String[]{"Reply", "Forward", "No author", "Hidden"};
+                    int val = isReply ? PixelGramConfig.ctxReplyAction : PixelGramConfig.ctxForwardAction;
+                    sc.setTextAndValue(isReply ? (ru ? "Меню: «Ответить»" : "Context menu: Reply")
+                                    : (ru ? "Меню: «Переслать»" : "Context menu: Forward"),
+                            opts[Math.max(0, Math.min(opts.length - 1, val))], div);
                 } else if (position == camRoundDefaultRow) {
                     String[] opts = ru ? new String[]{"Фронтальная", "Основная", "Последняя"} : new String[]{"Front", "Back", "Last"};
                     sc.setTextAndValue(ru ? "Камера в видеосообщениях" : "Video circle camera",

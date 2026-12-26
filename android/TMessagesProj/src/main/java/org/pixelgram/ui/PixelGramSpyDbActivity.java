@@ -70,6 +70,10 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             if (!dragSelectActive || dragAutoScrollDir == 0 || listView == null) {
                 return;
             }
+            if (!listView.canScrollVertically(dragAutoScrollDir)) {
+                dragAutoScrollDir = 0;
+                return;
+            }
             int dy = dragAutoScrollDir * AndroidUtilities.dp(10);
             listView.scrollBy(0, dy);
             View under = listView.findChildViewUnder(dragPointerX, dragPointerY);
@@ -202,12 +206,10 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         if (selectionMode) {
             String selText = ru ? ("Выбрано: " + selectedKeys.size()) : ("Selected: " + selectedKeys.size());
+            actionBar.setSubtitle(selText);
             if (onlyChatId != null && chatAvatarSubtitle != null) {
                 chatAvatarSubtitle.setText(selText);
                 chatAvatarSubtitle.setTextColor(PixelGramUiHelper.getRoles().primary);
-                actionBar.setSubtitle(null);
-            } else {
-                actionBar.setSubtitle(selText);
             }
             if (filterMenuItem != null) {
                 filterMenuItem.setVisibility(View.GONE);
@@ -215,7 +217,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             if (saveSelectedMenuItem != null) {
                 boolean hasFile = false;
                 for (GhostStore.SpyDbItem entry : items) {
-                    if (selectedKeys.contains(itemKey(entry)) && !TextUtils.isEmpty(entry.savedPath)) {
+                    if (selectedKeys.contains(itemKey(entry)) && !TextUtils.isEmpty(entry.savedPath)
+                            && new java.io.File(entry.savedPath).isFile()) {
                         hasFile = true;
                         break;
                     }
@@ -288,6 +291,17 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 if (u != null) {
                     ad.setInfo(currentAccount, u);
                     avView.setForUserOrChat(u, ad);
+                } else {
+                    ad.setInfo(onlyChatId, onlyChatName, null);
+                    avView.setImageDrawable(ad);
+                }
+            } else if (org.telegram.messenger.DialogObject.isEncryptedDialog(onlyChatId)) {
+                org.telegram.tgnet.TLRPC.EncryptedChat ec = getMessagesController().getEncryptedChat(
+                        org.telegram.messenger.DialogObject.getEncryptedChatId(onlyChatId));
+                org.telegram.tgnet.TLRPC.User eu = ec != null ? getMessagesController().getUser(ec.user_id) : null;
+                if (eu != null) {
+                    ad.setInfo(currentAccount, eu);
+                    avView.setForUserOrChat(eu, ad);
                 } else {
                     ad.setInfo(onlyChatId, onlyChatName, null);
                     avView.setImageDrawable(ad);
@@ -503,6 +517,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
     }
 
     private void exitSelectionMode() {
+        stopDragSelect();
         selectionMode = false;
         selectedKeys.clear();
         updateSubtitle();
@@ -696,7 +711,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     PixelHaptics.warning();
                     Utilities.globalQueue.postRunnable(() -> {
                         for (GhostStore.SpyDbItem it : toDelete) {
-                            GhostStore.deleteSpyDbItemSync(it.kind, it.account, it.dialogId, it.msgId);
+                            GhostStore.deleteSpyDbItemSync(it.kind, it.account, it.dialogId, it.msgId, it.timestampSec);
                         }
                         AndroidUtilities.runOnUIThread(() -> {
                             allItems.removeAll(toDelete);
@@ -755,10 +770,17 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         dragLastPos = curPos;
         if (changed) {
+            boolean wasSel = selectionMode;
             selectionMode = true;
             PixelHaptics.tick(listView);
             updateSubtitle();
-            if (adapter != null) adapter.notifyDataSetChanged();
+            if (adapter != null) {
+                if (!wasSel) {
+                    adapter.notifyDataSetChanged();
+                } else {
+                    adapter.notifyItemRangeChanged(from, to - from + 1);
+                }
+            }
         }
     }
 
@@ -795,6 +817,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         float localY = rawY - loc[1] - tv.getTotalPaddingTop() + tv.getScrollY();
         if (localX < 0 || localY < 0 || localY > layout.getHeight()) return null;
         int line = layout.getLineForVertical((int) localY);
+        if (localX < layout.getLineLeft(line) || localX > layout.getLineRight(line)) return null;
         int off = layout.getOffsetForHorizontal(line, localX);
         android.text.style.URLSpan[] spans = ((android.text.Spanned) cs).getSpans(off, off, android.text.style.URLSpan.class);
         if (spans != null && spans.length > 0 && !TextUtils.isEmpty(spans[0].getURL())) {
@@ -876,8 +899,10 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         options.addIf(hasSource, R.drawable.msg_message, ru ? "Показать в чате" : "Show in chat", () -> openSource(item, false));
         options.addIf(media, R.drawable.msg_gallery, ru ? "Открыть медиа" : "Open media", () -> openSpyMediaViewer(item, item.savedPath));
         options.add(R.drawable.msg_info, ru ? "Сведения" : "Details", () -> {
+            Activity act = getParentActivity();
+            if (act == null || act.isFinishing()) return;
             String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(item.timestampSec * 1000L));
-            new AlertDialog.Builder(getParentActivity())
+            new AlertDialog.Builder(act)
                     .setTitle(ru ? "Сведения о сообщении" : "Message details")
                     .setMessage("ID " + item.msgId + "\n" + dt + "\n" + item.peerName + "\n\n" + item.text)
                     .setPositiveButton("OK", null).show();
@@ -889,8 +914,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
 
     private void openSource(GhostStore.SpyDbItem item, boolean reply) {
         Bundle args = new Bundle();
-        if (item.dialogId > 0) args.putLong("user_id", item.dialogId);
-        else args.putLong("chat_id", -item.dialogId);
+        if (org.telegram.messenger.DialogObject.isEncryptedDialog(item.dialogId)) {
+            args.putInt("enc_id", org.telegram.messenger.DialogObject.getEncryptedChatId(item.dialogId));
+        } else if (item.dialogId > 0) {
+            args.putLong("user_id", item.dialogId);
+        } else {
+            args.putLong("chat_id", -item.dialogId);
+        }
         args.putInt("message_id", item.msgId);
         if (reply) args.putInt("reply_to", item.msgId);
         presentFragment(new ChatActivity(args));
@@ -950,10 +980,12 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 if (msgObj != null && msgObj.messageOwner != null && msgObj.messageOwner.media != null) {
                     try {
                         org.telegram.ui.PhotoViewer.getInstance().setParentActivity(this);
-                        org.telegram.ui.PhotoViewer.getInstance().openPhoto(
+                        boolean opened = org.telegram.ui.PhotoViewer.getInstance().openPhoto(
                                 msgObj, item.dialogId, 0, 0,
                                 new org.telegram.ui.PhotoViewer.EmptyPhotoViewerProvider(), false);
-                        return;
+                        if (opened) {
+                            return;
+                        }
                     } catch (Throwable ignored) {}
                 }
                 openFullPhotoPreview(fallbackPath);
@@ -1356,38 +1388,49 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 bbg.setCornerRadius(AndroidUtilities.dp(16));
                 bubbleWrap.setBackground(bbg);
 
-                boolean hasThumb = false;
+        boolean hasThumb = false;
                 if (!TextUtils.isEmpty(e.savedPath)) {
-                    android.graphics.Bitmap cachedBmp = thumbCache.get(e.savedPath);
+                    final String path = e.savedPath;
+                    android.graphics.Bitmap cachedBmp = thumbCache.get(path);
                     if (cachedBmp != null && !cachedBmp.isRecycled()) {
+                        mediaThumb.setTag(path);
                         mediaThumb.setImageBitmap(cachedBmp);
                         mediaThumb.setVisibility(View.VISIBLE);
                         hasThumb = true;
-                    } else {
-                        java.io.File mf = new java.io.File(e.savedPath);
-                        if (mf.exists() && mf.length() > 0 && !e.savedPath.endsWith(".mp4") && !e.savedPath.endsWith(".ogg")) {
+                    } else if (!path.endsWith(".mp4") && !path.endsWith(".ogg")) {
+                        mediaThumb.setTag(path);
+                        mediaThumb.setVisibility(View.VISIBLE);
+                        mediaThumb.setImageDrawable(null);
+                        hasThumb = true;
+                        Utilities.globalQueue.postRunnable(() -> {
+                            java.io.File mf = new java.io.File(path);
+                            if (!mf.exists() || mf.length() <= 0) return;
                             try {
                                 android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
                                 opts.inJustDecodeBounds = true;
-                                android.graphics.BitmapFactory.decodeFile(e.savedPath, opts);
+                                android.graphics.BitmapFactory.decodeFile(path, opts);
                                 int sample = 1;
                                 while (opts.outWidth / sample > 640 || opts.outHeight / sample > 640) {
                                     sample *= 2;
                                 }
                                 opts.inJustDecodeBounds = false;
                                 opts.inSampleSize = sample;
-                                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(e.savedPath, opts);
+                                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeFile(path, opts);
                                 if (bmp != null) {
-                                    thumbCache.put(e.savedPath, bmp);
-                                    mediaThumb.setImageBitmap(bmp);
-                                    mediaThumb.setVisibility(View.VISIBLE);
-                                    hasThumb = true;
+                                    thumbCache.put(path, bmp);
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (path.equals(mediaThumb.getTag()) && !bmp.isRecycled()) {
+                                            mediaThumb.setImageBitmap(bmp);
+                                            mediaThumb.setVisibility(View.VISIBLE);
+                                        }
+                                    });
                                 }
                             } catch (Throwable ignore) {}
-                        }
+                        });
                     }
                 }
                 if (!hasThumb) {
+                    mediaThumb.setTag(null);
                     mediaThumb.setImageDrawable(null);
                     mediaThumb.setVisibility(View.GONE);
                 }
@@ -1430,6 +1473,10 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     markToken = "⏱";
                     tag = "⏱ ";
                     tagColor = r.secondary;
+                } else if (org.pixelgram.PixelGramConfig.antiDeleteMark == 2) {
+                    markToken = "";
+                    tag = "";
+                    tagColor = r.primary;
                 } else {
                     markToken = org.pixelgram.PixelGramConfig.antiDeleteMark == 3
                             ? (TextUtils.isEmpty(org.pixelgram.PixelGramConfig.antiDeleteCustomMark) ? "🗑" : org.pixelgram.PixelGramConfig.antiDeleteCustomMark.trim())

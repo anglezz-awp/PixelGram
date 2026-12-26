@@ -658,12 +658,30 @@ object PipController {
             try {
                 return ExteraHttpClient.executeHttpsRedirects(request, allowedHost = allowedHost, maxHops = 3)
             } catch (e: IOException) {
+                val msg = e.message?.lowercase().orEmpty()
+                if (msg.contains("cancel")
+                    || msg.contains("non-https")
+                    || msg.contains("blocked")
+                    || msg.contains("disallowed")
+                    || msg.contains("invalid")
+                    || msg.contains("too many redirects")
+                    || msg.contains("redirect without location")
+                    || msg.contains("host mismatch")
+                    || msg.contains("untrusted")
+                    || msg.contains("ssl")
+                    || msg.contains("certificate")
+                ) {
+                    throw e
+                }
                 lastException = e
                 attempt++
+                if (attempt >= 3) break
                 FileLog.w("PipController: Network error, retrying ($attempt/3): ${e.message}")
                 try {
                     Thread.sleep(1000L * attempt)
                 } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw e
                 }
             }
         }

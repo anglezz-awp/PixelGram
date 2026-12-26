@@ -83,7 +83,7 @@ public final class AppIntegrityGuard {
                 PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES);
                 sigs = pi.signatures;
             }
-            if (sigs == null || sigs.length != 1) {
+            if (sigs == null || sigs.length < 1) {
                 return false;
             }
             for (int i = 0; i < 32; i++) {

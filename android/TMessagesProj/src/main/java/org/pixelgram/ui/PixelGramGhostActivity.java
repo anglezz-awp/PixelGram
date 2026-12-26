@@ -289,18 +289,37 @@ public class PixelGramGhostActivity extends BaseFragment {
             select.customTitle = PixelGramConfig.ghostListMode == 1
                     ? (ru ? "Призрак только для" : "Ghost Only For")
                     : (ru ? "Исключения Призрака" : "Ghost Exclusions");
-            select.setDelegate((ids, flags) -> PixelGramConfig.setGhostExcludedChats(ids));
+            select.setDelegate((ids, flags) -> {
+                PixelGramConfig.setGhostExcludedChats(ids);
+                if (listAdapter != null) {
+                    listAdapter.notifyItemChanged(exclusionsRow);
+                }
+            });
             presentFragment(select);
         }
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (listAdapter != null) {
+            listAdapter.notifyItemChanged(exclusionsRow);
+        }
+    }
+
     private void syncMasterAndSave(View tapped, boolean newVal) {
+        boolean prevOnlineOff = PixelGramConfig.dontSendOnline;
         PixelGramConfig.ghostMode = PixelGramConfig.activeGhostCount() > 0;
         PixelGramConfig.save();
-        if (PixelGramConfig.dontSendOnline) {
-            org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(currentAccount);
-        } else {
-            org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(currentAccount);
+        RecyclerView.ViewHolder onlineHolder = listView != null ? listView.findViewHolderForAdapterPosition(dontOnlineRow) : null;
+        boolean toggledOnline = (onlineHolder != null && tapped == onlineHolder.itemView)
+                || prevOnlineOff != PixelGramConfig.dontSendOnline;
+        if (toggledOnline) {
+            if (PixelGramConfig.dontSendOnline) {
+                org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(currentAccount);
+            } else {
+                org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(currentAccount);
+            }
         }
         PixelGramUiHelper.animateSwitch(tapped, newVal);
         PixelGramUiHelper.animateSwitchAt(listView, masterRow, PixelGramConfig.activeGhostCount() > 0);

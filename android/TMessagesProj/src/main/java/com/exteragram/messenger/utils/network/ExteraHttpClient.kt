@@ -33,8 +33,8 @@ object ExteraHttpClient {
             ) {
                 throw UnknownHostException("Blocked non-public host: $hostname")
             }
-            val addresses = Dns.SYSTEM.lookup(hostname)
-            if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
+            val addresses = Dns.SYSTEM.lookup(hostname).filter(::isPublicAddress)
+            if (addresses.isEmpty()) {
                 throw UnknownHostException("Blocked private/loopback IP for host: $hostname")
             }
             return addresses
@@ -44,9 +44,8 @@ object ExteraHttpClient {
     val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
-            .callTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
             .followRedirects(false)
             .followSslRedirects(false)
             .dns(publicDns)
@@ -124,7 +123,19 @@ object ExteraHttpClient {
                 if (allowedHost != null && !nextUrl.host.equals(allowedHost, ignoreCase = true)) {
                     throw IOException("Disallowed redirect host: ${nextUrl.host}")
                 }
-                currentReq = currentReq.newBuilder().url(nextUrl).build()
+                val sameOrigin = url.scheme == nextUrl.scheme
+                    && url.host.equals(nextUrl.host, ignoreCase = true)
+                    && url.port == nextUrl.port
+                val reqBuilder = currentReq.newBuilder().url(nextUrl)
+                if (!sameOrigin) {
+                    reqBuilder.removeHeader("Authorization")
+                    reqBuilder.removeHeader("Cookie")
+                    reqBuilder.removeHeader("If-None-Match")
+                }
+                if (code == 303 || ((code == 301 || code == 302) && currentReq.method != "GET" && currentReq.method != "HEAD")) {
+                    reqBuilder.method("GET", null)
+                }
+                currentReq = reqBuilder.build()
                 continue
             }
             return resp

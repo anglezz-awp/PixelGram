@@ -82,37 +82,55 @@ public final class DeviceCameraTweaks {
 
     public static float[] buildPresets(float minZoom, float maxZoom, @Nullable TelephotoInfo tele) {
         float telePreset = tele != null ? Math.round(tele.opticalZoom * 2f) / 2f : 2f;
-        if (tele != null && telePreset < 2.2f && tele.opticalZoom >= 2.0f) {
+        if (tele != null && telePreset < 2.2f && tele.opticalZoom >= 2.5f) {
             telePreset = 3f;
         }
         java.util.ArrayList<Float> list = new java.util.ArrayList<>();
         if (minZoom < 0.88f) {
             float uw = Math.round(minZoom * 10f) / 10f;
-            list.add(uw >= 0.8f ? 0.6f : uw);
+            float val = uw >= 0.8f ? 0.6f : uw;
+            if (val >= minZoom && val <= maxZoom) list.add(val);
         }
-        list.add(1f);
+        if (1f >= minZoom && 1f <= maxZoom) {
+            list.add(1f);
+        }
         if (tele != null) {
-            if (telePreset >= 2.8f) {
+            if (telePreset >= 2.8f && 2f <= maxZoom) {
                 list.add(2f);
             }
-            list.add(telePreset);
+            if (telePreset <= maxZoom) {
+                list.add(telePreset);
+            }
         } else if (maxZoom >= 2f) {
             list.add(2f);
         }
         if (maxZoom >= 6f) {
-            list.add(tele != null && telePreset >= 4.5f ? 10f : 6f);
+            float mid = (tele != null && telePreset >= 4.5f) ? 10f : 6f;
+            if (mid <= maxZoom) list.add(mid);
         }
         if (maxZoom >= 24f) {
             list.add(15f);
-            list.add(maxZoom >= 45f ? 50f : Math.round(maxZoom));
+            list.add(maxZoom >= 45f ? Math.min(50f, maxZoom) : (float) Math.floor(maxZoom));
         } else if (maxZoom >= 12f) {
             list.add(10f);
         } else if (maxZoom >= 4.5f) {
             list.add(5f);
         }
-        float[] out = new float[list.size()];
-        for (int i = 0; i < list.size(); i++) {
-            out[i] = list.get(i);
+        java.util.LinkedHashSet<Float> dedup = new java.util.LinkedHashSet<>();
+        for (float v : list) {
+            float clamped = Math.max(minZoom, Math.min(maxZoom, v));
+            float rounded = Math.round(clamped * 10f) / 10f;
+            if (rounded >= minZoom - 0.05f && rounded <= maxZoom + 0.05f) {
+                dedup.add(Math.max(minZoom, Math.min(maxZoom, rounded)));
+            }
+        }
+        if (dedup.isEmpty()) {
+            dedup.add(Math.max(minZoom, Math.min(maxZoom, 1f)));
+        }
+        float[] out = new float[dedup.size()];
+        int i = 0;
+        for (float v : dedup) {
+            out[i++] = v;
         }
         return out;
     }
@@ -154,7 +172,8 @@ public final class DeviceCameraTweaks {
                 Integer facing = cc.get(CameraCharacteristics.LENS_FACING);
                 if (facing == null || facing != CameraCharacteristics.LENS_FACING_BACK) continue;
                 StreamConfigurationMap map = cc.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-                if (map == null || map.getOutputSizes(SurfaceTexture.class) == null) continue;
+                android.util.Size[] sizes = map != null ? map.getOutputSizes(SurfaceTexture.class) : null;
+                if (sizes == null || sizes.length == 0) continue;
 
                 // Skip multi-camera composite IDs if they contain the primary sensor
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -212,15 +231,16 @@ public final class DeviceCameraTweaks {
     public static float readFocalLength(@NonNull CameraCharacteristics cc) {
         float[] focals = cc.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
         if (focals == null || focals.length == 0) return 0f;
-        // On logical cameras this array may list multiple focal lengths; primary wide is usually median/min > 4mm
-        float best = focals[0];
+        if (focals.length == 1) return focals[0];
+        // On logical cameras this array may list multiple focal lengths; prefer primary wide (4.2..9.0mm), else median.
         for (float f : focals) {
             if (f >= 4.2f && f <= 9.0f) {
                 return f;
             }
-            if (f > best) best = f;
         }
-        return best;
+        float[] sorted = focals.clone();
+        java.util.Arrays.sort(sorted);
+        return sorted[sorted.length / 2];
     }
 
     private static float readSensorWidth(@NonNull CameraCharacteristics cc) {

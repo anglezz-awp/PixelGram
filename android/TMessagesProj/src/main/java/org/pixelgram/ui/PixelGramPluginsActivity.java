@@ -234,8 +234,10 @@ public class PixelGramPluginsActivity extends BaseFragment {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramSecurityActivity());
         } else if (position == exteraChannelRow) {
+            android.app.Activity act = getParentActivity();
+            if (act == null || act.isFinishing()) return;
             PixelHaptics.tick(view);
-            org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), "https://t.me/exteraPlugins");
+            org.telegram.messenger.browser.Browser.openUrl(act, "https://t.me/exteraPlugins");
         } else if (position == crashGuardRow) {
             boolean next = !PixelGramPluginEngine.isCrashGuardEnabled();
             PixelGramPluginEngine.setCrashGuardEnabled(next);
@@ -245,7 +247,13 @@ public class PixelGramPluginsActivity extends BaseFragment {
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            startActivityForResult(intent, REQ_IMPORT_PLUGIN);
+            try {
+                startActivityForResult(intent, REQ_IMPORT_PLUGIN);
+            } catch (Throwable e) {
+                FileLog.e(e);
+                BulletinFactory.of(this).createErrorBulletin(
+                        ru ? "Не удалось открыть выбор файла" : "Cannot open file picker").show();
+            }
         } else if (position == installTextRow) {
             String sample = "// @name Pixel Tag\n// @command .tag\n// @description Подпись Pixel\n$text + \" ✨ [Pixel]\"";
             PixelGramUiHelper.showInputDialog(getParentActivity(),
@@ -342,6 +350,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
                         ru ? "Обновление @GID_ScamBase..." : "Refreshing @GID_ScamBase...").show();
                 org.pixelgram.plugins.ScamBaseController.refreshAsync(currentAccount, () -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
                     int cnt = org.pixelgram.plugins.ScamBaseController.getIdsCount();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
                             ru ? ("База GiD обновлена: " + cnt + " ID") : ("GiD DB updated: " + cnt + " IDs")).show();
@@ -462,41 +471,75 @@ public class PixelGramPluginsActivity extends BaseFragment {
         Uri uri = data.getData();
         boolean ru = PixelGramUiHelper.isRu();
         if (requestCode == REQ_IMPORT_PLUGIN) {
-            StringBuilder sb = new StringBuilder();
-            try (InputStream is = getParentActivity().getContentResolver().openInputStream(uri);
-                 BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    sb.append(line).append('\n');
+            final android.content.ContentResolver cr = getParentActivity().getContentResolver();
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                StringBuilder sb = new StringBuilder();
+                boolean ok = false;
+                boolean tooLarge = false;
+                final int maxChars = 2 * 1024 * 1024;
+                try (InputStream is = cr.openInputStream(uri)) {
+                    if (is != null) {
+                        try (BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+                            String line;
+                            while ((line = br.readLine()) != null) {
+                                if (sb.length() + line.length() > maxChars) {
+                                    tooLarge = true;
+                                    break;
+                                }
+                                sb.append(line).append('\n');
+                            }
+                            ok = !tooLarge;
+                        }
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
                 }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
-            int count = PixelGramPluginEngine.importFromSource(sb.toString());
-            if (count > 0) {
-                PixelHaptics.success();
-                PixelSoundEngine.playSuccess();
-                reloadPlugins();
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                        ru ? "Плагин установлен (" + count + ")" : "Plugin installed (" + count + ")").show();
-            } else {
-                PixelHaptics.warning();
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                        ru ? "Неверный формат файла плагина" : "Invalid plugin file format").show();
-            }
+                final boolean readOk = ok;
+                final boolean overLimit = tooLarge;
+                final int count = readOk ? PixelGramPluginEngine.importFromSource(sb.toString()) : 0;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
+                    if (count > 0) {
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                        reloadPlugins();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
+                                ru ? "Плагин установлен (" + count + ")" : "Plugin installed (" + count + ")").show();
+                    } else {
+                        PixelHaptics.warning();
+                        BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
+                                overLimit ? (ru ? "Файл слишком большой (макс. 2 МБ)" : "File too large (max 2 MB)")
+                                        : (ru ? "Неверный формат файла плагина" : "Invalid plugin file format")).show();
+                    }
+                });
+            });
         } else if (requestCode == REQ_EXPORT_PLUGINS) {
-            try (OutputStream os = getParentActivity().getContentResolver().openOutputStream(uri)) {
-                if (os != null) {
-                    os.write(PixelGramPluginEngine.exportAllJson().getBytes(StandardCharsets.UTF_8));
-                    os.flush();
-                    PixelHaptics.success();
-                    PixelSoundEngine.playSuccess();
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                            ru ? "Плагины экспортированы" : "Plugins exported").show();
+            final android.content.ContentResolver cr = getParentActivity().getContentResolver();
+            final byte[] bytes = PixelGramPluginEngine.exportAllJson().getBytes(StandardCharsets.UTF_8);
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                boolean ok = false;
+                try (OutputStream os = cr.openOutputStream(uri)) {
+                    if (os != null) {
+                        os.write(bytes);
+                        os.flush();
+                        ok = true;
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
                 }
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
+                final boolean finalOk = ok;
+                org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                    if (fragmentView == null || getParentActivity() == null) return;
+                    if (finalOk) {
+                        PixelHaptics.success();
+                        PixelSoundEngine.playSuccess();
+                    }
+                    BulletinFactory.of(this).createSimpleBulletin(
+                            finalOk ? R.raw.ic_download : R.raw.error,
+                            finalOk ? (ru ? "Плагины экспортированы" : "Plugins exported")
+                                    : (ru ? "Ошибка экспорта плагинов" : "Plugin export failed")).show();
+                });
+            });
         }
     }
 

@@ -690,7 +690,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(AndroidUtilities.dp(1.5f));
                     paint.setColor(r.primary);
-                    rect.set(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(18), bodyL + AndroidUtilities.dp(54), bodyTop + AndroidUtilities.dp(40));
+                    rect.set(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(18),
+                            Math.min(bodyR - AndroidUtilities.dp(6), bodyL + AndroidUtilities.dp(54)), bodyTop + AndroidUtilities.dp(40));
                     c.drawRoundRect(rect, AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
                     paint.setStyle(Paint.Style.FILL);
                 }
@@ -796,14 +797,17 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 int s = PixelGramConfig.getCustomPresetPreviewSeed(i);
                 int v = PixelGramConfig.getCustomPresetPreviewVariant(i);
                 float c = PixelGramConfig.getCustomPresetPreviewContrast(i);
-                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateRoles(s, dark, v, c);
+                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateBaseRoles(s, dark, v, c);
                 swatches[i] = new int[]{r.primary, r.primaryContainer, r.tertiary, r.surface};
             }
             showToneChoiceDialog(ru ? "Пресет кастома" : "Custom preset", presetLabels, PixelGramConfig.customPresetIndex, swatches, idx -> {
                 if (idx == PixelGramConfig.customPresetIndex) return;
                 PixelGramConfig.setCustomPreset(idx);
                 org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
+                LocaleController.getInstance().recreateFormatters();
+                org.telegram.ui.LauncherIconController.applyThemedIcon(Theme.isCurrentThemeDark(), M3SchemeGenerator.resolveEffectiveSeed());
                 updateRows();
+                if (listAdapter != null) listAdapter.notifyDataSetChanged();
                 Theme.refreshThemeColors(true, false);
                 if (LaunchActivity.instance != null) {
                     LaunchActivity.instance.updateSnowOverlay();
@@ -855,6 +859,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                         PixelGramConfig.save();
                         org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
                         updateRows();
+                        if (listAdapter != null) listAdapter.notifyDataSetChanged();
                         Theme.refreshThemeColors(true, false);
                         AndroidUtilities.runOnUIThread(() -> {
                             if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
@@ -877,7 +882,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             boolean dark = Theme.isCurrentThemeDark();
             int[][] swatches = new int[VARIANT_NAMES.length][];
             for (int i = 0; i < VARIANT_NAMES.length; i++) {
-                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateRoles(seed, dark, i, PixelGramConfig.m3ContrastLevel);
+                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateBaseRoles(seed, dark, i, PixelGramConfig.m3ContrastLevel);
                 swatches[i] = new int[]{r.primary, r.primaryContainer, r.tertiary, r.surface};
             }
             showToneChoiceDialog(ru ? "Темы" : "Themes", VARIANT_NAMES, PixelGramConfig.m3Variant, swatches, idx -> {
@@ -902,11 +907,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             boolean dark = Theme.isCurrentThemeDark();
             int[][] swatches = new int[vals.length][];
             for (int i = 0; i < vals.length; i++) {
-                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateRoles(seed, dark, PixelGramConfig.m3Variant, vals[i]);
+                M3SchemeGenerator.Roles r = M3SchemeGenerator.generateBaseRoles(seed, dark, PixelGramConfig.m3Variant, vals[i]);
                 swatches[i] = new int[]{r.primary, r.onSurface, r.secondaryContainer, r.surface};
             }
             showToneChoiceDialog(ru ? "Контрастность M3" : "M3 Contrast Level", items, sel, swatches, idx -> {
                 PixelGramConfig.m3ContrastLevel = vals[idx];
+                PixelGramConfig.m3Enabled = true;
                 PixelGramConfig.save();
                 refreshColorsAndPreview();
             });
@@ -1010,8 +1016,10 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == pixelSoundVolRow) {
             String[] items = new String[]{"35%", "75%", "100%"};
             int[] vals = new int[]{35, 75, 100};
+            int sel = 1;
+            for (int i = 0; i < vals.length; i++) if (PixelGramConfig.pixelSoundVolume == vals[i]) { sel = i; break; }
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Громкость звуков" : "Sound Volume", items, -1, idx -> {
+                    ru ? "Громкость звуков" : "Sound Volume", items, sel, idx -> {
                         PixelGramConfig.pixelSoundVolume = vals[idx];
                         PixelGramConfig.pixelSoundsEnabled = true;
                         PixelGramConfig.save();
@@ -1029,12 +1037,14 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     ? new String[]{"Плавнее (70%)", "Стандарт (100%)", "Быстрее (135%)"}
                     : new String[]{"Relaxed (70%)", "Default (100%)", "Fast (135%)"};
             int[] vals = new int[]{70, 100, 135};
-                    PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Скорость анимаций" : "Animation Speed", items, -1, idx -> {
+            int sel = 1;
+            for (int i = 0; i < vals.length; i++) if (PixelGramConfig.pixelMotionSpeed == vals[i]) { sel = i; break; }
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(),
+                    ru ? "Скорость анимаций" : "Animation Speed", items, sel, idx -> {
                         PixelGramConfig.pixelMotionSpeed = vals[idx];
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, pixelMotionSpeedRow,
-                                ru ? "Скорость анимаций" : "Animation Speed", vals[idx] + "%", true);
+                                ru ? "Скорость анимаций" : "Animation Speed", vals[idx] + "%", !isLastInCard(pixelMotionSpeedRow));
                         if (previewView != null) PixelMotion.popView(previewView);
                     });
         } else if (position == hideBubbleTailRow) {
@@ -1157,7 +1167,10 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
                         PixelGramConfig.resetCurrentCustomPreset();
                         org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
+                        LocaleController.getInstance().recreateFormatters();
+                        org.telegram.ui.LauncherIconController.applyThemedIcon(Theme.isCurrentThemeDark(), M3SchemeGenerator.resolveEffectiveSeed());
                         updateRows();
+                        if (listAdapter != null) listAdapter.notifyDataSetChanged();
                         PixelHaptics.success();
                         PixelSoundEngine.playSuccess();
                         Theme.refreshThemeColors(true, false);
@@ -1306,17 +1319,41 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
         if (requestCode == 7301 && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null && getParentActivity() != null) {
-            try (java.io.InputStream is = getParentActivity().getContentResolver().openInputStream(data.getData())) {
-                if (is != null) {
-                    java.io.File out = new java.io.File(getParentActivity().getFilesDir(), "pixelgram_chat_bg.jpg");
-                    try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
-                        byte[] buf = new byte[8192];
-                        int r;
-                        while ((r = is.read(buf)) != -1) {
-                            fos.write(buf, 0, r);
+            final android.net.Uri pickedUri = data.getData();
+            final android.content.ContentResolver cr = getParentActivity().getContentResolver();
+            final java.io.File filesDir = getParentActivity().getFilesDir();
+            final int presetIdx = PixelGramConfig.customPresetIndex;
+            org.telegram.messenger.Utilities.globalQueue.postRunnable(() -> {
+                java.io.File target = new java.io.File(filesDir, "pixelgram_chat_bg_p" + presetIdx + ".jpg");
+                java.io.File tmp = new java.io.File(filesDir, "pixelgram_chat_bg_p" + presetIdx + ".jpg.tmp");
+                boolean ok = false;
+                try (java.io.InputStream is = cr.openInputStream(pickedUri)) {
+                    if (is != null) {
+                        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(tmp)) {
+                            byte[] buf = new byte[8192];
+                            int r;
+                            long total = 0;
+                            while ((r = is.read(buf)) != -1) {
+                                total += r;
+                                if (total > 20L * 1024L * 1024L) throw new java.io.IOException("BG too large");
+                                fos.write(buf, 0, r);
+                            }
+                            fos.flush();
+                            fos.getFD().sync();
+                        }
+                        if (tmp.renameTo(target)) {
+                            ok = true;
+                        } else {
+                            tmp.delete();
                         }
                     }
-                    PixelGramConfig.chatBgImagePath = out.getAbsolutePath();
+                } catch (Throwable ignored) {
+                    if (tmp.exists()) tmp.delete();
+                }
+                final boolean copied = ok;
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!copied || fragmentView == null || getParentActivity() == null) return;
+                    PixelGramConfig.chatBgImagePath = target.getAbsolutePath();
                     PixelGramConfig.chatBgMode = 7;
                     PixelGramConfig.yougramChatGrid = false;
                     PixelGramConfig.save();
@@ -1324,9 +1361,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                             PixelGramUiHelper.isRu() ? "Фон чата" : "Chat Background",
                             PixelGramUiHelper.isRu() ? "Картинка" : "Image", true);
                     refreshColorsAndPreview();
-                }
-            } catch (Throwable ignored) {
-            }
+                });
+            });
         }
     }
 
@@ -1766,8 +1802,17 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
         final android.widget.TextView[] modeViews = new android.widget.TextView[modeVals.length];
         final android.widget.TextView holdBtn = new android.widget.TextView(act);
+        final android.widget.TextView warnHint = new android.widget.TextView(act);
+        warnHint.setTextSize(12.5f);
+        warnHint.setGravity(Gravity.CENTER);
+        warnHint.setTextColor(r.error);
+        warnHint.setVisibility(View.GONE);
+        warnHint.setText(ru ? "Сначала выберите режим вибрации выше" : "Select a vibration mode above first");
 
         final Runnable refreshModesUi = () -> {
+            if (PixelGramConfig.pixelHapticMode != 2) {
+                warnHint.setVisibility(View.GONE);
+            }
             for (int i = 0; i < modeVals.length; i++) {
                 boolean active = PixelGramConfig.pixelHapticMode == modeVals[i];
                 modeViews[i].setText((active ? "✓  " : "    ") + modeNames[i]);
@@ -1812,11 +1857,14 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         holdBtn.setOnTouchListener((v, ev) -> {
             int action = ev.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 if (PixelGramConfig.pixelHapticMode == 2) {
-                    org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                            ru ? "Сначала выберите режим вибрации выше" : "Select a vibration mode above first").show();
+                    warnHint.setVisibility(View.VISIBLE);
                     return true;
                 }
+                warnHint.setVisibility(View.GONE);
                 v.setPressed(true);
                 android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();
                 cbg.setColor(r.primary);
@@ -1826,6 +1874,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 PixelHaptics.startContinuousTest(PixelGramConfig.pixelHapticMode);
                 return true;
             } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                if (v.getParent() != null) {
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                }
                 v.setPressed(false);
                 PixelHaptics.stopContinuousTest();
                 refreshModesUi.run();
@@ -1834,6 +1885,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             return false;
         });
         root.addView(holdBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 10, 0, 4));
+        root.addView(warnHint, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 4));
 
         refreshModesUi.run();
 
@@ -1888,7 +1940,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             paint.setColor(Theme.multAlpha(roles.surfaceContainer, cardAlpha));
             canvas.drawRoundRect(rect, cardR, cardR, paint);
 
-            if (!PixelGramConfig.fullMaterialDesign && PixelGramConfig.uiInterfaceStyle == 1 && PixelGramConfig.yougramChatGrid) {
+            if (!PixelGramConfig.fullMaterialDesign && (PixelGramConfig.chatBgMode == 1 || PixelGramConfig.yougramChatGrid)) {
                 canvas.save();
                 android.graphics.Path clip = new android.graphics.Path();
                 clip.addRoundRect(rect, cardR, cardR, android.graphics.Path.Direction.CW);
@@ -2047,6 +2099,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 @Override
                 public void onStopTrackingTouch(SeekBar bar) {
                     PixelGramConfig.uiTransparency = bar.getProgress();
+                    PixelGramConfig.m3Enabled = true;
                     PixelGramConfig.save();
                     PixelHaptics.tick(bar);
                     refreshColorsAndPreview();
@@ -2177,7 +2230,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
         private void updateShapeLabel() {
             boolean ru = PixelGramUiHelper.isRu();
-            String customName = ru ? "Свой" : "Custom";
+            String customName = ru ? "Свой радиус" : "Custom Radius";
             PixelGramUiHelper.updateSettingsValueAt(listView, avatarShapeRow,
                     ru ? "Форма аватаров" : "Avatar Shape", customName, true);
         }

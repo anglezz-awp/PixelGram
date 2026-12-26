@@ -537,7 +537,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             boolean wasVisible = updateBannerView != null && updateBannerView.getVisibility() == View.VISIBLE;
             setInfo();
             boolean nowVisible = updateBannerView != null && updateBannerView.getVisibility() == View.VISIBLE;
-            if (wasVisible != nowVisible && listView != null) {
+            if (wasVisible != nowVisible && listView != null && listView.adapter != null) {
                 listView.adapter.update(false);
             }
         } else if (id == NotificationCenter.newSuggestionsAvailable) {

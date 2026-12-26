@@ -804,10 +804,11 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
 
         val sysPath = getPython()?.getModule("sys")?.get("path")
         if (sysPath != null) {
-            for (path in paths) {
+            for (i in paths.size - 1 downTo 0) {
+                val path = paths[i]
                 removeFromSysPath(sysPath, path)
-                sysPath.callAttr("append", path)
-                dependencyPaths.add(path)
+                sysPath.callAttr("insert", 0, path)
+                if (!dependencyPaths.contains(path)) dependencyPaths.add(path)
             }
         }
     }

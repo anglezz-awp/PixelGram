@@ -58,6 +58,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
     private PixelHeroView heroView;
     private int heroTapCount = 0;
     private long lastHeroTapMs = 0L;
+    private boolean entranceAnimationPlayed = false;
 
     private int rowCount;
     private int heroRow;
@@ -448,8 +449,10 @@ public class PixelGramSettingsActivity extends BaseFragment {
                         android.widget.Toast.makeText(act, notificationStatus(ru), android.widget.Toast.LENGTH_SHORT).show();
                     }
                     AndroidUtilities.runOnUIThread(() -> {
-                        if (listAdapter != null && getParentActivity() != null) {
-                            listAdapter.notifyItemChanged(notificationsRow);
+                        if (getParentActivity() != null && listView != null) {
+                            PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
+                                    ru ? "Уведомления / Push" : "Notifications & Push",
+                                    notificationStatus(ru), !isLastInCard(notificationsRow));
                         }
                     }, 2500);
                 }
@@ -471,7 +474,11 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 String details = notificationDetails(ru);
                 if (!android.text.TextUtils.equals(details, infoTv.getText())) {
                     infoTv.setText(details);
-                    if (listAdapter != null) listAdapter.notifyItemChanged(notificationsRow);
+                    if (listView != null) {
+                        PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
+                                ru ? "Уведомления / Push" : "Notifications & Push",
+                                notificationStatus(ru), !isLastInCard(notificationsRow));
+                    }
                 }
                 infoTv.postDelayed(this, 1000);
             }
@@ -580,9 +587,11 @@ public class PixelGramSettingsActivity extends BaseFragment {
             canvas.drawText(subtitle, margin + AndroidUtilities.dp(18), AndroidUtilities.dp(64), textPaint);
 
             String[] pills = new String[]{
-                    WsProxyServer.isRunning() ? "Прокси Вкл" : (WsProxyServer.isPausedByVpn() ? "Пауза VPN" : "Прокси Выкл"),
-                    PixelGramConfig.saveSecretMedia ? "TTL Архив" : "TTL Выкл",
-                    PixelGramConfig.fullMaterialDesign ? "Material 3" : PixelGramConfig.m3Enabled ? "Material You" : "Classic UI"
+                    WsProxyServer.isRunning()
+                            ? (ru ? "Прокси Вкл" : "Proxy On")
+                            : (WsProxyServer.isPausedByVpn() ? (ru ? "Пауза VPN" : "VPN Pause") : (ru ? "Прокси Выкл" : "Proxy Off")),
+                    PixelGramConfig.saveSecretMedia ? (ru ? "TTL Архив" : "TTL Archive") : (ru ? "TTL Выкл" : "TTL Off"),
+                    PixelGramConfig.fullMaterialDesign ? "Material 3" : PixelGramConfig.usesMaterialColors() ? "Material You" : "Classic UI"
             };
             float px = margin + AndroidUtilities.dp(18);
             float py = AndroidUtilities.dp(78);
@@ -664,12 +673,27 @@ public class PixelGramSettingsActivity extends BaseFragment {
             if (type == TYPE_SPACER) return;
             if (type == TYPE_HERO) {
                 ((PixelHeroView) holder.itemView).invalidate();
-                PixelMotion.animateRowEntrance(holder.itemView, position);
+                if (!entranceAnimationPlayed) {
+                    PixelMotion.animateRowEntrance(holder.itemView, position);
+                } else {
+                    holder.itemView.animate().cancel();
+                    holder.itemView.setAlpha(1f);
+                    holder.itemView.setTranslationY(0f);
+                }
                 return;
             }
 
             PixelGramUiHelper.styleCardItem(holder.itemView, isFirstInCard(position), isLastInCard(position));
-            PixelMotion.animateRowEntrance(holder.itemView, position);
+            if (!entranceAnimationPlayed) {
+                PixelMotion.animateRowEntrance(holder.itemView, position);
+                if (position >= notificationsRow) {
+                    entranceAnimationPlayed = true;
+                }
+            } else {
+                holder.itemView.animate().cancel();
+                holder.itemView.setAlpha(1f);
+                holder.itemView.setTranslationY(0f);
+            }
             boolean div = !isLastInCard(position);
 
             if (type == TYPE_HEADER) {
@@ -680,7 +704,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
             } else {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 if (position == visualRow) {
-                    String val = VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))];
+                    String val = PixelGramConfig.usesMaterialColors()
+                            ? VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))]
+                            : "Classic UI";
                     cell.setTextAndValue(ru ? "Кастом" : "Custom", val, div);
                 } else if (position == proxyRow) {
                     String pVal = WsProxyServer.isPausedByVpn()

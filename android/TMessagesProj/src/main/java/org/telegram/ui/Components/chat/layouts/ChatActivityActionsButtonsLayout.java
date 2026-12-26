@@ -39,6 +39,8 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
 
     private final ButtonHolder replyButton = new ButtonHolder();
     private final ButtonHolder forwardButton = new ButtonHolder();
+    private int leftIconRes;
+    private int rightIconRes;
 
     public ChatActivityActionsButtonsLayout(@NonNull Context context,
                                             Theme.ResourcesProvider resourcesProvider,
@@ -81,18 +83,46 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
         return forwardButton.button;
     }
 
+    public View getReplyButton() {
+        return replyButton.button;
+    }
+
+    public void configureButton(boolean isLeft, String text, @DrawableRes int iconRes, boolean iconLeft) {
+        ButtonHolder holder = isLeft ? replyButton : forwardButton;
+        if (holder == null || holder.textView == null) return;
+        holder.textView.setText(text != null ? text : "");
+        int cachedIcon = isLeft ? leftIconRes : rightIconRes;
+        if (iconRes != 0 && iconRes != cachedIcon) {
+            Drawable image = getContext().getResources().getDrawable(iconRes).mutate();
+            image.setColorFilter(new PorterDuffColorFilter(
+                    Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider),
+                    PorterDuff.Mode.MULTIPLY));
+            holder.textView.setCompoundDrawablesWithIntrinsicBounds(iconLeft ? image : null, null, iconLeft ? null : image, null);
+            if (isLeft) leftIconRes = iconRes;
+            else rightIconRes = iconRes;
+        } else if (iconRes == 0 && cachedIcon != 0) {
+            holder.textView.setCompoundDrawablesWithIntrinsicBounds(null, null, null, null);
+            if (isLeft) leftIconRes = 0;
+            else rightIconRes = 0;
+        }
+    }
+
     private void addTextView(ButtonHolder button, String text, @DrawableRes int iconRes, boolean iconLeft) {
         TextView forwardButton = new TextView(getContext());
         forwardButton.setText(text);
+        forwardButton.setSingleLine(true);
+        forwardButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
         forwardButton.setGravity(Gravity.CENTER_VERTICAL);
         forwardButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-        forwardButton.setPadding(AndroidUtilities.dp(21), 0, AndroidUtilities.dp(21), 0);
+        forwardButton.setPadding(AndroidUtilities.dp(12), 0, AndroidUtilities.dp(12), 0);
         forwardButton.setCompoundDrawablePadding(AndroidUtilities.dp(6));
         ThemeBind.textColor(forwardButton, Theme.key_glass_defaultText, resourcesProvider);
         forwardButton.setTypeface(AndroidUtilities.bold());
         Drawable image = getContext().getResources().getDrawable(iconRes).mutate();
         ThemeBind.drawableColorFilter(this, image, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         forwardButton.setCompoundDrawablesWithIntrinsicBounds(iconLeft ? image : null, null, iconLeft ? null : image, null);
+        if (button == replyButton) leftIconRes = iconRes;
+        else rightIconRes = iconRes;
 
         button.textView = forwardButton;
         button.button.addView(forwardButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER));

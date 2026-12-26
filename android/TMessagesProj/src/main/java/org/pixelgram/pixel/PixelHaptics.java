@@ -177,13 +177,15 @@ public final class PixelHaptics {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 int amp = PixelGramConfig.pixelHapticMode == 3 ? 255 : (PixelGramConfig.pixelHapticMode == 1 ? 80 : 195);
                 v.vibrate(VibrationEffect.createWaveform(new long[]{0, 22, 42, 26}, new int[]{0, amp, 0, amp}, -1));
+            } else {
+                v.vibrate(new long[]{0, 22, 42, 26}, -1);
             }
         } catch (Throwable ignored) {
         }
     }
 
     public static void recordStart(View view) {
-        if (!isEnabled()) return;
+        if (!isEnabled() || !PixelGramConfig.pixelRecordHaptics) return;
         Vibrator v = getVibrator();
         if (v != null && v.hasVibrator()) {
             try {
@@ -204,7 +206,7 @@ public final class PixelHaptics {
     }
 
     public static void recordLock(View view) {
-        if (!isEnabled()) return;
+        if (!isEnabled() || !PixelGramConfig.pixelRecordHaptics) return;
         Vibrator v = getVibrator();
         if (v != null && v.hasVibrator()) {
             try {
@@ -225,7 +227,7 @@ public final class PixelHaptics {
     }
 
     public static void recordSend(View view) {
-        if (!isEnabled()) return;
+        if (!isEnabled() || !PixelGramConfig.pixelRecordHaptics) return;
         Vibrator v = getVibrator();
         if (v != null && v.hasVibrator()) {
             try {
@@ -245,7 +247,7 @@ public final class PixelHaptics {
         }
     }
 
-    private static long lastGlobalTapMs = 0L;
+    private static volatile long lastGlobalTapMs = 0L;
 
     /**
      * Debounced global tap feedback for menus, list items, and navigation controls across the whole app.
