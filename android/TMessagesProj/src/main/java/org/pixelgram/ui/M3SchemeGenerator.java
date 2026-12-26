@@ -511,8 +511,11 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_switchTrack, r.outline);
         colors.put(Theme.key_switchTrackChecked, r.accentFill);
         colors.put(Theme.key_switchTrackBlue, r.outline);
-        colors.put(Theme.key_switchTrackBlueChecked, r.accentFill);
+        colors.put(Theme.key_switchTrackBlueChecked, r.primary);
         colors.put(Theme.key_switch2TrackChecked, r.primary);
+        colors.put(Theme.key_windowBackgroundChecked, r.primaryContainer);
+        colors.put(Theme.key_windowBackgroundCheckText, r.onPrimaryContainer);
+        colors.put(Theme.key_windowBackgroundUnchecked, r.surfaceContainerHigh);
         colors.put(Theme.key_checkboxCheck, r.onPrimary);
         colors.put(Theme.key_checkboxSquareBackground, r.primary);
         colors.put(Theme.key_checkboxSquareCheck, r.onPrimary);
@@ -622,7 +625,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_profile_actionPressedBackground, blend(r.accentFill, r.onAccentFill, 0.10f));
         colors.put(Theme.key_profile_verifiedCheck, r.onPrimary);
         colors.put(Theme.key_chats_verifiedCheck, r.onPrimary);
-        colors.put(Theme.key_switchTrackBlueThumbChecked, r.onAccentFill);
+        colors.put(Theme.key_switchTrackBlueThumbChecked, r.onPrimary);
         colors.put(Theme.key_switchTrackBlueThumb, contrastInkFor(r.outline));
         colors.put(Theme.key_chat_inFileProgress, r.onPrimary);
         colors.put(Theme.key_chat_inFileProgressSelected, r.onPrimary);

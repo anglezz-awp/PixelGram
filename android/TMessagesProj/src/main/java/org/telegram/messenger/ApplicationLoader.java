@@ -249,6 +249,12 @@ public class ApplicationLoader extends Application {
 
         SharedConfig.loadConfig();
         SharedPrefsHelper.init(applicationContext);
+        // PixelGram: load config & bind local WS-Proxy BEFORE ConnectionsManager starts connecting
+        org.pixelgram.PixelGramConfig.load();
+        org.pixelgram.proxy.WsProxyServer.initVpnWatcher();
+        if (org.pixelgram.PixelGramConfig.wsProxyEnabled) {
+            org.pixelgram.proxy.WsProxyServer.start();
+        }
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();
             MessagesController.getInstance(a);
@@ -278,17 +284,12 @@ public class ApplicationLoader extends Application {
         }
         BillingController.getInstance().startConnection();
         // PixelGram initialization
-        org.pixelgram.PixelGramConfig.load();
         if (org.pixelgram.PixelGramConfig.usesMaterialColors()) {
             AndroidUtilities.runOnUIThread(() -> {
                 if (org.pixelgram.PixelGramConfig.usesMaterialColors()) {
                     org.telegram.ui.ActionBar.Theme.refreshThemeColors();
                 }
             });
-        }
-        org.pixelgram.proxy.WsProxyServer.initVpnWatcher();
-        if (org.pixelgram.PixelGramConfig.wsProxyEnabled) {
-            org.pixelgram.proxy.WsProxyServer.start();
         }
         org.pixelgram.linkguard.LinkGuard.init();
         org.pixelgram.ghost.GhostStore.warmCacheAsync();

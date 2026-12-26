@@ -193,6 +193,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
                     this::applyImportedConfig);
         } else if (position == resetRow) {
+            if (getParentActivity() == null || getParentActivity().isFinishing()) return;
             PixelHaptics.warning();
             new AlertDialog.Builder(getParentActivity())
                     .setTitle(ru ? "Сбросить настройки PixelGram?" : "Reset PixelGram Settings?")

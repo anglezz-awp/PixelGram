@@ -419,7 +419,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     prefs.edit().putBoolean("pushService", next).apply();
                     org.telegram.messenger.ApplicationLoader.startPushService();
                     PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
-                            ru ? "Уведомления и Push-служба" : "Notifications & Push",
+                            ru ? "Уведомления / Push" : "Notifications & Push",
                             notificationStatus(ru), true);
                 } else if (which == 1) {
                     presentFragment(new org.telegram.ui.NotificationsSettingsActivity());
@@ -709,7 +709,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     cell.setTextAndValue(ru ? "Расшифровка входящих ГС" : "Transcribe Incoming Voice",
                             ready ? (ru ? "Без Premium" : "Ready (Free)") : (ru ? "Скачать язык" : "Setup language"), div);
                 } else if (position == notificationsRow) {
-                    cell.setTextAndValue(ru ? "Уведомления и Push-служба" : "Notifications & Push",
+                    cell.setTextAndValue(ru ? "Уведомления / Push" : "Notifications & Push",
                             notificationStatus(ru), div);
                 } else if (position == otherSettingsRow) {
                     cell.setTextAndValue(ru ? "Прочее" : "Other",

@@ -442,8 +442,10 @@ public class PixelGramPluginsActivity extends BaseFragment {
                 ".shrug Привет", ".calc 256*4",
                 InputType.TYPE_CLASS_TEXT,
                 input -> {
+                    Activity act = getParentActivity();
+                    if (act == null || act.isFinishing()) return;
                     String output = PixelGramPluginEngine.processOutgoingText(input);
-                    new AlertDialog.Builder(getParentActivity())
+                    new AlertDialog.Builder(act)
                             .setTitle(ru ? "Результат" : "Result")
                             .setMessage((ru ? "Вход: " : "Input: ") + input + "\n\n" + (ru ? "Выход: " : "Output: ") + output)
                             .setPositiveButton("OK", null)

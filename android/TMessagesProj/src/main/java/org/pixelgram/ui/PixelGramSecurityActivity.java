@@ -389,7 +389,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                     tc.setTextAndCheck(ru ? "Открывать ссылки внутри PixelGram" : "Open links inside PixelGram",
                             PixelGramConfig.forceInAppBrowser, div);
                 } else if (position == blockDangerRedirectsRow) {
-                    tc.setTextAndCheck(ru ? "Блокировать опасные переходы и APK в браузере" : "Block dangerous redirects in browser",
+                    tc.setTextAndCheck(ru ? "Блокировать опасные и APK" : "Block dangerous redirects in browser",
                             PixelGramConfig.browserBlockDangerousRedirects, div);
                 } else if (position == lgEnableRow) {
                     tc.setTextAndCheck(ru ? "Проверять ссылки перед открытием" : "Check links before opening",
@@ -413,7 +413,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
             } else if (t == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
                 if (position == tgBrowserSettingsRow) {
-                    sc.setText(ru ? "Параметры браузера (Кэш, Cookies, Исключения)" : "Telegram Browser Settings", div);
+                    sc.setText(ru ? "Параметры браузера" : "Telegram Browser Settings", div);
                 } else if (position == lgShowModeRow) {
                     String m = PixelGramConfig.linkGuardShowMode >= 1
                             ? (ru ? "Всегда" : "Always")

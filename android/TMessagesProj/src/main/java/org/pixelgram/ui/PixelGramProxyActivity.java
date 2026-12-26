@@ -298,7 +298,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                         PixelGramConfig.save();
                         restartProxyAsync();
                         PixelGramUiHelper.updateSettingsValueAt(listView, secretRow,
-                                ru ? "Секрет (нажмите для замены)" : "Secret",
+                                ru ? "Секрет (сменить)" : "Secret",
                                 shortSecret(), true);
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
                                 ru ? "Секрет обновлён" : "Secret regenerated").show();
@@ -357,7 +357,7 @@ public class PixelGramProxyActivity extends BaseFragment {
         String vpnNote = WsProxyServer.isVpnActive() ? (ru ? " · VPN активен" : " · VPN active") : "";
         String val = WsProxyServer.getStatusText() + " · " + WsProxyServer.getActiveSessionCount() + vpnNote;
         PixelGramUiHelper.updateSettingsValueAt(listView, statusRow,
-                ru ? "Состояние и сессии" : "Status & Sessions", val, true);
+                ru ? "Статус" : "Status", val, true);
     }
 
     private String shortSecret() {
@@ -547,7 +547,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                     cell.setTextAndCheck(ru ? "Отключать с VPN" : "Disable with VPN",
                             PixelGramConfig.wsProxyAutoDisableOnVpn, div);
                 } else if (position == preferKwsRow) {
-                    cell.setTextAndCheck(ru ? "Приоритет официального kws*.web.telegram.org" : "Prefer direct kws*.web.telegram.org",
+                    cell.setTextAndCheck(ru ? "Приоритет kws*.web.telegram.org" : "Prefer direct kws*.web.telegram.org",
                             PixelGramConfig.wsProxyPreferKws, div);
                 } else if (position == tlsRow) {
                     cell.setTextAndCheck(ru ? "Отключить TLS для CF-зеркал (ws://)" : "Disable TLS for CF mirrors (ws://)",
@@ -557,7 +557,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 if (position == statusRow) {
                     String vpnNote = WsProxyServer.isVpnActive() ? (ru ? " · VPN активен" : " · VPN active") : "";
-                    cell.setTextAndValue(ru ? "Состояние и сессии" : "Status & Sessions",
+                    cell.setTextAndValue(ru ? "Статус" : "Status",
                             WsProxyServer.getStatusText() + " · " + WsProxyServer.getActiveSessionCount() + vpnNote, div);
                 } else if (position == restartRow) {
                     cell.setText(ru ? "Перезапустить прокси сейчас" : "Restart proxy now", div);
@@ -571,7 +571,7 @@ public class PixelGramProxyActivity extends BaseFragment {
                 } else if (position == timeoutRow) {
                     cell.setTextAndValue(ru ? "Таймаут подключения" : "Connect Timeout", PixelGramConfig.wsProxyConnectTimeoutMs + " ms", div);
                 } else if (position == secretRow) {
-                    cell.setTextAndValue(ru ? "Секрет (нажмите для замены)" : "Secret", shortSecret(), div);
+                    cell.setTextAndValue(ru ? "Секрет (сменить)" : "Secret", shortSecret(), div);
                 } else if (position == copyLinkRow) {
                     cell.setTextAndValue(ru ? "Скопировать ссылку tg://proxy" : "Copy tg://proxy link", "127.0.0.1:" + WsProxyServer.getActivePort(), div);
                 }
