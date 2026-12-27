@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/mime_type.h"
 #include "media/media_video_encode.h"
+#include "data/data_user.h"
 #include "main/main_session.h"
 #include "storage/storage_account.h"
 #include "apiwrap.h"
@@ -430,7 +431,7 @@ void Uploader::runTranscode(FullMsgId itemId) {
 	const auto source = file->videoSource;
 	const auto job = file->animationJob;
 	const auto archiveWork = (file->archive != nullptr);
-	const auto archiveLimit = session().premium()
+	const auto archiveLimit = session().user()->hasRealServerPremium()
 		? kFileSizePremiumLimit
 		: kFileSizeLimit;
 	const auto cancel = std::make_shared<std::atomic<bool>>(false);

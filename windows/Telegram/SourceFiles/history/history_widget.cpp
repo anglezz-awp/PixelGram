@@ -6632,7 +6632,7 @@ void HistoryWidget::chooseAttach(
 				uploadFile(result.remoteContent, SendMediaType::File);
 			}
 		} else {
-			const auto premium = controller()->session().user()->isPremium();
+			const auto premium = controller()->session().user()->hasRealServerPremium();
 			auto list = Storage::PrepareMediaList(
 				result.paths,
 				st::sendMediaPreviewSize,
@@ -8181,7 +8181,7 @@ bool HistoryWidget::confirmSendingFiles(not_null<const QMimeData*> data) {
 bool HistoryWidget::confirmSendingFiles(
 		const QStringList &files,
 		const QString &insertTextOnCancel) {
-	const auto premium = controller()->session().user()->isPremium();
+	const auto premium = controller()->session().user()->hasRealServerPremium();
 	return confirmSendingFiles(
 		Storage::PrepareMediaList(files, st::sendMediaPreviewSize, premium),
 		insertTextOnCancel);
@@ -8205,7 +8205,23 @@ bool HistoryWidget::confirmSendingFiles(
 		}
 		controller()->showToast(tr::lng_edit_caption_attach(tr::now));
 		return false;
-	} else if (!_peer || showSendingFilesError(list)) {
+	} else if (!_peer) {
+		return false;
+	} else if (list.error == Ui::PreparedList::Error::TooLargeFile
+		&& !list.errorData.isEmpty()
+		&& PixelGram::OfferSplitOversizedFile(
+			controller(),
+			list.errorData,
+			crl::guard(this, [=](QStringList parts) {
+				auto splitList = Storage::PrepareMediaList(
+					parts,
+					st::sendMediaPreviewSize,
+					controller()->session().user()->hasRealServerPremium());
+				splitList.overrideSendImagesAsPhotos = false;
+				confirmSendingFiles(std::move(splitList), insertTextOnCancel);
+			}))) {
+		return true;
+	} else if (showSendingFilesError(list)) {
 		return false;
 	}
 
@@ -8345,7 +8361,7 @@ bool HistoryWidget::confirmSendingFiles(
 	}
 
 	const auto hasImage = data->hasImage();
-	const auto premium = controller()->session().user()->isPremium();
+	const auto premium = controller()->session().user()->hasRealServerPremium();
 
 	if (const auto urls = Core::ReadMimeUrls(data); !urls.empty()) {
 		const auto folder = Storage::SingleFolderPath(urls);

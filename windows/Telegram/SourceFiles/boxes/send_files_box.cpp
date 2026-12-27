@@ -1041,7 +1041,7 @@ void SendFilesBox::unpackArchive(int index) {
 	auto list = Storage::PrepareMediaList(
 		paths,
 		st::sendMediaPreviewSize,
-		_show->session().premium());
+		_show->session().user()->hasRealServerPremium());
 	if (list.error != Ui::PreparedList::Error::None
 		|| list.files.empty()) {
 		showToast(tr::lng_send_media_invalid_files(tr::now));
@@ -1227,7 +1227,7 @@ void SendFilesBox::openDialogToAddFileToAlbum() {
 		return true;
 	};
 	const auto callback = [=](FileDialog::OpenResult &&result) {
-		const auto premium = _show->session().premium();
+		const auto premium = _show->session().user()->hasRealServerPremium();
 		FileDialogCallback(
 			std::move(result),
 			checkResult,
@@ -1753,7 +1753,7 @@ void SendFilesBox::pushBlock(int from, int till) {
 			return checkSlowmode(list) && checkRights(list);
 		};
 		const auto callback = [=](FileDialog::OpenResult &&result) {
-			const auto premium = _show->session().premium();
+			const auto premium = _show->session().user()->hasRealServerPremium();
 			FileDialogCallback(
 				std::move(result),
 				checkResult,
@@ -1815,7 +1815,7 @@ void SendFilesBox::pushBlock(int from, int till) {
 			return true;
 		};
 		const auto callback = [=](FileDialog::OpenResult &&result) {
-			const auto premium = _show->session().premium();
+			const auto premium = _show->session().user()->hasRealServerPremium();
 			FileDialogCallback(
 				std::move(result),
 				checkResult,
@@ -2549,7 +2549,7 @@ void SendFilesBox::captionResized() {
 bool SendFilesBox::addFiles(
 		not_null<const QMimeData*> data,
 		std::optional<bool> overrideSendImagesAsPhotos) {
-	const auto premium = _show->session().premium();
+	const auto premium = _show->session().user()->hasRealServerPremium();
 	const auto urls = Core::ReadMimeUrls(data);
 	const auto folder = Storage::SingleFolderPath(urls);
 	if (!folder.isEmpty()) {

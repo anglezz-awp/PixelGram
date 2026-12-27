@@ -273,4 +273,9 @@ int ImportSpyArchiveJson(const QString &json);
 bool ImportConfigJson(const QString &json);
 void ResetConfigToDefaults();
 
+bool OfferSplitOversizedFile(
+	not_null<Window::SessionController*> controller,
+	const QString &filePath,
+	Fn<void(QStringList)> onSplitReady);
+
 } // namespace PixelGram

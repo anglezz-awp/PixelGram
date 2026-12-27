@@ -1254,7 +1254,7 @@ void FileLoadTask::finish() {
 	if (!session) {
 		return;
 	}
-	const auto premium = session->user()->isPremium();
+	const auto premium = session->user()->hasRealServerPremium();
 	if (!_result || !_result->filesize || _result->filesize < 0) {
 		Ui::show(
 			Ui::MakeInformBox((_result && _result->archive)

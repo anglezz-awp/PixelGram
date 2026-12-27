@@ -2055,7 +2055,7 @@ void ChatWidget::chooseAttach(
 				uploadFile(result.remoteContent, SendMediaType::File);
 			}
 		} else {
-			const auto premium = controller()->session().user()->isPremium();
+			const auto premium = controller()->session().user()->hasRealServerPremium();
 			auto list = Storage::PrepareMediaList(
 				result.paths,
 				st::sendMediaPreviewSize,
@@ -2074,7 +2074,7 @@ bool ChatWidget::confirmSendingFiles(
 		_composeSearch->hideAnimated();
 	}
 	const auto hasImage = data->hasImage();
-	const auto premium = controller()->session().user()->isPremium();
+	const auto premium = controller()->session().user()->hasRealServerPremium();
 
 	if (const auto urls = Core::ReadMimeUrls(data); !urls.empty()) {
 		const auto folder = Storage::SingleFolderPath(urls);
@@ -2127,7 +2127,23 @@ bool ChatWidget::confirmSendingFiles(
 		const QString &insertTextOnCancel) {
 	if (_composeControls->confirmMediaEdit(list)) {
 		return true;
-	} else if (monoforumReplyMissing() || showSendingFilesError(list)) {
+	} else if (monoforumReplyMissing()) {
+		return false;
+	} else if (list.error == Ui::PreparedList::Error::TooLargeFile
+		&& !list.errorData.isEmpty()
+		&& PixelGram::OfferSplitOversizedFile(
+			controller(),
+			list.errorData,
+			crl::guard(this, [=](QStringList parts) {
+				auto splitList = Storage::PrepareMediaList(
+					parts,
+					st::sendMediaPreviewSize,
+					controller()->session().user()->hasRealServerPremium());
+				splitList.overrideSendImagesAsPhotos = false;
+				confirmSendingFiles(std::move(splitList), insertTextOnCancel);
+			}))) {
+		return true;
+	} else if (showSendingFilesError(list)) {
 		return false;
 	}
 
@@ -4258,7 +4274,7 @@ void ChatWidget::insertTextAtCursor(const QString &text) {
 bool ChatWidget::confirmSendingFiles(
 		const QStringList &files,
 		const QString &insertTextOnCancel) {
-	const auto premium = controller()->session().user()->isPremium();
+	const auto premium = controller()->session().user()->hasRealServerPremium();
 	return confirmSendingFiles(
 		Storage::PrepareMediaList(files, st::sendMediaPreviewSize, premium),
 		insertTextOnCancel);

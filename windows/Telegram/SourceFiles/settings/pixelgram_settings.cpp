@@ -11,7 +11,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_session.h"
+#include "data/data_user.h"
 #include "data/data_chat_filters.h"
+#include "storage/localimageloader.h"
+#include <QtCore/QStorageInfo>
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
@@ -1369,6 +1372,149 @@ void ResetConfigToDefaults() {
 	globalConfig = Config();
 	globalConfig.wsProxySecret = secret.isEmpty() ? GenerateRandomSecret() : secret;
 	SaveConfig();
+}
+
+bool OfferSplitOversizedFile(
+		not_null<Window::SessionController*> controller,
+		const QString &filePath,
+		Fn<void(QStringList)> onSplitReady) {
+	if (filePath.isEmpty() || !onSplitReady) {
+		return false;
+	}
+	const auto fi = QFileInfo(filePath);
+	if (!fi.exists() || !fi.isFile() || !fi.isReadable()) {
+		return false;
+	}
+	const auto fileSize = fi.size();
+	const auto realPremium = controller->session().user()->hasRealServerPremium();
+	const auto realLimit = realPremium ? kFileSizePremiumLimit : kFileSizeLimit;
+	if (fileSize <= realLimit) {
+		return false;
+	}
+	const auto partSize = realPremium
+		? (int64(3900) * 1024 * 1024)
+		: (int64(1950) * 1024 * 1024);
+	const auto partsCount = int((fileSize + partSize - 1) / partSize);
+	if (partsCount < 2 || partsCount > 99) {
+		return false;
+	}
+
+	const auto fileName = fi.fileName();
+	const auto sizeGb = QString::number(double(fileSize) / (1024.0 * 1024.0 * 1024.0), 'f', 2);
+	const auto limitLabel = realPremium ? u"4 ГБ"_q : u"2 ГБ"_q;
+	const auto partGb = realPremium ? u"3.81 ГБ"_q : u"1.90 ГБ"_q;
+	const auto lastSuffix = QString::fromLatin1(".%1").arg(partsCount, 3, 10, QLatin1Char('0'));
+	const auto text = u"Файл «%1» (%2 ГБ) превышает реальный лимит Telegram (%3).\n\n"
+		"Нарезать его локально на %4 ч. (.001 … %5, до %6 каждая) и отправить?\n\n"
+		"Собрать обратно можно в 7-Zip, WinRAR или командой copy /b."_q
+		.arg(fileName, sizeGb, limitLabel, QString::number(partsCount), lastSuffix, partGb);
+
+	const auto weak = base::make_weak(controller);
+	controller->show(Ui::MakeConfirmBox({
+		.text = rpl::single(text),
+		.confirmed = [=, onSplitReady = std::move(onSplitReady)](Fn<void()> close) mutable {
+			close();
+			if (const auto strong = weak.get()) {
+				strong->showToast(u"Нарезаю «%1» на %2 ч...."_q.arg(fileName).arg(partsCount));
+			}
+			crl::async([=, onSplitReady = std::move(onSplitReady)]() mutable {
+				const auto splitRootPath = QDir::tempPath() + u"/PixelGramSplit"_q;
+				QDir splitRoot(splitRootPath);
+				splitRoot.mkpath(u"."_q);
+
+				// Clean up old split folders older than 24 hours
+				const auto nowMs = QDateTime::currentMSecsSinceEpoch();
+				for (const auto &entry : splitRoot.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+					if (nowMs - entry.lastModified().toMSecsSinceEpoch() > 24LL * 3600 * 1000) {
+						QDir(entry.absoluteFilePath()).removeRecursively();
+					}
+				}
+
+				const auto storage = QStorageInfo(splitRootPath);
+				if (storage.isValid() && storage.bytesAvailable() > 0
+					&& storage.bytesAvailable() < fileSize + (int64(64) * 1024 * 1024)) {
+					crl::on_main(weak, [weak] {
+						if (const auto strong = weak.get()) {
+							strong->showToast(u"Недостаточно места на диске (Temp) для нарезки файла"_q);
+						}
+					});
+					return;
+				}
+
+				const auto jobDirPath = splitRootPath + u"/"_q + QString::number(nowMs);
+				QDir().mkpath(jobDirPath);
+
+				QFile src(filePath);
+				if (!src.open(QIODevice::ReadOnly)) {
+					QDir(jobDirPath).removeRecursively();
+					crl::on_main(weak, [weak] {
+						if (const auto strong = weak.get()) {
+							strong->showToast(u"Не удалось открыть файл для нарезки"_q);
+						}
+					});
+					return;
+				}
+
+				constexpr auto kBufSize = 4 * 1024 * 1024;
+				QByteArray buf(kBufSize, Qt::Uninitialized);
+				QStringList partPaths;
+				partPaths.reserve(partsCount);
+				bool ok = true;
+
+				for (int idx = 1; idx <= partsCount && ok; ++idx) {
+					const auto partName = fileName
+						+ QString::fromLatin1(".%1").arg(idx, 3, 10, QLatin1Char('0'));
+					const auto partPath = jobDirPath + u"/"_q + partName;
+					QFile dst(partPath);
+					if (!dst.open(QIODevice::WriteOnly)) {
+						ok = false;
+						break;
+					}
+					int64 remaining = partSize;
+					while (remaining > 0 && !src.atEnd()) {
+						const auto toRead = std::min<int64>(remaining, kBufSize);
+						const auto n = src.read(buf.data(), toRead);
+						if (n < 0) {
+							ok = false;
+							break;
+						}
+						if (n == 0) {
+							break;
+						}
+						if (dst.write(buf.constData(), n) != n) {
+							ok = false;
+							break;
+						}
+						remaining -= n;
+					}
+					dst.close();
+					if (ok && QFileInfo(partPath).size() > 0) {
+						partPaths.push_back(partPath);
+					}
+				}
+				src.close();
+
+				if (!ok || partPaths.isEmpty()) {
+					QDir(jobDirPath).removeRecursively();
+					crl::on_main(weak, [weak] {
+						if (const auto strong = weak.get()) {
+							strong->showToast(u"Ошибка при нарезке файла"_q);
+						}
+					});
+					return;
+				}
+
+				crl::on_main(weak, [weak, partPaths = std::move(partPaths), onSplitReady = std::move(onSplitReady)]() mutable {
+					if (const auto strong = weak.get()) {
+						strong->showToast(u"Файл нарезан на %1 ч."_q.arg(partPaths.size()));
+						onSplitReady(std::move(partPaths));
+					}
+				});
+			});
+		},
+		.confirmText = rpl::single(u"Нарезать и отправить"_q),
+	}));
+	return true;
 }
 
 } // namespace PixelGram
