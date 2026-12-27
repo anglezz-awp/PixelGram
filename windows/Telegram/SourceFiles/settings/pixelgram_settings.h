@@ -194,6 +194,12 @@ struct Config {
 	bool snowInDialogs = false;
 	bool snowInChat = false;
 
+	// Auto-Updater (GitHub Releases)
+	bool autoCheckUpdates = true;
+	QString ignoredUpdateTag;
+	QString snoozedUpdateTag;
+	int snoozeUpdateLaunches = 0;
+
 	// WS-Proxy (Local MTProto -> WebSocket Proxy)
 	bool wsProxyEnabled = true;
 	int wsProxyPort = 1443;
@@ -277,5 +283,26 @@ bool OfferSplitOversizedFile(
 	not_null<Window::SessionController*> controller,
 	const QString &filePath,
 	Fn<void(QStringList)> onSplitReady);
+
+// GitHub Releases Auto-Updater (Setup + Portable with SHA-256 verification)
+struct UpdateInfo {
+	QString tagName;
+	QString version;
+	QString assetName;
+	QString assetUrl;
+	int64 assetSize = 0;
+	QString sumsUrl;
+	bool isPortable = false;
+};
+
+[[nodiscard]] QString CurrentDesktopVersion();
+[[nodiscard]] std::optional<UpdateInfo> AvailableUpdate();
+void CheckForUpdatesOnLaunch(not_null<Window::SessionController*> controller);
+void CheckForUpdatesInteractive(
+	not_null<Window::SessionController*> controller,
+	bool showUpToDateToast = true);
+void ShowUpdateDialog(
+	not_null<Window::SessionController*> controller,
+	const UpdateInfo &info);
 
 } // namespace PixelGram

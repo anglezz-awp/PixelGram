@@ -14,7 +14,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "data/data_chat_filters.h"
 #include "storage/localimageloader.h"
+#include "core/application.h"
+#include "core/launcher.h"
+#include <QtCore/QCryptographicHash>
+#include <QtCore/QProcess>
 #include <QtCore/QStorageInfo>
+#include <QtCore/QUrl>
+#include <QtNetwork/QNetworkAccessManager>
+#include <QtNetwork/QNetworkReply>
+#include <QtNetwork/QNetworkRequest>
+#include <QtWidgets/QApplication>
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
@@ -655,6 +664,10 @@ void SaveConfig() {
 	root["chatBgImagePath"] = cfg.chatBgImagePath;
 	root["snowInDialogs"] = cfg.snowInDialogs;
 	root["snowInChat"] = cfg.snowInChat;
+	root["autoCheckUpdates"] = cfg.autoCheckUpdates;
+	root["ignoredUpdateTag"] = cfg.ignoredUpdateTag;
+	root["snoozedUpdateTag"] = cfg.snoozedUpdateTag;
+	root["snoozeUpdateLaunches"] = cfg.snoozeUpdateLaunches;
 
 	root["wsProxyEnabled"] = cfg.wsProxyEnabled;
 	root["wsProxyPort"] = cfg.wsProxyPort;
@@ -970,6 +983,12 @@ void LoadConfig() {
 	}
 	if (root.contains("snowInDialogs")) cfg.snowInDialogs = root["snowInDialogs"].toBool();
 	if (root.contains("snowInChat")) cfg.snowInChat = root["snowInChat"].toBool();
+	if (root.contains("autoCheckUpdates")) cfg.autoCheckUpdates = root["autoCheckUpdates"].toBool();
+	if (root.contains("ignoredUpdateTag")) cfg.ignoredUpdateTag = root["ignoredUpdateTag"].toString();
+	if (root.contains("snoozedUpdateTag")) cfg.snoozedUpdateTag = root["snoozedUpdateTag"].toString();
+	if (root.contains("snoozeUpdateLaunches")) {
+		cfg.snoozeUpdateLaunches = std::clamp(root["snoozeUpdateLaunches"].toInt(0), 0, 100);
+	}
 
 	if (root.contains("wsProxyEnabled")) cfg.wsProxyEnabled = root["wsProxyEnabled"].toBool();
 	if (root.contains("wsProxyDisableTls")) cfg.wsProxyDisableTls = root["wsProxyDisableTls"].toBool();
@@ -1515,6 +1534,529 @@ bool OfferSplitOversizedFile(
 		.confirmText = rpl::single(u"Нарезать и отправить"_q),
 	}));
 	return true;
+}
+
+namespace {
+
+constexpr auto kLatestReleaseApiUrl = "https://api.github.com/repos/anglezz-awp/PixelGram/releases/latest";
+std::optional<UpdateInfo> gAvailableUpdate;
+bool gLaunchCheckScheduled = false;
+bool gUpdateCheckInFlight = false;
+bool gUpdateDownloadInFlight = false;
+
+QString NormalizeVersionTag(const QString &raw) {
+	auto s = raw.trimmed();
+	if (s.startsWith(QLatin1Char('v')) || s.startsWith(QLatin1Char('V'))) {
+		s = s.mid(1);
+	}
+	return s;
+}
+
+int CompareVersions(const QString &a, const QString &b) {
+	const auto pa = NormalizeVersionTag(a).split(QLatin1Char('.'));
+	const auto pb = NormalizeVersionTag(b).split(QLatin1Char('.'));
+	const auto n = std::max(pa.size(), pb.size());
+	for (int i = 0; i < n; ++i) {
+		const auto va = (i < pa.size()) ? pa[i].toInt() : 0;
+		const auto vb = (i < pb.size()) ? pb[i].toInt() : 0;
+		if (va != vb) {
+			return (va < vb) ? -1 : 1;
+		}
+	}
+	return 0;
+}
+
+bool IsTrustedGitHubUrl(const QUrl &url) {
+	if (!url.isValid() || url.scheme().compare(u"https"_q, Qt::CaseInsensitive) != 0) {
+		return false;
+	}
+	const auto host = url.host().toLower();
+	return host == u"github.com"_q
+		|| host == u"api.github.com"_q
+		|| host == u"objects.githubusercontent.com"_q
+		|| host == u"release-assets.githubusercontent.com"_q
+		|| host == u"github-releases.githubusercontent.com"_q
+		|| host.endsWith(u".githubusercontent.com"_q);
+}
+
+bool IsInstalledViaSetup() {
+	const auto appDir = QCoreApplication::applicationDirPath();
+	return QFile::exists(appDir + u"/unins000.exe"_q);
+}
+
+QString FormatBytesShort(int64 bytes) {
+	if (bytes <= 0) {
+		return QString();
+	}
+	return QString::number(double(bytes) / (1024.0 * 1024.0), 'f', 1) + u" МБ"_q;
+}
+
+QString ComputeFileSha256Hex(const QString &path) {
+	QFile f(path);
+	if (!f.open(QIODevice::ReadOnly)) {
+		return QString();
+	}
+	QCryptographicHash hash(QCryptographicHash::Sha256);
+	QByteArray buf(1024 * 1024, Qt::Uninitialized);
+	while (!f.atEnd()) {
+		const auto n = f.read(buf.data(), buf.size());
+		if (n < 0) {
+			return QString();
+		}
+		if (n > 0) {
+			hash.addData(QByteArrayView(buf.constData(), n));
+		}
+	}
+	return QString::fromLatin1(hash.result().toHex()).toUpper();
+}
+
+QString ParseExpectedSha256(const QByteArray &sumsBytes, const QString &assetName) {
+	const auto text = QString::fromUtf8(sumsBytes);
+	for (const auto &line : text.split(QLatin1Char('\n'))) {
+		const auto trimmed = line.trimmed();
+		if (trimmed.isEmpty()) {
+			continue;
+		}
+		const auto parts = trimmed.split(QRegularExpression(u"\\s+"_q), Qt::SkipEmptyParts);
+		if (parts.size() >= 2 && parts[1].compare(assetName, Qt::CaseInsensitive) == 0) {
+			const auto hex = parts[0].toUpper();
+			if (hex.size() == 64) {
+				return hex;
+			}
+		}
+	}
+	return QString();
+}
+
+void StartUpdateDownloadAndInstall(
+		not_null<Window::SessionController*> controller,
+		const UpdateInfo &info) {
+	if (gUpdateDownloadInFlight) {
+		controller->showToast(u"Загрузка обновления уже идёт"_q);
+		return;
+	}
+	const auto assetUrl = QUrl(info.assetUrl);
+	if (!IsTrustedGitHubUrl(assetUrl)) {
+		controller->showToast(u"Недоверенный URL обновления"_q);
+		return;
+	}
+	gUpdateDownloadInFlight = true;
+
+	const auto weak = base::make_weak(controller);
+	const auto statusVar = std::make_shared<rpl::variable<QString>>(
+		u"Подготовка к загрузке PixelGram %1…"_q.arg(info.version));
+	const auto cancelled = std::make_shared<std::atomic<bool>>(false);
+	const auto nam = new QNetworkAccessManager();
+	const auto activeReply = std::make_shared<QPointer<QNetworkReply>>();
+
+	const auto updateDir = QDir::tempPath() + u"/PixelGramUpdate"_q;
+	QDir().mkpath(updateDir);
+	const auto dstPath = updateDir + u"/"_q + info.assetName;
+	QFile::remove(dstPath);
+
+	const auto finishCleanup = [=] {
+		gUpdateDownloadInFlight = false;
+		if (const auto r = activeReply->data()) {
+			r->abort();
+			r->deleteLater();
+		}
+		nam->deleteLater();
+	};
+
+	const auto boxWeak = std::make_shared<QPointer<Ui::GenericBox>>();
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		*boxWeak = box.get();
+		box->setTitle(rpl::single(u"Обновление PixelGram %1"_q.arg(info.version)));
+		box->setWidth(st::boxWidth);
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				statusVar->value(),
+				st::boxLabel));
+		box->addButton(rpl::single(u"Отмена"_q), [=] {
+			cancelled->store(true);
+			if (const auto r = activeReply->data()) {
+				r->abort();
+			}
+			box->closeBox();
+		});
+		box->boxClosing() | rpl::on_next([=] {
+			cancelled->store(true);
+			if (const auto r = activeReply->data()) {
+				r->abort();
+			}
+		}, box->lifetime());
+	}));
+
+	const auto verifyAndLaunch = [=](const QString &expectedSha) {
+		if (cancelled->load()) {
+			QFile::remove(dstPath);
+			finishCleanup();
+			return;
+		}
+		*statusVar = u"Проверка контрольной суммы SHA-256…"_q;
+		crl::async([=] {
+			const auto actualSha = ComputeFileSha256Hex(dstPath);
+			const auto shaOk = expectedSha.isEmpty()
+				|| (!actualSha.isEmpty() && actualSha.compare(expectedSha, Qt::CaseInsensitive) == 0);
+			crl::on_main(weak, [=] {
+				if (cancelled->load()) {
+					QFile::remove(dstPath);
+					finishCleanup();
+					return;
+				}
+				if (!shaOk) {
+					QFile::remove(dstPath);
+					if (const auto b = boxWeak->data()) {
+						b->closeBox();
+					}
+					if (const auto strong = weak.get()) {
+						strong->showToast(u"Ошибка проверки SHA-256! Загрузка отменена."_q);
+					}
+					finishCleanup();
+					return;
+				}
+
+				*statusVar = u"Запуск установки и перезапуск…"_q;
+				bool launched = false;
+				if (!info.isPortable) {
+					launched = QProcess::startDetached(
+						dstPath,
+						{ u"/SILENT"_q, u"/CLOSEAPPLICATIONS"_q, u"/RESTARTAPPLICATIONS"_q });
+				} else {
+					const auto appDir = QDir::toNativeSeparators(QCoreApplication::applicationDirPath());
+					const auto currentExe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+					const auto zipNative = QDir::toNativeSeparators(dstPath);
+					const auto extractDir = QDir::toNativeSeparators(updateDir + u"/extracted"_q);
+					const auto scriptPath = updateDir + u"/apply_update.ps1"_q;
+					const auto pid = QCoreApplication::applicationPid();
+					const auto ps = uR"(
+$pidToWait = %1
+try { Wait-Process -Id $pidToWait -Timeout 30 -ErrorAction SilentlyContinue } catch {}
+Start-Sleep -Milliseconds 700
+if (Test-Path '%2') { Remove-Item '%2' -Recurse -Force -ErrorAction SilentlyContinue }
+Expand-Archive -Path '%3' -DestinationPath '%2' -Force
+$newExe = Get-ChildItem '%2' -Recurse -Filter 'PixelGram.exe' | Select-Object -First 1
+if (-not $newExe) { $newExe = Get-ChildItem '%2' -Recurse -Filter 'Telegram.exe' | Select-Object -First 1 }
+if ($newExe) {
+  Copy-Item $newExe.FullName '%4' -Force
+  $alt1 = Join-Path '%5' 'PixelGram.exe'
+  $alt2 = Join-Path '%5' 'Telegram.exe'
+  if ((Test-Path $alt1) -and ($alt1 -ne '%4')) { Copy-Item $newExe.FullName $alt1 -Force -ErrorAction SilentlyContinue }
+  if ((Test-Path $alt2) -and ($alt2 -ne '%4')) { Copy-Item $newExe.FullName $alt2 -Force -ErrorAction SilentlyContinue }
+  Start-Process '%4'
+}
+Remove-Item '%2' -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item '%3' -Force -ErrorAction SilentlyContinue
+)"_q.arg(QString::number(pid), extractDir, zipNative, currentExe, appDir);
+					QFile sf(scriptPath);
+					if (sf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+						sf.write(ps.toUtf8());
+						sf.close();
+						launched = QProcess::startDetached(
+							u"powershell.exe"_q,
+							{ u"-NoProfile"_q, u"-ExecutionPolicy"_q, u"Bypass"_q, u"-WindowStyle"_q, u"Hidden"_q, u"-File"_q, QDir::toNativeSeparators(scriptPath) });
+					}
+				}
+
+				if (const auto b = boxWeak->data()) {
+					b->closeBox();
+				}
+				finishCleanup();
+				if (launched) {
+					Core::Quit();
+				} else if (const auto strong = weak.get()) {
+					strong->showToast(u"Не удалось запустить установщик обновления"_q);
+				}
+			});
+		});
+	};
+
+	const auto startFileDownload = [=](const QString &expectedSha) {
+		if (cancelled->load()) {
+			finishCleanup();
+			return;
+		}
+		QNetworkRequest req(assetUrl);
+		req.setRawHeader("User-Agent", "PixelGram-Desktop-Updater");
+		req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+		const auto reply = nam->get(req);
+		*activeReply = reply;
+
+		const auto outFile = std::make_shared<QFile>(dstPath);
+		if (!outFile->open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+			reply->abort();
+			reply->deleteLater();
+			if (const auto b = boxWeak->data()) {
+				b->closeBox();
+			}
+			if (const auto strong = weak.get()) {
+				strong->showToast(u"Не удалось создать временный файл обновления"_q);
+			}
+			finishCleanup();
+			return;
+		}
+
+		QObject::connect(reply, &QNetworkReply::readyRead, [reply, outFile, cancelled] {
+			if (!cancelled->load() && outFile->isOpen()) {
+				outFile->write(reply->readAll());
+			}
+		});
+		QObject::connect(reply, &QNetworkReply::downloadProgress, [statusVar, info](qint64 received, qint64 total) {
+			const auto effectiveTotal = (total > 0) ? total : info.assetSize;
+			if (effectiveTotal > 0) {
+				const auto pct = int(std::clamp((received * 100) / effectiveTotal, qint64(0), qint64(100)));
+				*statusVar = u"Скачивание %1% (%2 / %3)"_q
+					.arg(pct)
+					.arg(FormatBytesShort(received), FormatBytesShort(effectiveTotal));
+			} else {
+				*statusVar = u"Скачивание (%1)…"_q.arg(FormatBytesShort(received));
+			}
+		});
+		QObject::connect(reply, &QNetworkReply::finished, [=] {
+			if (outFile->isOpen()) {
+				outFile->write(reply->readAll());
+				outFile->flush();
+				outFile->close();
+			}
+			const auto err = reply->error();
+			const auto finalUrl = reply->url();
+			reply->deleteLater();
+			*activeReply = nullptr;
+
+			if (cancelled->load()) {
+				QFile::remove(dstPath);
+				finishCleanup();
+				return;
+			}
+			if (err != QNetworkReply::NoError || !IsTrustedGitHubUrl(finalUrl)) {
+				QFile::remove(dstPath);
+				if (const auto b = boxWeak->data()) {
+					b->closeBox();
+				}
+				if (const auto strong = weak.get()) {
+					strong->showToast(u"Ошибка загрузки обновления"_q);
+				}
+				finishCleanup();
+				return;
+			}
+			verifyAndLaunch(expectedSha);
+		});
+	};
+
+	const auto sumsUrl = QUrl(info.sumsUrl);
+	if (!info.sumsUrl.isEmpty() && IsTrustedGitHubUrl(sumsUrl)) {
+		QNetworkRequest sreq(sumsUrl);
+		sreq.setRawHeader("User-Agent", "PixelGram-Desktop-Updater");
+		sreq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+		const auto sreply = nam->get(sreq);
+		*activeReply = sreply;
+		QObject::connect(sreply, &QNetworkReply::finished, [=] {
+			const auto data = (sreply->error() == QNetworkReply::NoError) ? sreply->readAll() : QByteArray();
+			sreply->deleteLater();
+			*activeReply = nullptr;
+			const auto expected = ParseExpectedSha256(data, info.assetName);
+			startFileDownload(expected);
+		});
+	} else {
+		startFileDownload(QString());
+	}
+}
+
+void FetchLatestRelease(
+		not_null<Window::SessionController*> controller,
+		bool interactive,
+		bool showUpToDateToast) {
+	if (gUpdateCheckInFlight) {
+		return;
+	}
+	gUpdateCheckInFlight = true;
+	const auto weak = base::make_weak(controller);
+	const auto nam = new QNetworkAccessManager();
+	QNetworkRequest req(QUrl(QString::fromLatin1(kLatestReleaseApiUrl)));
+	req.setRawHeader("Accept", "application/vnd.github+json");
+	req.setRawHeader("User-Agent", "PixelGram-Desktop-Updater");
+	req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+
+	const auto reply = nam->get(req);
+	QObject::connect(reply, &QNetworkReply::finished, [=] {
+		gUpdateCheckInFlight = false;
+		const auto err = reply->error();
+		const auto body = (err == QNetworkReply::NoError) ? reply->readAll() : QByteArray();
+		reply->deleteLater();
+		nam->deleteLater();
+
+		const auto strong = weak.get();
+		if (!strong) {
+			return;
+		}
+		if (err != QNetworkReply::NoError || body.isEmpty()) {
+			if (interactive) {
+				strong->showToast(u"Не удалось проверить обновления (проверь соединение)"_q);
+			}
+			return;
+		}
+		const auto doc = QJsonDocument::fromJson(body);
+		if (!doc.isObject()) {
+			if (interactive) {
+				strong->showToast(u"Ошибка чтения данных релиза"_q);
+			}
+			return;
+		}
+		const auto obj = doc.object();
+		const auto tagName = obj["tag_name"].toString();
+		const auto remoteVer = NormalizeVersionTag(tagName);
+		if (remoteVer.isEmpty()) {
+			return;
+		}
+
+		const auto preferSetup = IsInstalledViaSetup();
+		const auto wantName = preferSetup
+			? u"PixelGram-Windows-x64-setup.exe"_q
+			: u"PixelGram-Windows-x64-portable.zip"_q;
+		const auto fallbackName = preferSetup
+			? u"PixelGram-Windows-x64-portable.zip"_q
+			: u"PixelGram-Windows-x64-setup.exe"_q;
+
+		UpdateInfo found;
+		found.tagName = tagName;
+		found.version = remoteVer;
+		QString fallbackUrl;
+		int64 fallbackSize = 0;
+
+		for (const auto &v : obj["assets"].toArray()) {
+			const auto a = v.toObject();
+			const auto name = a["name"].toString();
+			const auto dl = a["browser_download_url"].toString();
+			const auto sz = int64(a["size"].toDouble());
+			if (name.compare(wantName, Qt::CaseInsensitive) == 0) {
+				found.assetName = name;
+				found.assetUrl = dl;
+				found.assetSize = sz;
+				found.isPortable = name.endsWith(u".zip"_q, Qt::CaseInsensitive);
+			} else if (name.compare(fallbackName, Qt::CaseInsensitive) == 0) {
+				fallbackUrl = dl;
+				fallbackSize = sz;
+			} else if (name.startsWith(u"SHA256SUMS"_q, Qt::CaseInsensitive)
+				&& name.endsWith(u".txt"_q, Qt::CaseInsensitive)) {
+				found.sumsUrl = dl;
+			}
+		}
+		if (found.assetUrl.isEmpty() && !fallbackUrl.isEmpty()) {
+			found.assetName = fallbackName;
+			found.assetUrl = fallbackUrl;
+			found.assetSize = fallbackSize;
+			found.isPortable = fallbackName.endsWith(u".zip"_q, Qt::CaseInsensitive);
+		}
+
+		if (CompareVersions(CurrentDesktopVersion(), remoteVer) >= 0 || found.assetUrl.isEmpty()) {
+			gAvailableUpdate.reset();
+			if (interactive && showUpToDateToast) {
+				strong->showToast(u"Установлена последняя версия PixelGram %1"_q.arg(CurrentDesktopVersion()));
+			}
+			return;
+		}
+
+		gAvailableUpdate = found;
+
+		if (!interactive) {
+			auto &cfg = CurrentConfig();
+			if (cfg.ignoredUpdateTag == tagName) {
+				return;
+			}
+			if (cfg.snoozedUpdateTag == tagName && cfg.snoozeUpdateLaunches > 0) {
+				cfg.snoozeUpdateLaunches--;
+				SaveConfig();
+				return;
+			}
+			if (cfg.snoozedUpdateTag != tagName) {
+				cfg.snoozedUpdateTag.clear();
+				cfg.snoozeUpdateLaunches = 0;
+				SaveConfig();
+			}
+		}
+
+		ShowUpdateDialog(strong, found);
+	});
+}
+
+} // namespace
+
+QString CurrentDesktopVersion() {
+	return u"13.5.11"_q;
+}
+
+std::optional<UpdateInfo> AvailableUpdate() {
+	return gAvailableUpdate;
+}
+
+void CheckForUpdatesOnLaunch(not_null<Window::SessionController*> controller) {
+	if (gLaunchCheckScheduled || !CurrentConfig().autoCheckUpdates) {
+		return;
+	}
+	gLaunchCheckScheduled = true;
+	const auto weak = base::make_weak(controller);
+	QTimer::singleShot(4500, [weak] {
+		if (const auto strong = weak.get()) {
+			FetchLatestRelease(strong, false, false);
+		}
+	});
+}
+
+void CheckForUpdatesInteractive(
+		not_null<Window::SessionController*> controller,
+		bool showUpToDateToast) {
+	if (gAvailableUpdate) {
+		ShowUpdateDialog(controller, *gAvailableUpdate);
+		return;
+	}
+	controller->showToast(u"Проверка обновлений PixelGram…"_q);
+	FetchLatestRelease(controller, true, showUpToDateToast);
+}
+
+void ShowUpdateDialog(
+		not_null<Window::SessionController*> controller,
+		const UpdateInfo &info) {
+	const auto modeLabel = info.isPortable ? u"Portable ZIP"_q : u"Установщик Setup"_q;
+	const auto sizeStr = FormatBytesShort(info.assetSize);
+	const auto text = u"Доступна новая версия PixelGram %1 (установлена %2).\n\n"
+		"Пакет: %3%4\n"
+		"Контрольная сумма SHA-256 будет проверена автоматически перед установкой."_q
+		.arg(
+			info.version,
+			CurrentDesktopVersion(),
+			modeLabel,
+			sizeStr.isEmpty() ? QString() : (u" • "_q + sizeStr));
+
+	const auto weak = base::make_weak(controller);
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(u"Обновление PixelGram %1"_q.arg(info.version)));
+		box->setWidth(st::boxWidth);
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				rpl::single(text),
+				st::boxLabel));
+		box->addButton(rpl::single(u"Обновить"_q), [=] {
+			box->closeBox();
+			if (const auto strong = weak.get()) {
+				StartUpdateDownloadAndInstall(strong, info);
+			}
+		});
+		box->addButton(rpl::single(u"Не сейчас"_q), [=] {
+			auto &cfg = CurrentConfig();
+			cfg.snoozedUpdateTag = info.tagName;
+			cfg.snoozeUpdateLaunches = 10;
+			SaveConfig();
+			box->closeBox();
+		});
+		box->addLeftButton(rpl::single(u"Пропустить"_q), [=] {
+			auto &cfg = CurrentConfig();
+			cfg.ignoredUpdateTag = info.tagName;
+			SaveConfig();
+			box->closeBox();
+		});
+	}));
 }
 
 } // namespace PixelGram

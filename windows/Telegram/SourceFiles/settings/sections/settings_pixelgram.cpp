@@ -1768,6 +1768,19 @@ private:
 			[=] { ShowConfigsBox(controller()); },
 			12);
 
+		const auto availUpdate = PixelGram::AvailableUpdate();
+		toolsGroup->addRow(
+			st::menuIconRestore,
+			u"Обновления PixelGram"_q,
+			availUpdate
+				? u"Доступна новая версия %1 — нажмите для установки"_q.arg(availUpdate->version)
+				: u"Текущая версия %1 • Проверка с GitHub Releases"_q.arg(PixelGram::CurrentDesktopVersion()),
+			availUpdate
+				? u"v%1"_q.arg(availUpdate->version)
+				: u"v%1"_q.arg(PixelGram::CurrentDesktopVersion()),
+			[=] { PixelGram::CheckForUpdatesInteractive(controller(), true); },
+			4);
+
 		toolsGroup->finish();
 
 		Ui::AddSkip(content, 16);
@@ -2665,6 +2678,11 @@ private:
 
 		AddToggle(content, rpl::single(u"Локальный Telegram Premium"_q), cfg.localPremium, [](bool val) {
 			CurrentConfig().localPremium = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(u"Автопроверка обновлений при запуске"_q), cfg.autoCheckUpdates, [](bool val) {
+			CurrentConfig().autoCheckUpdates = val;
 			SaveConfig();
 		});
 

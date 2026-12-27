@@ -1904,6 +1904,8 @@ SessionController::SessionController(
 		_pendingOpenPhoto = {};
 	}, _lifetime);
 
+	PixelGram::CheckForUpdatesOnLaunch(this);
+
 	session->api().globalPrivacy().suggestArchiveAndMute(
 	) | rpl::take(1) | rpl::on_next([=] {
 		session->api().globalPrivacy().reload(crl::guard(this, [=] {
