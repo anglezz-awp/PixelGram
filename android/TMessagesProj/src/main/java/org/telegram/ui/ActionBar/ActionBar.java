@@ -744,12 +744,11 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     private int getCenteredTitleLeft(int titleWidth, int textLeft) {
-        if (centerMainDialogsTitle() && getMainTitleHalfSpace() >= dp(24)) {
-            return (getMeasuredWidth() - titleWidth) / 2;
-        }
+        int menuShift = (menu != null && menu.getVisibility() != GONE && menu.getTranslationX() < 0)
+                ? (int) Math.ceil(-menu.getTranslationX()) : 0;
         int occupied = menu != null && menu.getVisibility() != GONE
-                ? menu.getVisibleItemsMeasuredWidthWithAlpha() : 0;
-        int right = getMeasuredWidth() - occupied - dp(8) - titleRightMargin;
+                ? menu.getVisibleItemsMeasuredWidthWithAlpha() + menuShift : 0;
+        int right = getMeasuredWidth() - occupied - dp(10) - titleRightMargin;
         int centered = (getMeasuredWidth() - titleWidth) / 2;
         return Math.max(textLeft, Math.min(centered, right - titleWidth));
     }
@@ -1652,19 +1651,19 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
             if (titleTextView[0] != null && titleTextView[0].getVisibility() != GONE || subtitleTextView != null && subtitleTextView.getVisibility() != GONE) {
                 int menuWidth = menu != null && menu.getVisibility() != GONE ? menu.getMeasuredWidth() : 0;
                 int availableWidth;
-                if (centerMainDialogsTitle()) {
-                    // Keep the logo at its normal size while the list and toolbar animate.
-                    availableWidth = width - 2 * textLeft;
-                } else if (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) {
+                if (centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle) {
                     // The menu may be measured to the whole bar. Only its visible
                     // buttons occupy space beside a centered title.
+                    int menuShift = (menu != null && menu.getVisibility() != GONE && menu.getTranslationX() < 0)
+                            ? (int) Math.ceil(-menu.getTranslationX()) : 0;
                     int occupied = menu != null && menu.getVisibility() != GONE
-                            ? menu.getVisibleItemsMeasuredWidthWithAlpha() : 0;
+                            ? menu.getVisibleItemsMeasuredWidthWithAlpha() + menuShift : 0;
                     int sideInset = Math.max(textLeft, occupied + dp(16) + titleRightMargin);
                     availableWidth = width - sideInset * 2;
-                    if (availableWidth < dp(48)) {
-                        // On narrow screens keep the title visible between the controls.
-                        availableWidth = width - textLeft - occupied - dp(8) - titleRightMargin;
+                    int fullGap = width - textLeft - occupied - dp(12) - titleRightMargin;
+                    if (availableWidth < dp(48) || (centerMainDialogsTitle() && fullGap > availableWidth)) {
+                        // On narrow screens or when multiple icons appear on the right, use the full gap between controls.
+                        availableWidth = fullGap;
                     }
                 } else {
                     availableWidth = width - menuWidth - dp(16) - textLeft - titleRightMargin;

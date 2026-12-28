@@ -413,10 +413,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         wrap.setOrientation(android.widget.LinearLayout.VERTICAL);
         wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
-        if (position != designRow && position != settingsLayoutRow && position != systemColorRow) {
-            View previewGraphic = new CustomSettingPreviewView(act, position, ru);
-            wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 148, 0, 0, 0, 12));
-        }
+        View previewGraphic = new CustomSettingPreviewView(act, position, ru);
+        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 152, 0, 0, 0, 12));
 
         android.widget.TextView msgTv = new android.widget.TextView(act);
         msgTv.setText(desc);
@@ -484,7 +482,99 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             float midX = (bodyL + bodyR) / 2f;
             float midY = (bodyTop + bodyBtm) / 2f;
 
-            if (pos == themedIconRow) {
+            if (pos == customPresetRow) {
+                // Before: neutral lavender preset; After: distinct preset palette with rounded header & pill
+                paint.setColor(after ? 0xFF0E1B2A : r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(2), bodyR, bodyBtm - AndroidUtilities.dp(2));
+                c.drawRoundRect(rect, AndroidUtilities.dp(after ? 14 : 8), AndroidUtilities.dp(after ? 14 : 8), paint);
+                int[] dots = after ? new int[]{0xFF8CCBF7, 0xFF1D3B56, 0xFFC2E7FF} : new int[]{0xFF917BBD, 0xFF4F378B, 0xFFEADDFF};
+                for (int i = 0; i < 3; i++) {
+                    paint.setColor(dots[i]);
+                    c.drawCircle(bodyL + AndroidUtilities.dp(16 + i * 16), bodyTop + AndroidUtilities.dp(18), AndroidUtilities.dp(6), paint);
+                }
+                paint.setColor(after ? 0xFF8CCBF7 : 0xFF917BBD);
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(34), bodyR - AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(56)), AndroidUtilities.dp(after ? 11 : 6), AndroidUtilities.dp(after ? 11 : 6), paint);
+                paint.setColor(after ? 0xFF1E3246 : r.surfaceContainerHigh);
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(16), bodyTop + AndroidUtilities.dp(64), bodyR - AndroidUtilities.dp(8), bodyBtm - AndroidUtilities.dp(8)), AndroidUtilities.dp(after ? 10 : 6), AndroidUtilities.dp(after ? 10 : 6), paint);
+            } else if (pos == designRow) {
+                // Before: Regular translucent glass over subtle pattern; After: Full Material opaque solid surfaces + rounded bubbles
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(2), bodyR, bodyBtm - AndroidUtilities.dp(2));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                if (!after) {
+                    paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 40));
+                    c.drawCircle(bodyL + AndroidUtilities.dp(14), bodyTop + AndroidUtilities.dp(22), AndroidUtilities.dp(10), paint);
+                    c.drawCircle(bodyR - AndroidUtilities.dp(14), bodyBtm - AndroidUtilities.dp(18), AndroidUtilities.dp(12), paint);
+                    paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.surfaceContainerHigh, 175));
+                } else {
+                    paint.setColor(r.surfaceContainerHigh);
+                }
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(10), bodyR - AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(34)), AndroidUtilities.dp(after ? 12 : 6), AndroidUtilities.dp(after ? 12 : 6), paint);
+                paint.setColor(after ? r.primary : androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 200));
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(20), bodyTop + AndroidUtilities.dp(46), bodyR - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(10)), AndroidUtilities.dp(after ? 14 : 7), AndroidUtilities.dp(after ? 14 : 7), paint);
+                if (!after) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dp(1));
+                    paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 60));
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(10), bodyR - AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(34)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            } else if (pos == settingsLayoutRow) {
+                // Before: classic flat Telegram list with thin dividers; After: grouped rounded PixelGram cards
+                if (!after) {
+                    paint.setColor(r.surfaceContainerLowest);
+                    rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                    c.drawRoundRect(rect, AndroidUtilities.dp(4), AndroidUtilities.dp(4), paint);
+                    for (int i = 0; i < 3; i++) {
+                        float ry = bodyTop + AndroidUtilities.dp(18 + i * 24);
+                        paint.setColor(r.primary);
+                        c.drawCircle(bodyL + AndroidUtilities.dp(14), ry, AndroidUtilities.dp(5), paint);
+                        paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 120));
+                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(26), ry - AndroidUtilities.dp(3), bodyR - AndroidUtilities.dp(12), ry + AndroidUtilities.dp(3)), AndroidUtilities.dp(2), AndroidUtilities.dp(2), paint);
+                        if (i < 2) {
+                            paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.outlineVariant, 110));
+                            c.drawRect(bodyL + AndroidUtilities.dp(26), ry + AndroidUtilities.dp(11), bodyR - AndroidUtilities.dp(6), ry + AndroidUtilities.dp(12), paint);
+                        }
+                    }
+                } else {
+                    for (int i = 0; i < 3; i++) {
+                        float top = bodyTop + AndroidUtilities.dp(6 + i * 26);
+                        paint.setColor(r.surfaceContainerLowest);
+                        float crTop = (i == 0) ? AndroidUtilities.dp(12) : AndroidUtilities.dp(4);
+                        float crBtm = (i == 2) ? AndroidUtilities.dp(12) : AndroidUtilities.dp(4);
+                        android.graphics.Path cardPath = new android.graphics.Path();
+                        float[] radii = {crTop, crTop, crTop, crTop, crBtm, crBtm, crBtm, crBtm};
+                        cardPath.addRoundRect(new RectF(bodyL + AndroidUtilities.dp(3), top, bodyR - AndroidUtilities.dp(3), top + AndroidUtilities.dp(22)), radii, android.graphics.Path.Direction.CW);
+                        c.drawPath(cardPath, paint);
+                        paint.setColor(r.primary);
+                        c.drawCircle(bodyL + AndroidUtilities.dp(16), top + AndroidUtilities.dp(11), AndroidUtilities.dp(5), paint);
+                        paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 130));
+                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(28), top + AndroidUtilities.dp(8), bodyR - AndroidUtilities.dp(14), top + AndroidUtilities.dp(14)), AndroidUtilities.dp(3), AndroidUtilities.dp(3), paint);
+                    }
+                }
+            } else if (pos == systemColorRow) {
+                // Before: manual HEX badge; After: Android wallpaper palette dot driving UI color
+                int sysAccent = after ? 0xFF34A853 : 0xFF917BBD;
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setColor(sysAccent);
+                c.drawCircle(midX, bodyTop + AndroidUtilities.dp(28), AndroidUtilities.dp(14), paint);
+                if (after) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dp(2));
+                    paint.setColor(0xFFA8DAB5);
+                    c.drawCircle(midX, bodyTop + AndroidUtilities.dp(28), AndroidUtilities.dp(18), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
+                paint.setColor(sysAccent);
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(12), bodyBtm - AndroidUtilities.dp(28), bodyR - AndroidUtilities.dp(12), bodyBtm - AndroidUtilities.dp(12)), AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+                textPaint.setColor(0xFFFFFFFF);
+                textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                textPaint.setTextAlign(Paint.Align.CENTER);
+                c.drawText(after ? "Android" : "#917BBD", midX, bodyBtm - AndroidUtilities.dp(17), textPaint);
+                textPaint.setTextAlign(Paint.Align.LEFT);
+            } else if (pos == themedIconRow) {
                 float sz = AndroidUtilities.dp(24);
                 paint.setColor(after ? r.primaryContainer : 0xFF2AABEE);
                 rect.set(midX - sz, midY - sz - AndroidUtilities.dp(4), midX + sz, midY + sz - AndroidUtilities.dp(4));
@@ -531,8 +621,13 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     c.drawText("↓", rect.right - AndroidUtilities.dp(26), rect.centerY() + AndroidUtilities.dp(3.5f), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                 }
-                textPaint.setColor(r.onPrimaryContainer);
-                c.drawText("🔍", rect.right - AndroidUtilities.dp(14), rect.centerY() + AndroidUtilities.dp(3.5f), textPaint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(AndroidUtilities.dp(1.5f));
+                paint.setColor(r.onPrimaryContainer);
+                float mx = rect.right - AndroidUtilities.dp(11), my = rect.centerY() - AndroidUtilities.dp(1.5f);
+                c.drawCircle(mx, my, AndroidUtilities.dp(3.5f), paint);
+                c.drawLine(mx + AndroidUtilities.dp(2.5f), my + AndroidUtilities.dp(2.5f), mx + AndroidUtilities.dp(5.5f), my + AndroidUtilities.dp(5.5f), paint);
+                paint.setStyle(Paint.Style.FILL);
             } else if (pos == hideSearchRow) {
                 if (!after) {
                     paint.setColor(r.surfaceContainerLowest);
@@ -603,16 +698,136 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     c.drawText(lbl, pill.centerX(), pill.centerY() + AndroidUtilities.dp(3.5f), textPaint);
                 }
                 textPaint.setTextAlign(Paint.Align.LEFT);
-            } else if (pos == darkModeRow || pos == m3EnableRow || pos == m3VariantRow || pos == m3ContrastRow || pos == m3SeedRow || pos == elementColorsRow || pos == transparencyRow) {
-                paint.setColor(pos == darkModeRow ? (after ? 0xFF141218 : 0xFFF5F5F7) : r.surfaceContainerLowest);
-                if (pos == transparencyRow && after) paint.setAlpha(155);
+            } else if (pos == darkModeRow) {
+                paint.setColor(after ? 0xFF141218 : 0xFFF5F5F7);
                 rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
-                paint.setAlpha(255);
-                paint.setColor(after ? r.primaryContainer : (pos == darkModeRow ? 0xFF2196F3 : 0xFF4F5D75));
+                paint.setColor(after ? 0xFF2B2930 : 0xFFFFFFFF);
                 c.drawRoundRect(new RectF(rect.left + AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(10), rect.right - AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(34)), AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
-                paint.setColor(after ? r.primary : 0xFF78909C);
+                paint.setColor(after ? 0xFFD0BCFF : 0xFF2196F3);
                 c.drawRoundRect(new RectF(rect.left + AndroidUtilities.dp(16), rect.bottom - AndroidUtilities.dp(24), rect.right - AndroidUtilities.dp(8), rect.bottom - AndroidUtilities.dp(8)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+            } else if (pos == transparencyRow) {
+                // Solid opaque card vs translucent glass showing background pattern underneath
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 150));
+                c.drawCircle(bodyL + AndroidUtilities.dp(22), midY - AndroidUtilities.dp(8), AndroidUtilities.dp(14), paint);
+                paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.tertiary, 150));
+                c.drawCircle(bodyR - AndroidUtilities.dp(22), midY + AndroidUtilities.dp(12), AndroidUtilities.dp(14), paint);
+                paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.surfaceContainerHigh, after ? 150 : 255));
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(18), bodyR - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(18)), AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(AndroidUtilities.dp(1));
+                paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, after ? 110 : 40));
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(18), bodyR - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(18)), AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setStyle(Paint.Style.FILL);
+            } else if (pos == m3ContrastRow) {
+                paint.setColor(after ? 0xFF000000 : r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setColor(after ? 0xFFFFFFFF : androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 120));
+                c.drawRoundRect(new RectF(rect.left + AndroidUtilities.dp(10), rect.top + AndroidUtilities.dp(14), rect.right - AndroidUtilities.dp(10), rect.top + AndroidUtilities.dp(26)), AndroidUtilities.dp(5), AndroidUtilities.dp(5), paint);
+                paint.setColor(after ? 0xFFFFFFFF : androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 130));
+                c.drawRoundRect(new RectF(rect.left + AndroidUtilities.dp(16), rect.bottom - AndroidUtilities.dp(26), rect.right - AndroidUtilities.dp(10), rect.bottom - AndroidUtilities.dp(10)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                textPaint.setColor(after ? 0xFF000000 : r.onPrimary);
+                textPaint.setTextSize(AndroidUtilities.dp(9));
+                textPaint.setTextAlign(Paint.Align.CENTER);
+                c.drawText(after ? "1.0" : "0.0", midX + AndroidUtilities.dp(3), rect.bottom - AndroidUtilities.dp(15), textPaint);
+                textPaint.setTextAlign(Paint.Align.LEFT);
+            } else if (pos == m3SeedRow || pos == m3VariantRow || pos == elementColorsRow || pos == m3EnableRow) {
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                int c1 = after ? (pos == elementColorsRow ? 0xFFE91E63 : r.primary) : 0xFF607D8B;
+                int c2 = after ? (pos == elementColorsRow ? 0xFF00BCD4 : r.tertiary) : 0xFF78909C;
+                int c3 = after ? (pos == elementColorsRow ? 0xFFFF9800 : r.primaryContainer) : 0xFF90A4AE;
+                paint.setColor(c1);
+                c.drawCircle(bodyL + AndroidUtilities.dp(18), bodyTop + AndroidUtilities.dp(22), AndroidUtilities.dp(8), paint);
+                paint.setColor(c2);
+                c.drawCircle(midX, bodyTop + AndroidUtilities.dp(22), AndroidUtilities.dp(8), paint);
+                paint.setColor(c3);
+                c.drawCircle(bodyR - AndroidUtilities.dp(18), bodyTop + AndroidUtilities.dp(22), AndroidUtilities.dp(8), paint);
+                paint.setColor(c3);
+                c.drawRoundRect(new RectF(rect.left + AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(38), rect.right - AndroidUtilities.dp(16), rect.top + AndroidUtilities.dp(54)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                paint.setColor(c1);
+                c.drawRoundRect(new RectF(rect.left + AndroidUtilities.dp(18), rect.bottom - AndroidUtilities.dp(24), rect.right - AndroidUtilities.dp(8), rect.bottom - AndroidUtilities.dp(8)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+            } else if (pos == pixelHapticRow || pos == pixelHapticTestRow) {
+                // Phone rectangle with or without haptic wave arcs
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setColor(after ? r.primary : r.onSurfaceVariant);
+                c.drawRoundRect(new RectF(midX - AndroidUtilities.dp(12), midY - AndroidUtilities.dp(20), midX + AndroidUtilities.dp(12), midY + AndroidUtilities.dp(20)), AndroidUtilities.dp(5), AndroidUtilities.dp(5), paint);
+                paint.setColor(r.surfaceContainerHigh);
+                c.drawRoundRect(new RectF(midX - AndroidUtilities.dp(9), midY - AndroidUtilities.dp(15), midX + AndroidUtilities.dp(9), midY + AndroidUtilities.dp(15)), AndroidUtilities.dp(3), AndroidUtilities.dp(3), paint);
+                if (after) {
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dp(1.8f));
+                    paint.setColor(r.primary);
+                    for (int k = 1; k <= 2; k++) {
+                        float dx = AndroidUtilities.dp(15 + k * 5);
+                        c.drawLine(midX - dx, midY - AndroidUtilities.dp(10 - k * 2), midX - dx - AndroidUtilities.dp(2), midY, paint);
+                        c.drawLine(midX - dx - AndroidUtilities.dp(2), midY, midX - dx, midY + AndroidUtilities.dp(10 - k * 2), paint);
+                        c.drawLine(midX + dx, midY - AndroidUtilities.dp(10 - k * 2), midX + dx + AndroidUtilities.dp(2), midY, paint);
+                        c.drawLine(midX + dx + AndroidUtilities.dp(2), midY, midX + dx, midY + AndroidUtilities.dp(10 - k * 2), paint);
+                    }
+                    paint.setStyle(Paint.Style.FILL);
+                }
+            } else if (pos == pixelSoundsRow || pos == pixelSoundVolRow) {
+                // Speaker shape with mute slash vs clean sound waves
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                float sx = midX - AndroidUtilities.dp(12);
+                paint.setColor(after ? r.primary : r.onSurfaceVariant);
+                android.graphics.Path spk = new android.graphics.Path();
+                spk.moveTo(sx - AndroidUtilities.dp(8), midY - AndroidUtilities.dp(5));
+                spk.lineTo(sx - AndroidUtilities.dp(2), midY - AndroidUtilities.dp(5));
+                spk.lineTo(sx + AndroidUtilities.dp(6), midY - AndroidUtilities.dp(12));
+                spk.lineTo(sx + AndroidUtilities.dp(6), midY + AndroidUtilities.dp(12));
+                spk.lineTo(sx - AndroidUtilities.dp(2), midY + AndroidUtilities.dp(5));
+                spk.lineTo(sx - AndroidUtilities.dp(8), midY + AndroidUtilities.dp(5));
+                spk.close();
+                c.drawPath(spk, paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(AndroidUtilities.dp(2));
+                if (after) {
+                    paint.setColor(r.primary);
+                    c.drawArc(new RectF(sx + AndroidUtilities.dp(4), midY - AndroidUtilities.dp(9), sx + AndroidUtilities.dp(16), midY + AndroidUtilities.dp(9)), -55, 110, false, paint);
+                    c.drawArc(new RectF(sx + AndroidUtilities.dp(4), midY - AndroidUtilities.dp(15), sx + AndroidUtilities.dp(24), midY + AndroidUtilities.dp(15)), -55, 110, false, paint);
+                } else {
+                    paint.setColor(r.error);
+                    c.drawLine(sx + AndroidUtilities.dp(10), midY - AndroidUtilities.dp(7), sx + AndroidUtilities.dp(20), midY + AndroidUtilities.dp(7), paint);
+                    c.drawLine(sx + AndroidUtilities.dp(20), midY - AndroidUtilities.dp(7), sx + AndroidUtilities.dp(10), midY + AndroidUtilities.dp(7), paint);
+                }
+                paint.setStyle(Paint.Style.FILL);
+            } else if (pos == pixelMotionRow || pos == pixelMotionSpeedRow) {
+                // Static step line vs smooth damped spring curve + popped button
+                paint.setColor(r.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(AndroidUtilities.dp(2.2f));
+                android.graphics.Path curve = new android.graphics.Path();
+                float lx = bodyL + AndroidUtilities.dp(12), rx = bodyR - AndroidUtilities.dp(12);
+                if (after) {
+                    paint.setColor(r.primary);
+                    curve.moveTo(lx, midY + AndroidUtilities.dp(14));
+                    curve.cubicTo(lx + (rx - lx) * 0.25f, midY - AndroidUtilities.dp(26), lx + (rx - lx) * 0.50f, midY + AndroidUtilities.dp(10), lx + (rx - lx) * 0.72f, midY - AndroidUtilities.dp(12));
+                    curve.quadTo(lx + (rx - lx) * 0.86f, midY - AndroidUtilities.dp(2), rx, midY - AndroidUtilities.dp(6));
+                    c.drawPath(curve, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    c.drawCircle(rx, midY - AndroidUtilities.dp(6), AndroidUtilities.dp(4), paint);
+                } else {
+                    paint.setColor(r.onSurfaceVariant);
+                    curve.moveTo(lx, midY + AndroidUtilities.dp(14));
+                    curve.lineTo(midX, midY + AndroidUtilities.dp(14));
+                    curve.lineTo(midX, midY - AndroidUtilities.dp(10));
+                    curve.lineTo(rx, midY - AndroidUtilities.dp(10));
+                    c.drawPath(curve, paint);
+                    paint.setStyle(Paint.Style.FILL);
+                }
             } else if (pos == bubbleRadiusRow || pos == cardRadiusRow || pos == cardMarginRow) {
                 paint.setColor(r.primaryContainer);
                 float pad = (pos == cardMarginRow && after) ? AndroidUtilities.dp(12) : AndroidUtilities.dp(2);

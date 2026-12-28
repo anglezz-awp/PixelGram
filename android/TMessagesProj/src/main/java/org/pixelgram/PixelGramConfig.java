@@ -282,6 +282,7 @@ public final class PixelGramConfig {
 
     private static final class CustomPreset {
         boolean fullMaterialDesign;
+        boolean classicTelegramSettings;
         boolean m3Enabled;
         boolean m3UseSystemAccent;
         int m3SeedColor;
@@ -348,6 +349,7 @@ public final class PixelGramConfig {
     private static CustomPreset createDefaultCustomPreset(int index) {
         CustomPreset cp = new CustomPreset();
         cp.fullMaterialDesign = false;
+        cp.classicTelegramSettings = (index == 0);
         cp.m3Enabled = true;
         cp.m3UseSystemAccent = false;
         cp.m3SeedColor = 0xFF917BBD;
@@ -462,6 +464,7 @@ public final class PixelGramConfig {
 
     private static void captureLiveToCustomPreset(CustomPreset cp) {
         cp.fullMaterialDesign = fullMaterialDesign;
+        cp.classicTelegramSettings = classicTelegramSettings;
         cp.m3Enabled = m3Enabled;
         cp.m3UseSystemAccent = m3UseSystemAccent;
         cp.m3SeedColor = m3SeedColor;
@@ -512,6 +515,7 @@ public final class PixelGramConfig {
 
     private static void applyCustomPresetToLive(CustomPreset cp) {
         fullMaterialDesign = cp.fullMaterialDesign;
+        classicTelegramSettings = cp.classicTelegramSettings;
         m3Enabled = cp.m3Enabled;
         m3UseSystemAccent = cp.m3UseSystemAccent;
         m3SeedColor = cp.m3SeedColor;
@@ -568,6 +572,7 @@ public final class PixelGramConfig {
 
     private static void loadCustomPresetFromPrefs(SharedPreferences p, String prefix, CustomPreset cp, CustomPreset def) {
         cp.fullMaterialDesign = p.getBoolean(prefix + "fullMaterialDesign", def.fullMaterialDesign);
+        cp.classicTelegramSettings = p.getBoolean(prefix + "classicTelegramSettings", def.classicTelegramSettings);
         cp.m3Enabled = p.getBoolean(prefix + "m3Enabled", def.m3Enabled);
         cp.m3UseSystemAccent = p.getBoolean(prefix + "m3UseSystemAccent", def.m3UseSystemAccent);
         cp.m3SeedColor = p.getInt(prefix + "m3SeedColor", def.m3SeedColor);
@@ -618,6 +623,7 @@ public final class PixelGramConfig {
 
     private static void writeCustomPresetToPrefs(SharedPreferences.Editor ed, String prefix, CustomPreset cp) {
         ed.putBoolean(prefix + "fullMaterialDesign", cp.fullMaterialDesign)
+                .putBoolean(prefix + "classicTelegramSettings", cp.classicTelegramSettings)
                 .putBoolean(prefix + "m3Enabled", cp.m3Enabled)
                 .putBoolean(prefix + "m3UseSystemAccent", cp.m3UseSystemAccent)
                 .putInt(prefix + "m3SeedColor", cp.m3SeedColor)
