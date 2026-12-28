@@ -104,6 +104,8 @@ public final class PixelGramUpdater {
                 return t;
             });
     private static final AtomicBoolean DOWNLOADING = new AtomicBoolean(false);
+    private static final java.util.concurrent.atomic.AtomicLong DOWNLOAD_GEN = new java.util.concurrent.atomic.AtomicLong(0L);
+    private static volatile boolean cancellingActive = false;
     private static final CopyOnWriteArraySet<Runnable> PROGRESS_LISTENERS = new CopyOnWriteArraySet<>();
 
     private static volatile boolean launchDialogShownThisProcess = false;
@@ -123,6 +125,7 @@ public final class PixelGramUpdater {
     private static volatile boolean appInForeground = false;
     private static volatile Runnable currentCancelAction = null;
     private static final Object NOTIFICATION_LOCK = new Object();
+    private static final Object STAGE_LOCK = new Object();
     private static volatile long lastNotificationMs = 0L;
     private static volatile int lastNotificationPct = -99;
     private static volatile int lastNotificationStage = -1;
@@ -140,6 +143,14 @@ public final class PixelGramUpdater {
         final ProgressBar progressBar;
         final TextView actionBtn;
         final TextView closeBtn;
+        int lastPrimary = 0;
+        int lastSurfaceHigh = 0;
+        int lastSurfaceHighest = 0;
+        int lastOutline = 0;
+        int lastOnSurface = 0;
+        int lastOnSurfaceVar = 0;
+        int lastError = 0;
+        int lastStageIcon = -1;
 
         OverlayRefs(Activity activity, FrameLayout root, ImageView icon, TextView title,
                     TextView subtitle, ProgressBar progressBar, TextView actionBtn, TextView closeBtn) {
@@ -246,9 +257,10 @@ public final class PixelGramUpdater {
 
     public static boolean shouldShowBanner() {
         cleanupStaleReadyApk();
+        int stage = currentStage;
         return getAvailableUpdate() != null
-                || DOWNLOADING.get()
-                || (readyApkToInstall != null && readyApkToInstall.isFile());
+                || (stage == STAGE_PREPARING || stage == STAGE_DOWNLOADING || stage == STAGE_VERIFYING)
+                || (stage == STAGE_READY && readyApkToInstall != null && readyApkToInstall.isFile());
     }
 
     private static void cleanupStaleReadyApk() {
@@ -257,16 +269,26 @@ public final class PixelGramUpdater {
         if (ready == null) {
             return;
         }
-        if (!ready.isFile() || (ver != null && !isNewerVersion(ver, getCurrentVersion()))) {
+        ReleaseInfo upd = getAvailableUpdate();
+        boolean supersededByNewer = upd != null && ver != null && isNewerVersion(upd.version, ver);
+        if (!ready.isFile() || supersededByNewer || (ver != null && !isNewerVersion(ver, getCurrentVersion()))) {
             try {
                 if (ready.exists()) ready.delete();
             } catch (Throwable ignored) {
             }
             readyApkToInstall = null;
             readyApkVersion = null;
-            if (currentStage == STAGE_READY) {
-                currentStage = STAGE_IDLE;
-                cancelProgressNotification();
+            synchronized (STAGE_LOCK) {
+                if (currentStage == STAGE_READY) {
+                    currentStage = STAGE_IDLE;
+                    activeDownloadInfo = null;
+                    cancelProgressNotification();
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (currentStage == STAGE_IDLE) {
+                            removeCurrentOverlay();
+                        }
+                    });
+                }
             }
         }
     }
@@ -314,13 +336,14 @@ public final class PixelGramUpdater {
         if (!isActivityAlive(activity)) {
             return;
         }
-        if (DOWNLOADING.get()) {
+        int stage = currentStage;
+        if (stage == STAGE_PREPARING || stage == STAGE_DOWNLOADING || stage == STAGE_VERIFYING) {
             overlayHiddenByUser = false;
             attachOrUpdateOverlayOnUi(activity);
             return;
         }
         File ready = readyApkToInstall;
-        if (ready != null && isSafeApkFile(ready)) {
+        if (stage == STAGE_READY && ready != null && isSafeApkFile(ready)) {
             launchApkInstaller(activity, ready);
             return;
         }
@@ -382,6 +405,7 @@ public final class PixelGramUpdater {
                 checking = false;
             }
             AndroidUtilities.runOnUIThread(() -> {
+                notifyProgressListenersOnUi();
                 notifyUpdateStateChanged();
                 if (onDone != null) {
                     onDone.run();
@@ -430,7 +454,7 @@ public final class PixelGramUpdater {
         boolean ru = PixelGramUiHelper.isRu();
 
         boolean showReady = (stage == STAGE_READY && readyApkToInstall != null && readyApkToInstall.isFile());
-        boolean showProgress = DOWNLOADING.get() || stage == STAGE_PREPARING || stage == STAGE_DOWNLOADING || stage == STAGE_VERIFYING;
+        boolean showProgress = (stage == STAGE_PREPARING || stage == STAGE_DOWNLOADING || stage == STAGE_VERIFYING);
         if (!showReady && !showProgress && upd == null) {
             tv.setVisibility(View.GONE);
             return;
@@ -514,6 +538,7 @@ public final class PixelGramUpdater {
             return;
         }
 
+        final WeakReference<Activity> launchActRef = new WeakReference<>(activity);
         checking = true;
         UPDATER_EXEC.execute(() -> {
             ReleaseInfo found = null;
@@ -554,9 +579,11 @@ public final class PixelGramUpdater {
             }
             final ReleaseInfo result = found != null ? found : getAvailableUpdate();
             AndroidUtilities.runOnUIThread(() -> {
+                notifyProgressListenersOnUi();
                 notifyUpdateStateChanged();
-                if (result != null && !activity.isFinishing()) {
-                    handleLaunchPrompt(activity, result);
+                Activity act = launchActRef.get();
+                if (result != null && isActivityAlive(act)) {
+                    handleLaunchPrompt(act, result);
                 }
             }, 1200L);
         });
@@ -582,7 +609,8 @@ public final class PixelGramUpdater {
             launchDialogShownThisProcess = true;
             return;
         }
-        AndroidUtilities.runOnUIThread(() -> maybeShowLaunchDialog(activity, info), 600L);
+        final WeakReference<Activity> promptActRef = new WeakReference<>(activity);
+        AndroidUtilities.runOnUIThread(() -> maybeShowLaunchDialog(promptActRef.get(), info), 600L);
     }
 
     private static void maybeShowLaunchDialog(Activity activity, ReleaseInfo info) {
@@ -632,6 +660,15 @@ public final class PixelGramUpdater {
             activity = hostActivityRef.get();
         }
         if (DOWNLOADING.get()) {
+            if (cancellingActive) {
+                if (isActivityAlive(activity)) {
+                    boolean ruMsg = PixelGramUiHelper.isRu();
+                    android.widget.Toast.makeText(activity,
+                            ruMsg ? "Отменяется предыдущая загрузка, попробуйте через секунду" : "Cancelling previous download, try again in a moment",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }
+                return;
+            }
             overlayHiddenByUser = false;
             if (isActivityAlive(activity)) {
                 attachOrUpdateOverlayOnUi(activity);
@@ -683,46 +720,62 @@ public final class PixelGramUpdater {
             return;
         }
 
+        final long myGen = DOWNLOAD_GEN.incrementAndGet();
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns =
                 new java.util.concurrent.CopyOnWriteArrayList<>();
         final Runnable cancelAction = () -> {
-            if (!cancelled.compareAndSet(false, true)) {
-                return;
+            synchronized (STAGE_LOCK) {
+                if (!cancelled.compareAndSet(false, true)) {
+                    return;
+                }
+                cancellingActive = true;
+                currentStage = STAGE_IDLE;
+                progressPercent = -1;
+                progressDoneBytes = 0L;
+                progressTotalBytes = -1L;
+                progressSpeedText = "";
+                progressErrorMsg = null;
+                overlayHiddenByUser = false;
             }
-            for (HttpsURLConnection c : activeConns) {
-                try { c.disconnect(); } catch (Throwable ignored) {}
-            }
+            final java.util.List<HttpsURLConnection> toClose = new java.util.ArrayList<>(activeConns);
             activeConns.clear();
-            currentStage = STAGE_IDLE;
-            progressPercent = -1;
-            progressDoneBytes = 0L;
-            progressTotalBytes = -1L;
-            progressSpeedText = "";
-            progressErrorMsg = null;
-            overlayHiddenByUser = false;
+            if (!toClose.isEmpty()) {
+                Thread disconnector = new Thread(() -> {
+                    for (HttpsURLConnection c : toClose) {
+                        try { c.disconnect(); } catch (Throwable ignored) {}
+                    }
+                }, "pixelgram-updater-cancel");
+                disconnector.setDaemon(true);
+                disconnector.start();
+            }
             cancelProgressNotification();
             AndroidUtilities.runOnUIThread(() -> {
-                removeCurrentOverlay();
+                if (currentStage == STAGE_IDLE) {
+                    removeCurrentOverlay();
+                }
                 notifyProgressListenersOnUi();
                 notifyUpdateStateChanged();
             });
         };
 
-        currentCancelAction = cancelAction;
-        activeDownloadInfo = info;
-        readyApkToInstall = null;
-        readyApkVersion = null;
-        overlayHiddenByUser = false;
-        progressErrorMsg = null;
-        progressPercent = -1;
-        progressDoneBytes = 0L;
-        progressTotalBytes = info.apkSize > 0L ? info.apkSize : -1L;
-        progressSpeedText = "";
-        currentStage = STAGE_PREPARING;
-        lastNotificationMs = 0L;
-        lastNotificationPct = -99;
-        lastNotificationStage = -1;
+        synchronized (STAGE_LOCK) {
+            cancellingActive = false;
+            currentCancelAction = cancelAction;
+            activeDownloadInfo = info;
+            readyApkToInstall = null;
+            readyApkVersion = null;
+            overlayHiddenByUser = false;
+            progressErrorMsg = null;
+            progressPercent = -1;
+            progressDoneBytes = 0L;
+            progressTotalBytes = info.apkSize > 0L ? info.apkSize : -1L;
+            progressSpeedText = "";
+            currentStage = STAGE_PREPARING;
+            lastNotificationMs = 0L;
+            lastNotificationPct = -99;
+            lastNotificationStage = -1;
+        }
 
         final Activity initialActivity = activity;
         AndroidUtilities.runOnUIThread(() -> {
@@ -753,7 +806,11 @@ public final class PixelGramUpdater {
 
                 String expectedSha = null;
                 if (!TextUtils.isEmpty(info.sumsUrl) && isAllowedGitHubUrl(info.sumsUrl)) {
-                    expectedSha = fetchExpectedSha256(info.sumsUrl, info.apkName);
+                    expectedSha = fetchExpectedSha256(info.sumsUrl, info.apkName, cancelled, activeConns);
+                    if (cancelled.get()) {
+                        if (tmpFile.exists()) tmpFile.delete();
+                        return;
+                    }
                     if (TextUtils.isEmpty(expectedSha)) {
                         throw new SecurityException("SHA-256 checksum missing or unreachable");
                     }
@@ -764,8 +821,7 @@ public final class PixelGramUpdater {
                 String resolvedUrl = info.apkUrl;
                 boolean supportsRange = false;
                 try {
-                    HttpsURLConnection probe = openAllowedHttps(info.apkUrl, null, "bytes=0-0");
-                    activeConns.add(probe);
+                    HttpsURLConnection probe = openAllowedHttps(info.apkUrl, null, "bytes=0-0", cancelled, activeConns);
                     try {
                         int pCode = probe.getResponseCode();
                         String finalU = probe.getURL() != null ? probe.getURL().toString() : null;
@@ -813,12 +869,19 @@ public final class PixelGramUpdater {
                 final long uiTotal = totalSize > 0L ? totalSize : (info.apkSize > 0L ? info.apkSize : -1L);
                 final boolean hasKnownTotal = uiTotal > 0L;
 
-                progressTotalBytes = uiTotal;
-                progressPercent = hasKnownTotal ? 0 : -1;
-                progressDoneBytes = 0L;
-                progressSpeedText = "";
-                currentStage = STAGE_DOWNLOADING;
+                synchronized (STAGE_LOCK) {
+                    if (cancelled.get()) {
+                        if (tmpFile.exists()) tmpFile.delete();
+                        return;
+                    }
+                    progressTotalBytes = uiTotal;
+                    progressPercent = hasKnownTotal ? 0 : -1;
+                    progressDoneBytes = 0L;
+                    progressSpeedText = "";
+                    currentStage = STAGE_DOWNLOADING;
+                }
                 AndroidUtilities.runOnUIThread(() -> {
+                    if (cancelled.get()) return;
                     updateOverlayOnUi();
                     notifyProgressListenersOnUi();
                 });
@@ -863,10 +926,24 @@ public final class PixelGramUpdater {
                             cancelled, activeConns, readTotal, updateUi);
                 }
                 if (!downloaded && !cancelled.get()) {
-                    readTotal.set(0L);
+                    synchronized (STAGE_LOCK) {
+                        if (cancelled.get()) {
+                            if (tmpFile.exists()) tmpFile.delete();
+                            return;
+                        }
+                        readTotal.set(0L);
+                        progressDoneBytes = 0L;
+                        progressPercent = hasKnownTotal ? 0 : -1;
+                        progressSpeedText = "";
+                    }
                     lastSpeedMs[0] = android.os.SystemClock.elapsedRealtime();
                     lastSpeedBytes[0] = 0L;
                     smoothedBps[0] = 0f;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (cancelled.get()) return;
+                        updateOverlayOnUi();
+                        notifyProgressListenersOnUi();
+                    });
                     downloadSingleStream(
                             info.apkUrl, tmpFile, uiTotal,
                             cancelled, activeConns, readTotal, updateUi);
@@ -877,10 +954,16 @@ public final class PixelGramUpdater {
                     return;
                 }
 
-                progressDoneBytes = readTotal.get();
-                progressPercent = 100;
-                progressSpeedText = "";
-                currentStage = STAGE_VERIFYING;
+                synchronized (STAGE_LOCK) {
+                    if (cancelled.get()) {
+                        if (tmpFile.exists()) tmpFile.delete();
+                        return;
+                    }
+                    progressDoneBytes = readTotal.get();
+                    progressPercent = 100;
+                    progressSpeedText = "";
+                    currentStage = STAGE_VERIFYING;
+                }
                 AndroidUtilities.runOnUIThread(() -> {
                     if (cancelled.get()) return;
                     updateOverlayOnUi();
@@ -889,7 +972,11 @@ public final class PixelGramUpdater {
                 updateProgressNotification(true);
 
                 if (!TextUtils.isEmpty(expectedSha)) {
-                    String actualSha = computeFileSha256(tmpFile);
+                    String actualSha = computeFileSha256(tmpFile, cancelled);
+                    if (cancelled.get()) {
+                        if (tmpFile.exists()) tmpFile.delete();
+                        return;
+                    }
                     if (!expectedSha.equalsIgnoreCase(actualSha)) {
                         tmpFile.delete();
                         throw new SecurityException("SHA-256 mismatch");
@@ -905,15 +992,32 @@ public final class PixelGramUpdater {
                 errorMsg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                 FileLog.e("PixelGramUpdater download failed", e);
             } finally {
-                if (currentCancelAction == cancelAction) {
-                    currentCancelAction = null;
+                synchronized (STAGE_LOCK) {
+                    if (myGen == DOWNLOAD_GEN.get()) {
+                        if (currentCancelAction == cancelAction) {
+                            currentCancelAction = null;
+                        }
+                        cancellingActive = false;
+                    }
+                    DOWNLOADING.set(false);
                 }
-                DOWNLOADING.set(false);
             }
 
             if (cancelled.get()) {
                 if (apkFile != null && apkFile.exists()) apkFile.delete();
+                synchronized (STAGE_LOCK) {
+                    if (myGen == DOWNLOAD_GEN.get() && (currentCancelAction == null || currentCancelAction == cancelAction)) {
+                        currentStage = STAGE_IDLE;
+                    }
+                }
                 cancelProgressNotification();
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (currentStage == STAGE_IDLE) {
+                        removeCurrentOverlay();
+                    }
+                    notifyProgressListenersOnUi();
+                    notifyUpdateStateChanged();
+                });
                 return;
             }
 
@@ -1017,6 +1121,26 @@ public final class PixelGramUpdater {
             lp.leftMargin = AndroidUtilities.dp(12);
             lp.rightMargin = AndroidUtilities.dp(12);
             content.addView(refs.root, lp);
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(refs.root, (v, insets) -> {
+                androidx.core.graphics.Insets bars = insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                                | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+                ViewGroup.LayoutParams rawLp = v.getLayoutParams();
+                if (rawLp instanceof FrameLayout.LayoutParams) {
+                    FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) rawLp;
+                    int newTop = bars.top + AndroidUtilities.dp(62);
+                    int newLeft = bars.left + AndroidUtilities.dp(12);
+                    int newRight = bars.right + AndroidUtilities.dp(12);
+                    if (flp.topMargin != newTop || flp.leftMargin != newLeft || flp.rightMargin != newRight) {
+                        flp.topMargin = newTop;
+                        flp.leftMargin = newLeft;
+                        flp.rightMargin = newRight;
+                        v.setLayoutParams(flp);
+                    }
+                }
+                return insets;
+            });
+            androidx.core.view.ViewCompat.requestApplyInsets(refs.root);
             refs.root.setAlpha(0f);
             refs.root.setTranslationY(-AndroidUtilities.dp(14));
             refs.root.animate().alpha(1f).translationY(0f).setDuration(200).start();
@@ -1186,15 +1310,54 @@ public final class PixelGramUpdater {
         ReleaseInfo info = activeDownloadInfo;
         String ver = info != null ? info.version : (readyApkVersion != null ? readyApkVersion : "");
 
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(roles.surfaceContainerHigh);
-        cardBg.setCornerRadius(AndroidUtilities.dp(18));
-        cardBg.setStroke(Math.max(1, AndroidUtilities.dp(1)), ColorUtils.setAlphaComponent(roles.outlineVariant, 130));
-        refs.root.setBackground(cardBg);
-        refs.title.setTextColor(roles.onSurface);
-        refs.subtitle.setTextColor(roles.onSurfaceVariant);
-        refs.icon.setColorFilter(new PorterDuffColorFilter(
-                stage == STAGE_ERROR ? roles.error : roles.primary, PorterDuff.Mode.SRC_IN));
+        boolean themeChanged = refs.lastPrimary != roles.primary
+                || refs.lastSurfaceHigh != roles.surfaceContainerHigh
+                || refs.lastSurfaceHighest != roles.surfaceContainerHighest
+                || refs.lastOutline != roles.outlineVariant
+                || refs.lastOnSurface != roles.onSurface
+                || refs.lastOnSurfaceVar != roles.onSurfaceVariant
+                || refs.lastError != roles.error;
+        if (themeChanged) {
+            refs.lastPrimary = roles.primary;
+            refs.lastSurfaceHigh = roles.surfaceContainerHigh;
+            refs.lastSurfaceHighest = roles.surfaceContainerHighest;
+            refs.lastOutline = roles.outlineVariant;
+            refs.lastOnSurface = roles.onSurface;
+            refs.lastOnSurfaceVar = roles.onSurfaceVariant;
+            refs.lastError = roles.error;
+            refs.lastStageIcon = -1;
+
+            GradientDrawable cardBg = new GradientDrawable();
+            cardBg.setColor(roles.surfaceContainerHigh);
+            cardBg.setCornerRadius(AndroidUtilities.dp(18));
+            cardBg.setStroke(Math.max(1, AndroidUtilities.dp(1)), ColorUtils.setAlphaComponent(roles.outlineVariant, 130));
+            refs.root.setBackground(cardBg);
+            refs.title.setTextColor(roles.onSurface);
+            refs.subtitle.setTextColor(roles.onSurfaceVariant);
+            refs.closeBtn.setTextColor(roles.onSurfaceVariant);
+            GradientDrawable closeBg = new GradientDrawable();
+            closeBg.setShape(GradientDrawable.OVAL);
+            closeBg.setColor(ColorUtils.setAlphaComponent(roles.onSurface, 18));
+            refs.closeBtn.setBackground(closeBg);
+            GradientDrawable track = new GradientDrawable();
+            track.setColor(roles.surfaceContainerHighest);
+            track.setCornerRadius(AndroidUtilities.dp(3));
+            GradientDrawable fill = new GradientDrawable();
+            fill.setColor(roles.primary);
+            fill.setCornerRadius(AndroidUtilities.dp(3));
+            ClipDrawable progressClip = new ClipDrawable(fill, Gravity.START, ClipDrawable.HORIZONTAL);
+            LayerDrawable barDrawable = new LayerDrawable(new android.graphics.drawable.Drawable[]{track, progressClip});
+            barDrawable.setId(0, android.R.id.background);
+            barDrawable.setId(1, android.R.id.progress);
+            refs.progressBar.setProgressDrawable(barDrawable);
+            refs.progressBar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(roles.primary));
+        }
+        int iconFlag = stage == STAGE_ERROR ? 1 : 0;
+        if (refs.lastStageIcon != iconFlag) {
+            refs.lastStageIcon = iconFlag;
+            refs.icon.setColorFilter(new PorterDuffColorFilter(
+                    stage == STAGE_ERROR ? roles.error : roles.primary, PorterDuff.Mode.SRC_IN));
+        }
 
         if (stage == STAGE_PREPARING) {
             refs.title.setText(ru ? ("Загрузка PixelGram " + ver) : ("Downloading PixelGram " + ver));
@@ -1499,13 +1662,15 @@ public final class PixelGramUpdater {
         }
     }
 
-    private static String fetchExpectedSha256(String sumsUrl, String apkName) {
+    private static String fetchExpectedSha256(String sumsUrl, String apkName,
+                                                AtomicBoolean cancelled,
+                                                java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns) {
         if (TextUtils.isEmpty(sumsUrl) || TextUtils.isEmpty(apkName)) {
             return null;
         }
         HttpsURLConnection conn = null;
         try {
-            conn = openAllowedHttps(sumsUrl);
+            conn = openAllowedHttps(sumsUrl, null, null, cancelled, activeConns);
             if (conn.getResponseCode() != HttpsURLConnection.HTTP_OK) {
                 return null;
             }
@@ -1513,6 +1678,7 @@ public final class PixelGramUpdater {
                 String line;
                 int lines = 0;
                 while ((line = br.readLine()) != null && lines++ < 500) {
+                    if (cancelled != null && cancelled.get()) return null;
                     String trimmed = line.trim();
                     String[] parts = trimmed.split("\\s+", 2);
                     if (parts.length == 2 && parts[0].matches("^[0-9a-fA-F]{64}$")) {
@@ -1526,7 +1692,10 @@ public final class PixelGramUpdater {
             }
         } catch (Throwable ignored) {
         } finally {
-            if (conn != null) conn.disconnect();
+            if (conn != null) {
+                if (activeConns != null) activeConns.remove(conn);
+                try { conn.disconnect(); } catch (Throwable ignored) {}
+            }
         }
         return null;
     }
@@ -1555,12 +1724,15 @@ public final class PixelGramUpdater {
         return String.format(Locale.US, ru ? " · %.0f КБ/с" : " · %.0f KB/s", bps / 1024f);
     }
 
-    private static String computeFileSha256(File file) throws Exception {
+    private static String computeFileSha256(File file, AtomicBoolean cancelled) throws Exception {
         MessageDigest sha = MessageDigest.getInstance("SHA-256");
         try (InputStream in = new java.io.BufferedInputStream(new FileInputStream(file), IO_BUFFER_BYTES)) {
             byte[] buf = new byte[IO_BUFFER_BYTES];
             int n;
             while ((n = in.read(buf)) != -1) {
+                if (cancelled != null && cancelled.get()) {
+                    throw new java.io.InterruptedIOException("Cancelled");
+                }
                 sha.update(buf, 0, n);
             }
         }
@@ -1590,6 +1762,8 @@ public final class PixelGramUpdater {
         final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(chunks);
         final java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>(chunks);
 
+        final java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> rangeConns =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
         try {
             for (int i = 0; i < chunks; i++) {
                 final long start = i * chunkSize;
@@ -1606,8 +1780,7 @@ public final class PixelGramUpdater {
                         long rangeStart = start + written;
                         HttpsURLConnection conn = null;
                         try {
-                            conn = openAllowedHttps(targetUrl, null, "bytes=" + rangeStart + "-" + end);
-                            activeConns.add(conn);
+                            conn = openAllowedHttps(targetUrl, null, "bytes=" + rangeStart + "-" + end, cancelled, activeConns, rangeConns, failed);
                             int code = conn.getResponseCode();
                             if (code != HttpsURLConnection.HTTP_PARTIAL) {
                                 throw new IllegalStateException("Part " + partIdx + " HTTP " + code);
@@ -1628,23 +1801,34 @@ public final class PixelGramUpdater {
                             if (cancelled.get() || failed.get()) return;
                             android.util.Log.w(LOG_TAG, "Part " + partIdx + " attempt " + (attempt + 1) + " failed: " + e.getMessage());
                             if (attempt == 2) {
-                                failed.set(true);
+                                if (failed.compareAndSet(false, true)) {
+                                    for (HttpsURLConnection rc : rangeConns) {
+                                        try { rc.disconnect(); } catch (Throwable ignored) {}
+                                    }
+                                }
                                 return;
                             }
                             try { Thread.sleep(300L * (attempt + 1)); } catch (InterruptedException ie) {
                                 Thread.currentThread().interrupt();
-                                failed.set(true);
+                                if (failed.compareAndSet(false, true)) {
+                                    for (HttpsURLConnection rc : rangeConns) {
+                                        try { rc.disconnect(); } catch (Throwable ignored) {}
+                                    }
+                                }
                                 return;
                             }
                         } finally {
                             if (conn != null) {
+                                rangeConns.remove(conn);
                                 activeConns.remove(conn);
                                 try { conn.disconnect(); } catch (Throwable ignored) {}
                             }
                         }
                     }
-                    if (written != expectedLen) {
-                        failed.set(true);
+                    if (written != expectedLen && failed.compareAndSet(false, true)) {
+                        for (HttpsURLConnection rc : rangeConns) {
+                            try { rc.disconnect(); } catch (Throwable ignored) {}
+                        }
                     }
                 }));
             }
@@ -1676,8 +1860,7 @@ public final class PixelGramUpdater {
             readTotal.set(0L);
             HttpsURLConnection conn = null;
             try {
-                conn = openAllowedHttps(apkUrl, null, null);
-                activeConns.add(conn);
+                conn = openAllowedHttps(apkUrl, null, null, cancelled, activeConns);
                 int code = conn.getResponseCode();
                 if (code != HttpsURLConnection.HTTP_OK) {
                     throw new IllegalStateException("HTTP " + code);
@@ -1726,16 +1909,36 @@ public final class PixelGramUpdater {
     }
 
     private static HttpsURLConnection openAllowedHttps(String rawUrl) throws Exception {
-        return openAllowedHttps(rawUrl, null, null);
+        return openAllowedHttps(rawUrl, null, null, null, null);
     }
 
     private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader) throws Exception {
-        return openAllowedHttps(rawUrl, acceptHeader, null);
+        return openAllowedHttps(rawUrl, acceptHeader, null, null, null);
     }
 
-    private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader, String rangeHeader) throws Exception {
+    private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader, String rangeHeader,
+                                                       AtomicBoolean cancelled,
+                                                       java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns) throws Exception {
+        return openAllowedHttps(rawUrl, acceptHeader, rangeHeader, cancelled, activeConns, null);
+    }
+
+    private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader, String rangeHeader,
+                                                       AtomicBoolean cancelled,
+                                                       java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns,
+                                                       java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> secondaryConns) throws Exception {
+        return openAllowedHttps(rawUrl, acceptHeader, rangeHeader, cancelled, activeConns, secondaryConns, null);
+    }
+
+    private static HttpsURLConnection openAllowedHttps(String rawUrl, String acceptHeader, String rangeHeader,
+                                                       AtomicBoolean cancelled,
+                                                       java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> activeConns,
+                                                       java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> secondaryConns,
+                                                       AtomicBoolean secondaryCancel) throws Exception {
         String current = rawUrl;
         for (int i = 0; i <= MAX_REDIRECTS; i++) {
+            if ((cancelled != null && cancelled.get()) || (secondaryCancel != null && secondaryCancel.get())) {
+                throw new java.io.InterruptedIOException("Cancelled");
+            }
             if (!isAllowedGitHubUrl(current)) {
                 throw new SecurityException("Blocked redirect host");
             }
@@ -1752,16 +1955,32 @@ public final class PixelGramUpdater {
             if (!TextUtils.isEmpty(rangeHeader)) {
                 conn.setRequestProperty("Range", rangeHeader);
             }
+            if (activeConns != null) {
+                activeConns.add(conn);
+            }
+            if (secondaryConns != null) {
+                secondaryConns.add(conn);
+            }
+            if ((cancelled != null && cancelled.get()) || (secondaryCancel != null && secondaryCancel.get())) {
+                if (secondaryConns != null) secondaryConns.remove(conn);
+                if (activeConns != null) activeConns.remove(conn);
+                try { conn.disconnect(); } catch (Throwable ignored) {}
+                throw new java.io.InterruptedIOException("Cancelled");
+            }
             int code;
             try {
                 code = conn.getResponseCode();
             } catch (Throwable e) {
-                conn.disconnect();
+                if (secondaryConns != null) secondaryConns.remove(conn);
+                if (activeConns != null) activeConns.remove(conn);
+                try { conn.disconnect(); } catch (Throwable ignored) {}
                 throw e;
             }
             if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                 String loc = conn.getHeaderField("Location");
-                conn.disconnect();
+                if (secondaryConns != null) secondaryConns.remove(conn);
+                if (activeConns != null) activeConns.remove(conn);
+                try { conn.disconnect(); } catch (Throwable ignored) {}
                 if (TextUtils.isEmpty(loc)) {
                     throw new IllegalStateException("Empty redirect location");
                 }

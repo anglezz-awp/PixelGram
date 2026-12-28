@@ -244,16 +244,16 @@ public class PixelGramGhostActivity extends BaseFragment {
             PixelGramUiHelper.animateSwitchAt(listView, dontTypingRow, PixelGramConfig.dontSendTyping);
         } else if (position == dontReadMsgRow) {
             PixelGramConfig.dontReadMessages = !PixelGramConfig.dontReadMessages;
-            syncMasterAndSave(view, PixelGramConfig.dontReadMessages);
+            syncMasterAndSave(view, PixelGramConfig.dontReadMessages, false);
         } else if (position == dontReadStoriesRow) {
             PixelGramConfig.dontReadStories = !PixelGramConfig.dontReadStories;
-            syncMasterAndSave(view, PixelGramConfig.dontReadStories);
+            syncMasterAndSave(view, PixelGramConfig.dontReadStories, false);
         } else if (position == dontOnlineRow) {
             PixelGramConfig.dontSendOnline = !PixelGramConfig.dontSendOnline;
-            syncMasterAndSave(view, PixelGramConfig.dontSendOnline);
+            syncMasterAndSave(view, PixelGramConfig.dontSendOnline, true);
         } else if (position == dontTypingRow) {
             PixelGramConfig.dontSendTyping = !PixelGramConfig.dontSendTyping;
-            syncMasterAndSave(view, PixelGramConfig.dontSendTyping);
+            syncMasterAndSave(view, PixelGramConfig.dontSendTyping, false);
         } else if (position == markAfterActionRow) {
             PixelGramConfig.markReadAfterAction = !PixelGramConfig.markReadAfterAction;
             PixelGramConfig.save();
@@ -307,18 +307,17 @@ public class PixelGramGhostActivity extends BaseFragment {
         }
     }
 
-    private void syncMasterAndSave(View tapped, boolean newVal) {
-        boolean prevOnlineOff = PixelGramConfig.dontSendOnline;
+    private void syncMasterAndSave(View tapped, boolean newVal, boolean toggledOnline) {
         PixelGramConfig.ghostMode = PixelGramConfig.activeGhostCount() > 0;
         PixelGramConfig.save();
-        RecyclerView.ViewHolder onlineHolder = listView != null ? listView.findViewHolderForAdapterPosition(dontOnlineRow) : null;
-        boolean toggledOnline = (onlineHolder != null && tapped == onlineHolder.itemView)
-                || prevOnlineOff != PixelGramConfig.dontSendOnline;
         if (toggledOnline) {
-            if (PixelGramConfig.dontSendOnline) {
-                org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(currentAccount);
-            } else {
-                org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(currentAccount);
+            for (int a = 0; a < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; a++) {
+                if (!org.telegram.messenger.UserConfig.getInstance(a).isClientActivated()) continue;
+                if (PixelGramConfig.dontSendOnline) {
+                    org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(a);
+                } else {
+                    org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(a);
+                }
             }
         }
         PixelGramUiHelper.animateSwitch(tapped, newVal);

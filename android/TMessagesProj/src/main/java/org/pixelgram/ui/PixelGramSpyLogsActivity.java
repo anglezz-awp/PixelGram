@@ -188,7 +188,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                         .setPositiveButton(ru ? "Очистить" : "Clear", (d, w) -> {
                             PixelHaptics.warning();
                             loadGeneration.incrementAndGet();
-                            GhostStore.clearActivityLogsAsync();
+                            GhostStore.clearActivityLogsAsync(currentAccount);
                             entries.clear();
                             if (adapter != null) adapter.notifyDataSetChanged();
                             if (emptyView != null) emptyView.setVisibility(View.VISIBLE);

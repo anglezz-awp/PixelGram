@@ -1335,15 +1335,15 @@ public class StoriesController {
         }
         int currentReadId = dialogIdToMaxReadId.get(dialogId);
         int newReadId = Math.max(userStories.max_read_id, Math.max(currentReadId, storyItem.id));
-        NotificationsController.getInstance(currentAccount).processReadStories(dialogId, newReadId);
-        userStories.max_read_id = newReadId;
-        dialogIdToMaxReadId.put(dialogId, newReadId);
         if (newReadId > currentReadId) {
-            if (!profile) {
-                storiesStorage.updateMaxReadId(dialogId, newReadId);
-            }
             if (!org.pixelgram.ghost.GhostHelper.shouldSendStoryRead()) {
                 return false;
+            }
+            NotificationsController.getInstance(currentAccount).processReadStories(dialogId, newReadId);
+            userStories.max_read_id = newReadId;
+            dialogIdToMaxReadId.put(dialogId, newReadId);
+            if (!profile) {
+                storiesStorage.updateMaxReadId(dialogId, newReadId);
             }
             TL_stories.TL_stories_readStories req = new TL_stories.TL_stories_readStories();
             req.peer = MessagesController.getInstance(currentAccount).getInputPeer(dialogId);
@@ -3770,6 +3770,7 @@ public class StoriesController {
         }
 
         protected boolean markAsRead(int storyId) {
+            if (!org.pixelgram.ghost.GhostHelper.shouldSendStoryRead()) return false;
             if (seenStories.contains(storyId)) return false;
             seenStories.add(storyId);
             saveCache();

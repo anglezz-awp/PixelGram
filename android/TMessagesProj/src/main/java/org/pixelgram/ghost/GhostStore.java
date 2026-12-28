@@ -51,7 +51,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class GhostStore extends SQLiteOpenHelper {
 
     private static final String DB_NAME = "pixelgram_ghost.db";
-    private static final int DB_VERSION = 6;
+    private static final int DB_VERSION = 8;
 
     private static volatile GhostStore instance;
     private static final Set<String> DELETED_KEYS = ConcurrentHashMap.newKeySet();
@@ -209,7 +209,8 @@ public final class GhostStore extends SQLiteOpenHelper {
                 "msg_id INTEGER NOT NULL, " +
                 "edit_date INTEGER NOT NULL, " +
                 "text TEXT NOT NULL, " +
-                "is_out INTEGER DEFAULT -1)");
+                "is_out INTEGER DEFAULT -1, " +
+                "captured_at INTEGER DEFAULT 0)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_revisions_lookup ON revisions(account, dialog_id, msg_id)");
         createV2Tables(db);
         createV3Tables(db);
@@ -234,6 +235,16 @@ public final class GhostStore extends SQLiteOpenHelper {
         }
         if (oldVersion < 6) {
             createV6Tables(db);
+        }
+        if (oldVersion < 7) {
+            try {
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_activity_peer_type_time ON activity_log(account, peer_id, event_type, recorded_at DESC)");
+            } catch (Throwable ignored) {}
+        }
+        if (oldVersion < 8) {
+            try {
+                db.execSQL("ALTER TABLE revisions ADD COLUMN captured_at INTEGER DEFAULT 0");
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -276,6 +287,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 "event_time INTEGER NOT NULL, " +
                 "recorded_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_activity_time ON activity_log(recorded_at DESC)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_activity_peer_type_time ON activity_log(account, peer_id, event_type, recorded_at DESC)");
     }
 
     private void createV2Tables(SQLiteDatabase db) {
@@ -428,7 +440,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 if (oldText.equals(lastText)) {
                     return;
                 }
-                ContentValues cv = new ContentValues(6);
+                ContentValues cv = new ContentValues(7);
                 cv.put("account", account);
                 cv.put("dialog_id", dialogId);
                 cv.put("msg_id", msgId);
@@ -439,6 +451,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 }
                 cv.put("text", encOldText);
                 cv.put("is_out", isOutVal);
+                cv.put("captured_at", System.currentTimeMillis() / 1000L);
                 db.insert("revisions", null, cv);
 
                 String key = makeKey(account, dialogId, msgId);
@@ -834,6 +847,52 @@ public final class GhostStore extends SQLiteOpenHelper {
         }
     }
 
+    private static final java.util.concurrent.atomic.AtomicLong ACTIVITY_LOG_GEN = new java.util.concurrent.atomic.AtomicLong(0L);
+
+    public static File getPreviewDir() {
+        Context ctx = ApplicationLoader.applicationContext;
+        if (ctx == null) return null;
+        File filesCacheRoot = new File(ctx.getFilesDir(), "cache");
+        File previewDir = new File(filesCacheRoot, "pg_preview");
+        if (!previewDir.exists()) previewDir.mkdirs();
+        return previewDir;
+    }
+
+    public static void cleanupPreviewDir(long maxAgeMs) {
+        try {
+            File previewDir = getPreviewDir();
+            if (previewDir == null || !previewDir.isDirectory()) return;
+            long cutoff = maxAgeMs <= 0 ? Long.MAX_VALUE : (System.currentTimeMillis() - maxAgeMs);
+            File[] files = previewDir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && (maxAgeMs <= 0 || f.lastModified() < cutoff)) {
+                        f.delete();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    public static void deletePreviewForPath(String savedPath) {
+        if (TextUtils.isEmpty(savedPath)) return;
+        try {
+            File canon = new File(savedPath).getCanonicalFile();
+            String hash = Utilities.MD5(canon.getPath());
+            if (TextUtils.isEmpty(hash)) return;
+            File previewDir = getPreviewDir();
+            if (previewDir == null || !previewDir.isDirectory()) return;
+            File[] files = previewDir.listFiles();
+            if (files != null) {
+                for (File f : files) {
+                    if (f.isFile() && f.getName().startsWith(hash)) {
+                        f.delete();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     public static boolean isAllowedMediaFile(File file) {
         if (file == null) return false;
         if (isPathInsideDir(file, getSecretMediaDir())) {
@@ -844,6 +903,29 @@ public final class GhostStore extends SQLiteOpenHelper {
             if (isPathInsideDir(file, ctx.getCacheDir())) return true;
             File extCache = ctx.getExternalCacheDir();
             if (extCache != null && isPathInsideDir(file, extCache)) return true;
+        }
+        File appFilesDir = null;
+        if (ctx != null) {
+            try { appFilesDir = ctx.getFilesDir().getCanonicalFile(); } catch (Throwable ignored) {}
+        }
+        int[] mediaDirs = {
+                FileLoader.MEDIA_DIR_IMAGE,
+                FileLoader.MEDIA_DIR_VIDEO,
+                FileLoader.MEDIA_DIR_AUDIO,
+                FileLoader.MEDIA_DIR_DOCUMENT,
+                FileLoader.MEDIA_DIR_FILES,
+                FileLoader.MEDIA_DIR_CACHE
+        };
+        for (int dirType : mediaDirs) {
+            try {
+                if (appFilesDir == null) continue; // fail-closed
+                File d = FileLoader.getDirectory(dirType);
+                if (d == null) continue;
+                File canonD = d.getCanonicalFile();
+                // Never allow root internal filesDir or any parent of it (would expose databases/ and shared_prefs/)
+                if (canonD.equals(appFilesDir) || isPathInsideDir(appFilesDir, canonD)) continue;
+                if (isPathInsideDir(file, canonD)) return true;
+            } catch (Throwable ignored) {}
         }
         return false;
     }
@@ -1035,10 +1117,10 @@ public final class GhostStore extends SQLiteOpenHelper {
             }
 
             java.util.HashMap<String, String[]> snapMap = new java.util.HashMap<>();
-            try (Cursor sc = db.rawQuery("SELECT account, dialog_id, msg_id, sender_name, date_sec, text FROM deleted_snapshots", null)) {
+            try (Cursor sc = db.rawQuery("SELECT account, dialog_id, msg_id, sender_name, date_sec, text, is_out FROM deleted_snapshots", null)) {
                 while (sc.moveToNext()) {
                     snapMap.put(makeKey(sc.getInt(0), sc.getLong(1), sc.getInt(2)),
-                            new String[]{sc.getString(3), String.valueOf(sc.getLong(4)), sc.getString(5)});
+                            new String[]{sc.getString(3), String.valueOf(sc.getLong(4)), sc.getString(5), sc.isNull(6) ? "-1" : String.valueOf(sc.getInt(6))});
                 }
             }
 
@@ -1058,6 +1140,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                     String text = "";
                     String sender = "";
                     long msgDate = 0;
+                    int isOutFlag = -1;
 
                     if (storage != null && acc == account && did != 0) {
                         try {
@@ -1065,6 +1148,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                             if (msg != null) {
                                 if (!TextUtils.isEmpty(msg.message)) text = msg.message;
                                 msgDate = msg.date;
+                                isOutFlag = msg.out ? 1 : 0;
                                 long fromId = msg.from_id != null ? MessageObject.getPeerId(msg.from_id) : did;
                                 if (fromId > 0) {
                                     TLRPC.User u = MessagesController.getInstance(account).getUser(fromId);
@@ -1081,19 +1165,23 @@ public final class GhostStore extends SQLiteOpenHelper {
                             sender = snap[0];
                             try { msgDate = Long.parseLong(snap[1]); } catch (Throwable ignored) {}
                             text = PixelGramCrypto.decrypt(snap[2]);
+                            if (isOutFlag == -1) {
+                                try { isOutFlag = Integer.parseInt(snap[3]); } catch (Throwable ignored) {}
+                            }
                         }
                     }
 
                     if (!TextUtils.isEmpty(text)) item.put("text", text);
                     if (!TextUtils.isEmpty(sender)) item.put("senderName", sender);
                     if (msgDate > 0) item.put("date", msgDate);
+                    if (isOutFlag == 0 || isOutFlag == 1) item.put("isOut", isOutFlag == 1);
                     deletedArr.put(item);
                 }
             }
             root.put("deletedMessages", deletedArr);
 
             JSONArray revArr = new JSONArray();
-            try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text, is_out FROM revisions ORDER BY id ASC", null)) {
+            try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text, is_out, captured_at FROM revisions ORDER BY id ASC", null)) {
                 while (c.moveToNext()) {
                     JSONObject item = new JSONObject();
                     item.put("account", c.getInt(0));
@@ -1104,6 +1192,10 @@ public final class GhostStore extends SQLiteOpenHelper {
                     int outFlag = c.isNull(5) ? -1 : c.getInt(5);
                     if (outFlag == 0 || outFlag == 1) {
                         item.put("isOut", outFlag == 1);
+                    }
+                    long capAt = c.isNull(6) ? 0L : c.getLong(6);
+                    if (capAt > 0L) {
+                        item.put("capturedAt", capAt);
                     }
                     revArr.put(item);
                 }
@@ -1154,7 +1246,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 for (int i = 0; i < deletedArr.length(); i++) {
                     JSONObject obj = deletedArr.optJSONObject(i);
                     if (obj == null) continue;
-                    int acc = obj.has("account") ? obj.optInt("account", account) : UserConfig.selectedAccount;
+                    int acc = obj.has("account") ? obj.optInt("account", account) : account;
                     long did = obj.optLong("dialogId", obj.optLong("dialog_id", 0));
                     int mid = obj.optInt("msgId", obj.optInt("msg_id", obj.optInt("id", 0)));
                     long delAt = obj.optLong("deletedAt", obj.optLong("deleted_at", System.currentTimeMillis() / 1000L));
@@ -1175,14 +1267,24 @@ public final class GhostStore extends SQLiteOpenHelper {
                     if (!TextUtils.isEmpty(text)) {
                         String encSnap = PixelGramCrypto.encrypt(text);
                         if (encSnap != null) {
-                            ContentValues sv = new ContentValues(6);
+                            int isOutVal = -1;
+                            Object rawOut = obj.opt("isOut");
+                            if (rawOut instanceof Boolean) {
+                                isOutVal = ((Boolean) rawOut) ? 1 : 0;
+                            } else if (rawOut instanceof Number) {
+                                int n = ((Number) rawOut).intValue();
+                                if (n == 0 || n == 1) isOutVal = n;
+                            }
+                            ContentValues sv = new ContentValues(7);
                             sv.put("account", acc);
                             sv.put("dialog_id", did);
                             sv.put("msg_id", mid);
                             sv.put("sender_name", obj.optString("senderName", ""));
                             sv.put("date_sec", obj.optLong("date", delAt));
                             sv.put("text", encSnap);
-                            db.insertWithOnConflict("deleted_snapshots", null, sv, SQLiteDatabase.CONFLICT_REPLACE);
+                            sv.put("is_out", isOutVal);
+                            // CONFLICT_IGNORE fills missing snapshots on re-import without overwriting existing ones
+                            db.insertWithOnConflict("deleted_snapshots", null, sv, SQLiteDatabase.CONFLICT_IGNORE);
                         }
                     }
                 }
@@ -1211,15 +1313,28 @@ public final class GhostStore extends SQLiteOpenHelper {
                         }
                     }
                     if (!exists) {
-                        ContentValues cv = new ContentValues(6);
+                        ContentValues cv = new ContentValues(7);
                         cv.put("account", acc);
                         cv.put("dialog_id", did);
                         cv.put("msg_id", mid);
                         cv.put("edit_date", editDate);
                         String encRev = PixelGramCrypto.encrypt(text);
-                    if (encRev == null) continue;
-                    cv.put("text", encRev);
-                        cv.put("is_out", obj.has("isOut") ? (obj.optBoolean("isOut", false) ? 1 : 0) : -1);
+                        if (encRev == null) continue;
+                        cv.put("text", encRev);
+                        int revOutVal = -1;
+                        Object rawRevOut = obj.opt("isOut");
+                        if (rawRevOut instanceof Boolean) {
+                            revOutVal = ((Boolean) rawRevOut) ? 1 : 0;
+                        } else if (rawRevOut instanceof Number) {
+                            int n = ((Number) rawRevOut).intValue();
+                            if (n == 0 || n == 1) revOutVal = n;
+                        }
+                        cv.put("is_out", revOutVal);
+                        long capAt = obj.optLong("capturedAt", 0L);
+                        if (capAt <= 0L) {
+                            capAt = editDate > 0 ? editDate : (System.currentTimeMillis() / 1000L);
+                        }
+                        cv.put("captured_at", capAt);
                         db.insert("revisions", null, cv);
                         counts[1]++;
                         String key = makeKey(acc, did, mid);
@@ -1253,12 +1368,14 @@ public final class GhostStore extends SQLiteOpenHelper {
     }
 
     public static void clearAll() {
+        ACTIVITY_LOG_GEN.incrementAndGet();
         DELETED_KEYS.clear();
         REVISION_COUNTS.clear();
         LAST_LOGGED_EVENT.clear();
         USER_WAS_ONLINE.clear();
         LAST_OFFLINE_EXPIRES.clear();
         LAST_SEEN_APPROX.clear();
+        LAST_PERSISTED_SEEN.clear();
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 SQLiteDatabase db = getInstance().getWritableDatabase();
@@ -1276,6 +1393,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                         f.delete();
                     }
                 }
+                cleanupPreviewDir(0L);
                 if (ApplicationLoader.applicationContext != null) {
                     File cacheDir = ApplicationLoader.applicationContext.getCacheDir();
                     if (cacheDir != null) {
@@ -1494,9 +1612,22 @@ public final class GhostStore extends SQLiteOpenHelper {
                 return;
             }
             if (prevOnline == null) {
-                ActivityLogEntry previous = getLatestUserActivitySync(account, userId);
-                if (previous != null && "online".equals(previous.eventType)
-                        && Math.abs(evSec - previous.eventTimeSec) < 90L) return;
+                LAST_LOGGED_EVENT.put(dedupKey, nowMs);
+                final long finalEvSec = evSec;
+                final long gen = ACTIVITY_LOG_GEN.get();
+                Utilities.globalQueue.postRunnable(() -> {
+                    if (ACTIVITY_LOG_GEN.get() != gen) return;
+                    ActivityLogEntry previous = getLatestUserActivitySync(account, userId);
+                    if (previous != null && "online".equals(previous.eventType)
+                            && Math.abs(finalEvSec - previous.eventTimeSec) < 90L) {
+                        return;
+                    }
+                    String name = resolvePeerName(account, userId);
+                    String detail = isRu() ? "Зашёл(а) в сеть" : "Entered online";
+                    if (ACTIVITY_LOG_GEN.get() != gen) return;
+                    insertActivityLog(account, "online", userId, name, detail, finalEvSec);
+                });
+                return;
             }
             LAST_LOGGED_EVENT.put(dedupKey, nowMs);
         } else if (status instanceof TLRPC.TL_userStatusOffline) {
@@ -1601,10 +1732,14 @@ public final class GhostStore extends SQLiteOpenHelper {
     }
 
     public static void deleteSpyDbItemSync(String kind, int account, long dialogId, int msgId) {
-        deleteSpyDbItemSync(kind, account, dialogId, msgId, -1L);
+        deleteSpyDbItemSync(kind, account, dialogId, msgId, -1L, -1L);
     }
 
     public static void deleteSpyDbItemSync(String kind, int account, long dialogId, int msgId, long editDateSec) {
+        deleteSpyDbItemSync(kind, account, dialogId, msgId, editDateSec, -1L);
+    }
+
+    public static void deleteSpyDbItemSync(String kind, int account, long dialogId, int msgId, long editDateSec, long revRowId) {
         try {
             SQLiteDatabase db = getInstance().getWritableDatabase();
             String[] args = new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)};
@@ -1613,7 +1748,17 @@ public final class GhostStore extends SQLiteOpenHelper {
                 db.delete("deleted_snapshots", "account=? AND dialog_id=? AND msg_id=?", args);
                 DELETED_KEYS.remove(makeKey(account, dialogId, msgId));
             } else if ("edited".equals(kind)) {
-                if (editDateSec > 0) {
+                if (revRowId > 0) {
+                    db.delete("revisions", "id=? AND account=? AND dialog_id=? AND msg_id=?",
+                            new String[]{String.valueOf(revRowId), String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId)});
+                    int remain = 0;
+                    try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM revisions WHERE account=? AND dialog_id=? AND msg_id=?", args)) {
+                        if (c.moveToFirst()) remain = c.getInt(0);
+                    }
+                    String key = makeKey(account, dialogId, msgId);
+                    if (remain > 0) REVISION_COUNTS.put(key, remain);
+                    else REVISION_COUNTS.remove(key);
+                } else if (editDateSec > 0) {
                     db.delete("revisions", "account=? AND dialog_id=? AND msg_id=? AND edit_date=?",
                             new String[]{String.valueOf(account), String.valueOf(dialogId), String.valueOf(msgId), String.valueOf(editDateSec)});
                     int remain = 0;
@@ -1635,6 +1780,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                     }
                 }
                 db.delete("secret_media", "account=? AND dialog_id=? AND msg_id=?", args);
+                deletePreviewForPath(savedPath);
                 safeDeleteMediaFile(savedPath);
             }
         } catch (Throwable e) {
@@ -1648,9 +1794,18 @@ public final class GhostStore extends SQLiteOpenHelper {
     public static final int CLEAN_MASK_ACTIVITY = 8;
 
     public static void clearActivityLogsAsync() {
+        clearActivityLogsAsync(UserConfig.selectedAccount);
+    }
+
+    public static void clearActivityLogsAsync(int account) {
+        ACTIVITY_LOG_GEN.incrementAndGet();
+        String userPrefix = account + ":";
+        LAST_LOGGED_EVENT.keySet().removeIf(k -> k.startsWith(userPrefix));
+        USER_WAS_ONLINE.keySet().removeIf(k -> k.startsWith(userPrefix));
+        LAST_OFFLINE_EXPIRES.keySet().removeIf(k -> k.startsWith(userPrefix));
         Utilities.globalQueue.postRunnable(() -> {
             try {
-                getInstance().getWritableDatabase().delete("activity_log", null, null);
+                getInstance().getWritableDatabase().delete("activity_log", "account=?", new String[]{String.valueOf(account)});
             } catch (Throwable e) {
                 FileLog.e(e);
             }
@@ -1662,11 +1817,21 @@ public final class GhostStore extends SQLiteOpenHelper {
         long cutoffMs = System.currentTimeMillis() - (long) days * 86_400_000L;
         long cutoffSec = cutoffMs / 1000L;
         int totalRemoved = 0;
+        java.util.ArrayList<String> removedDeletedKeys = new java.util.ArrayList<>();
+        java.util.HashMap<String, Integer> removedRevCounts = new java.util.HashMap<>();
+        java.util.ArrayList<String> ttlPathsToDelete = new java.util.ArrayList<>();
         SQLiteDatabase db = null;
+        boolean committed = false;
         try {
             db = getInstance().getWritableDatabase();
             db.beginTransaction();
             if ((mask & CLEAN_MASK_DELETED) != 0) {
+                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id FROM deleted_messages WHERE deleted_at < ?",
+                        new String[]{String.valueOf(cutoffSec)})) {
+                    while (c.moveToNext()) {
+                        removedDeletedKeys.add(makeKey(c.getInt(0), c.getLong(1), c.getInt(2)));
+                    }
+                }
                 db.execSQL("DELETE FROM deleted_snapshots WHERE EXISTS (SELECT 1 FROM deleted_messages dm " +
                         "WHERE dm.account=deleted_snapshots.account AND dm.dialog_id=deleted_snapshots.dialog_id " +
                         "AND dm.msg_id=deleted_snapshots.msg_id AND dm.deleted_at < ?)", new Object[]{cutoffSec});
@@ -1674,12 +1839,19 @@ public final class GhostStore extends SQLiteOpenHelper {
                 totalRemoved += d;
             }
             if ((mask & CLEAN_MASK_REVISIONS) != 0) {
-                totalRemoved += db.delete("revisions", "edit_date < ?", new String[]{String.valueOf(cutoffSec)});
+                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, COUNT(*) FROM revisions WHERE COALESCE(NULLIF(captured_at, 0), edit_date) < ? GROUP BY account, dialog_id, msg_id",
+                        new String[]{String.valueOf(cutoffSec)})) {
+                    while (c.moveToNext()) {
+                        removedRevCounts.put(makeKey(c.getInt(0), c.getLong(1), c.getInt(2)), c.getInt(3));
+                    }
+                }
+                totalRemoved += db.delete("revisions", "COALESCE(NULLIF(captured_at, 0), edit_date) < ?", new String[]{String.valueOf(cutoffSec)});
             }
             if ((mask & CLEAN_MASK_TTL) != 0) {
                 try (Cursor c = db.rawQuery("SELECT saved_path FROM secret_media WHERE captured_at < ?", new String[]{String.valueOf(cutoffMs)})) {
                     while (c.moveToNext()) {
-                        safeDeleteMediaFile(c.getString(0));
+                        String sp = c.getString(0);
+                        if (!TextUtils.isEmpty(sp)) ttlPathsToDelete.add(sp);
                     }
                 }
                 totalRemoved += db.delete("secret_media", "captured_at < ?", new String[]{String.valueOf(cutoffMs)});
@@ -1688,6 +1860,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 totalRemoved += db.delete("activity_log", "recorded_at < ?", new String[]{String.valueOf(cutoffMs)});
             }
             db.setTransactionSuccessful();
+            committed = true;
         } catch (Throwable e) {
             FileLog.e(e);
         } finally {
@@ -1697,11 +1870,20 @@ public final class GhostStore extends SQLiteOpenHelper {
                 } catch (Throwable ignore) {}
             }
         }
-        if (totalRemoved > 0 && ((mask & (CLEAN_MASK_DELETED | CLEAN_MASK_REVISIONS)) != 0)) {
-            DELETED_KEYS.clear();
-            REVISION_COUNTS.clear();
-            cacheWarmed = false;
-            warmCacheAsync();
+        if (committed) {
+            for (String sp : ttlPathsToDelete) {
+                deletePreviewForPath(sp);
+                safeDeleteMediaFile(sp);
+            }
+            if (!removedDeletedKeys.isEmpty()) {
+                DELETED_KEYS.removeAll(removedDeletedKeys);
+            }
+            if (!removedRevCounts.isEmpty()) {
+                for (java.util.Map.Entry<String, Integer> entry : removedRevCounts.entrySet()) {
+                    final int removed = entry.getValue();
+                    REVISION_COUNTS.computeIfPresent(entry.getKey(), (k, cur) -> cur > removed ? cur - removed : null);
+                }
+            }
         }
         return totalRemoved;
     }
@@ -1712,6 +1894,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         if (days <= 0 || mask == 0) return;
         Utilities.globalQueue.postRunnable(() -> {
             cleanOlderThanSync(days, mask);
+            cleanupPreviewDir(3600_000L);
             try {
                 Context ctx = ApplicationLoader.applicationContext;
                 if (ctx != null && ctx.getCacheDir() != null) {
@@ -1740,12 +1923,17 @@ public final class GhostStore extends SQLiteOpenHelper {
         public final String savedPath;
         public final long timestampSec;
         public final boolean isOut;
+        public final long rowId;
 
         public SpyDbItem(String kind, int account, long dialogId, int msgId, String peerName, String text, String savedPath, long timestampSec) {
-            this(kind, account, dialogId, msgId, peerName, text, savedPath, timestampSec, false);
+            this(kind, account, dialogId, msgId, peerName, text, savedPath, timestampSec, false, -1L);
         }
 
         public SpyDbItem(String kind, int account, long dialogId, int msgId, String peerName, String text, String savedPath, long timestampSec, boolean isOut) {
+            this(kind, account, dialogId, msgId, peerName, text, savedPath, timestampSec, isOut, -1L);
+        }
+
+        public SpyDbItem(String kind, int account, long dialogId, int msgId, String peerName, String text, String savedPath, long timestampSec, boolean isOut, long rowId) {
             this.kind = kind;
             this.account = account;
             this.dialogId = dialogId;
@@ -1755,6 +1943,7 @@ public final class GhostStore extends SQLiteOpenHelper {
             this.savedPath = savedPath != null ? savedPath : "";
             this.timestampSec = timestampSec;
             this.isOut = isOut;
+            this.rowId = rowId;
         }
     }
 
@@ -1942,14 +2131,15 @@ public final class GhostStore extends SQLiteOpenHelper {
             }
 
             if (wantEdited) {
-                try (Cursor c = db.rawQuery("SELECT account, dialog_id, msg_id, edit_date, text, is_out FROM revisions" + scope + " ORDER BY id DESC LIMIT " + safeLimit, params)) {
+                try (Cursor c = db.rawQuery("SELECT id, account, dialog_id, msg_id, edit_date, text, is_out FROM revisions" + scope + " ORDER BY id DESC LIMIT " + safeLimit, params)) {
                     while (c.moveToNext()) {
-                        int acc = c.getInt(0);
-                        long did = c.getLong(1);
-                        int mid = c.getInt(2);
-                        long editSec = normalizeSec(c.getLong(3));
-                        String text = PixelGramCrypto.decrypt(c.getString(4));
-                        int outFlag = c.isNull(5) ? -1 : c.getInt(5);
+                        long revId = c.getLong(0);
+                        int acc = c.getInt(1);
+                        long did = c.getLong(2);
+                        int mid = c.getInt(3);
+                        long editSec = normalizeSec(c.getLong(4));
+                        String text = PixelGramCrypto.decrypt(c.getString(5));
+                        int outFlag = c.isNull(6) ? -1 : c.getInt(6);
                         boolean isOut = outFlag == 1;
                         if (outFlag == -1 && storage != null && acc == account && did != 0) {
                             try {
@@ -1961,7 +2151,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                             }
                         }
                         String peer = resolvePeerName(acc, did);
-                        out.add(new SpyDbItem("edited", acc, did, mid, peer, text, "", editSec, isOut));
+                        out.add(new SpyDbItem("edited", acc, did, mid, peer, text, "", editSec, isOut, revId));
                     }
                 }
             }

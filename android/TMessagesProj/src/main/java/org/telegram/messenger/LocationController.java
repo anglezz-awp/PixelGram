@@ -956,7 +956,9 @@ public class LocationController extends BaseController implements NotificationCe
         } else {
             TLRPC.TL_messages_readMessageContents req = new TLRPC.TL_messages_readMessageContents();
             for (int a = 0, N = messages.size(); a < N; a++) {
-                req.id.add(messages.get(a).id);
+                int mid = messages.get(a).id;
+                req.id.add(mid);
+                org.pixelgram.ghost.GhostHelper.recordReadContentDialog(currentAccount, mid, dialogId);
             }
             request = req;
         }

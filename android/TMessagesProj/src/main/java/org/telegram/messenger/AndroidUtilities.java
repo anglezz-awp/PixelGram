@@ -1919,22 +1919,29 @@ public class AndroidUtilities {
     }
 
     public static boolean isInternalUri(Uri uri) {
-        return isInternalUri(uri, 0);
+        return isInternalUri(uri, 0, false);
+    }
+
+    public static boolean isInternalUriStrict(Uri uri) {
+        return isInternalUri(uri, 0, true);
     }
 
     public static boolean isInternalUri(int fd) {
-        return isInternalUri(null, fd);
+        return isInternalUri(null, fd, false);
     }
 
-    private static boolean isInternalUri(Uri uri, int fd) {
+    private static boolean isInternalUri(Uri uri, int fd, boolean strictExternal) {
+        if (strictExternal && uri != null && "content".equalsIgnoreCase(uri.getScheme())) {
+            String pkg = ApplicationLoader.applicationContext.getPackageName();
+            String auth = uri.getAuthority();
+            if (auth != null && (auth.equalsIgnoreCase(pkg) || auth.toLowerCase(Locale.US).startsWith(pkg.toLowerCase(Locale.US) + "."))) {
+                return true;
+            }
+        }
         String pathString;
         if (uri != null) {
             pathString = uri.getPath();
             if (pathString == null) {
-                return false;
-            }
-            // Allow sending VoIP logs from cache/voip_logs
-            if (pathString.matches(Pattern.quote(new File(ApplicationLoader.applicationContext.getCacheDir(), "voip_logs").getAbsolutePath()) + "/\\d+\\.log")) {
                 return false;
             }
             int tries = 0;
@@ -1951,7 +1958,12 @@ public class AndroidUtilities {
                 if (newPath == null || newPath.equals(pathString)) {
                     break;
                 }
-                pathString = newPath;
+                if (!newPath.startsWith("/")) {
+                    File parent = new File(pathString).getParentFile();
+                    pathString = parent != null ? new File(parent, newPath).getPath() : ("/" + newPath);
+                } else {
+                    pathString = newPath;
+                }
                 tries++;
                 if (tries >= 10) {
                     return true;
@@ -1973,7 +1985,12 @@ public class AndroidUtilities {
                 if (newPath == null || newPath.equals(pathString)) {
                     break;
                 }
-                pathString = newPath;
+                if (!newPath.startsWith("/")) {
+                    File parent = new File(pathString).getParentFile();
+                    pathString = parent != null ? new File(parent, newPath).getPath() : ("/" + newPath);
+                } else {
+                    pathString = newPath;
+                }
                 tries++;
                 if (tries >= 10) {
                     return true;
@@ -1995,10 +2012,10 @@ public class AndroidUtilities {
             return false;
         }
         String lower = pathString.toLowerCase(Locale.US);
-        if (lower.endsWith(".attheme")) {
+        String pkg = ApplicationLoader.applicationContext.getPackageName();
+        if (!strictExternal && lower.endsWith(".attheme")) {
             return false;
         }
-        String pkg = ApplicationLoader.applicationContext.getPackageName();
         boolean isPrivate = lower.contains("/data/data/" + pkg + "/")
                 || lower.matches(".*(?:/data/user/\\d+/|/data/user_de/\\d+/)" + java.util.regex.Pattern.quote(pkg) + "/.*");
         if (!isPrivate) {
@@ -2022,33 +2039,35 @@ public class AndroidUtilities {
                 File appCacheDir = ApplicationLoader.applicationContext.getCacheDir().getCanonicalFile();
                 File filesCacheDir = new File(ApplicationLoader.getFilesDirFixed(), "cache").getCanonicalFile();
 
-                // Allow VoIP logs even when checked via fd (uri == null)
+                // Allow VoIP logs only for internal app flows (never raw external ACTION_SEND file:// intents)
                 File voipLogsDir = new File(appCacheDir, "voip_logs").getCanonicalFile();
-                if (voipLogsDir.equals(targetParent) && targetName.matches("\\d+\\.log")) {
+                if (!strictExternal && voipLogsDir.equals(targetParent) && targetName.matches("\\d+\\.log")) {
                     return false;
                 }
                 // Allow recorded round video temp files in both files/cache and cacheDir fallback
-                if ((filesCacheDir.equals(targetParent) || appCacheDir.equals(targetParent))
+                if (!strictExternal && (filesCacheDir.equals(targetParent) || appCacheDir.equals(targetParent))
                         && targetName.startsWith("round_video_")
                         && targetName.endsWith(".mp4")) {
                     return false;
                 }
-                // Allow PixelGram saved TTL/secret media archive and forward temp copies
-                File secretMediaDir = new File(ApplicationLoader.applicationContext.getFilesDir(), "pixelgram_secret_media").getCanonicalFile();
-                if (targetCanon.startsWith(secretMediaDir.getPath() + File.separator)) {
-                    return false;
-                }
-                if (appCacheDir.equals(targetParent) && targetName.startsWith("pg_forward_ttl_")) {
-                    return false;
-                }
-                // Allow fallback/internal media cache files in both cacheDir and files/cache
-                // (never expose databases/, shared_prefs/, files/plugins/, etc.)
-                if ((appCacheDir.equals(targetParent) || filesCacheDir.equals(targetParent))
-                        && (targetName.endsWith(".jpg") || targetName.endsWith(".jpeg") || targetName.endsWith(".png")
-                        || targetName.endsWith(".webp") || targetName.endsWith(".mp4") || targetName.endsWith(".ogg")
-                        || targetName.endsWith(".mp3") || targetName.endsWith(".m4a") || targetName.endsWith(".pdf")
-                        || targetName.endsWith(".tgs") || targetName.endsWith(".gif") || targetName.endsWith(".txt"))) {
-                    return false;
+                // Allow PixelGram saved TTL/secret media archive and forward temp copies ONLY for internal app sends
+                if (!strictExternal) {
+                    File secretMediaDir = new File(ApplicationLoader.applicationContext.getFilesDir(), "pixelgram_secret_media").getCanonicalFile();
+                    if (targetCanon.startsWith(secretMediaDir.getPath() + File.separator)) {
+                        return false;
+                    }
+                    if (appCacheDir.equals(targetParent) && targetName.startsWith("pg_forward_ttl_")) {
+                        return false;
+                    }
+                    // Allow fallback/internal media cache files in both cacheDir and files/cache
+                    // (never expose databases/, shared_prefs/, files/plugins/, etc.)
+                    if ((appCacheDir.equals(targetParent) || filesCacheDir.equals(targetParent))
+                            && (targetName.endsWith(".jpg") || targetName.endsWith(".jpeg") || targetName.endsWith(".png")
+                            || targetName.endsWith(".webp") || targetName.endsWith(".mp4") || targetName.endsWith(".ogg")
+                            || targetName.endsWith(".mp3") || targetName.endsWith(".m4a") || targetName.endsWith(".pdf")
+                            || targetName.endsWith(".tgs") || targetName.endsWith(".gif") || targetName.endsWith(".txt"))) {
+                        return false;
+                    }
                 }
             } catch (Throwable ignored) {
             }

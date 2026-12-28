@@ -1794,7 +1794,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             }
                             Uri uri = (Uri) parcelable;
                             if (uri != null) {
-                                if (AndroidUtilities.isInternalUri(uri)) {
+                                if (AndroidUtilities.isInternalUriStrict(uri)) {
                                     error = true;
                                 }
                             }
@@ -1893,7 +1893,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                                 }
                                 Uri uri = (Uri) parcelable;
                                 if (uri != null) {
-                                    if (AndroidUtilities.isInternalUri(uri)) {
+                                    if (AndroidUtilities.isInternalUriStrict(uri)) {
                                         uris.remove(a);
                                         a--;
                                     }

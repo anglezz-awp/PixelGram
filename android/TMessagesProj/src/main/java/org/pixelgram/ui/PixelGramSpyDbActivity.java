@@ -104,6 +104,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             };
 
     private static String itemKey(GhostStore.SpyDbItem it) {
+        if ("edited".equals(it.kind) && it.rowId > 0) {
+            return it.kind + ":" + it.account + ":r" + it.rowId;
+        }
         return it.kind + ":" + it.account + ":" + it.dialogId + ":" + it.msgId + ":" + it.timestampSec;
     }
 
@@ -538,15 +541,58 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         final ArrayList<GhostStore.SpyDbItem> selected = new ArrayList<>(sourceItems);
         Utilities.globalQueue.postRunnable(() -> {
             final ArrayList<org.telegram.messenger.MessageObject> originals = new ArrayList<>();
+            final ArrayList<String> localPhotoPaths = new ArrayList<>();
+            final ArrayList<String> localVideoPaths = new ArrayList<>();
+            final ArrayList<String[]> localAudioPaths = new ArrayList<>(); // [path, mime]
             final ArrayList<String> fallbackText = new ArrayList<>();
             for (GhostStore.SpyDbItem it : selected) {
-                if ("edited".equals(it.kind) && !TextUtils.isEmpty(it.text)) {
-                    fallbackText.add(it.text);
+                if ("edited".equals(it.kind)) {
+                    if (!TextUtils.isEmpty(it.text)) fallbackText.add(it.text);
+                    continue;
+                }
+                if ("ttl".equals(it.kind)) {
+                    if (!TextUtils.isEmpty(it.savedPath)) {
+                        java.io.File file = GhostStore.getForwardableSecretMediaFileSync(it.account,
+                                GhostStore.getMessageObjectSync(it.account, it.dialogId, it.msgId, it.savedPath, it.timestampSec));
+                        if (file == null) {
+                            file = new java.io.File(it.savedPath);
+                        }
+                        if (file.isFile() && file.length() > 0 && !file.getName().toLowerCase(java.util.Locale.US).endsWith(".enc")
+                                && GhostStore.isAllowedMediaFile(file)) {
+                            String low = file.getName().toLowerCase(java.util.Locale.US);
+                            if (low.endsWith(".jpg") || low.endsWith(".jpeg") || low.endsWith(".png") || low.endsWith(".webp")) {
+                                localPhotoPaths.add(file.getAbsolutePath());
+                            } else if (low.endsWith(".mp4")) {
+                                localVideoPaths.add(file.getAbsolutePath());
+                            } else if (low.endsWith(".ogg") || low.endsWith(".mp3") || low.endsWith(".m4a")) {
+                                String mime = low.endsWith(".ogg") ? "audio/ogg" : (low.endsWith(".mp3") ? "audio/mpeg" : "audio/mp4");
+                                localAudioPaths.add(new String[]{file.getAbsolutePath(), mime});
+                            } else if (!TextUtils.isEmpty(it.text)) {
+                                fallbackText.add(it.text);
+                            }
+                            continue;
+                        }
+                    }
+                    if (!TextUtils.isEmpty(it.text)) {
+                        fallbackText.add(it.text);
+                    }
                     continue;
                 }
                 org.telegram.messenger.MessageObject message = GhostStore.getMessageObjectSync(
                         it.account, it.dialogId, it.msgId, it.savedPath, it.timestampSec);
-                if (message != null && message.messageOwner != null
+                if (message != null && message.messageOwner != null && !TextUtils.isEmpty(message.messageOwner.attachPath)
+                        && message.messageOwner.media instanceof org.telegram.tgnet.TLRPC.TL_messageMediaPhoto
+                        && message.messageOwner.media.photo != null
+                        && message.messageOwner.media.photo.sizes != null
+                        && !message.messageOwner.media.photo.sizes.isEmpty()
+                        && message.messageOwner.media.photo.sizes.get(0).location instanceof org.telegram.tgnet.TLRPC.TL_fileLocationUnavailable) {
+                    java.io.File ap = new java.io.File(message.messageOwner.attachPath);
+                    if (ap.isFile() && ap.length() > 0 && GhostStore.isAllowedMediaFile(ap)) {
+                        localPhotoPaths.add(ap.getAbsolutePath());
+                    } else if (!TextUtils.isEmpty(it.text)) {
+                        fallbackText.add(it.text);
+                    }
+                } else if (message != null && message.messageOwner != null
                         && (message.messageOwner.media != null || !TextUtils.isEmpty(message.messageOwner.message))) {
                     originals.add(message);
                 } else if (!TextUtils.isEmpty(it.text)) {
@@ -554,7 +600,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 }
             }
             AndroidUtilities.runOnUIThread(() -> {
-                if (originals.isEmpty() && fallbackText.isEmpty()) {
+                if (originals.isEmpty() && localPhotoPaths.isEmpty() && localVideoPaths.isEmpty()
+                        && localAudioPaths.isEmpty() && fallbackText.isEmpty()) {
                     boolean ru = PixelGramUiHelper.isRu();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
                             ru ? "Нет данных для пересылки" : "No message data to forward").show();
@@ -565,11 +612,24 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 args.putInt("dialogsType", org.telegram.ui.DialogsActivity.DIALOGS_TYPE_FORWARD);
                 org.telegram.ui.DialogsActivity da = new org.telegram.ui.DialogsActivity(args);
                 da.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+                    org.telegram.messenger.AccountInstance acc = org.telegram.messenger.AccountInstance.getInstance(currentAccount);
                     for (int i = 0; i < dids.size(); i++) {
                         long targetDid = dids.get(i).dialogId;
                         if (!originals.isEmpty()) {
                             org.telegram.messenger.SendMessagesHelper.getInstance(currentAccount)
                                     .sendMessage(new ArrayList<>(originals), targetDid, false, false, true, 0, 0);
+                        }
+                        for (String photoPath : localPhotoPaths) {
+                            org.telegram.messenger.SendMessagesHelper.prepareSendingPhoto(
+                                    acc, photoPath, null, targetDid, null, null, null, null, null, null, null, 0, null, true, 0, 0, null);
+                        }
+                        for (String videoPath : localVideoPaths) {
+                            org.telegram.messenger.SendMessagesHelper.prepareSendingVideo(
+                                    acc, videoPath, null, null, null, targetDid, null, null, null, null, null, 0, null, true, 0, 0, false, false, null, null, 0, 0);
+                        }
+                        for (String[] audio : localAudioPaths) {
+                            org.telegram.messenger.SendMessagesHelper.prepareSendingDocument(
+                                    acc, audio[0], audio[0], null, null, audio[1], targetDid, null, null, null, null, null, true, 0, null, null, false);
                         }
                         for (String text : fallbackText) {
                             org.telegram.messenger.SendMessagesHelper.getInstance(currentAccount).sendMessage(
@@ -578,10 +638,11 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         }
                     }
                     fragment.finishFragment();
+                    int total = originals.size() + localPhotoPaths.size() + localVideoPaths.size() + localAudioPaths.size() + fallbackText.size();
                     boolean ru = PixelGramUiHelper.isRu();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.forward,
-                            ru ? ("Переслано сообщений: " + (originals.size() + fallbackText.size()))
-                                    : ("Forwarded messages: " + (originals.size() + fallbackText.size()))).show();
+                            ru ? ("Переслано сообщений: " + total)
+                                    : ("Forwarded messages: " + total)).show();
                     exitSelectionMode();
                     return true;
                 });
@@ -711,7 +772,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     PixelHaptics.warning();
                     Utilities.globalQueue.postRunnable(() -> {
                         for (GhostStore.SpyDbItem it : toDelete) {
-                            GhostStore.deleteSpyDbItemSync(it.kind, it.account, it.dialogId, it.msgId, it.timestampSec);
+                            GhostStore.deleteSpyDbItemSync(it.kind, it.account, it.dialogId, it.msgId, it.timestampSec, it.rowId);
                         }
                         AndroidUtilities.runOnUIThread(() -> {
                             allItems.removeAll(toDelete);
@@ -988,14 +1049,98 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         }
                     } catch (Throwable ignored) {}
                 }
+                if (!TextUtils.isEmpty(fallbackPath)) {
+                    String low = fallbackPath.toLowerCase(java.util.Locale.US);
+                    if (low.endsWith(".mp4") || low.endsWith(".ogg") || low.endsWith(".mp3") || low.endsWith(".m4a")) {
+                        openExternalMediaViewer(fallbackPath, low.endsWith(".mp4"));
+                        return;
+                    }
+                }
                 openFullPhotoPreview(fallbackPath);
+            });
+        });
+    }
+
+    private void openExternalMediaViewer(String path, boolean isVideo) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing() || TextUtils.isEmpty(path)) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        Utilities.globalQueue.postRunnable(() -> {
+            java.io.File targetFile = null;
+            try {
+                java.io.File f = new java.io.File(path);
+                if (!f.isFile() || f.length() <= 0 || !GhostStore.isAllowedMediaFile(f)) {
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (!act.isFinishing()) {
+                            android.widget.Toast.makeText(act, ru ? "Файл недоступен" : "File unavailable", android.widget.Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                    return;
+                }
+                java.io.File filesCacheRoot = new java.io.File(act.getFilesDir(), "cache").getCanonicalFile();
+                java.io.File canon = f.getCanonicalFile();
+                if (canon.getPath().startsWith(filesCacheRoot.getPath() + java.io.File.separator)) {
+                    targetFile = canon;
+                } else {
+                    GhostStore.cleanupPreviewDir(3600_000L);
+                    java.io.File previewDir = GhostStore.getPreviewDir();
+                    if (previewDir == null) {
+                        throw new java.io.IOException("Preview dir unavailable");
+                    }
+                    String rawName = f.getName();
+                    int dot = rawName.lastIndexOf('.');
+                    String ext = dot >= 0 ? rawName.substring(dot).toLowerCase(java.util.Locale.US).replaceAll("[^.a-z0-9]", "") : (isVideo ? ".mp4" : ".ogg");
+                    String hash = org.telegram.messenger.Utilities.MD5(canon.getPath());
+                    String baseName = (!TextUtils.isEmpty(hash) ? hash : ("m" + System.nanoTime())) + ext;
+                    java.io.File dst = new java.io.File(previewDir, baseName);
+                    if (!dst.isFile() || dst.length() != canon.length()) {
+                        java.io.File tmp = new java.io.File(previewDir, baseName + ".tmp");
+                        try (java.io.FileInputStream in = new java.io.FileInputStream(canon);
+                             java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                            }
+                            out.flush();
+                        } catch (Throwable copyErr) {
+                            tmp.delete();
+                            throw copyErr;
+                        }
+                        if (!tmp.renameTo(dst)) {
+                            tmp.delete();
+                            throw new java.io.IOException("Rename preview failed");
+                        }
+                    }
+                    targetFile = dst;
+                }
+            } catch (Throwable ignored) {
+                targetFile = null;
+            }
+            final java.io.File shareFile = targetFile;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (act.isFinishing()) return;
+                if (shareFile == null || !shareFile.isFile()) {
+                    android.widget.Toast.makeText(act, ru ? "Файл недоступен" : "File unavailable", android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                try {
+                    android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                            act, org.telegram.messenger.ApplicationLoader.getApplicationId() + ".provider", shareFile);
+                    android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                    intent.setDataAndType(uri, isVideo ? "video/*" : "audio/*");
+                    intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    act.startActivity(intent);
+                } catch (Throwable e) {
+                    android.widget.Toast.makeText(act, ru ? "Нет приложения для воспроизведения" : "No app to play media", android.widget.Toast.LENGTH_SHORT).show();
+                }
             });
         });
     }
 
     private void openFullPhotoPreview(String path) {
         Activity act = getParentActivity();
-        if (act == null || act.isFinishing() || TextUtils.isEmpty(path)) return;
+        if (act == null || act.isFinishing() || act.isDestroyed() || TextUtils.isEmpty(path)) return;
         java.io.File file = new java.io.File(path);
         if (!file.exists()) return;
         boolean ru = PixelGramUiHelper.isRu();
@@ -1046,12 +1191,18 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
                             boolean ok = saveFileToDownloads(act, path);
                             AndroidUtilities.runOnUIThread(() -> {
-                                if (fragmentView == null || getParentActivity() == null) return;
+                                if (act.isFinishing()) return;
                                 if (ok) {
                                     PixelHaptics.success();
                                     PixelSoundEngine.playSuccess();
-                                    BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_save_to_gallery,
-                                            ru ? "Сохранено в публичные Загрузки/PixelGram" : "Saved to public Downloads/PixelGram").show();
+                                    android.widget.Toast.makeText(act,
+                                            ru ? "Сохранено в публичные Загрузки/PixelGram" : "Saved to public Downloads/PixelGram",
+                                            android.widget.Toast.LENGTH_SHORT).show();
+                                } else {
+                                    PixelHaptics.warning();
+                                    android.widget.Toast.makeText(act,
+                                            ru ? "Не удалось сохранить файл" : "Failed to save file",
+                                            android.widget.Toast.LENGTH_SHORT).show();
                                 }
                             });
                         }))
@@ -1397,14 +1548,24 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         mediaThumb.setImageBitmap(cachedBmp);
                         mediaThumb.setVisibility(View.VISIBLE);
                         hasThumb = true;
-                    } else if (!path.endsWith(".mp4") && !path.endsWith(".ogg")) {
+                    } else {
+                        String lowPath = path.toLowerCase(java.util.Locale.US);
+                        if (!lowPath.endsWith(".mp4") && !lowPath.endsWith(".ogg") && !lowPath.endsWith(".mp3") && !lowPath.endsWith(".m4a")) {
                         mediaThumb.setTag(path);
                         mediaThumb.setVisibility(View.VISIBLE);
                         mediaThumb.setImageDrawable(null);
                         hasThumb = true;
                         Utilities.globalQueue.postRunnable(() -> {
                             java.io.File mf = new java.io.File(path);
-                            if (!mf.exists() || mf.length() <= 0) return;
+                            if (!mf.exists() || mf.length() <= 0) {
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (path.equals(mediaThumb.getTag())) {
+                                        mediaThumb.setImageDrawable(null);
+                                        mediaThumb.setVisibility(View.GONE);
+                                    }
+                                });
+                                return;
+                            }
                             try {
                                 android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
                                 opts.inJustDecodeBounds = true;
@@ -1424,9 +1585,24 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                                             mediaThumb.setVisibility(View.VISIBLE);
                                         }
                                     });
+                                } else {
+                                    AndroidUtilities.runOnUIThread(() -> {
+                                        if (path.equals(mediaThumb.getTag())) {
+                                            mediaThumb.setImageDrawable(null);
+                                            mediaThumb.setVisibility(View.GONE);
+                                        }
+                                    });
                                 }
-                            } catch (Throwable ignore) {}
+                            } catch (Throwable ignore) {
+                                AndroidUtilities.runOnUIThread(() -> {
+                                    if (path.equals(mediaThumb.getTag())) {
+                                        mediaThumb.setImageDrawable(null);
+                                        mediaThumb.setVisibility(View.GONE);
+                                    }
+                                });
+                            }
                         });
+                        }
                     }
                 }
                 if (!hasThumb) {

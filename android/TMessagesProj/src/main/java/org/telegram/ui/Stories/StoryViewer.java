@@ -367,58 +367,115 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
     public void open(Context context, TL_stories.StoryItem storyItem, ArrayList<Long> peerIds, int position, StoriesController.StoriesList storiesList, TL_stories.PeerStories userStories, PlaceProvider placeProvider, boolean reversed) {
         open(UserConfig.selectedAccount, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
     }
+    private static final java.util.Set<StoryViewer> ALL_OPEN_VIEWERS =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<>());
     private boolean storyGhostBypassOnce = false;
+    private boolean storyGhostPromptShowing = false;
 
     public void open(int account, Context context, TL_stories.StoryItem storyItem, ArrayList<Long> peerIds, int position, StoriesController.StoriesList storiesList, TL_stories.PeerStories userStories, PlaceProvider placeProvider, boolean reversed) {
         if (!isContextSafe(context)) {
             doOnAnimationReadyRunnables.clear();
             return;
         }
-        if (!isShowing && !storyGhostBypassOnce && org.pixelgram.ghost.GhostHelper.shouldPromptStoryGhost()) {
-            android.app.Activity act = AndroidUtilities.findActivity(context);
-            if (act != null && !act.isFinishing()) {
-                boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
-                new org.telegram.ui.ActionBar.AlertDialog.Builder(act)
-                        .setTitle(ru ? "Скрытый просмотр истории" : "Stealth Story View")
-                        .setMessage(ru
-                                ? "Режим «Не читать истории» сейчас выключен. Включить его, чтобы не показывать просмотр?"
-                                : "Story stealth is off. Hide your view before opening?")
-                        .setPositiveButton(ru ? "Скрыть сейчас" : "Hide once", (d, w) -> {
-                            org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(true);
-                            storyGhostBypassOnce = true;
-                            open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
-                            storyGhostBypassOnce = false;
-                        })
-                        .setNeutralButton(ru ? "Включить навсегда" : "Enable always", (d, w) -> {
-                            org.pixelgram.PixelGramConfig.dontReadStories = true;
-                            org.pixelgram.PixelGramConfig.ghostMode = true;
-                            org.pixelgram.PixelGramConfig.save();
-                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.updateInterfaces, 0);
-                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, 0);
-                            storyGhostBypassOnce = true;
-                            open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
-                            storyGhostBypassOnce = false;
-                        })
-                        .setNegativeButton(ru ? "Обычный просмотр" : "View normally", (d, w) -> {
-                            org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
-                            storyGhostBypassOnce = true;
-                            open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
-                            storyGhostBypassOnce = false;
-                        })
-                        .show();
-                return;
+        if (isShowing) {
+            doOnAnimationReadyRunnables.clear();
+            return;
+        }
+        long selfId = UserConfig.getInstance(account).getClientUserId();
+        boolean singleOrNoPeerList = (peerIds == null || peerIds.size() <= 1);
+        boolean isOpeningSelf = false;
+        if (selfId != 0L) {
+            if (singleOrNoPeerList && storyItem != null && storyItem.dialogId == selfId) {
+                isOpeningSelf = true;
+            } else if (singleOrNoPeerList && userStories != null && userStories.peer != null && DialogObject.getPeerDialogId(userStories.peer) == selfId) {
+                isOpeningSelf = true;
+            } else if (singleOrNoPeerList && storiesList != null && storiesList.dialogId == selfId) {
+                isOpeningSelf = true;
+            } else if (peerIds != null && peerIds.size() == 1 && peerIds.get(0) == selfId) {
+                isOpeningSelf = true;
             }
         }
-        if (!storyGhostBypassOnce && !org.pixelgram.PixelGramConfig.dontReadStories) {
+        if (!isOpeningSelf && !storyGhostBypassOnce && org.pixelgram.ghost.GhostHelper.shouldPromptStoryGhost()) {
+            if (storyGhostPromptShowing) {
+                return;
+            }
+            android.app.Activity act = AndroidUtilities.findActivity(context);
+            if (act != null && !act.isFinishing() && !act.isDestroyed()) {
+                boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+                final boolean[] choseAction = {false};
+                storyGhostPromptShowing = true;
+                try {
+                    new org.telegram.ui.ActionBar.AlertDialog.Builder(act)
+                            .setTitle(ru ? "Скрытый просмотр истории" : "Stealth Story View")
+                            .setMessage(ru
+                                    ? "Режим «Не читать истории» сейчас выключен. Включить его, чтобы не показывать просмотр?"
+                                    : "Story stealth is off. Hide your view before opening?")
+                            .setPositiveButton(ru ? "Скрыть сейчас" : "Hide once", (d, w) -> {
+                                choseAction[0] = true;
+                                storyGhostPromptShowing = false;
+                                boolean prevSessionHide = org.pixelgram.ghost.GhostHelper.isSessionHideStoryRead();
+                                org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(true);
+                                storyGhostBypassOnce = true;
+                                try {
+                                    open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+                                } finally {
+                                    storyGhostBypassOnce = false;
+                                    if (!isShowing && ALL_OPEN_VIEWERS.isEmpty() && !prevSessionHide) {
+                                        org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
+                                    }
+                                }
+                            })
+                            .setNeutralButton(ru ? "Включить навсегда" : "Enable always", (d, w) -> {
+                                choseAction[0] = true;
+                                storyGhostPromptShowing = false;
+                                org.pixelgram.PixelGramConfig.dontReadStories = true;
+                                org.pixelgram.PixelGramConfig.ghostMode = true;
+                                org.pixelgram.PixelGramConfig.save();
+                                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.updateInterfaces, 0);
+                                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, 0);
+                                storyGhostBypassOnce = true;
+                                try {
+                                    open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+                                } finally {
+                                    storyGhostBypassOnce = false;
+                                }
+                            })
+                            .setNegativeButton(ru ? "Обычный просмотр" : "View normally", (d, w) -> {
+                                choseAction[0] = true;
+                                storyGhostPromptShowing = false;
+                                if (ALL_OPEN_VIEWERS.isEmpty()) {
+                                    org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
+                                }
+                                storyGhostBypassOnce = true;
+                                try {
+                                    open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+                                } finally {
+                                    storyGhostBypassOnce = false;
+                                }
+                            })
+                            .setOnDismissListener(d -> {
+                                storyGhostPromptShowing = false;
+                                if (!choseAction[0]) {
+                                    ArrayList<Runnable> runnables = new ArrayList<>(doOnAnimationReadyRunnables);
+                                    doOnAnimationReadyRunnables.clear();
+                                    for (Runnable r : runnables) {
+                                        try { r.run(); } catch (Throwable ignored) {}
+                                    }
+                                }
+                            })
+                            .show();
+                    return;
+                } catch (Throwable ignored) {
+                    storyGhostPromptShowing = false;
+                }
+            }
+        }
+        if (!storyGhostBypassOnce && ALL_OPEN_VIEWERS.isEmpty() && !org.pixelgram.PixelGramConfig.dontReadStories) {
             org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
         }
         if (openCloseAnimator != null) {
             openCloseAnimator.cancel();
             openCloseAnimator = null;
-        }
-        if (isShowing) {
-            doOnAnimationReadyRunnables.clear();
-            return;
         }
         setSpeed(1f);
         ATTACH_TO_FRAGMENT = !AndroidUtilities.isTablet() && !fromBottomSheet;
@@ -1852,6 +1909,7 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         if (!ATTACH_TO_FRAGMENT) {
             globalInstances.add(this);
         }
+        ALL_OPEN_VIEWERS.add(this);
         if (fragment != null) {
             AndroidUtilities.hideKeyboard(fragment.getFragmentView());
         }
@@ -2651,7 +2709,8 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     isShowing = false;
                     foundViewToClose = false;
-                    if (globalInstances.size() <= 1 && !org.pixelgram.PixelGramConfig.dontReadStories) {
+                    ALL_OPEN_VIEWERS.remove(StoryViewer.this);
+                    if (ALL_OPEN_VIEWERS.isEmpty() && !org.pixelgram.PixelGramConfig.dontReadStories) {
                         org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
                     }
                     if (onCloseListener != null) {
@@ -2707,7 +2766,8 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         globalInstances.remove(this);
-        if (globalInstances.isEmpty() && !org.pixelgram.PixelGramConfig.dontReadStories) {
+        ALL_OPEN_VIEWERS.remove(this);
+        if (ALL_OPEN_VIEWERS.isEmpty() && !org.pixelgram.PixelGramConfig.dontReadStories) {
             org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
         }
         doOnAnimationReadyRunnables.clear();

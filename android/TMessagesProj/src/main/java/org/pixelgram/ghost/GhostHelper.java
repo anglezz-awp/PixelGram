@@ -18,8 +18,9 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class GhostHelper {
 
-    private static final ConcurrentHashMap<Long, Long> ALLOW_READ_UNTIL_MS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Long> ALLOW_READ_UNTIL_MS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Boolean> KEEP_LOCALLY_ON_DELETE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Long, Long> READ_CONTENT_DIALOGS = new ConcurrentHashMap<>();
     private static volatile boolean sessionHideStoryRead = false;
 
     private GhostHelper() {
@@ -29,11 +30,30 @@ public final class GhostHelper {
         sessionHideStoryRead = hide;
     }
 
+    public static boolean isSessionHideStoryRead() {
+        return sessionHideStoryRead;
+    }
+
+    public static void recordReadContentDialog(int account, int msgId, long dialogId) {
+        if (msgId == 0 || dialogId == 0) {
+            return;
+        }
+        if (READ_CONTENT_DIALOGS.size() > 2048) {
+            READ_CONTENT_DIALOGS.clear();
+        }
+        long key = (((long) account) << 32) | (msgId & 0xFFFFFFFFL);
+        READ_CONTENT_DIALOGS.put(key, dialogId);
+    }
+
     public static boolean shouldSendReadReceipts(long dialogId) {
+        return shouldSendReadReceipts(org.telegram.messenger.UserConfig.selectedAccount, dialogId);
+    }
+
+    public static boolean shouldSendReadReceipts(int currentAccount, long dialogId) {
         if (!PixelGramConfig.dontReadMessages || PixelGramConfig.isGhostExcluded(dialogId)) {
             return true;
         }
-        Long until = ALLOW_READ_UNTIL_MS.get(dialogId);
+        Long until = ALLOW_READ_UNTIL_MS.get(currentAccount + ":" + dialogId);
         if (until != null && System.currentTimeMillis() <= until) {
             return true;
         }
@@ -61,26 +81,57 @@ public final class GhostHelper {
                 org.telegram.tgnet.tl.TL_account.updateStatus req = (org.telegram.tgnet.tl.TL_account.updateStatus) object;
                 return !req.offline && PixelGramConfig.dontSendOnline;
             }
-            if (object instanceof org.telegram.tgnet.tl.TL_stories.TL_stories_readStories) {
+            if (object instanceof org.telegram.tgnet.tl.TL_stories.TL_stories_readStories
+                    || object instanceof org.telegram.tgnet.tl.TL_stories.TL_stories_incrementStoryViews) {
                 return !shouldSendStoryRead();
             }
             if (object instanceof TLRPC.TL_messages_readHistory) {
                 long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readHistory) object).peer);
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_channels_readHistory) {
                 TLRPC.InputChannel ch = ((TLRPC.TL_channels_readHistory) object).channel;
                 long did = ch != null ? -ch.channel_id : 0L;
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_messages_readMessageContents) {
-                return PixelGramConfig.dontReadMessages && PixelGramConfig.ghostListMode == 0;
+                if (!PixelGramConfig.dontReadMessages) {
+                    return false;
+                }
+                if (PixelGramConfig.ghostExcludedChats.isEmpty()) {
+                    return PixelGramConfig.ghostListMode == 0;
+                }
+                java.util.ArrayList<Integer> ids = ((TLRPC.TL_messages_readMessageContents) object).id;
+                if (ids != null && !ids.isEmpty()) {
+                    boolean hasResolved = false;
+                    boolean hasUnresolved = false;
+                    for (Integer mid : ids) {
+                        if (mid == null) continue;
+                        long mapKey = (((long) currentAccount) << 32) | (mid & 0xFFFFFFFFL);
+                        Long did = READ_CONTENT_DIALOGS.get(mapKey);
+                        if (did != null && did != 0L) {
+                            hasResolved = true;
+                            if (!shouldSendReadReceipts(currentAccount, did)) {
+                                return true;
+                            }
+                        } else {
+                            hasUnresolved = true;
+                        }
+                    }
+                    if (hasUnresolved) {
+                        return true;
+                    }
+                    if (hasResolved) {
+                        return false;
+                    }
+                }
+                return true;
             }
             if (object instanceof TLRPC.TL_messages_readEncryptedHistory) {
                 int chatId = ((TLRPC.TL_messages_readEncryptedHistory) object).peer != null
                         ? ((TLRPC.TL_messages_readEncryptedHistory) object).peer.chat_id : 0;
                 long did = chatId != 0 ? org.telegram.messenger.DialogObject.makeEncryptedDialogId(chatId) : 0L;
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_messages_setEncryptedTyping) {
                 int chatId = ((TLRPC.TL_messages_setEncryptedTyping) object).peer != null
@@ -90,30 +141,35 @@ public final class GhostHelper {
             }
             if (object instanceof TLRPC.TL_messages_readDiscussion) {
                 long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readDiscussion) object).peer);
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_messages_readReactions) {
                 long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readReactions) object).peer);
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_messages_readSavedHistory) {
                 long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readSavedHistory) object).peer);
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_channels_readMessageContents) {
                 TLRPC.InputChannel ch = ((TLRPC.TL_channels_readMessageContents) object).channel;
                 long did = ch != null ? -ch.channel_id : 0L;
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_messages_readMentions) {
                 long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readMentions) object).peer);
-                return !shouldSendReadReceipts(did);
+                return !shouldSendReadReceipts(currentAccount, did);
             }
             if (object instanceof TLRPC.TL_messages_setTyping) {
                 long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_setTyping) object).peer);
                 return !shouldSendTyping(did);
             }
         } catch (Throwable ignored) {
+            if (object instanceof TLRPC.TL_messages_readMessageContents
+                    && PixelGramConfig.dontReadMessages
+                    && (PixelGramConfig.ghostListMode == 0 || !PixelGramConfig.ghostExcludedChats.isEmpty())) {
+                return true;
+            }
         }
         return false;
     }
@@ -133,7 +189,7 @@ public final class GhostHelper {
         if (!PixelGramConfig.dontReadMessages || !PixelGramConfig.markReadAfterAction || dialogId == 0) {
             return;
         }
-        ALLOW_READ_UNTIL_MS.put(dialogId, System.currentTimeMillis() + 5000L);
+        ALLOW_READ_UNTIL_MS.put(currentAccount + ":" + dialogId, System.currentTimeMillis() + 5000L);
         MessagesController mc = MessagesController.getInstance(currentAccount);
         TLRPC.Dialog dialog = mc.dialogs_dict.get(dialogId);
         if (dialog != null && dialog.top_message > 0) {
@@ -146,10 +202,6 @@ public final class GhostHelper {
     public static void enforceOfflineIfEnabled(int currentAccount) {
         if (!PixelGramConfig.dontSendOnline || currentAccount < 0 || currentAccount >= PENDING_OFFLINE.length) {
             return;
-        }
-        Runnable prev = PENDING_OFFLINE[currentAccount];
-        if (prev != null) {
-            org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(prev);
         }
         Runnable sendOffline = () -> {
             try {
@@ -172,8 +224,14 @@ public final class GhostHelper {
             } catch (Throwable ignored) {
             }
         };
-        PENDING_OFFLINE[currentAccount] = sendOffline;
-        org.telegram.messenger.AndroidUtilities.runOnUIThread(sendOffline, 350L);
+        synchronized (PENDING_OFFLINE) {
+            Runnable prev = PENDING_OFFLINE[currentAccount];
+            if (prev != null) {
+                org.telegram.messenger.AndroidUtilities.cancelRunOnUIThread(prev);
+            }
+            PENDING_OFFLINE[currentAccount] = sendOffline;
+            org.telegram.messenger.AndroidUtilities.runOnUIThread(sendOffline, 350L);
+        }
     }
 
     public static void restoreOnlineIfDisabled(int currentAccount) {
@@ -202,21 +260,29 @@ public final class GhostHelper {
     }
 
     public static void markKeepLocallyOnDelete(long dialogId, List<Integer> msgIds) {
+        markKeepLocallyOnDelete(org.telegram.messenger.UserConfig.selectedAccount, dialogId, msgIds);
+    }
+
+    public static void markKeepLocallyOnDelete(int currentAccount, long dialogId, List<Integer> msgIds) {
         if (msgIds == null || msgIds.isEmpty()) return;
         for (Integer id : msgIds) {
             if (id != null) {
-                KEEP_LOCALLY_ON_DELETE.put(dialogId + ":" + id, Boolean.TRUE);
+                KEEP_LOCALLY_ON_DELETE.put(currentAccount + ":" + dialogId + ":" + id, Boolean.TRUE);
             }
         }
     }
 
     public static boolean consumeKeepLocallyOnDelete(long dialogId, List<Integer> msgIds) {
+        return consumeKeepLocallyOnDelete(org.telegram.messenger.UserConfig.selectedAccount, dialogId, msgIds);
+    }
+
+    public static boolean consumeKeepLocallyOnDelete(int currentAccount, long dialogId, List<Integer> msgIds) {
         if (msgIds == null || msgIds.isEmpty() || KEEP_LOCALLY_ON_DELETE.isEmpty()) {
             return false;
         }
         boolean matched = false;
         for (Integer id : msgIds) {
-            if (id != null && KEEP_LOCALLY_ON_DELETE.remove(dialogId + ":" + id) != null) {
+            if (id != null && KEEP_LOCALLY_ON_DELETE.remove(currentAccount + ":" + dialogId + ":" + id) != null) {
                 matched = true;
             }
         }
@@ -268,6 +334,7 @@ public final class GhostHelper {
         }
         if (!missingIds.isEmpty()) {
             storage.getStorageQueue().postRunnable(() -> {
+                java.util.ArrayList<Integer> deleteNormally = new java.util.ArrayList<>();
                 for (int id : missingIds) {
                     try {
                         TLRPC.Message msg = key != 0
@@ -280,12 +347,33 @@ public final class GhostHelper {
                                 String text = GhostStore.extractMessagePreviewText(msg);
                                 long dt = msg.date > 0 ? msg.date : (System.currentTimeMillis() / 1000L);
                                 GhostStore.saveDeletedSnapshotAsync(currentAccount, realDid, id, "", dt, text, msg.out);
+                            } else if (key == 0) {
+                                deleteNormally.add(id);
                             }
                         } else if (key == 0) {
-                            GhostStore.markDeleted(currentAccount, 0L, java.util.Collections.singletonList(id));
+                            deleteNormally.add(id);
                         }
                     } catch (Throwable ignored) {
                     }
+                }
+                if (!deleteNormally.isEmpty() && key == 0) {
+                    final java.util.ArrayList<Integer> toDel = deleteNormally;
+                    try {
+                        storage.markMessagesAsDeleted(0, toDel, false, true, 0, 0);
+                        storage.updateDialogsWithDeletedMessages(0, 0, toDel, null);
+                    } catch (Throwable ignored) {}
+                    org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> {
+                        try {
+                            for (int id : toDel) {
+                                MessageObject obj = mc.dialogMessagesByIds.get(id);
+                                if (obj != null) {
+                                    obj.deleted = true;
+                                }
+                            }
+                            org.telegram.messenger.NotificationCenter.getInstance(currentAccount)
+                                    .postNotificationName(org.telegram.messenger.NotificationCenter.messagesDeleted, toDel, 0L, false);
+                        } catch (Throwable ignored) {}
+                    });
                 }
             });
             if (key != 0) {
