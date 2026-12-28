@@ -775,19 +775,13 @@ void PaintRow(
 
 	QPainterPath cardPath;
 	if (!isMaterialCards) {
-		if (context.active || context.selected) {
-			PainterHighQualityEnabler hq(p);
-			p.setPen(Qt::NoPen);
-			const auto activeColor = roles.secondaryContainer.isValid()
-				? roles.secondaryContainer
-				: st::dialogsBgActive->c;
-			const auto hoverColor = roles.surfaceContainerHighest.isValid()
-				? roles.surfaceContainerHighest
-				: st::dialogsBgOver->c;
-			p.setBrush(context.active ? activeColor : hoverColor);
-			cardPath.addRoundedRect(QRectF(geometry).adjusted(6, 2, -6, -2), 16.0, 16.0);
-			p.drawPath(cardPath);
-		}
+		p.fillRect(
+			geometry,
+			context.active
+				? st::dialogsBgActive
+				: context.selected
+				? st::dialogsBgOver
+				: context.currentBg);
 	} else if (context.narrow) {
 		if (context.active || context.selected) {
 			PainterHighQualityEnabler hq(p);

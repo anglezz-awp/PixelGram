@@ -20,6 +20,12 @@
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "window/themes/window_theme.h"
+#include "styles/palette.h"
+
+namespace Ui {
+void SetMaterialSettingsCards(bool enabled);
+void SetMaterialSideBarPill(bool enabled);
+} // namespace Ui
 
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
@@ -875,6 +881,11 @@ static const MappingEntry kMappingTable[] = {
 static_assert(sizeof(kMappingTable) / sizeof(kMappingTable[0]) == 586, "Explicit M3 mapping must cover all 586 tokens!");
 
 static M3SchemeRoles CurrentRoles;
+static QByteArray kNativePaletteSnapshot;
+
+void CaptureNativePaletteSnapshot() {
+	kNativePaletteSnapshot = style::main_palette::save();
+}
 
 const M3SchemeRoles &CurrentM3Roles() {
 	if (!CurrentRoles.primary.isValid()) {
@@ -885,25 +896,9 @@ const M3SchemeRoles &CurrentM3Roles() {
 
 void ApplyM3Scheme(const QColor &seed, bool isDark) {
 	const auto &config = CurrentConfig();
-	CurrentRoles = GenerateM3SchemeFromSeed(
-		seed,
-		isDark,
-		config.m3ColorSchemeVariant,
-		config.m3ContrastLevel);
-	const auto &roles = CurrentRoles;
+	Ui::SetMaterialSettingsCards(!config.classicTelegramSettings);
+	Ui::SetMaterialSideBarPill(config.materialSidebar);
 
-	for (const auto &entry : kMappingTable) {
-		const auto base = roles.*(entry.role);
-		const auto alpha = (entry.alpha == 255) ? base.alpha() : entry.alpha;
-		style::main_palette::setColor(
-			QLatin1String(entry.key),
-			base.red(),
-			base.green(),
-			base.blue(),
-			alpha);
-	}
-
-	// Ensure crisp, unmistakable text selection inside message bubbles (M3 guidelines)
 	const auto setColor = [](QLatin1String key, const QColor &c, int alpha = -1) {
 		style::main_palette::setColor(
 			key,
@@ -912,46 +907,88 @@ void ApplyM3Scheme(const QColor &seed, bool isDark) {
 			c.blue(),
 			(alpha >= 0) ? alpha : c.alpha());
 	};
-	const auto outSelectedBg = Ui::BlendColors(
-		roles.primaryContainer,
-		roles.primary,
-		isDark ? 0.42 : 0.34);
-	const auto inSelectedBg = Ui::BlendColors(
-		roles.surfaceContainerHigh,
-		roles.primary,
-		isDark ? 0.34 : 0.28);
-	setColor(QLatin1String("msgOutBgSelected"), outSelectedBg, 255);
-	setColor(QLatin1String("msgInBgSelected"), inSelectedBg, 255);
-	setColor(QLatin1String("msgSelectOverlay"), roles.primary, 96);
-	setColor(
-		QLatin1String("msgFileInBgSelected"),
-		Ui::BlendColors(roles.surfaceContainerHighest, roles.primary, 0.30),
-		255);
 
-	// Make active folder pill clearly visible and high-contrast across all 10 M3 variants
-	// (including Content, Fidelity and Monochrome where onPrimaryContainer can be dark in dark mode)
-	const auto sideBarBg = roles.surfaceContainerLow;
-	const auto activePillBg = Ui::BlendColors(
-		roles.secondaryContainer,
-		roles.primary,
-		isDark ? 0.34 : 0.22);
-	const auto pickContrastOn = [&](const QColor &bg, const QColor &preferred) -> QColor {
-		const auto bgLum = bg.lightness();
-		if (bgLum < 130) {
-			return (preferred.lightness() >= 175) ? preferred : QColor(245, 243, 250);
+	if (!config.materialPalette) {
+		Window::Theme::ReloadActiveNativePalette();
+		const auto nativeAccent = st::windowBgActive->c.isValid()
+			? st::windowBgActive->c
+			: seed;
+		CurrentRoles = GenerateM3SchemeFromSeed(
+			nativeAccent,
+			isDark,
+			0,
+			0.0);
+	} else {
+		CurrentRoles = GenerateM3SchemeFromSeed(
+			seed,
+			isDark,
+			config.m3ColorSchemeVariant,
+			config.m3ContrastLevel);
+		const auto &roles = CurrentRoles;
+		for (const auto &entry : kMappingTable) {
+			const auto base = roles.*(entry.role);
+			const auto alpha = (entry.alpha == 255) ? base.alpha() : entry.alpha;
+			style::main_palette::setColor(
+				QLatin1String(entry.key),
+				base.red(),
+				base.green(),
+				base.blue(),
+				alpha);
 		}
-		return (preferred.lightness() <= 85) ? preferred : QColor(26, 24, 31);
-	};
-	const auto activeIconFg = pickContrastOn(
-		activePillBg,
-		isDark ? roles.onSurface : roles.onSecondaryContainer);
-	const auto activeTextFg = pickContrastOn(
-		sideBarBg,
-		roles.primary);
-	setColor(QLatin1String("sideBarBg"), sideBarBg, 255);
-	setColor(QLatin1String("sideBarBgActive"), activePillBg, 255);
-	setColor(QLatin1String("sideBarTextFgActive"), activeTextFg, 255);
-	setColor(QLatin1String("sideBarIconFgActive"), activeIconFg, 255);
+
+		// Ensure crisp, unmistakable text selection inside message bubbles (M3 guidelines)
+		const auto outSelectedBg = Ui::BlendColors(
+			roles.primaryContainer,
+			roles.primary,
+			isDark ? 0.42 : 0.34);
+		const auto inSelectedBg = Ui::BlendColors(
+			roles.surfaceContainerHigh,
+			roles.primary,
+			isDark ? 0.34 : 0.28);
+		setColor(QLatin1String("msgOutBgSelected"), outSelectedBg, 255);
+		setColor(QLatin1String("msgInBgSelected"), inSelectedBg, 255);
+		setColor(QLatin1String("msgSelectOverlay"), roles.primary, 96);
+		setColor(
+			QLatin1String("msgFileInBgSelected"),
+			Ui::BlendColors(roles.surfaceContainerHighest, roles.primary, 0.30),
+			255);
+	}
+	const auto &roles = CurrentRoles;
+
+	if (config.materialSidebar) {
+		// Make active folder pill clearly visible and high-contrast across all 10 M3 variants
+		// (including Content, Fidelity and Monochrome where onPrimaryContainer can be dark in dark mode)
+		const auto sideBarBg = roles.surfaceContainerLow;
+		const auto activePillBg = Ui::BlendColors(
+			roles.secondaryContainer,
+			roles.primary,
+			isDark ? 0.34 : 0.22);
+		const auto pickContrastOn = [&](const QColor &bg, const QColor &preferred) -> QColor {
+			const auto bgLum = bg.lightness();
+			if (bgLum < 130) {
+				return (preferred.lightness() >= 175) ? preferred : QColor(245, 243, 250);
+			}
+			return (preferred.lightness() <= 85) ? preferred : QColor(26, 24, 31);
+		};
+		const auto activeIconFg = pickContrastOn(
+			activePillBg,
+			isDark ? roles.onSurface : roles.onSecondaryContainer);
+		const auto activeTextFg = pickContrastOn(
+			sideBarBg,
+			roles.primary);
+		setColor(QLatin1String("sideBarBg"), sideBarBg, 255);
+		setColor(QLatin1String("sideBarBgActive"), activePillBg, 255);
+		setColor(QLatin1String("sideBarTextFgActive"), activeTextFg, 255);
+		setColor(QLatin1String("sideBarIconFgActive"), activeIconFg, 255);
+	} else if (config.materialPalette) {
+		// Classic flat sidebar without M3 pill emphasis
+		const auto sideBarBg = roles.surfaceContainerLow;
+		const auto activeBg = roles.surfaceContainerHigh;
+		setColor(QLatin1String("sideBarBg"), sideBarBg, 255);
+		setColor(QLatin1String("sideBarBgActive"), activeBg, 255);
+		setColor(QLatin1String("sideBarTextFgActive"), roles.primary, 255);
+		setColor(QLatin1String("sideBarIconFgActive"), roles.primary, 255);
+	}
 
 	style::internal::ResetIcons();
 	QPixmapCache::clear();

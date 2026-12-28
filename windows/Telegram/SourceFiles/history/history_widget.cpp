@@ -589,7 +589,11 @@ HistoryWidget::HistoryWidget(
 
 	controller->chatStyle()->paletteChanged(
 	) | rpl::on_next([=] {
+		session().data().requestAllViewsResize();
 		_scroll->updateBars();
+		updateFieldSize();
+		updateControlsGeometry();
+		updateField();
 	}, lifetime());
 
 	_forwardPanel->itemsUpdated(
@@ -7750,6 +7754,104 @@ void HistoryWidget::moveFieldControls() {
 		_kbScroll->setGeometryToLeft(0, bottom, width(), keyboardHeight);
 	}
 
+	if (!PixelGram::CurrentConfig().materialChats) {
+		_composePillRect = QRect();
+		auto buttonsBottom = bottom - _attachToggle->height();
+		auto left = st::historySendRight;
+		if (_botMenu) {
+			const auto skip = st::historyBotMenuSkip;
+			_botMenu->moveToLeft(left + skip, buttonsBottom + skip);
+			left += skip + _botMenu->width();
+		}
+		if (_replaceMedia) {
+			_replaceMedia->moveToLeft(left, buttonsBottom);
+		}
+		_attachToggle->moveToLeft(left, buttonsBottom);
+		left += _attachToggle->width();
+		if (_sendAs) {
+			_sendAs->moveToLeft(left, buttonsBottom);
+			left += _sendAs->width();
+		}
+		const auto fieldTop = bottom - fieldHeight() - st::historySendPadding;
+		_field->moveToLeft(left, fieldTop);
+		_richDraftPreview->moveToLeft(left, fieldTop);
+		if (_fieldDisabled) {
+			_fieldDisabled->moveToLeft(left, fieldTop);
+		}
+		auto right = st::historySendRight;
+		_send->moveToRight(right, buttonsBottom);
+		right += _send->width();
+		_voiceRecordBar->resizeToWidth(width());
+		_voiceRecordBar->moveToLeft(0, bottom - _voiceRecordBar->height());
+		_tabbedSelectorToggle->moveToRight(right, buttonsBottom);
+		_botKeyboardHide->moveToRight(right, buttonsBottom);
+		right += _botKeyboardHide->width();
+		_botKeyboardShow->moveToRight(right, buttonsBottom);
+		_botCommandStart->moveToRight(right, buttonsBottom);
+		if (_silent) {
+			_silent->moveToRight(right, buttonsBottom);
+		}
+		const auto kbShowShown = _history && !_kbShown && _keyboard->hasMarkup();
+		if (kbShowShown || _cmdStartShown || (_silent && !_silent->isHidden())) {
+			right += _botCommandStart->width();
+		}
+		if (_toggleSuggestPost) {
+			_toggleSuggestPost->moveToRight(right, buttonsBottom);
+			if (!_toggleSuggestPost->isHidden()) {
+				right += _toggleSuggestPost->width();
+			}
+		}
+		if (_giftToUser) {
+			_giftToUser->moveToRight(right, buttonsBottom);
+			if (!_giftToUser->isHidden()) {
+				right += _giftToUser->width();
+			}
+		}
+		if (_scheduled) {
+			_scheduled->moveToRight(right, buttonsBottom);
+			if (!_scheduled->isHidden()) {
+				right += _scheduled->width();
+			}
+		}
+		if (_ttlInfo) {
+			_ttlInfo->move(width() - right - _ttlInfo->width(), buttonsBottom);
+		}
+		updateAiButtonGeometry();
+		updateSendAsFileGeometry();
+		updateExpandButtonGeometry();
+		updateDiscardRichDraftGeometry();
+
+		_fieldBarCancel->moveToRight(
+			0,
+			_field->y() - st::historySendPadding - _fieldBarCancel->height());
+		if (_inlineResults) {
+			_inlineResults->moveBottom(_field->y() - st::historySendPadding);
+		}
+		if (_tabbedPanel) {
+			_tabbedPanel->moveBottomRight(buttonsBottom, width());
+		}
+		if (_attachBotsMenu) {
+			_attachBotsMenu->moveToLeft(
+				0,
+				buttonsBottom - _attachBotsMenu->height());
+		}
+
+		const auto fullWidthButtonRect = myrtlrect(
+			0,
+			bottom - _botStart->height(),
+			width(),
+			_botStart->height());
+		_botStart->setGeometry(fullWidthButtonRect);
+		_unblock->setGeometry(fullWidthButtonRect);
+		_joinChannel->setGeometry(fullWidthButtonRect);
+		_muteUnmute->setGeometry(fullWidthButtonRect);
+		_reportMessages->setGeometry(fullWidthButtonRect);
+		if (_sendRestriction) {
+			_sendRestriction->setGeometry(fullWidthButtonRect);
+		}
+		return;
+	}
+
 	const auto totalWidth = std::min(
 		std::max(width() - 2 * kComposeFloatingSideMargin, 120),
 		kComposeFloatingMaxWidth);
@@ -7880,18 +7982,28 @@ void HistoryWidget::moveFieldControls() {
 }
 
 void HistoryWidget::updateFieldSize() {
-	const auto totalWidth = std::min(
-		std::max(width() - 2 * kComposeFloatingSideMargin, 120),
-		kComposeFloatingMaxWidth);
-	const auto sendWidth = _send->width();
-	const auto sendOutsideWidth = sendWidth
-		+ (sendWidth > 0 ? kComposeFloatingSendGap : 0);
-	const auto pillWidth = std::max(totalWidth - sendOutsideWidth, 60);
+	const auto materialCompose = PixelGram::CurrentConfig().materialChats;
 	const auto kbShowShown = _history && !_kbShown && _keyboard->hasMarkup();
-	auto fieldWidth = pillWidth
-		- 12
-		- _attachToggle->width()
-		- _tabbedSelectorToggle->width();
+	auto fieldWidth = 0;
+	if (!materialCompose) {
+		fieldWidth = width()
+			- _attachToggle->width()
+			- st::historySendRight
+			- _send->width()
+			- _tabbedSelectorToggle->width();
+	} else {
+		const auto totalWidth = std::min(
+			std::max(width() - 2 * kComposeFloatingSideMargin, 120),
+			kComposeFloatingMaxWidth);
+		const auto sendWidth = _send->width();
+		const auto sendOutsideWidth = sendWidth
+			+ (sendWidth > 0 ? kComposeFloatingSendGap : 0);
+		const auto pillWidth = std::max(totalWidth - sendOutsideWidth, 60);
+		fieldWidth = pillWidth
+			- 12
+			- _attachToggle->width()
+			- _tabbedSelectorToggle->width();
+	}
 	if (_botMenu) {
 		fieldWidth -= st::historyBotMenuSkip + _botMenu->width();
 	}
@@ -11629,21 +11741,7 @@ void HistoryWidget::updateField() {
 void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 	_repaintFieldScheduled = false;
 
-	auto pill = _composePillRect;
-	if (pill.isEmpty()) {
-		const auto totalWidth = std::min(
-			std::max(width() - 2 * kComposeFloatingSideMargin, 120),
-			kComposeFloatingMaxWidth);
-		const auto startLeft = (width() - totalWidth) / 2;
-		const auto sendOutsideWidth = _send->width()
-			+ (_send->width() > 0 ? kComposeFloatingSendGap : 0);
-		const auto pillWidth = std::max(totalWidth - sendOutsideWidth, 60);
-		const auto backy = _field->y() - st::historySendPadding;
-		const auto backh = std::max(
-			_attachToggle->height(),
-			fieldHeight() + 2 * st::historySendPadding);
-		pill = QRect(startLeft, backy, pillWidth, backh);
-	}
+	const auto materialCompose = PixelGram::CurrentConfig().materialChats;
 	auto hasForward = readyToForward();
 	auto drawMsgText = (_editMsgId || _replyTo) ? _replyEditMsg : _kbReplyTo;
 	const auto hasHeader = (_editMsgId
@@ -11652,17 +11750,40 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 		|| _kbReplyTo
 		|| _previewDrawPreview
 		|| _suggestOptions);
+	auto pill = _composePillRect;
+	if (!materialCompose) {
+		auto backyClassic = _field->y() - st::historySendPadding;
+		auto backhClassic = fieldHeight() + 2 * st::historySendPadding;
+		if (hasHeader) {
+			backyClassic -= st::historyReplyHeight;
+			backhClassic += st::historyReplyHeight;
+		}
+		pill = QRect(0, backyClassic, width(), backhClassic);
+	} else if (pill.isEmpty()) {
+		const auto totalWidth = std::min(
+			std::max(width() - 2 * kComposeFloatingSideMargin, 120),
+			kComposeFloatingMaxWidth);
+		const auto startLeft = (width() - totalWidth) / 2;
+		const auto sendOutsideWidth = _send->width()
+			+ (_send->width() > 0 ? kComposeFloatingSendGap : 0);
+		const auto pillWidth = std::max(totalWidth - sendOutsideWidth, 60);
+		const auto backyTmp = _field->y() - st::historySendPadding;
+		const auto backhTmp = std::max(
+			_attachToggle->height(),
+			fieldHeight() + 2 * st::historySendPadding);
+		pill = QRect(startLeft, backyTmp, pillWidth, backhTmp);
+	}
 	const auto pillLeft = pill.x();
 	const auto pillWidth = pill.width();
 	const auto backy = pill.y();
 	const auto rightLimit = pillLeft
 		+ pillWidth
 		- _fieldBarCancel->width()
-		- 4
+		- (materialCompose ? 4 : 0)
 		- st::msgReplyPadding.right();
 	p.setInactive(
 		controller()->isGifPausedAtLeastFor(Window::GifPauseReason::Any));
-	{
+	if (materialCompose) {
 		PainterHighQualityEnabler hq(p);
 		p.setPen(Qt::NoPen);
 		p.setBrush(st::historyComposeAreaBg);
@@ -11670,15 +11791,17 @@ void HistoryWidget::drawField(Painter &p, const QRect &rect) {
 			_composePillRadiusAnim.value(_composePillRadiusCurrent),
 			pill.height() / 2.);
 		p.drawRoundedRect(myrtlrect(pill), r, r);
-	}
-	if (hasHeader) {
-		p.fillRect(
-			myrtlrect(
-				pillLeft + 12,
-				backy + st::historyReplyHeight - st::lineWidth,
-				std::max(pillWidth - 24, 0),
-				st::lineWidth),
-			st::menuSeparatorFg);
+		if (hasHeader) {
+			p.fillRect(
+				myrtlrect(
+					pillLeft + 12,
+					backy + st::historyReplyHeight - st::lineWidth,
+					std::max(pillWidth - 24, 0),
+					st::lineWidth),
+				st::menuSeparatorFg);
+		}
+	} else {
+		p.fillRect(myrtlrect(0, backy, width(), pill.height()), st::historyReplyBg);
 	}
 
 	const auto media = (!_previewDrawPreview && drawMsgText)

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_music_button.h"
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 
 #include "ui/effects/animation_value.h"
 #include "ui/color_contrast.h"
@@ -26,8 +27,17 @@ namespace {
 } // namespace
 
 PillColors ComputePillColors(std::optional<QColor> edge) {
-	const auto &roles = PixelGram::CurrentM3Roles();
 	if (!edge) {
+		if (!PixelGram::CurrentConfig().materialProfile) {
+			return {
+				.fill = anim::with_alpha(
+					st::boxBg->c,
+					1. - st::infoProfileTopBarActionButtonBgOpacity),
+				.primary = st::windowBoldFg->c,
+				.secondary = st::windowSubTextFg->c,
+			};
+		}
+		const auto &roles = PixelGram::CurrentM3Roles();
 		const auto fill = roles.surfaceContainerHigh.isValid()
 			? roles.surfaceContainerHigh
 			: anim::with_alpha(

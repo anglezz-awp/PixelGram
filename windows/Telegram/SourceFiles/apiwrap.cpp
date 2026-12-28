@@ -664,6 +664,11 @@ void ApiWrap::sendMessageFail(
 		} else if (show) {
 			show->showToast(error);
 		}
+	} else if (error == u"MEDIA_CAPTION_TOO_LONG"_q) {
+		if (show) {
+			const auto limit = Data::PremiumLimits(_session).captionLengthCurrent();
+			show->showToast(u"Подпись слишком длинная (лимит Telegram — %1 символов)"_q.arg(limit));
+		}
 	} else if (show) {
 		show->showToast(error);
 	}
@@ -5737,8 +5742,18 @@ void ApiWrap::sendAlbumIfReady(not_null<SendingAlbum*> album) {
 		_sendingAlbums.remove(groupId);
 	}, [=](const MTP::Error &error, const MTP::Response &response) {
 		if (const auto album = _sendingAlbums.take(groupId)) {
+			auto first = true;
 			for (const auto &item : (*album)->items) {
-				sendMessageFail(error, peer, item.randomId, item.msgId);
+				if (first) {
+					first = false;
+					sendMessageFail(error, peer, item.randomId, item.msgId);
+				} else if (const auto msg = _session->data().message(item.msgId)) {
+					if (item.randomId) {
+						_session->data().unregisterMessageRandomId(item.randomId);
+					}
+					msg->sendFailed();
+					_session->data().histories().checkReplyTargetSent(item.msgId, MsgId());
+				}
 			}
 		} else {
 			sendMessageFail(error, peer);

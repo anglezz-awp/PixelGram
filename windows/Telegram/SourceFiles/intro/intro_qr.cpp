@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "qr/qr_generate.h"
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 #include "platform/platform_webauthn.h"
 #include "styles/style_intro.h"
 
@@ -209,6 +210,22 @@ void PaintRoundedHexagon(
 		return (cx * cx + cy * cy) < (cutoutR * cutoutR);
 	};
 
+	if (!PixelGram::CurrentConfig().materialQrCode) {
+		auto pixel = st::introQrPixel;
+		const auto max = st::introQrMaxSize;
+		if (max > 0 && data.size * pixel > max) {
+			pixel = std::max(max / data.size, 1);
+		}
+		const auto qr = Qr::Generate(data, pixel * style::DevicePixelRatio(), Qt::black);
+		auto classic = QImage(qr.size(), QImage::Format_ARGB32_Premultiplied);
+		classic.fill(Qt::white);
+		{
+			auto cp = QPainter(&classic);
+			cp.drawImage(QRect(QPoint(), qr.size()), qr);
+		}
+		return classic;
+	}
+
 	const auto inkPrimary = QrInkPrimary();
 	const auto inkSecondary = QrInkSecondary();
 	const auto inkTertiary = QrInkTertiary();
@@ -350,6 +367,9 @@ void PaintRoundedHexagon(
 }
 
 [[nodiscard]] QColor QrActiveColor() {
+	if (!PixelGram::CurrentConfig().materialQrCode) {
+		return QColor(0x40, 0xA7, 0xE3);
+	}
 	const auto &roles = PixelGram::CurrentM3Roles();
 	if (roles.primary.isValid()) {
 		return QrInkPrimary();
@@ -448,36 +468,47 @@ void PaintRoundedHexagon(
 			size.height());
 		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
-		p.setBrush(QrSurfaceColor());
+		const auto materialQr = PixelGram::CurrentConfig().materialQrCode;
 		const auto bgRect = QRectF(result->rect()).adjusted(2, 2, -2, -2);
-		const auto cloverPath = BuildCloverQrBackground(bgRect);
-		p.drawPath(cloverPath);
+		if (materialQr) {
+			p.setBrush(QrSurfaceColor());
+			const auto cloverPath = BuildCloverQrBackground(bgRect);
+			p.drawPath(cloverPath);
 
-		// Subtle decorative micro-dots around the clover quiet zone edges
-		{
-			p.save();
-			p.setClipPath(cloverPath);
-			auto edgeDecor = QrInkSecondary();
-			edgeDecor.setAlpha(20);
-			p.setBrush(edgeDecor);
-			const qreal step = std::max<qreal>(qrTargetSide / 24.0, 5.0);
-			const auto quietInner = QRectF(qr).marginsAdded({ step * 0.6, step * 0.6, step * 0.6, step * 0.6 });
-			for (qreal yy = bgRect.top() + step * 1.4; yy < bgRect.bottom() - step; yy += step * 1.45) {
-				for (qreal xx = bgRect.left() + step * 1.4; xx < bgRect.right() - step; xx += step * 1.45) {
-					if (quietInner.contains(xx, yy)) {
-						continue;
-					}
-					const int hash = (int(xx) * 13 + int(yy) * 29) & 7;
-					if (hash < 4) {
-						const qreal r = step * (hash == 0 ? 0.34 : 0.24);
-						p.drawEllipse(QPointF(xx, yy), r, r);
-					} else if (hash == 4) {
-						const qreal s = step * 0.48;
-						p.drawRoundedRect(QRectF(xx - s * 0.5, yy - s * 0.5, s, s), s * 0.3, s * 0.3);
+			// Subtle decorative micro-dots around the clover quiet zone edges
+			{
+				p.save();
+				p.setClipPath(cloverPath);
+				auto edgeDecor = QrInkSecondary();
+				edgeDecor.setAlpha(20);
+				p.setBrush(edgeDecor);
+				const qreal step = std::max<qreal>(qrTargetSide / 24.0, 5.0);
+				const auto quietInner = QRectF(qr).marginsAdded({ step * 0.6, step * 0.6, step * 0.6, step * 0.6 });
+				for (qreal yy = bgRect.top() + step * 1.4; yy < bgRect.bottom() - step; yy += step * 1.45) {
+					for (qreal xx = bgRect.left() + step * 1.4; xx < bgRect.right() - step; xx += step * 1.45) {
+						if (quietInner.contains(xx, yy)) {
+							continue;
+						}
+						const int hash = (int(xx) * 13 + int(yy) * 29) & 7;
+						if (hash < 4) {
+							const qreal r = step * (hash == 0 ? 0.34 : 0.24);
+							p.drawEllipse(QPointF(xx, yy), r, r);
+						} else if (hash == 4) {
+							const qreal s = step * 0.48;
+							p.drawRoundedRect(QRectF(xx - s * 0.5, yy - s * 0.5, s, s), s * 0.3, s * 0.3);
+						}
 					}
 				}
+				p.restore();
 			}
-			p.restore();
+		} else {
+			const auto radius = st::introQrBackgroundRadius;
+			const auto skip = st::introQrBackgroundSkip;
+			p.setBrush(Qt::white);
+			p.drawRoundedRect(
+				qr.marginsAdded({ skip, skip, skip, skip }),
+				radius,
+				radius);
 		}
 		if (!state->qr.isNull()) {
 			if (shown == 1.) {

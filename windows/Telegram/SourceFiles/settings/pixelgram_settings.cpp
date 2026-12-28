@@ -660,6 +660,11 @@ void SaveConfig() {
 	root["m3ContrastLevel"] = cfg.m3ContrastLevel;
 	root["classicTelegramSettings"] = cfg.classicTelegramSettings;
 	root["materialChatList"] = cfg.materialChatList;
+	root["materialChats"] = cfg.materialChats;
+	root["materialProfile"] = cfg.materialProfile;
+	root["materialSidebar"] = cfg.materialSidebar;
+	root["materialQrCode"] = cfg.materialQrCode;
+	root["materialPalette"] = cfg.materialPalette;
 	root["chatBgMode"] = cfg.chatBgMode;
 	root["chatBgImagePath"] = cfg.chatBgImagePath;
 	root["snowInDialogs"] = cfg.snowInDialogs;
@@ -976,6 +981,11 @@ void LoadConfig() {
 	if (root.contains("m3ContrastLevel")) cfg.m3ContrastLevel = root["m3ContrastLevel"].toDouble();
 	if (root.contains("classicTelegramSettings")) cfg.classicTelegramSettings = root["classicTelegramSettings"].toBool();
 	if (root.contains("materialChatList")) cfg.materialChatList = root["materialChatList"].toBool();
+	if (root.contains("materialChats")) cfg.materialChats = root["materialChats"].toBool();
+	if (root.contains("materialProfile")) cfg.materialProfile = root["materialProfile"].toBool();
+	if (root.contains("materialSidebar")) cfg.materialSidebar = root["materialSidebar"].toBool();
+	if (root.contains("materialQrCode")) cfg.materialQrCode = root["materialQrCode"].toBool();
+	if (root.contains("materialPalette")) cfg.materialPalette = root["materialPalette"].toBool();
 	if (root.contains("chatBgMode")) cfg.chatBgMode = std::clamp(root["chatBgMode"].toInt(0), 0, 8);
 	if (root.contains("chatBgImagePath")) cfg.chatBgImagePath = root["chatBgImagePath"].toString();
 	if (cfg.chatBgMode == 8 && (cfg.chatBgImagePath.isEmpty() || !QFile::exists(cfg.chatBgImagePath))) {
@@ -1983,7 +1993,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.11"_q;
+	return u"13.5.12"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {

@@ -848,7 +848,7 @@ public:
 protected:
 	void paintEvent(QPaintEvent *e) override {
 		const auto &cfg = PixelGram::CurrentConfig();
-		if (!cfg.typingAnimation) {
+		if (!cfg.typingAnimation || !cfg.materialChats) {
 			return;
 		}
 

@@ -187,6 +187,19 @@ QRect SendButton::circleRect() const {
 }
 
 QColor SendButton::iconColor(bool over) const {
+	if (!PixelGram::CurrentConfig().materialChats) {
+		const auto isAccent = (_state.type == Type::Send
+			|| _state.type == Type::Schedule
+			|| _state.type == Type::Save
+			|| _state.type == Type::EditPrice);
+		auto color = isAccent
+			? (over ? st::windowActiveTextFg->c : st::windowBgActive->c)
+			: (over ? st::windowFgOver->c : st::windowSubTextFg->c);
+		if (isDisabled()) {
+			color.setAlpha(128);
+		}
+		return color;
+	}
 	const auto &roles = PixelGram::CurrentM3Roles();
 	auto color = roles.onPrimaryContainer;
 	if (isDisabled()) {
@@ -267,7 +280,8 @@ void SendButton::paintEvent(QPaintEvent *e) {
 
 	auto over = (isDown() || isOver());
 
-	const auto shouldScale = over && !isDisabled();
+	const auto material = PixelGram::CurrentConfig().materialChats;
+	const auto shouldScale = material && over && !isDisabled();
 	if (shouldScale) {
 		p.save();
 		const auto c = circleRect().center();
@@ -276,7 +290,8 @@ void SendButton::paintEvent(QPaintEvent *e) {
 		p.translate(-c);
 	}
 
-	const auto drawsCircle = !_grabbingIconOnly
+	const auto drawsCircle = material
+		&& !_grabbingIconOnly
 		&& (_state.type != Type::Slowmode)
 		&& (_state.type != Type::EditPrice)
 		&& !(_state.type == Type::Send && !_starsToSendText.isEmpty());
@@ -370,6 +385,14 @@ void SendButton::paintEvent(QPaintEvent *e) {
 }
 
 void SendButton::paintRecord(QPainter &p, bool over) {
+	if (!PixelGram::CurrentConfig().materialChats
+		&& !isDisabled()
+		&& !_state.forbidden) {
+		paintRipple(
+			p,
+			(width() - _st.inner.rippleAreaSize) / 2,
+			_st.inner.rippleAreaPosition.y());
+	}
 	if (_state.forbidden) {
 		p.setOpacity(kForbiddenOpacity);
 	}
@@ -380,6 +403,14 @@ void SendButton::paintRecord(QPainter &p, bool over) {
 }
 
 void SendButton::paintRound(QPainter &p, bool over) {
+	if (!PixelGram::CurrentConfig().materialChats
+		&& !isDisabled()
+		&& !_state.forbidden) {
+		paintRipple(
+			p,
+			(width() - _st.inner.rippleAreaSize) / 2,
+			_st.inner.rippleAreaPosition.y());
+	}
 	if (_state.forbidden) {
 		p.setOpacity(kForbiddenOpacity);
 	}
@@ -396,6 +427,13 @@ void SendButton::paintLottieIcon(QPainter &p, int index, bool over) {
 	} else if (!_voiceRoundAnimating && icon->frameIndex() != 0) {
 		icon->jumpTo(0, [=] { update(); });
 	}
+	if (!PixelGram::CurrentConfig().materialChats) {
+		const auto color = (isDisabled() || !over)
+			? st::historyRecordVoiceFg->c
+			: st::historyRecordVoiceFgOver->c;
+		icon->paintInCenter(p, rect(), color);
+		return;
+	}
 	icon->paintInCenter(p, circleRect(), iconColor(over));
 }
 
@@ -403,6 +441,19 @@ void SendButton::paintSave(QPainter &p, bool over) {
 	const auto &saveIcon = over
 		? st::historyEditSaveIconOver
 		: st::historyEditSaveIcon;
+	if (!PixelGram::CurrentConfig().materialChats) {
+		if (!isDisabled()) {
+			auto color = _st.sendIconFg->c;
+			color.setAlpha(25);
+			paintRipple(
+				p,
+				(width() - _st.inner.rippleAreaSize) / 2,
+				_st.inner.rippleAreaPosition.y(),
+				&color);
+		}
+		saveIcon.paintInCenter(p, rect());
+		return;
+	}
 	saveIcon.paintInCenter(p, circleRect(), iconColor(over));
 }
 
@@ -410,15 +461,64 @@ void SendButton::paintCancel(QPainter &p, bool over) {
 	const auto &cancelIcon = over
 		? st::historyReplyCancelIconOver
 		: st::historyReplyCancelIcon;
+	if (!PixelGram::CurrentConfig().materialChats) {
+		paintRipple(
+			p,
+			(width() - _st.inner.rippleAreaSize) / 2,
+			_st.inner.rippleAreaPosition.y());
+		cancelIcon.paintInCenter(p, rect());
+		return;
+	}
 	cancelIcon.paintInCenter(p, circleRect(), iconColor(over));
 }
 
 void SendButton::paintSend(QPainter &p, bool over) {
 	const auto &sendIcon = over ? _st.inner.iconOver : _st.inner.icon;
+	if (!PixelGram::CurrentConfig().materialChats) {
+		if (const auto padding = _st.sendIconFillPadding; padding > 0) {
+			const auto ellipse = sendEllipseRect();
+			{
+				auto hq = PainterHighQualityEnabler(p);
+				p.setPen(Qt::NoPen);
+				if (_state.fillBgOverride.isValid()) {
+					p.setBrush(_state.fillBgOverride);
+				} else {
+					p.setBrush(st::windowBgActive);
+				}
+				p.drawEllipse(ellipse);
+			}
+			if (!isDisabled()) {
+				auto color = _st.sendIconFg->c;
+				color.setAlpha(25);
+				paintRipple(p, ellipse.topLeft(), &color);
+			}
+		} else if (!isDisabled()) {
+			auto color = _st.sendIconFg->c;
+			color.setAlpha(25);
+			paintRipple(
+				p,
+				(width() - _st.inner.rippleAreaSize) / 2,
+				_st.inner.rippleAreaPosition.y(),
+				&color);
+		}
+		if (isDisabled()) {
+			const auto color = st::historyRecordVoiceFg->c;
+			sendIcon.paint(p, _st.sendIconPosition, width(), color);
+		} else {
+			sendIcon.paint(p, _st.sendIconPosition, width());
+		}
+		return;
+	}
 	sendIcon.paintInCenter(p, circleRect(), iconColor(over));
 }
 
 void SendButton::paintStop(QPainter &p, bool over) {
+	if (!PixelGram::CurrentConfig().materialChats && !isDisabled()) {
+		paintRipple(
+			p,
+			(width() - _st.inner.rippleAreaSize) / 2,
+			_st.inner.rippleAreaPosition.y());
+	}
 	auto hq = PainterHighQualityEnabler(p);
 	const auto size = _st.stopSize;
 	const auto inner = QRect(
@@ -427,7 +527,11 @@ void SendButton::paintStop(QPainter &p, bool over) {
 			(height() - size.height()) / 2),
 		size);
 	p.setPen(Qt::NoPen);
-	p.setBrush(iconColor(over));
+	if (!PixelGram::CurrentConfig().materialChats) {
+		p.setBrush(over ? st::historySendIconFgOver : st::historySendIconFg);
+	} else {
+		p.setBrush(iconColor(over));
+	}
 	p.drawRoundedRect(inner, _st.stopRadius, _st.stopRadius);
 }
 
@@ -458,6 +562,25 @@ void SendButton::paintStarsToSend(QPainter &p, bool over) {
 }
 
 void SendButton::paintSchedule(QPainter &p, bool over) {
+	if (!PixelGram::CurrentConfig().materialChats) {
+		const auto ellipse = scheduleEllipseRect();
+		{
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(over ? st::historySendIconFgOver : st::historySendIconFg);
+			p.drawEllipse(ellipse);
+		}
+		if (!isDisabled()) {
+			auto color = _st.sendIconFg->c;
+			color.setAlpha(25);
+			paintRipple(p, ellipse.topLeft(), &color);
+		}
+		st::historyScheduleIcon.paint(
+			p,
+			st::historyScheduleIconPosition,
+			width());
+		return;
+	}
 	st::historyScheduleIcon.paintInCenter(p, circleRect(), iconColor(over));
 }
 

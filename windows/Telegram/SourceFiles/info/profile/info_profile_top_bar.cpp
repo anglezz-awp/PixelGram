@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_top_bar.h"
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 
 #include "api/api_peer_colors.h"
 #include "api/api_peer_photo.h"
@@ -199,6 +200,23 @@ void BackdropIconButton::setBackdropColor(std::optional<QColor> color) {
 }
 
 void BackdropIconButton::paintEvent(QPaintEvent *e) {
+	if (!PixelGram::CurrentConfig().materialProfile) {
+		const auto shown = _backdropColor
+			? _overAnimation.value(isOver() ? 1. : 0.)
+			: 0.;
+		if (shown > 0.) {
+			auto p = QPainter(this);
+			auto hq = PainterHighQualityEnabler(p);
+			p.setOpacity(shown);
+			p.setPen(Qt::NoPen);
+			p.setBrush(_rippleColor.color());
+			p.drawEllipse(QRect(
+				st().rippleAreaPosition,
+				QSize(st().rippleAreaSize, st().rippleAreaSize)));
+		}
+		Ui::IconButton::paintEvent(e);
+		return;
+	}
 	Painter p(this);
 	PainterHighQualityEnabler hq(p);
 
@@ -3031,7 +3049,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
 				_status->resizeToNaturalWidth(available);
 			}
 		}
-		if (_status->width() > 0) {
+		if (_status->width() > 0 && PixelGram::CurrentConfig().materialProfile) {
 			const auto progress = _progress.current();
 			if (progress > 0.05) {
 				auto hq = PainterHighQualityEnabler(p);
@@ -4089,6 +4107,28 @@ rpl::producer<QString> TopBar::nameValue() const {
 
 TopBarActionButtonStyle TopBar::mapActionStyle(
 		std::optional<QColor> c) const {
+	if (!PixelGram::CurrentConfig().materialProfile) {
+		if (c) {
+			return TopBarActionButtonStyle{
+				.bgColor = Ui::BlendColors(
+					*c,
+					Qt::black,
+					st::infoProfileTopBarActionButtonBgOpacity),
+				.fgColor = ContentColorOverBackground(*c),
+				.shadowColor = std::nullopt,
+			};
+		} else {
+			return TopBarActionButtonStyle{
+				.bgColor = anim::with_alpha(
+					st::boxBg->c,
+					1. - st::infoProfileTopBarActionButtonBgOpacity),
+				.fgColor = std::nullopt,
+				.shadowColor = Window::Theme::IsNightMode()
+					? std::nullopt
+					: std::make_optional(st::windowShadowFgFallback->c),
+			};
+		}
+	}
 	const auto &roles = PixelGram::CurrentM3Roles();
 	if (c) {
 		return TopBarActionButtonStyle{

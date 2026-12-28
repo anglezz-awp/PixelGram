@@ -1,0 +1,105 @@
+﻿diff --git a/ui/widgets/buttons.cpp b/ui/widgets/buttons.cpp
+index 379c27d..730d2d3 100644
+--- a/ui/widgets/buttons.cpp
++++ b/ui/widgets/buttons.cpp
+@@ -24,6 +24,8 @@
+ namespace Ui {
+ namespace {
+ 
++bool gMaterialSettingsCards = true;
++
+ class SimpleRippleButton : public RippleButton {
+ public:
+ 	using RippleButton::RippleButton;
+@@ -1018,7 +1020,19 @@ void SettingsButton::paintEvent(QPaintEvent *e) {
+ 	}
+ }
+ 
++void SetMaterialSettingsCards(bool enabled) {
++	gMaterialSettingsCards = enabled;
++}
++
+ void SettingsButton::paintBg(Painter &p, const QRect &rect, bool over) const {
++	if (!gMaterialSettingsCards) {
++		if (_st.textBg->c == st::windowBgOver->c) {
++			p.fillRect(rect, over ? st::windowBgOver : st::windowBg);
++		} else {
++			p.fillRect(rect, over ? _st.textBgOver : _st.textBg);
++		}
++		return;
++	}
+ 	if (_groupPosition == GroupPosition::None) {
+ 		return;
+ 	}
+diff --git a/ui/widgets/side_bar_button.cpp b/ui/widgets/side_bar_button.cpp
+index ef651c7..e4b7980 100644
+--- a/ui/widgets/side_bar_button.cpp
++++ b/ui/widgets/side_bar_button.cpp
+@@ -18,9 +18,14 @@ namespace {
+ 
+ constexpr auto kMaxLabelLines = 3;
+ constexpr auto kPremiumLockedOpacity = 0.6;
++bool gMaterialSideBarPill = true;
+ 
+ } // namespace
+ 
++void SetMaterialSideBarPill(bool enabled) {
++	gMaterialSideBarPill = enabled;
++}
++
+ SideBarButton::SideBarButton(
+ 	not_null<QWidget*> parent,
+ 	const TextWithEntities &title,
+@@ -165,30 +170,30 @@ int SideBarButton::resizeGetHeight(int newWidth) {
+ void SideBarButton::paintEvent(QPaintEvent *e) {
+ 	auto p = Painter(this);
+ 	const auto clip = e->rect();
+-	const auto &bg = _st.textBg;
+-
++	const auto &bg = (!gMaterialSideBarPill && _active) ? _st.textBgActive : _st.textBg;
+ 	p.fillRect(clip, bg);
+-
+-	const auto over = (isOver() || isDown()) && !isDisabled();
+-	if (_active || over) {
+-		PainterHighQualityEnabler hq(p);
+-		p.setPen(Qt::NoPen);
+-		const auto pillWidth = 56;
+-		const auto pillHeight = 32;
+-		const auto pillX = (width() - pillWidth) / 2;
+-		const auto iconY = iconTop();
+-		const auto iconH = _showIcon ? computeIcon().height() : 24;
+-		const auto pillY = iconY + (iconH - pillHeight) / 2;
+-		const auto pillRect = QRect(pillX, pillY, pillWidth, pillHeight);
+-
+-		if (_active) {
+-			p.setBrush(_st.textBgActive);
+-		} else {
+-			auto hoverColor = _st.textBgActive->c;
+-			hoverColor.setAlpha(36);
+-			p.setBrush(hoverColor);
++	if (gMaterialSideBarPill) {
++		const auto over = (isOver() || isDown()) && !isDisabled();
++		if (_active || over) {
++			PainterHighQualityEnabler hq(p);
++			p.setPen(Qt::NoPen);
++			const auto pillWidth = 56;
++			const auto pillHeight = 32;
++			const auto pillX = (width() - pillWidth) / 2;
++			const auto iconY = iconTop();
++			const auto iconH = _showIcon ? computeIcon().height() : 24;
++			const auto pillY = iconY + (iconH - pillHeight) / 2;
++			const auto pillRect = QRect(pillX, pillY, pillWidth, pillHeight);
++
++			if (_active) {
++				p.setBrush(_st.textBgActive);
++			} else {
++				auto hoverColor = _st.textBgActive->c;
++				hoverColor.setAlpha(36);
++				p.setBrush(hoverColor);
++			}
++			p.drawRoundedRect(pillRect, 16.0, 16.0);
+ 		}
+-		p.drawRoundedRect(pillRect, 16.0, 16.0);
+ 	}
+ 
+ 	RippleButton::paintRipple(p, 0, 0);

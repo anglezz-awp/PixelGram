@@ -2286,6 +2286,22 @@ void Session::requestViewResize(not_null<ViewElement*> view) {
 	notifyViewLayoutChange(view);
 }
 
+void Session::requestAllViewsResize() {
+	auto affected = std::vector<base::weak_ptr<ViewElement>>();
+	affected.reserve(_views.size());
+	for (const auto &[item, views] : _views) {
+		for (const auto &view : views) {
+			view->setPendingResize();
+			affected.push_back(base::make_weak(view.get()));
+		}
+	}
+	for (const auto &weak : affected) {
+		if (const auto view = weak.get()) {
+			requestViewResize(view);
+		}
+	}
+}
+
 rpl::producer<not_null<ViewElement*>> Session::viewResizeRequest() const {
 	return _viewResizeRequest.events();
 }

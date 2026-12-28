@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/continuous_sliders.h"
 #include "ui/pixelgram_wavy_progress.h"
+#include "settings/pixelgram_settings.h"
 #include "base/timer.h"
 
 #include "ui/painter.h"
@@ -248,7 +249,7 @@ float64 FilledSlider::getOverDuration() const {
 }
 
 void FilledSlider::paintEvent(QPaintEvent *e) {
-	if (!isWavy()) {
+	if (!isWavy() || !PixelGram::CurrentConfig().materialChats) {
 		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 
@@ -257,7 +258,10 @@ void FilledSlider::paintEvent(QPaintEvent *e) {
 		const auto masterOpacity = fadeOpacity();
 		const auto disabled = isDisabled();
 		const auto over = getCurrentOverFactor();
-		const auto lineWidth = _st.lineWidth + ((_st.fullWidth - _st.lineWidth) * over);
+		const auto classicMedia = isWavy() && !PixelGram::CurrentConfig().materialChats;
+		const auto baseLineWidth = classicMedia ? style::ConvertScale(2) : _st.lineWidth;
+		const auto baseFullWidth = classicMedia ? style::ConvertScale(6) : _st.fullWidth;
+		const auto lineWidth = baseLineWidth + ((baseFullWidth - baseLineWidth) * over);
 		const auto lineWidthRounded = std::floor(lineWidth);
 		const auto lineWidthPartial = lineWidth - lineWidthRounded;
 		const auto seekRect = getSeekRect();
@@ -388,7 +392,7 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 	if (_paintDisabled) {
 		return;
 	}
-	if (isWavy() && isHorizontal()) {
+	if (isWavy() && isHorizontal() && PixelGram::CurrentConfig().materialChats) {
 		auto p = QPainter(this);
 		p.setOpacity(fadeOpacity());
 

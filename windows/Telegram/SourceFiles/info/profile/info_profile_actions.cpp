@@ -136,6 +136,10 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
+		if (!PixelGram::CurrentConfig().materialProfile) {
+			Ui::IconButton::paintEvent(e);
+			return;
+		}
 		Painter p(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = PixelGram::CurrentM3Roles();
@@ -1457,6 +1461,9 @@ Section DetailsFiller::makeInfo() {
 
 	raw->paintRequest(
 	) | rpl::on_next([=] {
+		if (!PixelGram::CurrentConfig().materialProfile) {
+			return;
+		}
 		if (raw->height() <= style::ConvertScale(8)) {
 			return;
 		}

@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/player/media_player_button.h"
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 
 #include "media/media_common.h"
 #include "ui/effects/ripple_animation.h"
@@ -258,6 +259,18 @@ void PlayButton::finishTransform() {
 
 void PlayButton::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
+	if (!PixelGram::CurrentConfig().materialChats) {
+		paintRipple(p, _st.rippleAreaPosition);
+		const auto iconX = (_st.iconPosition.x() < 0)
+			? (width() - _st.icon.size.width()) / 2
+			: _st.iconPosition.x();
+		const auto iconY = (_st.iconPosition.y() < 0)
+			? (height() - _st.icon.size.height()) / 2
+			: _st.iconPosition.y();
+		p.translate(iconX, iconY);
+		_layout.paint(p, _st.color);
+		return;
+	}
 	PainterHighQualityEnabler hq(p);
 
 	const auto &roles = PixelGram::CurrentM3Roles();
@@ -289,6 +302,10 @@ QPoint PlayButton::prepareRippleStartPosition() const {
 }
 
 QImage PlayButton::prepareRippleMask() const {
+	if (!PixelGram::CurrentConfig().materialChats) {
+		return Ui::RippleAnimation::EllipseMask(
+			QSize(_st.rippleAreaSize, _st.rippleAreaSize));
+	}
 	return Ui::RippleAnimation::RoundRectMask(size(), 9.0);
 }
 

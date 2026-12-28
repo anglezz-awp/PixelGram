@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_top_bar_widget.h"
 
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 
 #include "history/history.h"
 #include "history/view/history_view_send_action.h"
@@ -113,6 +114,10 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
+		if (!PixelGram::CurrentConfig().materialChats) {
+			Ui::IconButton::paintEvent(e);
+			return;
+		}
 		Painter p(this);
 		PainterHighQualityEnabler hq(p);
 
@@ -217,6 +222,12 @@ TopBarWidget::TopBarWidget(
 	Lang::Updated(
 	) | rpl::on_next([=] {
 		refreshLang();
+	}, lifetime());
+
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		updateControlsGeometry();
+		update();
 	}, lifetime());
 
 	_forward->setClickedCallback([=] { _forwardSelection.fire({}); });
@@ -1352,6 +1363,51 @@ void TopBarWidget::updateControlsGeometry() {
 		}
 		updateChooseFromUserGeometry();
 		updateSearchJumpToDateVisibility();
+	}
+
+	if (!PixelGram::CurrentConfig().materialChats) {
+		_call->resize(st::topBarCall.width, st::topBarCall.height);
+		_groupCall->resize(st::topBarGroupCall.width, st::topBarGroupCall.height);
+		_search->resize(st::topBarSearch.width, st::topBarSearch.height);
+		_infoToggle->resize(st::topBarInfo.width, st::topBarInfo.height);
+		_menuToggle->resize(st::topBarMenuToggle.width, st::topBarMenuToggle.height);
+
+		_rightTaken = 0;
+		if (rootChatsListBar() && _activeChat.key.folder()) {
+			const auto &toggle = st::topBarMenuToggle;
+			const auto narrowLeft = (_narrowWidth - toggle.icon.width()) / 2
+				- toggle.iconPosition.x();
+			_menuToggle->moveToLeft(
+				anim::interpolate(
+					width() - _menuToggle->width(),
+					narrowLeft,
+					_narrowRatio),
+				otherButtonsTop);
+		} else {
+			_menuToggle->moveToRight(_rightTaken, otherButtonsTop);
+		}
+		if (_menuToggle->isHidden()) {
+			_rightTaken += (_menuToggle->width() - _search->width());
+		} else {
+			_rightTaken += _menuToggle->width() + st::topBarSkip;
+		}
+		_infoToggle->moveToRight(_rightTaken, otherButtonsTop);
+		if (!_infoToggle->isHidden()) {
+			_infoToggle->moveToRight(_rightTaken, otherButtonsTop);
+			_rightTaken += _infoToggle->width();
+		}
+		if (!_call->isHidden() || !_groupCall->isHidden()) {
+			_call->moveToRight(_rightTaken, otherButtonsTop);
+			_groupCall->moveToRight(_rightTaken, otherButtonsTop);
+			_rightTaken += _call->width();
+		}
+		_search->moveToRight(_rightTaken, otherButtonsTop);
+		if (!_search->isHidden()) {
+			_rightTaken += _search->width() + st::topBarCallSkip;
+		}
+
+		updateMembersShowArea();
+		return;
 	}
 
 	const auto buttonSize = style::ConvertScale(42);

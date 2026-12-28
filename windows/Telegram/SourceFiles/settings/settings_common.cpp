@@ -1,4 +1,5 @@
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 /*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
@@ -536,9 +537,15 @@ void AddButtonIcon(
 	const auto initialCircleSize = style::ConvertScale(28);
 	icon->widget.resize(initialCircleSize, initialCircleSize);
 	icon->widget.show();
+	const auto classicIconLeft = (PixelGram::CurrentConfig().classicTelegramSettings
+		&& st.iconLeft == st::settingsButton.iconLeft)
+		? style::ConvertScale(20)
+		: st.iconLeft;
 	button->sizeValue(
-	) | rpl::on_next([=, left = st.iconLeft](QSize size) {
-		const auto iconCircleSize = style::ConvertScale(28);
+	) | rpl::on_next([=, left = classicIconLeft](QSize size) {
+		const auto iconCircleSize = PixelGram::CurrentConfig().classicTelegramSettings
+			? style::ConvertScale(24)
+			: style::ConvertScale(28);
 		icon->widget.resize(iconCircleSize, iconCircleSize);
 		icon->widget.moveToLeft(
 			left,
@@ -548,12 +555,18 @@ void AddButtonIcon(
 
 	icon->widget.paintRequest(
 	) | rpl::on_next([=] {
-		const auto semantic = GetSemanticIconStyle(icon->rawIcon);
 		auto p = QPainter(&icon->widget);
+		const auto r = icon->widget.rect();
+		if (PixelGram::CurrentConfig().classicTelegramSettings) {
+			if (icon->rawIcon) {
+				icon->rawIcon->paintInCenter(p, r);
+			}
+			return;
+		}
+		const auto semantic = GetSemanticIconStyle(icon->rawIcon);
 		p.setRenderHint(QPainter::Antialiasing, true);
 		p.setPen(Qt::NoPen);
 		p.setBrush(semantic.container);
-		const auto r = icon->widget.rect();
 		p.drawEllipse(r);
 		if (icon->rawIcon) {
 			icon->rawIcon->paintInCenter(p, r, semantic.onContainer);
@@ -569,6 +582,16 @@ object_ptr<Button> CreateButtonWithIcon(
 	auto result = object_ptr<Button>(parent, std::move(text), st);
 	const auto button = result.data();
 	button->setAllowTextLines();
+	if (PixelGram::CurrentConfig().classicTelegramSettings
+		&& st.padding.left() == st::settingsButton.padding.left()
+		&& st.padding.top() == st::settingsButton.padding.top()
+		&& st.padding.bottom() == st::settingsButton.padding.bottom()) {
+		button->setPaddingOverride(style::margins(
+			style::ConvertScale(60),
+			style::ConvertScale(10),
+			st.padding.right(),
+			style::ConvertScale(10)));
+	}
 	if (descriptor) {
 		AddButtonIcon(button, st, std::move(descriptor));
 	}
@@ -594,14 +617,28 @@ void CreateRightLabel(
 		const style::SettingsButton &st,
 		rpl::producer<QString> buttonText,
 		Ui::Text::MarkedContext context) {
+	const auto classic = PixelGram::CurrentConfig().classicTelegramSettings;
+	const auto &labelSt = (classic && (&st.rightLabel == &st::settingsButton.rightLabel))
+		? st::defaultSettingsRightLabel
+		: st.rightLabel;
 	const auto name = Ui::CreateChild<Ui::FlatLabel>(
 		button.get(),
-		st.rightLabel);
+		labelSt);
 	name->show();
+	const auto basePadding = (classic
+		&& st.padding.left() == st::settingsButton.padding.left()
+		&& st.padding.top() == st::settingsButton.padding.top()
+		&& st.padding.bottom() == st::settingsButton.padding.bottom())
+		? style::margins(
+			style::ConvertScale(60),
+			style::ConvertScale(10),
+			st.padding.right(),
+			style::ConvertScale(10))
+		: st.padding;
 	const auto layout = [=, &st](const QString &buttonText) {
 		const auto full = button->width()
-			- st.padding.left()
-			- st.padding.right()
+			- basePadding.left()
+			- basePadding.right()
 			- st::settingsButtonRightSkip;
 		const auto textWidth = st.style.font->width(buttonText);
 		const auto natural = name->textMaxWidth();
@@ -618,8 +655,8 @@ void CreateRightLabel(
 			|| (natural <= full - labelMin);
 		name->resizeToNaturalWidth(sideBySide
 			? natural
-			: (full + st.padding.right()));
-		auto padding = st.padding;
+			: (full + basePadding.right()));
+		auto padding = basePadding;
 		if (sideBySide) {
 			padding.setRight(padding.right()
 				+ st::settingsButtonRightSkip
@@ -640,7 +677,7 @@ void CreateRightLabel(
 			st::settingsButtonRightSkip,
 			(sideBySide
 				? ((button->height() - name->height()) / 2)
-				: (button->height() - st.padding.bottom() - name->height())));
+				: (button->height() - basePadding.bottom() - name->height())));
 	};
 	if (v::text::is_plain(label)) {
 		rpl::combine(
@@ -908,12 +945,15 @@ void AddPremiumStar(
 		not_null<Button*> button,
 		bool credits,
 		Fn<bool()> isPaused) {
+	const auto classic = PixelGram::CurrentConfig().classicTelegramSettings;
 	const auto roles = PixelGram::CurrentM3Roles();
 	const auto starFg = roles.onTertiaryContainer.isValid()
 		? roles.onTertiaryContainer
 		: QColor(0xff, 0xff, 0xff);
-	const auto stops = credits
-		? QGradientStops{ { 0.0, starFg }, { 1.0, starFg.lighter(115) } }
+	const auto stops = classic
+		? (credits
+			? Ui::Premium::CreditsIconGradientStops()
+			: Ui::Premium::ButtonGradientStops())
 		: QGradientStops{ { 0.0, starFg }, { 1.0, starFg.lighter(115) } };
 
 	const auto ministarsContainer = Ui::CreateChild<Ui::RpWidget>(button);
@@ -963,32 +1003,54 @@ void AddPremiumStar(
 		}
 		return image;
 	}();
-	badge->resize(40, 40);
-	badge->paintRequest(
-	) | rpl::on_next([=] {
-		auto p = QPainter(badge);
-		p.setRenderHint(QPainter::Antialiasing, true);
-		p.setPen(Qt::NoPen);
-		const auto currentRoles = PixelGram::CurrentM3Roles();
-		const auto circleBg = currentRoles.tertiaryContainer.isValid()
-			? currentRoles.tertiaryContainer
-			: st::settingsIconBg3->c;
-		p.setBrush(circleBg);
-		p.drawEllipse(0, 0, 40, 40);
-		const auto starW = star.width() / star.devicePixelRatio();
-		const auto starH = star.height() / star.devicePixelRatio();
-		p.drawImage((40 - starW) / 2, (40 - starH) / 2, star);
-	}, badge->lifetime());
+	if (classic) {
+		badge->resize(star.size() / style::DevicePixelRatio());
+		badge->paintRequest(
+		) | rpl::on_next([=] {
+			auto p = QPainter(badge);
+			p.drawImage(0, 0, star);
+		}, badge->lifetime());
 
-	button->sizeValue(
-	) | rpl::on_next([=, left = button->st().iconLeft](const QSize &s) {
-		badge->moveToLeft(
-			left,
-			(s.height() - 40) / 2);
-		ministarsContainer->moveToLeft(
-			left + (40 - fullHeight) / 2,
-			(s.height() - fullHeight) / 2);
-	}, badge->lifetime());
+		const auto classicLeft = (button->st().iconLeft == st::settingsButton.iconLeft)
+			? style::ConvertScale(20)
+			: button->st().iconLeft;
+		button->sizeValue(
+		) | rpl::on_next([=](const QSize &s) {
+			badge->moveToLeft(
+				classicLeft + (st::menuIconShop.width() - badge->width()) / 2,
+				(s.height() - badge->height()) / 2);
+			ministarsContainer->moveToLeft(
+				classicLeft + (st::menuIconShop.width() - fullHeight) / 2,
+				(s.height() - fullHeight) / 2);
+		}, badge->lifetime());
+	} else {
+		badge->resize(40, 40);
+		badge->paintRequest(
+		) | rpl::on_next([=] {
+			auto p = QPainter(badge);
+			p.setRenderHint(QPainter::Antialiasing, true);
+			p.setPen(Qt::NoPen);
+			const auto currentRoles = PixelGram::CurrentM3Roles();
+			const auto circleBg = currentRoles.tertiaryContainer.isValid()
+				? currentRoles.tertiaryContainer
+				: st::settingsIconBg3->c;
+			p.setBrush(circleBg);
+			p.drawEllipse(0, 0, 40, 40);
+			const auto starW = star.width() / star.devicePixelRatio();
+			const auto starH = star.height() / star.devicePixelRatio();
+			p.drawImage((40 - starW) / 2, (40 - starH) / 2, star);
+		}, badge->lifetime());
+
+		button->sizeValue(
+		) | rpl::on_next([=, left = button->st().iconLeft](const QSize &s) {
+			badge->moveToLeft(
+				left,
+				(s.height() - 40) / 2);
+			ministarsContainer->moveToLeft(
+				left + (40 - fullHeight) / 2,
+				(s.height() - fullHeight) / 2);
+		}, badge->lifetime());
+	}
 
 	ministarsContainer->resize(fullHeight, fullHeight);
 	ministars->setCenter(ministarsContainer->rect());

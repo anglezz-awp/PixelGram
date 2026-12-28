@@ -27,24 +27,36 @@ base::options::toggle UseSmallMsgBubbleRadius({
 const char kOptionUseSmallMsgBubbleRadius[] = "use-small-msg-bubble-radius";
 
 int BubbleRadiusSmall() {
+	if (!PixelGram::CurrentConfig().materialChats) {
+		return st::roundRadiusLarge;
+	}
 	return st::bubbleRadiusSmall;
 }
 
 int BubbleRadiusLarge() {
-	if (const auto r = PixelGram::CurrentConfig().messageBubbleRadius; r > 0) {
-		return r;
+	if (PixelGram::CurrentConfig().materialChats) {
+		if (const auto r = PixelGram::CurrentConfig().messageBubbleRadius; r > 0) {
+			return r;
+		}
+		if (UseSmallMsgBubbleRadius.value()) {
+			return st::bubbleRadiusSmall;
+		}
+		return st::bubbleRadiusLarge;
 	}
 	if (UseSmallMsgBubbleRadius.value()) {
-		return st::bubbleRadiusSmall;
+		return st::roundRadiusLarge;
 	}
-	return st::bubbleRadiusLarge;
+	return style::ConvertScale(16);
 }
 
 int BubbleCornerRadius(BubbleCornerRounding corner) {
 	switch (corner) {
 	case BubbleCornerRounding::None: return 0;
 	case BubbleCornerRounding::Tail:
-		return PixelGram::CurrentConfig().removeMessageTail ? BubbleRadiusLarge() : 0;
+		return (PixelGram::CurrentConfig().materialChats
+			&& PixelGram::CurrentConfig().removeMessageTail)
+			? BubbleRadiusLarge()
+			: 0;
 	case BubbleCornerRounding::Small: return BubbleRadiusSmall();
 	case BubbleCornerRounding::Large: return BubbleRadiusLarge();
 	}

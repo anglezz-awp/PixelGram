@@ -56,6 +56,7 @@ struct M3SchemeRoles {
 [[nodiscard]] const M3SchemeRoles &CurrentM3Roles();
 [[nodiscard]] QColor GetM3SeedColor();
 void SetM3SeedColor(const QColor &color);
+void CaptureNativePaletteSnapshot();
 void ApplyM3Scheme(const QColor &seed, bool isDark);
 
 [[nodiscard]] QString ChatBgModeTitle(int mode);

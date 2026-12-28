@@ -1,4 +1,5 @@
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 /*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
@@ -583,6 +584,7 @@ void ChatBackground::start() {
 	}, _lifetime);
 
 	initialRead();
+	PixelGram::CaptureNativePaletteSnapshot();
 	PixelGram::ApplyM3Scheme(PixelGram::GetM3SeedColor(), nightMode());
 
 	Core::App().domain().activeSessionValue(
@@ -1127,7 +1129,10 @@ void ChatBackground::restoreAdjustableColors() {
 void ChatBackground::setTestingTheme(Instance &&theme) {
 	style::main_palette::apply(theme.palette);
 	saveAdjustableColors();
-	PixelGram::ApplyM3Scheme(PixelGram::GetM3SeedColor(), nightMode());
+	PixelGram::CaptureNativePaletteSnapshot();
+	if (PixelGram::CurrentConfig().materialPalette) {
+		PixelGram::ApplyM3Scheme(PixelGram::GetM3SeedColor(), nightMode());
+	}
 
 	auto switchToThemeBackground = !theme.background.isNull()
 		|| Data::IsThemeWallPaper(_paper)
@@ -1167,9 +1172,13 @@ void ChatBackground::setTestingDefaultTheme() {
 }
 
 void ChatBackground::applyDefaultThemeAccentColorizer() {
-	style::main_palette::reset();
+	const auto colorizer = ColorizerForTheme(QString());
+	style::main_palette::reset(colorizer);
 	saveAdjustableColors();
-	PixelGram::ApplyM3Scheme(PixelGram::GetM3SeedColor(), nightMode());
+	PixelGram::CaptureNativePaletteSnapshot();
+	if (PixelGram::CurrentConfig().materialPalette) {
+		PixelGram::ApplyM3Scheme(PixelGram::GetM3SeedColor(), nightMode());
+	}
 }
 
 void ChatBackground::keepApplied(const Object &object, bool write) {
@@ -1551,6 +1560,61 @@ void ResetToSomeDefault() {
 	Background()->reapplyWithNightMode(
 		IsNightMode() ? NightThemePath() : QString(),
 		IsNightMode());
+}
+
+void ReloadActiveNativePalette() {
+	const auto bg = Background();
+	if (!bg) {
+		style::main_palette::reset();
+		return;
+	}
+	const auto finish = [&] {
+		bg->saveAdjustableColors();
+		if (!bg->_original.isNull()) {
+			bg->adjustPaletteUsingBackground(bg->_original);
+		}
+	};
+	const auto &object = AreTestingTheme()
+		? GlobalApplying.data.object
+		: bg->themeObject();
+	if (!object.cloud.emoticon.isEmpty() && !object.cloud.settings.empty()) {
+		if (auto preview = PreviewFromChatTheme(object.cloud, IsNightMode())) {
+			style::main_palette::apply(preview->instance.palette);
+			finish();
+			return;
+		}
+	}
+	if (object.content.size() >= 4) {
+		if (LoadTheme(
+				object.content,
+				ColorizerForTheme(object.pathAbsolute),
+				std::nullopt,
+				nullptr,
+				nullptr,
+				true)) {
+			finish();
+			return;
+		}
+	}
+	if (!object.pathAbsolute.isEmpty()) {
+		if (auto preview = PreviewFromFile(
+				QByteArray(),
+				object.pathAbsolute,
+				{})) {
+			style::main_palette::apply(preview->instance.palette);
+			finish();
+			return;
+		}
+	}
+	if (IsNightMode()) {
+		if (auto preview = PreviewFromFile(QByteArray(), NightThemePath(), {})) {
+			style::main_palette::apply(preview->instance.palette);
+			finish();
+			return;
+		}
+	}
+	style::main_palette::reset(ColorizerForTheme(QString()));
+	finish();
 }
 
 bool LoadFromFile(

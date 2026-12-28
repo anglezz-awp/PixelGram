@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_premium_limits.h"
 
+#include "data/data_user.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 
@@ -210,7 +211,7 @@ int PremiumLimits::appConfigLimit(
 }
 
 bool PremiumLimits::isPremium() const {
-	return _session->premium();
+	return _session->user()->hasRealServerPremium();
 }
 
 LevelLimits::LevelLimits(not_null<Main::Session*> session)

@@ -995,7 +995,7 @@ void CaptionLimitReachedBox(
 		.labelStyle = stOverride ? &stOverride->boxLabel : nullptr,
 		.inform = true,
 	});
-	if (!session->premium()) {
+	if (!session->user()->hasRealServerPremium()) {
 		box->addLeftButton(tr::lng_limits_increase(), [=] {
 			box->getDelegate()->showBox(
 				Box(CaptionLimitBox, session, remove, stOverride),

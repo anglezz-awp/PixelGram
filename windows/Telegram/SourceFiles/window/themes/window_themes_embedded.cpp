@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/chat/chat_theme.h"
 #include "ui/style/style_palette_colorizer.h"
 #include "window/themes/window_theme.h"
+#include "settings/pixelgram_settings.h"
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
@@ -303,7 +304,30 @@ std::optional<QColor> SystemAccentColor() {
 }
 
 style::colorizer ColorizerForTheme(const QString &absolutePath) {
-	// Completely disable old 15-degree colorizer for embedded M3 themes
+	if (PixelGram::CurrentConfig().materialPalette) {
+		return {};
+	}
+	if (!IsEmbeddedTheme(absolutePath)) {
+		return {};
+	}
+	const auto schemes = EmbeddedThemes();
+	const auto i = ranges::find(
+		schemes,
+		absolutePath,
+		&EmbeddedScheme::path);
+	if (i == end(schemes)) {
+		return {};
+	}
+	const auto &settings = Core::App().settings();
+	if (settings.systemAccentColorEnabled()) {
+		if (const auto accent = SystemAccentColor()) {
+			return ColorizerFrom(*i, *accent);
+		}
+	}
+	const auto &colors = settings.themesAccentColors();
+	if (const auto accent = colors.get(i->type)) {
+		return ColorizerFrom(*i, *accent);
+	}
 	return {};
 }
 

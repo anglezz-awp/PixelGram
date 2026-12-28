@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/player/media_player_widget.h"
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 #include "ui/painter.h"
 
 #include "platform/platform_specific.h"
@@ -235,6 +236,12 @@ Widget::Widget(
 
 	setType(AudioMsgId::Type::Song);
 	_playPause->finishTransform();
+
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		updateControlsGeometry();
+		update();
+	}, lifetime());
 }
 
 void Widget::hidePlaylistOn(not_null<Ui::RpWidget*> widget) {
@@ -418,7 +425,12 @@ void Widget::resizeEvent(QResizeEvent *e) {
 }
 
 void Widget::updateControlsGeometry() {
-	_close->moveToRight(st::mediaPlayerCloseRight, st::mediaPlayerPlayTop);
+	const auto material = PixelGram::CurrentConfig().materialChats;
+	const auto barHeight = height() - st::lineWidth;
+	const auto closeTop = material
+		? st::mediaPlayerPlayTop
+		: (barHeight - _close->height()) / 2;
+	_close->moveToRight(st::mediaPlayerCloseRight, closeTop);
 	auto right = 0;
 	if (hasPlaybackSpeedControl()) {
 		_speedToggle->moveToRight(right, 0); right += _speedToggle->width();
@@ -433,11 +445,14 @@ void Widget::updateControlsGeometry() {
 
 	updatePlayPrevNextPositions();
 
+	const auto sliderHeight = material
+		? st::mediaPlayerPlayback.fullWidth
+		: style::ConvertScale(6);
 	_playbackSlider->setGeometry(
 		0,
-		height() - st::mediaPlayerPlayback.fullWidth,
+		height() - sliderHeight,
 		width(),
-		st::mediaPlayerPlayback.fullWidth);
+		sliderHeight);
 
 	updateDropdownsGeometry();
 }
@@ -446,9 +461,12 @@ void Widget::updateControlsWrapGeometry() {
 	const auto fade = st::mediaPlayerControlsFade.width();
 	const auto controls = getTimeRight() + _timeLabel->width() + fade;
 	rightControls()->resize(controls, _repeatToggle->height());
+	const auto top = PixelGram::CurrentConfig().materialChats
+		? st::mediaPlayerPlayTop
+		: (height() - st::lineWidth - _repeatToggle->height()) / 2;
 	_rightControls->move(
 		width() - st::mediaPlayerCloseRight - _close->width() - controls,
-		st::mediaPlayerPlayTop);
+		top);
 }
 
 void Widget::updateControlsWrapVisibility() {
@@ -565,11 +583,17 @@ void Widget::updateOverLabelsState(bool over) {
 }
 
 void Widget::updatePlayPrevNextPositions() {
+	const auto material = PixelGram::CurrentConfig().materialChats;
 	auto left = st::mediaPlayerPlayLeft;
-	auto top = st::mediaPlayerPlayTop;
+	const auto top = material
+		? st::mediaPlayerPlayTop
+		: (height() - st::lineWidth - _playPause->height()) / 2;
+	const auto skip = material
+		? st::mediaPlayerPlaySkip
+		: style::ConvertScale(1);
 	if (_previousTrack) {
-		_previousTrack->moveToLeft(left, top); left += _previousTrack->width() + st::mediaPlayerPlaySkip;
-		_playPause->moveToLeft(left, top); left += _playPause->width() + st::mediaPlayerPlaySkip;
+		_previousTrack->moveToLeft(left, top); left += _previousTrack->width() + skip;
+		_playPause->moveToLeft(left, top); left += _playPause->width() + skip;
 		_nextTrack->moveToLeft(left, top);
 	} else {
 		_playPause->moveToLeft(left, top);
@@ -578,9 +602,12 @@ void Widget::updatePlayPrevNextPositions() {
 }
 
 int Widget::getNameLeft() const {
+	const auto skip = PixelGram::CurrentConfig().materialChats
+		? st::mediaPlayerPlaySkip
+		: style::ConvertScale(1);
 	auto result = st::mediaPlayerPlayLeft + _playPause->width();
 	if (_previousTrack) {
-		result += _previousTrack->width() + st::mediaPlayerPlaySkip + _nextTrack->width() + st::mediaPlayerPlaySkip;
+		result += _previousTrack->width() + skip + _nextTrack->width() + skip;
 	}
 	result += st::mediaPlayerPadding;
 	return result;
@@ -612,10 +639,17 @@ void Widget::updateLabelsGeometry() {
 		- left
 		- getNameRight();
 	_nameLabel->resizeToNaturalWidth(widthForName);
-	_nameLabel->moveToLeft(left, st::mediaPlayerNameTop - st::mediaPlayerName.style.font->ascent);
+	const auto material = PixelGram::CurrentConfig().materialChats;
+	const auto nameTop = material
+		? (st::mediaPlayerNameTop - st::mediaPlayerName.style.font->ascent)
+		: (height() - st::lineWidth - _nameLabel->height()) / 2;
+	_nameLabel->moveToLeft(left, nameTop);
 
 	const auto right = getTimeRight();
-	_timeLabel->moveToRight(right, st::mediaPlayerNameTop - st::mediaPlayerTime.font->ascent);
+	const auto timeTop = material
+		? (st::mediaPlayerNameTop - st::mediaPlayerTime.font->ascent)
+		: (_repeatToggle->height() - _timeLabel->height()) / 2;
+	_timeLabel->moveToRight(right, timeTop);
 
 	updateControlsWrapGeometry();
 }
@@ -811,10 +845,28 @@ class PlayerSideButton final : public Ui::IconButton {
 public:
 	PlayerSideButton(QWidget *parent, const style::IconButton &st)
 	: Ui::IconButton(parent, st) {
+		updateIconColor();
+		style::PaletteChanged(
+		) | rpl::on_next([=] {
+			updateIconColor();
+			update();
+		}, lifetime());
 	}
 protected:
+	void updateIconColor() {
+		if (!PixelGram::CurrentConfig().materialChats) {
+			setIconColorOverride(std::nullopt);
+			return;
+		}
+		const auto &roles = PixelGram::CurrentM3Roles();
+		if (roles.onSecondaryContainer.isValid()) {
+			setIconColorOverride(roles.onSecondaryContainer);
+		} else {
+			setIconColorOverride(std::nullopt);
+		}
+	}
 	void paintEvent(QPaintEvent *e) override {
-		{
+		if (PixelGram::CurrentConfig().materialChats) {
 			auto p = QPainter(this);
 			PainterHighQualityEnabler hq(p);
 			const auto &roles = PixelGram::CurrentM3Roles();
@@ -825,26 +877,22 @@ protected:
 		Ui::IconButton::paintEvent(e);
 	}
 	QImage prepareRippleMask() const override {
+		if (!PixelGram::CurrentConfig().materialChats) {
+			return Ui::IconButton::prepareRippleMask();
+		}
 		return Ui::RippleAnimation::RoundRectMask(size(), 9.0);
 	}
 };
 
 void Widget::createPrevNextButtons() {
 	if (!_previousTrack) {
-		const auto &roles = PixelGram::CurrentM3Roles();
 		_previousTrack = object_ptr<PlayerSideButton>(this, st::mediaPlayerPreviousButton);
-		if (roles.onSecondaryContainer.isValid()) {
-			_previousTrack->setIconColorOverride(roles.onSecondaryContainer);
-		}
 		_previousTrack->show();
 		_previousTrack->setClickedCallback([=]() {
 			instance()->previous(_type);
 		});
 		_previousTrack->setAccessibleName(tr::lng_shortcuts_media_previous(tr::now));
 		_nextTrack = object_ptr<PlayerSideButton>(this, st::mediaPlayerNextButton);
-		if (roles.onSecondaryContainer.isValid()) {
-			_nextTrack->setIconColorOverride(roles.onSecondaryContainer);
-		}
 		_nextTrack->show();
 		_nextTrack->setClickedCallback([=]() {
 			instance()->next(_type);

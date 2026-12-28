@@ -21,6 +21,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/boxes/confirm_box.h"
 #include "ui/layers/generic_box.h"
 #include "window/themes/window_theme.h"
+#include "window/themes/window_themes_embedded.h"
+#include "storage/localstorage.h"
 
 #include "settings/settings_common.h"
 #include "settings/settings_common_session.h"
@@ -36,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/pixelgram_avatar_shapes.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/slide_wrap.h"
 #include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
@@ -1133,10 +1136,24 @@ protected:
 		p.drawText(QRect(pad, pad + style::ConvertScale(28), width() - logoSize - 3 * pad, style::ConvertScale(20)), Qt::AlignLeft | Qt::AlignVCenter, sub);
 
 		// Status pills
+		const auto allMat = !cfg.classicTelegramSettings
+			&& cfg.materialChatList
+			&& cfg.materialChats
+			&& cfg.materialProfile
+			&& cfg.materialSidebar
+			&& cfg.materialQrCode
+			&& cfg.materialPalette;
+		const auto allClassic = cfg.classicTelegramSettings
+			&& !cfg.materialChatList
+			&& !cfg.materialChats
+			&& !cfg.materialProfile
+			&& !cfg.materialSidebar
+			&& !cfg.materialQrCode
+			&& !cfg.materialPalette;
 		const QString pills[] = {
 			cfg.wsProxyEnabled ? u"Прокси Вкл"_q : u"Прокси Выкл"_q,
 			cfg.antiDelete ? u"Анти-удал. Вкл"_q : u"Анти-удал. Выкл"_q,
-			cfg.classicTelegramSettings ? u"Classic UI"_q : u"Material 3"_q,
+			allMat ? u"Material 3"_q : (allClassic ? u"Classic UI"_q : u"Свой UI"_q),
 		};
 		auto px = pad;
 		const auto py = height() - pad - style::ConvertScale(26);
@@ -2171,75 +2188,188 @@ private:
 		Ui::AddSkip(content, 6);
 		Ui::AddSubsectionTitle(content, rpl::single(u"Темы и внешний вид"_q));
 
-		// Вид настроек (unified row instead of inline radios!)
-		const auto layoutVal = std::make_shared<rpl::variable<QString>>(
-			cfg.classicTelegramSettings ? u"Telegram"_q : u"PixelGram"_q);
-		const auto layoutBtn = AddButtonWithLabel(
-			content,
-			rpl::single(u"Вид настроек"_q),
-			layoutVal->value(),
-			st::settingsButtonNoIcon);
-		layoutBtn->setClickedCallback([=] {
-			const auto cur = CurrentConfig().classicTelegramSettings ? 0 : 1;
-			ShowChoiceBox(
-				controller(),
-				u"Вид настроек"_q,
-				{
-					u"Telegram (обычный список)"_q,
-					u"PixelGram (карточки Material)"_q,
-				},
-				cur,
-				[=](int idx) {
-					const auto classic = (idx == 0);
-					if (CurrentConfig().classicTelegramSettings == classic) {
-						return;
-					}
-					CurrentConfig().classicTelegramSettings = classic;
-					SaveConfig();
-					*layoutVal = classic ? u"Telegram"_q : u"PixelGram"_q;
-					const auto weak = base::make_weak(controller());
-					crl::on_main(weak, [weak] {
-						if (const auto strong = weak.get()) {
-							strong->showSettings(
-								MainId(),
-								Window::SectionShow(Window::SectionShow::Way::ClearStack));
-						}
-					});
-				});
-		});
+		// Единый переключатель «Дизайн интерфейса» + разворачиваемая настройка компонентов
+		const auto designSummary = [](const Config &c) -> QString {
+			const auto s = !c.classicTelegramSettings;
+			const auto cl = c.materialChatList;
+			const auto ch = c.materialChats;
+			const auto pr = c.materialProfile;
+			const auto sb = c.materialSidebar;
+			const auto qr = c.materialQrCode;
+			const auto pal = c.materialPalette;
+			if (s && cl && ch && pr && sb && qr && pal) {
+				return u"Material Design"_q;
+			}
+			if (!s && !cl && !ch && !pr && !sb && !qr && !pal) {
+				return u"Обычный (Telegram)"_q;
+			}
+			return u"Свой"_q;
+		};
+		const auto designVal = std::make_shared<rpl::variable<QString>>(
+			designSummary(cfg));
+		const auto reloadSettingsView = [=] {
+			const auto weak = base::make_weak(controller());
+			crl::on_main(weak, [weak] {
+				if (const auto strong = weak.get()) {
+					strong->showSettings(
+						PixelGramAppearanceId(),
+						Window::SectionShow(Window::SectionShow::Way::ClearStack));
+				}
+			});
+		};
+		const auto applyDesignNow = [=](bool reloadSettings) {
+			SaveConfig();
+			*designVal = designSummary(CurrentConfig());
+			controller()->session().data().requestAllViewsResize();
+			ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
+			preview->update();
+			if (const auto w = window()) {
+				w->update();
+			}
+			if (reloadSettings) {
+				reloadSettingsView();
+			}
+		};
 
-		// Стиль списка чатов (старый дизайн vs полный Material 3)
-		const auto chatListStyleVal = std::make_shared<rpl::variable<QString>>(
-			cfg.materialChatList ? u"Полный Material"_q : u"Старый дизайн"_q);
-		const auto chatListStyleBtn = AddButtonWithLabel(
+		auto setSettingsToggle = std::make_shared<Fn<void(bool)>>();
+		auto setChatListToggle = std::make_shared<Fn<void(bool)>>();
+		auto setChatsToggle = std::make_shared<Fn<void(bool)>>();
+		auto setProfileToggle = std::make_shared<Fn<void(bool)>>();
+		auto setSidebarToggle = std::make_shared<Fn<void(bool)>>();
+		auto setQrToggle = std::make_shared<Fn<void(bool)>>();
+		auto setPaletteToggle = std::make_shared<Fn<void(bool)>>();
+
+		const auto designBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Дизайн списка чатов"_q),
-			chatListStyleVal->value(),
+			rpl::single(u"Дизайн интерфейса"_q),
+			designVal->value(),
 			st::settingsButtonNoIcon);
-		chatListStyleBtn->setClickedCallback([=] {
-			const auto cur = CurrentConfig().materialChatList ? 1 : 0;
+		designBtn->setClickedCallback([=] {
+			const auto &c = CurrentConfig();
+			const auto isAllClassic = c.classicTelegramSettings
+				&& !c.materialChatList
+				&& !c.materialChats
+				&& !c.materialProfile
+				&& !c.materialSidebar
+				&& !c.materialQrCode
+				&& !c.materialPalette;
+			const auto cur = isAllClassic ? 0 : 1;
 			ShowChoiceBox(
 				controller(),
-				u"Дизайн списка чатов"_q,
+				u"Дизайн интерфейса"_q,
 				{
-					u"Старый дизайн (классический)"_q,
-					u"Полный Material 3 (карточки)"_q,
+					u"Обычный дизайн (Telegram)"_q,
+					u"Material Design (PixelGram)"_q,
 				},
 				cur,
 				[=](int idx) {
 					const auto material = (idx == 1);
-					if (CurrentConfig().materialChatList == material) {
-						return;
-					}
-					CurrentConfig().materialChatList = material;
-					SaveConfig();
-					*chatListStyleVal = material ? u"Полный Material"_q : u"Старый дизайн"_q;
-					ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
-					if (const auto w = window()) {
-						w->update();
-					}
+					auto &mc = CurrentConfig();
+					const auto settingsChanged = (mc.classicTelegramSettings == material);
+					mc.classicTelegramSettings = !material;
+					mc.materialChatList = material;
+					mc.materialChats = material;
+					mc.materialProfile = material;
+					mc.materialSidebar = material;
+					mc.materialQrCode = material;
+					mc.materialPalette = material;
+					if (*setSettingsToggle) (*setSettingsToggle)(material);
+					if (*setChatListToggle) (*setChatListToggle)(material);
+					if (*setChatsToggle) (*setChatsToggle)(material);
+					if (*setProfileToggle) (*setProfileToggle)(material);
+					if (*setSidebarToggle) (*setSidebarToggle)(material);
+					if (*setQrToggle) (*setQrToggle)(material);
+					if (*setPaletteToggle) (*setPaletteToggle)(material);
+					applyDesignNow(settingsChanged);
 				});
 		});
+
+		const auto expandLabel = std::make_shared<rpl::variable<QString>>(
+			u"Развернуть ▾"_q);
+		const auto expandBtn = AddButtonWithLabel(
+			content,
+			rpl::single(u"Настроить компоненты отдельно"_q),
+			expandLabel->value(),
+			st::settingsButtonNoIcon);
+		const auto componentsWrap = content->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				content,
+				object_ptr<Ui::VerticalLayout>(content),
+				style::margins(style::ConvertScale(14), 0, 0, style::ConvertScale(4))));
+		componentsWrap->toggle(false, anim::type::instant);
+		expandBtn->setClickedCallback([=] {
+			const auto next = !componentsWrap->toggled();
+			componentsWrap->toggle(next, anim::type::normal);
+			*expandLabel = next ? u"Свернуть ▴"_q : u"Развернуть ▾"_q;
+		});
+
+		const auto compList = componentsWrap->entity();
+		AddToggle(
+			compList,
+			rpl::single(u"Настройки (карточки Material)"_q),
+			!cfg.classicTelegramSettings,
+			[=](bool v) {
+				if (CurrentConfig().classicTelegramSettings == !v) {
+					return;
+				}
+				CurrentConfig().classicTelegramSettings = !v;
+				applyDesignNow(true);
+			},
+			setSettingsToggle.get());
+		AddToggle(
+			compList,
+			rpl::single(u"Список чатов (карточки Material)"_q),
+			cfg.materialChatList,
+			[=](bool v) {
+				CurrentConfig().materialChatList = v;
+				applyDesignNow(false);
+			},
+			setChatListToggle.get());
+		AddToggle(
+			compList,
+			rpl::single(u"Чаты и поле ввода (Material)"_q),
+			cfg.materialChats,
+			[=](bool v) {
+				CurrentConfig().materialChats = v;
+				applyDesignNow(false);
+			},
+			setChatsToggle.get());
+		AddToggle(
+			compList,
+			rpl::single(u"Профиль и боковые панели (Material)"_q),
+			cfg.materialProfile,
+			[=](bool v) {
+				CurrentConfig().materialProfile = v;
+				applyDesignNow(false);
+			},
+			setProfileToggle.get());
+		AddToggle(
+			compList,
+			rpl::single(u"Папки и боковая панель (Material)"_q),
+			cfg.materialSidebar,
+			[=](bool v) {
+				CurrentConfig().materialSidebar = v;
+				applyDesignNow(false);
+			},
+			setSidebarToggle.get());
+		AddToggle(
+			compList,
+			rpl::single(u"QR-код (Material Expressive)"_q),
+			cfg.materialQrCode,
+			[=](bool v) {
+				CurrentConfig().materialQrCode = v;
+				applyDesignNow(false);
+			},
+			setQrToggle.get());
+		AddToggle(
+			compList,
+			rpl::single(u"Палитра Material You"_q),
+			cfg.materialPalette,
+			[=](bool v) {
+				CurrentConfig().materialPalette = v;
+				applyDesignNow(false);
+			},
+			setPaletteToggle.get());
 
 		// Темы (стиль схемы с 4-цветным превью)
 		const auto variantVal = std::make_shared<rpl::variable<QString>>(
@@ -2295,6 +2425,23 @@ private:
 				CurrentConfig().m3SeedColor = argb;
 				SaveConfig();
 				*seedVal = hexLabel(argb);
+				if (!CurrentConfig().materialPalette) {
+					const auto color = QColor::fromRgba(argb);
+					const auto active = Window::Theme::Background()->themeObject();
+					const auto schemes = Window::Theme::EmbeddedThemes();
+					const auto it = ranges::find(
+						schemes,
+						active.pathAbsolute,
+						&Window::Theme::EmbeddedScheme::path);
+					if (it != end(schemes)) {
+						auto &settings = Core::App().settings();
+						if (settings.systemAccentColorEnabled()) {
+							settings.setSystemAccentColorEnabled(false);
+						}
+						settings.themesAccentColors().set(it->type, color);
+						Local::writeSettings();
+					}
+				}
 				ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
 				preview->update();
 			});

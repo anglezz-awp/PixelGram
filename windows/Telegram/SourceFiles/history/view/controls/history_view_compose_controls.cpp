@@ -1313,6 +1313,21 @@ ComposeControls::ComposeControls(
 	if (_st.radius > 0) {
 		_backgroundRect.emplace(_st.radius, _st.bg);
 	}
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		if (_writeRestricted) {
+			const auto extra = (!_backgroundRect && PixelGram::CurrentConfig().materialChats)
+				? (kFloatingTopMargin + kFloatingBottomMargin)
+				: 0;
+			_writeRestricted->resize(
+				_writeRestricted->width(),
+				_st.send.inner.height + extra);
+		}
+		updateHeight();
+		updateControlsGeometry(_wrap->size());
+		updateOuterGeometry(_wrap->geometry());
+		_wrap->update();
+	}, _wrap->lifetime());
 	rpl::combine(
 		replyingToMessageValue(),
 		replyingToMessageExternalValue()
@@ -1751,7 +1766,9 @@ void ComposeControls::setAutocompleteBoundingRect(QRect rect) {
 rpl::producer<int> ComposeControls::height() const {
 	using namespace rpl::mappers;
 	const auto restrictedHeight = _st.attach.height
-		+ (_backgroundRect ? 0 : (kFloatingTopMargin + kFloatingBottomMargin));
+		+ ((!_backgroundRect && PixelGram::CurrentConfig().materialChats)
+			? (kFloatingTopMargin + kFloatingBottomMargin)
+			: 0);
 	return rpl::conditional(
 		rpl::combine(
 			_writeRestriction.value(),
@@ -1762,7 +1779,9 @@ rpl::producer<int> ComposeControls::height() const {
 
 int ComposeControls::heightCurrent() const {
 	const auto restrictedHeight = _st.attach.height
-		+ (_backgroundRect ? 0 : (kFloatingTopMargin + kFloatingBottomMargin));
+		+ ((!_backgroundRect && PixelGram::CurrentConfig().materialChats)
+			? (kFloatingTopMargin + kFloatingBottomMargin)
+			: 0);
 	return (_writeRestriction.current() || _hidden.current())
 		? restrictedHeight
 		: _wrap->height();
@@ -4489,7 +4508,9 @@ void ComposeControls::initWriteRestriction() {
 	_writeRestricted->resize(
 		_writeRestricted->width(),
 		_st.send.inner.height
-			+ (_backgroundRect ? 0 : (kFloatingTopMargin + kFloatingBottomMargin)));
+			+ ((!_backgroundRect && PixelGram::CurrentConfig().materialChats)
+				? (kFloatingTopMargin + kFloatingBottomMargin)
+				: 0));
 	const auto background = [=](QPainter &p, QRect clip) {
 		paintBackground(p, _writeRestricted->rect(), clip);
 	};
@@ -5119,7 +5140,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		&& !_commentsShown->isHidden();
 	const auto giftToUser = _giftToUser
 		&& !_giftToUser->isHidden();
-	const auto floating = !_backgroundRect;
+	const auto floating = !_backgroundRect && PixelGram::CurrentConfig().materialChats;
 	const auto totalWidth = floating
 		? std::min(std::max(size.width() - 2 * kFloatingSideMargin, 120), kFloatingMaxWidth)
 		: size.width();
@@ -5737,17 +5758,18 @@ void ComposeControls::updateOuterGeometry(QRect rect) {
 	if (_inlineResults) {
 		_inlineResults->moveBottom(rect.y());
 	}
-	const auto bottom = _backgroundRect
+	const auto floating = !_backgroundRect && PixelGram::CurrentConfig().materialChats;
+	const auto bottom = !floating
 		? (rect.y() + rect.height() - _st.attach.height)
 		: (rect.y() + kFloatingTopMargin);
 	if (_tabbedPanel) {
-		const auto right = _backgroundRect
+		const auto right = !floating
 			? (rect.x() + rect.width())
 			: (rect.x() + _pillRect.x() + _pillRect.width());
 		_tabbedPanel->moveBottomRight(bottom, right);
 	}
 	if (_attachBotsMenu) {
-		const auto left = _backgroundRect ? 0 : _pillRect.x();
+		const auto left = !floating ? 0 : _pillRect.x();
 		_attachBotsMenu->moveToLeft(left, bottom - _attachBotsMenu->height());
 	}
 	if (_aiTooltipManager) {
@@ -5885,7 +5907,7 @@ void ComposeControls::updateAttachBotsMenu() {
 }
 
 void ComposeControls::updatePillRadius() {
-	if (_backgroundRect) {
+	if (_backgroundRect || !PixelGram::CurrentConfig().materialChats) {
 		return;
 	}
 	const auto multiline = (composeFieldHeight() > _st.field.heightMin + 4)
@@ -5925,6 +5947,8 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 				- _st.starsSkip);
 		}
 		p.drawRoundedRect(full, _st.radius, _st.radius);
+	} else if (!PixelGram::CurrentConfig().materialChats) {
+		p.fillRect(clip, _st.bg);
 	} else {
 		auto hq = PainterHighQualityEnabler(p);
 		p.setBrush(_st.bg);
@@ -6054,7 +6078,7 @@ void ComposeControls::updateHeight() {
 	const auto singleRowHeight = std::max(
 		_st.attach.height,
 		_st.padding.top() + composeFieldHeight() + _st.padding.bottom());
-	const auto extraMargins = _backgroundRect
+	const auto extraMargins = (_backgroundRect || !PixelGram::CurrentConfig().materialChats)
 		? 0
 		: (kFloatingTopMargin + kFloatingBottomMargin);
 	const auto height = extraMargins

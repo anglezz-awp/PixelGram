@@ -70,6 +70,240 @@ void PaintBubblePiece(
 	PaintBubblePiece(p, simple, geometry, fromTop, tillBottom);
 }
 
+template <
+	typename FillBg,
+	typename FillSh,
+	typename FillCorner,
+	typename PaintTail>
+void PaintBubbleGeneric(
+		const SimpleBubble &args,
+		FillBg &&fillBg,
+		FillSh &&fillSh,
+		FillCorner &&fillCorner,
+		PaintTail &&paintTail) {
+	using namespace Images;
+
+	const auto topLeft = args.rounding.topLeft;
+	const auto topRight = args.rounding.topRight;
+	const auto bottomWithTailLeft = args.rounding.bottomLeft;
+	const auto bottomWithTailRight = args.rounding.bottomRight;
+	if (topLeft == Corner::None
+		&& topRight == Corner::None
+		&& bottomWithTailLeft == Corner::None
+		&& bottomWithTailRight == Corner::None) {
+		fillBg(args.geometry);
+		return;
+	}
+	const auto bottomLeft = (bottomWithTailLeft == Corner::Tail)
+		? Corner::None
+		: bottomWithTailLeft;
+	const auto bottomRight = (bottomWithTailRight == Corner::Tail)
+		? Corner::None
+		: bottomWithTailRight;
+	const auto rect = args.geometry;
+	const auto small = BubbleRadiusSmall();
+	const auto large = BubbleRadiusLarge();
+	const auto cornerSize = [&](Corner corner) {
+		return (corner == Corner::Large)
+			? large
+			: (corner == Corner::Small)
+			? small
+			: 0;
+	};
+	const auto verticalSkip = [&](Corner left, Corner right) {
+		return std::max(cornerSize(left), cornerSize(right));
+	};
+	const auto top = verticalSkip(topLeft, topRight);
+	const auto bottom = verticalSkip(bottomLeft, bottomRight);
+	if (top) {
+		const auto left = cornerSize(topLeft);
+		const auto right = cornerSize(topRight);
+		if (left) {
+			fillCorner(rect.left(), rect.top(), kTopLeft, topLeft);
+			if (const auto add = top - left) {
+				fillBg({ rect.left(), rect.top() + left, left, add });
+			}
+		}
+		if (const auto fill = rect.width() - left - right; fill > 0) {
+			fillBg({ rect.left() + left, rect.top(), fill, top });
+		}
+		if (right) {
+			fillCorner(
+				rect.left() + rect.width() - right,
+				rect.top(),
+				kTopRight,
+				topRight);
+			if (const auto add = top - right) {
+				fillBg({
+					rect.left() + rect.width() - right,
+					rect.top() + right,
+					right,
+					add,
+				});
+			}
+		}
+	}
+	if (const auto fill = rect.height() - top - bottom; fill > 0) {
+		fillBg({ rect.left(), rect.top() + top, rect.width(), fill });
+	}
+	if (bottom) {
+		const auto left = cornerSize(bottomLeft);
+		const auto right = cornerSize(bottomRight);
+		if (left) {
+			fillCorner(
+				rect.left(),
+				rect.top() + rect.height() - left,
+				kBottomLeft,
+				bottomLeft);
+			if (const auto add = bottom - left) {
+				fillBg({
+					rect.left(),
+					rect.top() + rect.height() - bottom,
+					left,
+					add,
+				});
+			}
+		}
+		if (const auto fill = rect.width() - left - right; fill > 0) {
+			fillBg({
+				rect.left() + left,
+				rect.top() + rect.height() - bottom,
+				fill,
+				bottom,
+			});
+		}
+		if (right) {
+			fillCorner(
+				rect.left() + rect.width() - right,
+				rect.top() + rect.height() - right,
+				kBottomRight,
+				bottomRight);
+			if (const auto add = bottom - right) {
+				fillBg({
+					rect.left() + rect.width() - right,
+					rect.top() + rect.height() - bottom,
+					right,
+					add,
+				});
+			}
+		}
+	}
+	const auto leftTail = (bottomWithTailLeft == Corner::Tail)
+		? paintTail({ rect.x(), rect.y() + rect.height() })
+		: 0;
+	const auto rightTail = (bottomWithTailRight == Corner::Tail)
+		? paintTail({ rect.x() + rect.width(), rect.y() + rect.height() })
+		: 0;
+	if (!args.shadowed) {
+		return;
+	}
+	const auto shLeft = rect.x() + cornerSize(bottomLeft) - leftTail;
+	const auto shWidth = rect.x()
+		+ rect.width()
+		- cornerSize(bottomRight)
+		+ rightTail
+		- shLeft;
+	if (shWidth > 0) {
+		fillSh({ shLeft, rect.y() + rect.height(), shWidth, st::msgShadow });
+	}
+}
+
+void PaintPatternBubbleClassic(QPainter &p, const SimpleBubble &args) {
+	const auto wasOpacity = p.opacity();
+	const auto opacity = PatternBubbleOpacity(args, wasOpacity);
+	const auto shadowOpacity = opacity * args.st->msgOutShadow()->c.alphaF();
+	const auto pattern = args.pattern;
+	const auto &tail = (args.rounding.bottomRight == Corner::Tail)
+		? pattern->tailRight
+		: pattern->tailLeft;
+	const auto tailShift = (args.rounding.bottomRight == Corner::Tail
+		? QPoint(0, tail.height())
+		: QPoint(tail.width(), tail.height())) / int(tail.devicePixelRatio());
+	const auto fillBg = [&](const QRect &rect) {
+		const auto fill = rect.intersected(args.patternViewport);
+		if (!fill.isEmpty()) {
+			PaintPatternBubblePart(
+				p,
+				args.patternViewport,
+				pattern->pixmap,
+				fill);
+		}
+	};
+	const auto fillSh = [&](const QRect &rect) {
+		p.setOpacity(shadowOpacity);
+		fillBg(rect);
+		p.setOpacity(opacity);
+	};
+	const auto fillPattern = [&](
+			int x,
+			int y,
+			const QImage &mask,
+			QImage &cache) {
+		PaintPatternBubblePart(
+			p,
+			args.patternViewport,
+			pattern->pixmap,
+			QRect(QPoint(x, y), mask.size() / int(mask.devicePixelRatio())),
+			mask,
+			cache);
+	};
+	const auto fillCorner = [&](int x, int y, int index, Corner size) {
+		auto &corner = (size == Corner::Large)
+			? pattern->cornersLarge[index]
+			: pattern->cornersSmall[index];
+		auto &cache = (size == Corner::Large)
+			? (index < 2
+				? pattern->cornerTopLargeCache
+				: pattern->cornerBottomLargeCache)
+			: (index < 2
+				? pattern->cornerTopSmallCache
+				: pattern->cornerBottomSmallCache);
+		fillPattern(x, y, corner, cache);
+	};
+	const auto paintTail = [&](QPoint bottomPosition) {
+		if (tail.isNull()) {
+			return 0;
+		}
+		const auto position = bottomPosition - tailShift;
+		fillPattern(position.x(), position.y(), tail, pattern->tailCache);
+		return tail.width() / int(tail.devicePixelRatio());
+	};
+
+	p.setOpacity(opacity);
+	PaintBubbleGeneric(args, fillBg, fillSh, fillCorner, paintTail);
+	p.setOpacity(wasOpacity);
+}
+
+void PaintSolidBubbleClassic(QPainter &p, const SimpleBubble &args) {
+	const auto &st = args.st->messageStyle(args.outbg, args.selected);
+	const auto &bg = st.msgBg;
+	const auto sh = (args.rounding.bottomRight == Corner::None)
+		? nullptr
+		: &st.msgShadow;
+	const auto &tail = (args.rounding.bottomRight == Corner::Tail)
+		? st.tailRight
+		: st.tailLeft;
+	const auto tailShift = (args.rounding.bottomRight == Corner::Tail)
+		? QPoint(0, tail.height())
+		: QPoint(tail.width(), tail.height());
+
+	PaintBubbleGeneric(args, [&](const QRect &rect) {
+		p.fillRect(rect, bg);
+	}, [&](const QRect &rect) {
+		if (sh) {
+			p.fillRect(rect, *sh);
+		}
+	}, [&](int x, int y, int index, Corner size) {
+		auto &corners = (size == Corner::Large)
+			? st.msgBgCornersLarge
+			: st.msgBgCornersSmall;
+		p.drawPixmap(x, y, corners.p[index]);
+	}, [&](const QPoint &bottomPosition) {
+		tail.paint(p, bottomPosition - tailShift, args.outerWidth);
+		return tail.width();
+	});
+}
+
 [[nodiscard]] QPainterPath BuildBubblePath(
 		const QRect &rect,
 		BubbleRounding rounding) {
@@ -214,9 +448,22 @@ std::unique_ptr<BubblePattern> PrepareBubblePattern(
 }
 
 void FinishBubblePatternOnMain(not_null<BubblePattern*> pattern) {
+	pattern->tailLeft = st::historyBubbleTailOutLeft.instance(Qt::white);
+	pattern->tailRight = st::historyBubbleTailOutRight.instance(Qt::white);
+	pattern->tailCache = QImage(
+		pattern->tailLeft.size(),
+		QImage::Format_ARGB32_Premultiplied);
 }
 
 void PaintBubble(QPainter &p, const SimpleBubble &args) {
+	if (!PixelGram::CurrentConfig().materialChats) {
+		if (UsePatternBubble(args)) {
+			PaintPatternBubbleClassic(p, args);
+		} else {
+			PaintSolidBubbleClassic(p, args);
+		}
+		return;
+	}
 	if (UsePatternBubble(args)) {
 		PaintPatternBubble(p, args);
 	} else {

@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/qt/qt_common_adapters.h"
 #include "base/weak_qptr.h"
 #include "qr/qr_generate.h"
+#include "settings/pixelgram_settings.h"
 #include "ui/effects/animated_string.h"
 #include "ui/image/image_prepare.h"
 #include "ui/color_contrast.h"
@@ -395,6 +396,14 @@ struct BackgroundRequest {
 		const Qr::Data &data,
 		int side,
 		const QColor &ink) {
+	if (!PixelGram::CurrentConfig().materialQrCode) {
+		const auto pixel = (kQrOversample * side + data.size - 1) / data.size;
+		return Qr::Generate(data, pixel, ink, Qt::transparent).scaled(
+			side,
+			side,
+			Qt::IgnoreAspectRatio,
+			Qt::SmoothTransformation);
+	}
 	const auto n = data.size;
 	if (n <= 0 || int(data.values.size()) < n * n) {
 		return QImage();

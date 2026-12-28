@@ -280,7 +280,12 @@ void ColorsPalette::show(Type type) {
 	list.insert(list.begin(), scheme->accentColor);
 	const auto &settings = Core::App().settings();
 	const auto color = settings.themesAccentColors().get(type);
-	const auto current = PixelGram::GetM3SeedColor();
+	const auto current = PixelGram::CurrentConfig().materialPalette
+		? PixelGram::GetM3SeedColor()
+		: (settings.systemAccentColorEnabled()
+			? Window::Theme::SystemAccentColor()
+			: std::optional<QColor>()).value_or(
+				color.value_or(scheme->accentColor));
 	const auto i = ranges::find(list, current);
 	if (i == end(list)) {
 		list.back() = current;
@@ -2316,14 +2321,28 @@ void SetupDefaultThemes(
 	systemAccentWrap->setDuration(0);
 
 	const auto isRu = Core::App().langpack().id().startsWith(u"ru"_q);
+	const auto m3Wrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container)));
+	const auto m3Inner = m3Wrap->entity();
 	Ui::AddSubsectionTitle(
-		container,
+		m3Inner,
 		rpl::single(isRu
 			? u"Стиль палитры Material You"_q
 			: u"Color Scheme Style"_q),
 		QMargins(st::settingsButtonNoIcon.padding.left(), 12, st::settingsButtonNoIcon.padding.right(), 4));
-	const auto m3Variants = container->add(
-		object_ptr<M3VariantsWidget>(container));
+	const auto m3Variants = m3Inner->add(
+		object_ptr<M3VariantsWidget>(m3Inner));
+	m3Wrap->toggle(
+		PixelGram::CurrentConfig().materialPalette,
+		anim::type::instant);
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		m3Wrap->toggle(
+			PixelGram::CurrentConfig().materialPalette,
+			anim::type::instant);
+	}, m3Wrap->lifetime());
 
 	const auto chosen = [] {
 		const auto &object = Background()->themeObject();
@@ -2452,8 +2471,10 @@ void SetupDefaultThemes(
 		if (scheme != end(kSchemesList)) {
 			apply(*scheme);
 		}
-		const auto seed = PixelGram::GetM3SeedColor();
-		PixelGram::ApplyM3Scheme(seed, Window::Theme::IsNightMode());
+		if (PixelGram::CurrentConfig().materialPalette) {
+			const auto seed = PixelGram::GetM3SeedColor();
+			PixelGram::ApplyM3Scheme(seed, Window::Theme::IsNightMode());
+		}
 		palette->show(type);
 		m3Variants->update();
 	}, container->lifetime());
@@ -2540,13 +2561,20 @@ void SetupDefaultThemes(
 			systemAccentWrap->entity()->setChecked(false);
 			changed = true;
 		}
+		auto &colors = settings.themesAccentColors();
+		if (colors.get(type) != color) {
+			colors.set(type, color);
+			changed = true;
+		}
 		PixelGram::SetM3SeedColor(color);
 		changed = true;
 		if (changed) {
 			Local::writeSettings();
 		}
 		apply(*scheme);
-		PixelGram::ApplyM3Scheme(color, Window::Theme::IsNightMode());
+		if (PixelGram::CurrentConfig().materialPalette) {
+			PixelGram::ApplyM3Scheme(color, Window::Theme::IsNightMode());
+		}
 		palette->show(type);
 		m3Variants->update();
 	}, container->lifetime());

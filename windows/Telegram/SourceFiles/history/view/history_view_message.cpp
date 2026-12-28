@@ -2483,14 +2483,16 @@ void Message::paintCommentsButton(
 	auto left = g.left();
 	auto width = g.width();
 
-	const auto pillRect = QRect(left + 6, top + 6, width - 12, st::historyCommentsButtonHeight - 8);
-	{
+	if (PixelGram::CurrentConfig().materialChats) {
+		const auto pillRect = QRect(left + 6, top + 6, width - 12, st::historyCommentsButtonHeight - 8);
 		PainterHighQualityEnabler hq(p);
 		p.setPen(Qt::NoPen);
 		const auto &roles = PixelGram::CurrentM3Roles();
 		const auto pillBg = roles.surfaceContainerHigh.isValid() ? roles.surfaceContainerHigh : QColor(0x3B, 0x38, 0x3E);
 		p.setBrush(pillBg);
 		p.drawRoundedRect(pillRect, 14.0, 14.0);
+	} else {
+		p.fillRect(left, top, width, st::lineWidth, stm->msgShadow);
 	}
 
 	if (_comments->ripple) {
@@ -5607,6 +5609,9 @@ bool Message::isSignedAuthorElided() const {
 }
 
 bool Message::hasExternalBottomInfo() const {
+	if (!PixelGram::CurrentConfig().materialChats) {
+		return false;
+	}
 	if (!drawBubble() || !needInfoDisplay()) {
 		return false;
 	}
@@ -6740,7 +6745,8 @@ Ui::BubbleRounding Message::countMessageRounding() const {
 	const auto smallTop = isBubbleAttachedToPrevious();
 	const auto smallBottom = isBubbleAttachedToNext();
 	const auto right = hasRightLayout();
-	const auto removeTail = PixelGram::CurrentConfig().removeMessageTail;
+	const auto removeTail = PixelGram::CurrentConfig().materialChats
+		&& PixelGram::CurrentConfig().removeMessageTail;
 	using Corner = Ui::BubbleCornerRounding;
 	const auto tailCorner = removeTail ? Corner::Large : Corner::Tail;
 	return Ui::BubbleRounding{

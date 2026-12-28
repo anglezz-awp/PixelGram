@@ -62,6 +62,11 @@ BottomControls::BottomControls(
 	setupOpenChatButton();
 	setupAboutHiddenAuthor();
 	setupPeerUpdates();
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		recomputeContentHeight();
+		update();
+	}, lifetime());
 }
 
 BottomControls::~BottomControls() = default;
@@ -419,12 +424,14 @@ void BottomControls::setupAboutHiddenAuthor() {
 	_aboutHiddenAuthor->paintRequest() | rpl::on_next([=] {
 		auto p = QPainter(_aboutHiddenAuthor.get());
 		auto rect = _aboutHiddenAuthor->rect();
-		{
+		if (PixelGram::CurrentConfig().materialChats) {
 			auto hq = PainterHighQualityEnabler(p);
 			p.setPen(Qt::NoPen);
 			p.setBrush(st::historyComposeAreaBg);
 			const auto r = rect.height() / 2.;
 			p.drawRoundedRect(rect, r, r);
+		} else {
+			p.fillRect(rect, st::historyComposeAreaBg);
 		}
 
 		p.setFont(st::normalFont);
@@ -545,10 +552,11 @@ void BottomControls::recomputeContentHeight() {
 	const auto hasAny = (_openChatButton != nullptr)
 		|| (_aboutHiddenAuthor != nullptr)
 		|| isButtonActive();
+	const auto extra = PixelGram::CurrentConfig().materialChats
+		? (kBottomFloatingTopMargin + kBottomFloatingBottomMargin)
+		: 0;
 	const auto h = hasAny
-		? (st::historyComposeButton.height
-			+ kBottomFloatingTopMargin
-			+ kBottomFloatingBottomMargin)
+		? (st::historyComposeButton.height + extra)
 		: 0;
 	resize(width(), h);
 	setVisible(h > 0);
@@ -626,11 +634,14 @@ void BottomControls::resizeEvent(QResizeEvent *e) {
 	RpWidget::resizeEvent(e);
 	const auto w = width();
 	const auto buttonHeight = st::historyComposeButton.height;
-	const auto buttonTop = height() - kBottomFloatingBottomMargin - buttonHeight;
-	const auto buttonWidth = std::min(
-		std::max(w - 2 * kBottomFloatingSideMargin, 120),
-		kBottomFloatingMaxWidth);
-	const auto buttonLeft = (w - buttonWidth) / 2;
+	const auto material = PixelGram::CurrentConfig().materialChats;
+	const auto buttonTop = material
+		? (height() - kBottomFloatingBottomMargin - buttonHeight)
+		: (height() - buttonHeight);
+	const auto buttonWidth = material
+		? std::min(std::max(w - 2 * kBottomFloatingSideMargin, 120), kBottomFloatingMaxWidth)
+		: w;
+	const auto buttonLeft = material ? ((w - buttonWidth) / 2) : 0;
 	const auto fullRect = QRect(buttonLeft, buttonTop, buttonWidth, buttonHeight);
 	if (_openChatButton) {
 		_openChatButton->setGeometry(fullRect);

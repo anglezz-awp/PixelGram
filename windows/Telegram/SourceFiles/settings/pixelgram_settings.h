@@ -184,9 +184,14 @@ struct Config {
 	int m3ColorSchemeVariant = 0;
 	double m3ContrastLevel = 0.0;
 
-	// Settings Design
+	// Interface Design (master & per-component toggles)
 	bool classicTelegramSettings = true;
 	bool materialChatList = true;
+	bool materialChats = true;
+	bool materialProfile = true;
+	bool materialSidebar = true;
+	bool materialQrCode = true;
+	bool materialPalette = true;
 
 	// Chat Background & Snowfall (matches Android)
 	int chatBgMode = 0; // 0=Default, 1=Grid, 2=Gradient, 3=Solid, 4=Dots, 5=Diagonal, 6=Waves, 7=Circles, 8=Image

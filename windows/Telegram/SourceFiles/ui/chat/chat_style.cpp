@@ -30,7 +30,8 @@ void EnsureCorners(
 		int radius,
 		const style::color &color,
 		const style::color *shadow = nullptr) {
-	if (corners.p[0].isNull()) {
+	const auto expected = radius * style::DevicePixelRatio();
+	if (corners.p[0].isNull() || corners.p[0].width() != expected) {
 		corners = PrepareCornerPixmaps(radius, color, shadow);
 	}
 }
@@ -364,6 +365,18 @@ ChatStyle::ChatStyle(rpl::producer<ColorIndicesCompressed> colorIndices) {
 		st::messageMarkdownSelected,
 		st::messageMarkdownOut,
 		st::messageMarkdownOutSelected);
+	make(
+		&MessageStyle::tailLeft,
+		st::historyBubbleTailInLeft,
+		st::historyBubbleTailInLeftSelected,
+		st::historyBubbleTailOutLeft,
+		st::historyBubbleTailOutLeftSelected);
+	make(
+		&MessageStyle::tailRight,
+		st::historyBubbleTailInRight,
+		st::historyBubbleTailInRightSelected,
+		st::historyBubbleTailOutRight,
+		st::historyBubbleTailOutRightSelected);
 	make(
 		&MessageStyle::historyRepliesIcon,
 		st::historyRepliesInIcon,
