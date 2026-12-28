@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/emoji_config.h"
 #include "ui/painter.h"
 #include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 #include "ui/power_saving.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -86,6 +87,11 @@ base::options::option<int> OptionStickerSize({
 }
 
 [[nodiscard]] QString StickerAntiDeleteTag() {
+	const auto &cfg = PixelGram::CurrentConfig();
+	if (cfg.antiDeleteMark == PixelGram::AntiDeleteMark::Custom
+		&& !cfg.antiDeleteCustomMark.trimmed().isEmpty()) {
+		return cfg.antiDeleteCustomMark.trimmed();
+	}
 	const auto id = Lang::GetInstance().id();
 	if (id.startsWith(u"ru"_q)
 		|| id.startsWith(u"be"_q)
@@ -306,13 +312,18 @@ void Sticker::paintDeletedTag(
 		Painter &p,
 		const PaintContext &context,
 		const QRect &r) {
+	const auto &cfg = PixelGram::CurrentConfig();
+	if (cfg.antiDeleteMark == PixelGram::AntiDeleteMark::Hidden) {
+		return;
+	}
 	const auto &roles = PixelGram::CurrentM3Roles();
-	const auto text = StickerAntiDeleteTag();
+	const auto iconOnly = (cfg.antiDeleteMark == PixelGram::AntiDeleteMark::Emoji);
+	const auto text = iconOnly ? QString() : StickerAntiDeleteTag();
 	const auto iconSize = style::ConvertScale(10);
-	const auto iconGap = style::ConvertScale(4);
-	const auto padH = style::ConvertScale(8);
+	const auto iconGap = iconOnly ? 0 : style::ConvertScale(4);
+	const auto padH = iconOnly ? style::ConvertScale(6) : style::ConvertScale(8);
 	const auto padV = style::ConvertScale(3);
-	const auto textW = st::msgDateFont->width(text);
+	const auto textW = iconOnly ? 0 : st::msgDateFont->width(text);
 	const auto textH = st::msgDateFont->height;
 	const auto badgeW = padH * 2 + iconSize + iconGap + textW;
 	const auto badgeH = padV * 2 + textH;
@@ -325,9 +336,17 @@ void Sticker::paintDeletedTag(
 
 	p.save();
 	PainterHighQualityEnabler hq(p);
-	auto bg = roles.errorContainer;
-	bg.setAlpha(230);
-	const auto fg = roles.onErrorContainer;
+	const auto customColor = cfg.antiDeleteMarkColor;
+	QColor bg;
+	QColor fg;
+	if (customColor != 0) {
+		fg = QColor::fromRgba(customColor);
+		bg = QColor(18, 20, 24, 210);
+	} else {
+		bg = roles.errorContainer;
+		bg.setAlpha(230);
+		fg = roles.onErrorContainer;
+	}
 	p.setPen(Qt::NoPen);
 	p.setBrush(bg);
 	p.drawRoundedRect(badgeRect, badgeH / 2., badgeH / 2.);
@@ -349,12 +368,14 @@ void Sticker::paintDeletedTag(
 	p.drawLine(QPointF(iconX + 4 * s, iconY + 5.5 * s), QPointF(iconX + 4 * s, iconY + 9 * s));
 	p.drawLine(QPointF(iconX + 6 * s, iconY + 5.5 * s), QPointF(iconX + 6 * s, iconY + 9 * s));
 
-	p.setFont(st::msgDateFont);
-	p.setPen(fg);
-	p.drawText(
-		iconX + iconSize + iconGap,
-		badgeY + padV + st::msgDateFont->ascent,
-		text);
+	if (!iconOnly) {
+		p.setFont(st::msgDateFont);
+		p.setPen(fg);
+		p.drawText(
+			iconX + iconSize + iconGap,
+			badgeY + padV + st::msgDateFont->ascent,
+			text);
+	}
 	p.restore();
 }
 

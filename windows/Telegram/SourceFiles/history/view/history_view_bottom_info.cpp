@@ -56,13 +56,74 @@ QString AntiDeleteTag() {
 	return tr::lng_antidelete_deleted(tr::now);
 }
 
+[[nodiscard]] bool ContainsEmojiOrPictograph(const QString &s) {
+	for (auto i = 0; i < s.size(); ++i) {
+		uint32 cp = s[i].unicode();
+		if (s[i].isHighSurrogate() && (i + 1) < s.size() && s[i + 1].isLowSurrogate()) {
+			cp = QChar::surrogateToUcs4(s[i], s[i + 1]);
+			++i;
+		}
+		if ((cp >= 0x2600 && cp <= 0x27BF)
+			|| (cp >= 0x1F000 && cp <= 0x1FAFF)
+			|| cp == 0xFE0F
+			|| cp == 0x200D) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void PaintTrashIcon(Painter &p, qreal iconX, qreal iconY, qreal iconSize, const QColor &color) {
+	const auto s = iconSize / 10.;
+	p.setPen(QPen(color, 1.2 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+	p.setBrush(Qt::NoBrush);
+	p.drawLine(QPointF(iconX + 3 * s, iconY + 1 * s), QPointF(iconX + 7 * s, iconY + 1 * s));
+	p.drawLine(QPointF(iconX + 1 * s, iconY + 3 * s), QPointF(iconX + 9 * s, iconY + 3 * s));
+	QPainterPath body;
+	body.moveTo(iconX + 2 * s, iconY + 4 * s);
+	body.lineTo(iconX + 2.5 * s, iconY + 10.5 * s);
+	body.lineTo(iconX + 7.5 * s, iconY + 10.5 * s);
+	body.lineTo(iconX + 8 * s, iconY + 4 * s);
+	p.drawPath(body);
+	p.drawLine(QPointF(iconX + 4 * s, iconY + 5.5 * s), QPointF(iconX + 4 * s, iconY + 9 * s));
+	p.drawLine(QPointF(iconX + 6 * s, iconY + 5.5 * s), QPointF(iconX + 6 * s, iconY + 9 * s));
+}
+
+void PaintTintedEmojiText(Painter &p, int x, int y, const QString &text, const QColor &color) {
+	const auto dpr = style::DevicePixelRatio();
+	const auto w = std::max(1, st::msgDateFont->width(text) + style::ConvertScale(2));
+	const auto h = std::max(1, st::msgDateFont->height + style::ConvertScale(2));
+	QImage img(w * dpr, h * dpr, QImage::Format_ARGB32_Premultiplied);
+	img.setDevicePixelRatio(dpr);
+	img.fill(Qt::transparent);
+	{
+		QPainter ip(&img);
+		ip.setRenderHint(QPainter::Antialiasing, true);
+		ip.setRenderHint(QPainter::TextAntialiasing, true);
+		ip.setFont(st::msgDateFont);
+		ip.setPen(Qt::white);
+		ip.drawText(0, st::msgDateFont->ascent, text);
+		ip.setCompositionMode(QPainter::CompositionMode_SourceIn);
+		ip.fillRect(QRect(0, 0, w, h), color);
+	}
+	p.drawImage(x, y, img);
+}
+
 [[nodiscard]] int DeletedBadgeWidth(PixelGram::AntiDeleteMark mark, const QString &text) {
 	if (mark == PixelGram::AntiDeleteMark::Hidden) {
 		return 0;
 	}
 	const auto trailingGap = style::ConvertScale(6);
 	if (mark == PixelGram::AntiDeleteMark::Emoji) {
-		return st::msgDateFont->width(u"🗑️"_q) + trailingGap;
+		return style::ConvertScale(11) + trailingGap;
+	}
+	if (mark == PixelGram::AntiDeleteMark::Custom) {
+		if (text == u"🗑"_q || text == u"🗑️"_q) {
+			return style::ConvertScale(11) + trailingGap;
+		}
+		if (ContainsEmojiOrPictograph(text)) {
+			return st::msgDateFont->width(text) + trailingGap;
+		}
 	}
 	const auto iconSize = style::ConvertScale(10);
 	const auto iconGap = style::ConvertScale(3);
@@ -389,33 +450,32 @@ void BottomInfo::paint(
 			p.save();
 			PainterHighQualityEnabler hq(p);
 
-			if (mark == PixelGram::AntiDeleteMark::Emoji) {
-				p.setFont(st::msgDateFont);
-				p.setPen(deletedColor);
-				p.drawText(
-					right,
-					position.y() + st::msgDateFont->ascent,
-					u"🗑️"_q);
+			if (mark == PixelGram::AntiDeleteMark::Emoji
+				|| (mark == PixelGram::AntiDeleteMark::Custom
+					&& (text == u"🗑"_q || text == u"🗑️"_q))) {
+				const auto iconSize = style::ConvertScale(11);
+				const auto iconH = style::ConvertScale(11);
+				const auto iconY = position.y() + (st::msgDateFont->height - iconH) / 2;
+				PaintTrashIcon(p, right, iconY, iconSize, deletedColor);
+			} else if (mark == PixelGram::AntiDeleteMark::Custom
+				&& ContainsEmojiOrPictograph(text)) {
+				if (customColor != 0) {
+					PaintTintedEmojiText(p, right, position.y(), text, deletedColor);
+				} else {
+					p.setFont(st::msgDateFont);
+					p.setPen(deletedColor);
+					p.drawText(
+						right,
+						position.y() + st::msgDateFont->ascent,
+						text);
+				}
 			} else {
 				const auto iconSize = style::ConvertScale(10);
 				const auto iconGap = style::ConvertScale(3);
 				const auto iconX = right;
 				const auto iconH = style::ConvertScale(11);
 				const auto iconY = position.y() + (st::msgDateFont->height - iconH) / 2;
-				const auto s = iconSize / 10.;
-
-				p.setPen(QPen(deletedColor, 1.2 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-				p.setBrush(Qt::NoBrush);
-				p.drawLine(QPointF(iconX + 3 * s, iconY + 1 * s), QPointF(iconX + 7 * s, iconY + 1 * s));
-				p.drawLine(QPointF(iconX + 1 * s, iconY + 3 * s), QPointF(iconX + 9 * s, iconY + 3 * s));
-				QPainterPath body;
-				body.moveTo(iconX + 2 * s, iconY + 4 * s);
-				body.lineTo(iconX + 2.5 * s, iconY + 10.5 * s);
-				body.lineTo(iconX + 7.5 * s, iconY + 10.5 * s);
-				body.lineTo(iconX + 8 * s, iconY + 4 * s);
-				p.drawPath(body);
-				p.drawLine(QPointF(iconX + 4 * s, iconY + 5.5 * s), QPointF(iconX + 4 * s, iconY + 9 * s));
-				p.drawLine(QPointF(iconX + 6 * s, iconY + 5.5 * s), QPointF(iconX + 6 * s, iconY + 9 * s));
+				PaintTrashIcon(p, iconX, iconY, iconSize, deletedColor);
 
 				p.setFont(st::msgDateFont);
 				p.setPen(deletedColor);

@@ -1973,6 +1973,8 @@ private:
 								CurrentConfig().antiDeleteMark = AntiDeleteMark::Custom;
 								SaveConfig();
 								*markVal = markText(CurrentConfig());
+								controller()->session().data().requestAllViewsResize();
+								for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 								box->closeBox();
 							});
 							box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
@@ -1981,11 +1983,13 @@ private:
 						CurrentConfig().antiDeleteMark = static_cast<AntiDeleteMark>(idx);
 						SaveConfig();
 						*markVal = markText(CurrentConfig());
+						controller()->session().data().requestAllViewsResize();
+						for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 					}
 				});
 		});
 
-		const struct MarkColorOption {
+		static constexpr struct MarkColorOption {
 			const char16_t *name;
 			uint32 value;
 		} kMarkColors[] = {
@@ -1997,7 +2001,7 @@ private:
 			{ u"Фиолетовый", 0xFFAB47BC },
 			{ u"Розовый", 0xFFEC407A },
 		};
-		const auto colorName = [&](uint32 val) {
+		const auto colorName = [](uint32 val) {
 			for (const auto &opt : kMarkColors) {
 				if (opt.value == val) return QString(opt.name);
 			}
@@ -2027,12 +2031,16 @@ private:
 					CurrentConfig().antiDeleteMarkColor = kMarkColors[idx].value;
 					SaveConfig();
 					*colorVal = QString(kMarkColors[idx].name);
+					controller()->session().data().requestAllViewsResize();
+					for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 				});
 		});
 
-		AddToggle(content, rpl::single(u"Полупрозрачность удалённых сообщений"_q), cfg.translucentDeletedMessages, [](bool val) {
+		AddToggle(content, rpl::single(u"Полупрозрачность удалённых сообщений"_q), cfg.translucentDeletedMessages, [=](bool val) {
 			CurrentConfig().translucentDeletedMessages = val;
 			SaveConfig();
+			controller()->session().data().requestAllViewsResize();
+			for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 		});
 
 		AddToggle(content, rpl::single(u"Сохранять историю изменений (редакции)"_q), cfg.saveMessageRevisions, [](bool val) {
