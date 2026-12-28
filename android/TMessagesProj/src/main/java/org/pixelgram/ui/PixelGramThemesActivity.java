@@ -414,7 +414,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
         View previewGraphic = new CustomSettingPreviewView(act, position, ru);
-        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 172, 0, 0, 0, 12));
+        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 184, 0, 0, 0, 12));
 
         android.widget.TextView msgTv = new android.widget.TextView(act);
         msgTv.setText(desc);
@@ -631,14 +631,26 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 paint.setColor(r.primary);
                 c.drawCircle(bodyR - AndroidUtilities.dp(15), bodyBtm - AndroidUtilities.dp(15.5f), AndroidUtilities.dp(9), paint);
             } else if (pos == settingsLayoutRow) {
-                // REAL Telegram Settings (Before) vs REAL PixelGram Settings (After)
+                // EXACT 1:1 mirror of SettingsActivity.java: classic Telegram (Before) vs PixelGram hero + pill + 2-card grid + Spy (After)
                 paint.setColor(r.surface);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
                 if (!after) {
-                    // Classic Telegram: centered avatar + name + phone + flat colorful rows w/ dividers
-                    float avY = bodyTop + AndroidUtilities.dp(20);
+                    // Classic Telegram: QR left, search+dots right, centered avatar w/ camera dot, name+phone, Accounts row, flat colorful list
+                    // Mini top bar icons
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dp(1));
+                    paint.setColor(r.onSurfaceVariant);
+                    c.drawRect(bodyL + AndroidUtilities.dp(7), bodyTop + AndroidUtilities.dp(6), bodyL + AndroidUtilities.dp(13), bodyTop + AndroidUtilities.dp(12), paint);
+                    c.drawCircle(bodyR - AndroidUtilities.dp(17), bodyTop + AndroidUtilities.dp(8.5f), AndroidUtilities.dp(2.6f), paint);
+                    c.drawLine(bodyR - AndroidUtilities.dp(15), bodyTop + AndroidUtilities.dp(10.5f), bodyR - AndroidUtilities.dp(13), bodyTop + AndroidUtilities.dp(12.5f), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    for (int d = -1; d <= 1; d++) c.drawCircle(bodyR - AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(9 + d * 2.8f), AndroidUtilities.dp(0.9f), paint);
+
+                    // Centered avatar + camera badge
+                    float avY = bodyTop + AndroidUtilities.dp(27);
+                    float avR = AndroidUtilities.dp(14);
                     paint.setColor(0xFF2AABEE);
-                    c.drawCircle(midX, avY, AndroidUtilities.dp(13), paint);
+                    c.drawCircle(midX, avY, avR, paint);
                     textPaint.setColor(0xFFFFFFFF);
                     textPaint.setTextSize(AndroidUtilities.dp(8f));
                     textPaint.setTypeface(AndroidUtilities.bold());
@@ -646,89 +658,179 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     c.drawText("TG", midX, avY + AndroidUtilities.dp(2.8f), textPaint);
                     textPaint.setTypeface(Typeface.DEFAULT);
                     textPaint.setTextAlign(Paint.Align.LEFT);
-                    drawMiniBubbleLines(c, midX - AndroidUtilities.dp(20), avY + AndroidUtilities.dp(17), midX + AndroidUtilities.dp(20), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 190));
-                    drawMiniBubbleLines(c, midX - AndroidUtilities.dp(14), avY + AndroidUtilities.dp(24), midX + AndroidUtilities.dp(14), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurfaceVariant, 110));
+                    paint.setColor(r.surface);
+                    c.drawCircle(midX + AndroidUtilities.dp(10), avY + AndroidUtilities.dp(10), AndroidUtilities.dp(5.5f), paint);
+                    paint.setColor(0xFF2AABEE);
+                    c.drawCircle(midX + AndroidUtilities.dp(10), avY + AndroidUtilities.dp(10), AndroidUtilities.dp(4.3f), paint);
 
-                    float listTop = bodyTop + AndroidUtilities.dp(54);
-                    paint.setColor(r.surfaceContainerLowest);
-                    c.drawRect(bodyL + AndroidUtilities.dp(2), listTop, bodyR - AndroidUtilities.dp(2), bodyBtm - AndroidUtilities.dp(4), paint);
-                    int[] tgCols = {0xFF2AABEE, 0xFFFF9500, 0xFF34C759, 0xFFFF3B30};
-                    float rowH = (bodyBtm - AndroidUtilities.dp(6) - listTop) / 4f;
+                    // Centered name & phone
+                    drawMiniBubbleLines(c, midX - AndroidUtilities.dp(22), avY + AndroidUtilities.dp(17), midX + AndroidUtilities.dp(22), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 195));
+                    drawMiniBubbleLines(c, midX - AndroidUtilities.dp(15), avY + AndroidUtilities.dp(23.5f), midX + AndroidUtilities.dp(15), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurfaceVariant, 115));
+
+                    // Flat section divider + "Аккаунты" row
+                    float accTop = bodyTop + AndroidUtilities.dp(58);
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRect(bodyL + AndroidUtilities.dp(2), accTop, bodyR - AndroidUtilities.dp(2), accTop + AndroidUtilities.dp(5), paint);
+                    float accRowY = accTop + AndroidUtilities.dp(14);
+                    paint.setColor(r.primaryContainer);
+                    c.drawCircle(bodyL + AndroidUtilities.dp(14), accRowY, AndroidUtilities.dp(6), paint);
+                    drawMiniBubbleLines(c, bodyL + AndroidUtilities.dp(25), accRowY - AndroidUtilities.dp(2), bodyR - AndroidUtilities.dp(24), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 165));
+
+                    // Flat settings list with colorful icons & thin dividers
+                    float listTop = accTop + AndroidUtilities.dp(25);
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRect(bodyL + AndroidUtilities.dp(2), listTop - AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(2), listTop, paint);
+                    int[] tgCols = {r.primary, 0xFF2AABEE, 0xFFFF9500, 0xFF34C759};
+                    float listBtm = bodyBtm - AndroidUtilities.dp(13);
+                    float rowH = (listBtm - listTop) / 4f;
                     for (int i = 0; i < 4; i++) {
                         float ry = listTop + i * rowH + rowH * 0.5f;
                         paint.setColor(tgCols[i]);
-                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), ry - AndroidUtilities.dp(5.5f), bodyL + AndroidUtilities.dp(19), ry + AndroidUtilities.dp(5.5f)), AndroidUtilities.dp(3), AndroidUtilities.dp(3), paint);
-                        drawMiniBubbleLines(c, bodyL + AndroidUtilities.dp(25), ry - AndroidUtilities.dp(2), bodyR - AndroidUtilities.dp(16), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 155));
+                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), ry - AndroidUtilities.dp(4.8f), bodyL + AndroidUtilities.dp(18), ry + AndroidUtilities.dp(4.8f)), AndroidUtilities.dp(2.5f), AndroidUtilities.dp(2.5f), paint);
+                        drawMiniBubbleLines(c, bodyL + AndroidUtilities.dp(24), ry - AndroidUtilities.dp(1.8f), bodyR - AndroidUtilities.dp(14), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 155));
                         if (i < 3) {
-                            paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.outlineVariant, 110));
-                            c.drawRect(bodyL + AndroidUtilities.dp(25), listTop + (i + 1) * rowH, bodyR - AndroidUtilities.dp(4), listTop + (i + 1) * rowH + AndroidUtilities.dp(0.7f), paint);
+                            paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.outlineVariant, 105));
+                            c.drawRect(bodyL + AndroidUtilities.dp(24), listTop + (i + 1) * rowH, bodyR - AndroidUtilities.dp(4), listTop + (i + 1) * rowH + AndroidUtilities.dp(0.7f), paint);
                         }
                     }
                     textPaint.setColor(r.onSurfaceVariant);
-                    textPaint.setTextSize(AndroidUtilities.dp(7f));
+                    textPaint.setTextSize(AndroidUtilities.dp(7.5f));
                     textPaint.setTextAlign(Paint.Align.CENTER);
-                    c.drawText("Telegram", midX, bodyBtm - AndroidUtilities.dp(2), textPaint);
+                    c.drawText("Telegram", midX, bodyBtm - AndroidUtilities.dp(3), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                 } else {
-                    // PixelGram: horizontal hero profile card + PixelGram pill + 2x2 quick grid + grouped rounded Spy/Settings card
-                    // 1) Hero card (avatar left w/ camera dot + name/phone right)
-                    RectF hero = new RectF(bodyL + AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(36));
-                    paint.setColor(r.surfaceContainerLowest);
-                    c.drawRoundRect(hero, AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
-                    float avCx = hero.left + AndroidUtilities.dp(16);
-                    float avCy = hero.centerY();
-                    paint.setColor(r.primaryContainer);
-                    c.drawCircle(avCx, avCy, AndroidUtilities.dp(10.5f), paint);
-                    // tiny camera badge
-                    paint.setColor(r.primary);
-                    c.drawCircle(avCx + AndroidUtilities.dp(7.5f), avCy + AndroidUtilities.dp(7.5f), AndroidUtilities.dp(4), paint);
-                    drawMiniBubbleLines(c, hero.left + AndroidUtilities.dp(32), avCy - AndroidUtilities.dp(5), hero.right - AndroidUtilities.dp(14), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 195));
-                    drawMiniBubbleLines(c, hero.left + AndroidUtilities.dp(32), avCy + AndroidUtilities.dp(2.5f), hero.right - AndroidUtilities.dp(28), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurfaceVariant, 115));
-
-                    // 2) "PixelGram" standalone pill card
-                    RectF pgCard = new RectF(bodyL + AndroidUtilities.dp(4), hero.bottom + AndroidUtilities.dp(5), bodyR - AndroidUtilities.dp(4), hero.bottom + AndroidUtilities.dp(25));
-                    paint.setColor(r.surfaceContainerLowest);
-                    c.drawRoundRect(pgCard, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
-                    paint.setColor(r.primary);
-                    c.drawRoundRect(new RectF(pgCard.left + AndroidUtilities.dp(6), pgCard.centerY() - AndroidUtilities.dp(5.5f), pgCard.left + AndroidUtilities.dp(17), pgCard.centerY() + AndroidUtilities.dp(5.5f)), AndroidUtilities.dp(3.5f), AndroidUtilities.dp(3.5f), paint);
+                    // PixelGram SettingsActivity.java exact layout:
+                    // 1) "Настройки" header bar
                     textPaint.setColor(r.onSurface);
-                    textPaint.setTextSize(AndroidUtilities.dp(7.5f));
+                    textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                     textPaint.setTypeface(AndroidUtilities.bold());
-                    c.drawText("PixelGram", pgCard.left + AndroidUtilities.dp(21), pgCard.centerY() + AndroidUtilities.dp(2.8f), textPaint);
+                    c.drawText(ru ? "Настройки" : "Settings", bodyL + AndroidUtilities.dp(7), bodyTop + AndroidUtilities.dp(11), textPaint);
                     textPaint.setTypeface(Typeface.DEFAULT);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dp(1));
+                    paint.setColor(r.onSurfaceVariant);
+                    c.drawCircle(bodyR - AndroidUtilities.dp(17), bodyTop + AndroidUtilities.dp(8), AndroidUtilities.dp(2.4f), paint);
+                    c.drawLine(bodyR - AndroidUtilities.dp(15), bodyTop + AndroidUtilities.dp(10), bodyR - AndroidUtilities.dp(13), bodyTop + AndroidUtilities.dp(12), paint);
+                    paint.setStyle(Paint.Style.FILL);
+                    for (int d = -1; d <= 1; d++) c.drawCircle(bodyR - AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(8.5f + d * 2.6f), AndroidUtilities.dp(0.9f), paint);
 
-                    // 3) 2x2 Quick Grid tiles (getYougramQuickGridView!)
-                    float gTop = pgCard.bottom + AndroidUtilities.dp(5);
-                    float gGap = AndroidUtilities.dp(4);
+                    // 2) Hero profile card (primaryContainer, rounded 14dp): avatar LEFT w/ camera badge, name+phone+split pill buttons RIGHT
+                    RectF hero = new RectF(bodyL + AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(15), bodyR - AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(53));
+                    paint.setColor(r.primaryContainer);
+                    c.drawRoundRect(hero, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                    float avCx = hero.left + AndroidUtilities.dp(17);
+                    float avCy = hero.centerY();
+                    paint.setColor(r.primary);
+                    c.drawCircle(avCx, avCy, AndroidUtilities.dp(12), paint);
+                    textPaint.setColor(r.onPrimary);
+                    textPaint.setTextSize(AndroidUtilities.dp(7f));
+                    textPaint.setTypeface(AndroidUtilities.bold());
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText("PG", avCx, avCy + AndroidUtilities.dp(2.4f), textPaint);
+                    textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                    // camera badge on bottom-right of avatar
+                    paint.setColor(r.primaryContainer);
+                    c.drawCircle(avCx + AndroidUtilities.dp(8.8f), avCy + AndroidUtilities.dp(8.8f), AndroidUtilities.dp(4.8f), paint);
+                    paint.setColor(r.primary);
+                    c.drawCircle(avCx + AndroidUtilities.dp(8.8f), avCy + AndroidUtilities.dp(8.8f), AndroidUtilities.dp(3.8f), paint);
+                    paint.setColor(r.onPrimary);
+                    c.drawRect(avCx + AndroidUtilities.dp(7.1f), avCy + AndroidUtilities.dp(7.6f), avCx + AndroidUtilities.dp(10.5f), avCy + AndroidUtilities.dp(10f), paint);
+
+                    // Right column: name, phone, split pills ("Аккаунты (1)" + Edit pencil button)
+                    float colL = hero.left + AndroidUtilities.dp(34);
+                    float colR = hero.right - AndroidUtilities.dp(5);
+                    drawMiniBubbleLines(c, colL, hero.top + AndroidUtilities.dp(6), colR - AndroidUtilities.dp(10), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onPrimaryContainer, 215));
+                    drawMiniBubbleLines(c, colL, hero.top + AndroidUtilities.dp(12.5f), colR - AndroidUtilities.dp(24), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onPrimaryContainer, 125));
+                    int pillBg = Theme.isCurrentThemeDark()
+                            ? r.primary
+                            : androidx.core.graphics.ColorUtils.blendARGB(r.primaryContainer, r.primary, 0.45f);
+                    int pillFg = M3SchemeGenerator.contrastInkFor(pillBg);
+                    float pTop = hero.bottom - AndroidUtilities.dp(16);
+                    float pBtm = hero.bottom - AndroidUtilities.dp(4.5f);
+                    float editW = AndroidUtilities.dp(13);
+                    // Left pill (rounded left, tight right)
+                    RectF accPill = new RectF(colL, pTop, colR - editW - AndroidUtilities.dp(2), pBtm);
+                    paint.setColor(pillBg);
+                    android.graphics.Path accPath = new android.graphics.Path();
+                    float prL = AndroidUtilities.dp(5.7f), prS = AndroidUtilities.dp(2);
+                    accPath.addRoundRect(accPill, new float[]{prL, prL, prS, prS, prS, prS, prL, prL}, android.graphics.Path.Direction.CW);
+                    c.drawPath(accPath, paint);
+                    textPaint.setColor(pillFg);
+                    textPaint.setTextSize(AndroidUtilities.dp(5.5f));
+                    textPaint.setTypeface(AndroidUtilities.bold());
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Аккаунты (1)" : "Accounts (1)", accPill.centerX(), accPill.centerY() + AndroidUtilities.dp(2f), textPaint);
+                    textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                    // Right Edit button (tight left, rounded right)
+                    RectF editPill = new RectF(colR - editW, pTop, colR, pBtm);
+                    android.graphics.Path editPath = new android.graphics.Path();
+                    editPath.addRoundRect(editPill, new float[]{prS, prS, prL, prL, prL, prL, prS, prS}, android.graphics.Path.Direction.CW);
+                    c.drawPath(editPath, paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(AndroidUtilities.dp(1.1f));
+                    paint.setColor(pillFg);
+                    c.drawLine(editPill.centerX() - AndroidUtilities.dp(2.3f), editPill.centerY() + AndroidUtilities.dp(2.3f), editPill.centerX() + AndroidUtilities.dp(2.3f), editPill.centerY() - AndroidUtilities.dp(2.3f), paint);
+                    paint.setStyle(Paint.Style.FILL);
+
+                    // 3) Standalone "PixelGram" row ("Настройки мода · Открыть")
+                    RectF pgCard = new RectF(bodyL + AndroidUtilities.dp(4), hero.bottom + AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(4), hero.bottom + AndroidUtilities.dp(20));
+                    paint.setColor(r.surfaceContainerLowest);
+                    c.drawRoundRect(pgCard, AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+                    paint.setColor(r.primary);
+                    c.drawRoundRect(new RectF(pgCard.left + AndroidUtilities.dp(5), pgCard.centerY() - AndroidUtilities.dp(4.8f), pgCard.left + AndroidUtilities.dp(14.5f), pgCard.centerY() + AndroidUtilities.dp(4.8f)), AndroidUtilities.dp(3), AndroidUtilities.dp(3), paint);
+                    textPaint.setColor(r.onSurface);
+                    textPaint.setTextSize(AndroidUtilities.dp(6.6f));
+                    textPaint.setTypeface(AndroidUtilities.bold());
+                    c.drawText("PixelGram", pgCard.left + AndroidUtilities.dp(18), pgCard.centerY() + AndroidUtilities.dp(2.2f), textPaint);
+                    textPaint.setTypeface(Typeface.DEFAULT);
+                    textPaint.setColor(r.primary);
+                    textPaint.setTextSize(AndroidUtilities.dp(5.6f));
+                    textPaint.setTextAlign(Paint.Align.RIGHT);
+                    c.drawText(ru ? "Открыть" : "Open", pgCard.right - AndroidUtilities.dp(6), pgCard.centerY() + AndroidUtilities.dp(2f), textPaint);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+
+                    // 4) EXACT 2 side-by-side tall cards (getYougramQuickGridView: "Темы и вид" & "Плагины" w/ scalloped badges!)
+                    float gTop = pgCard.bottom + AndroidUtilities.dp(4);
+                    float gGap = AndroidUtilities.dp(4.5f);
                     float gW = (bodyW - AndroidUtilities.dp(8) - gGap) / 2f;
-                    float gH = AndroidUtilities.dp(19);
-                    int[] gCols = {r.primary, 0xFF34C759, r.tertiary, 0xFFFF9500};
-                    for (int row = 0; row < 2; row++) {
-                        for (int col = 0; col < 2; col++) {
-                            float tl = bodyL + AndroidUtilities.dp(4) + col * (gW + gGap);
-                            float tt = gTop + row * (gH + gGap);
-                            paint.setColor(r.surfaceContainerLowest);
-                            c.drawRoundRect(new RectF(tl, tt, tl + gW, tt + gH), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
-                            paint.setColor(gCols[row * 2 + col]);
-                            c.drawCircle(tl + AndroidUtilities.dp(9), tt + gH * 0.5f, AndroidUtilities.dp(3.6f), paint);
-                            drawMiniBubbleLines(c, tl + AndroidUtilities.dp(16), tt + gH * 0.5f - AndroidUtilities.dp(1.8f), tl + gW - AndroidUtilities.dp(6), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 130));
-                        }
+                    float gH = AndroidUtilities.dp(36);
+                    for (int col = 0; col < 2; col++) {
+                        float tl = bodyL + AndroidUtilities.dp(4) + col * (gW + gGap);
+                        RectF tile = new RectF(tl, gTop, tl + gW, gTop + gH);
+                        paint.setColor(r.surfaceContainer);
+                        c.drawRoundRect(tile, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                        int badgeCol = androidx.core.graphics.ColorUtils.blendARGB(r.surfaceContainer, col == 0 ? r.primaryContainer : r.tertiaryContainer, 0.78f);
+                        paint.setColor(badgeCol);
+                        AvatarShapeHelper.drawScallopedBadge(c, tl + AndroidUtilities.dp(11), gTop + AndroidUtilities.dp(11), AndroidUtilities.dp(6.5f), col == 0 ? 12 : 4, paint);
+                        textPaint.setColor(r.onSurface);
+                        textPaint.setTextSize(AndroidUtilities.dp(6.1f));
+                        textPaint.setTypeface(AndroidUtilities.bold());
+                        c.drawText(col == 0 ? (ru ? "Темы и вид" : "Themes") : (ru ? "Плагины" : "Plugins"), tl + AndroidUtilities.dp(5.5f), gTop + AndroidUtilities.dp(25), textPaint);
+                        textPaint.setTypeface(Typeface.DEFAULT);
+                        drawMiniBubbleLines(c, tl + AndroidUtilities.dp(5.5f), gTop + AndroidUtilities.dp(28.5f), tl + gW - AndroidUtilities.dp(7), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurfaceVariant, 110));
                     }
 
-                    // 4) Bottom grouped rounded card (Шпион / Основные)
-                    float bTop = gTop + 2 * gH + gGap + AndroidUtilities.dp(5);
-                    float bBtm = bodyBtm - AndroidUtilities.dp(11);
-                    if (bBtm > bTop + AndroidUtilities.dp(8)) {
+                    // 5) Standalone "Шпион" row
+                    float sTop = gTop + gH + AndroidUtilities.dp(4);
+                    float sBtm = Math.min(bodyBtm - AndroidUtilities.dp(13), sTop + AndroidUtilities.dp(17));
+                    if (sBtm > sTop + AndroidUtilities.dp(8)) {
+                        RectF spy = new RectF(bodyL + AndroidUtilities.dp(4), sTop, bodyR - AndroidUtilities.dp(4), sBtm);
                         paint.setColor(r.surfaceContainerLowest);
-                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(4), bTop, bodyR - AndroidUtilities.dp(4), bBtm), AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+                        c.drawRoundRect(spy, AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
                         paint.setColor(r.secondaryContainer);
-                        c.drawCircle(bodyL + AndroidUtilities.dp(15), (bTop + bBtm) / 2f, AndroidUtilities.dp(4.5f), paint);
-                        drawMiniBubbleLines(c, bodyL + AndroidUtilities.dp(25), (bTop + bBtm) / 2f - AndroidUtilities.dp(2), bodyR - AndroidUtilities.dp(18), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurface, 145));
+                        c.drawRoundRect(new RectF(spy.left + AndroidUtilities.dp(5), spy.centerY() - AndroidUtilities.dp(4.2f), spy.left + AndroidUtilities.dp(13.5f), spy.centerY() + AndroidUtilities.dp(4.2f)), AndroidUtilities.dp(2.5f), AndroidUtilities.dp(2.5f), paint);
+                        textPaint.setColor(r.onSurface);
+                        textPaint.setTextSize(AndroidUtilities.dp(6.4f));
+                        textPaint.setTypeface(AndroidUtilities.bold());
+                        c.drawText(ru ? "Шпион" : "Spy", spy.left + AndroidUtilities.dp(17), spy.centerY() + AndroidUtilities.dp(2.3f), textPaint);
+                        textPaint.setTypeface(Typeface.DEFAULT);
                     }
                     textPaint.setColor(r.primary);
-                    textPaint.setTextSize(AndroidUtilities.dp(7f));
+                    textPaint.setTextSize(AndroidUtilities.dp(7.5f));
                     textPaint.setTextAlign(Paint.Align.CENTER);
-                    c.drawText("PixelGram", midX, bodyBtm - AndroidUtilities.dp(2), textPaint);
+                    c.drawText("PixelGram", midX, bodyBtm - AndroidUtilities.dp(3), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == systemColorRow) {
