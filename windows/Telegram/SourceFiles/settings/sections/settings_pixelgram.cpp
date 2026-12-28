@@ -2659,6 +2659,13 @@ private:
 			SaveConfig();
 		});
 
+		AddToggle(content, rpl::single(u"Автораскрытие скрытых сообщений"_q), cfg.autoRevealSpoilers, [=](bool val) {
+			CurrentConfig().autoRevealSpoilers = val;
+			SaveConfig();
+			controller()->session().data().requestAllViewsResize();
+			for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
+		});
+
 		Ui::AddSkip(content, 8);
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);

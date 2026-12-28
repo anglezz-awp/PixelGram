@@ -2614,7 +2614,9 @@ public class RichMessageLayout {
                 lastLineRight = (int) Math.ceil(layout.getLineRight(layout.getLineCount() - 1));
             }
 
-            SpoilerEffect.addSpoilers(null, layout, spoilersPool, spoilers);
+            if (!org.pixelgram.PixelGramConfig.autoRevealSpoilers) {
+                SpoilerEffect.addSpoilers(null, layout, spoilersPool, spoilers);
+            }
 
             if (layout.getText() instanceof Spanned) {
                 final Spanned spanned = (Spanned) layout.getText();

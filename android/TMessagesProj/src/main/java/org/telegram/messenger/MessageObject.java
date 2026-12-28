@@ -9438,7 +9438,7 @@ public class MessageObject {
             linesOffset += currentBlockLinesCount;
 
             block.spoilers.clear();
-            if (!isSpoilersRevealed && !spoiledLoginCode) {
+            if (!isSpoilersRevealed && !spoiledLoginCode && !org.pixelgram.PixelGramConfig.autoRevealSpoilers) {
                 int right = linesMaxWidthWithLeft;
                 if (block.quote) {
                     right -= AndroidUtilities.dp(32);
@@ -9896,7 +9896,7 @@ public class MessageObject {
                 }
 
                 linesOffset += currentBlockLinesCount;
-                if (messageObject != null && !messageObject.isSpoilersRevealed && !messageObject.spoiledLoginCode) {
+                if (messageObject != null && !messageObject.isSpoilersRevealed && !messageObject.spoiledLoginCode && !org.pixelgram.PixelGramConfig.autoRevealSpoilers) {
                     int right = linesMaxWidthWithLeft;
                     if (block.quote) {
                         right -= AndroidUtilities.dp(32);

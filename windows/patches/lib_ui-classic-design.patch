@@ -1,4 +1,53 @@
-﻿diff --git a/ui/widgets/buttons.cpp b/ui/widgets/buttons.cpp
+﻿diff --git a/ui/text/text_renderer.cpp b/ui/text/text_renderer.cpp
+index df65125..d217814 100644
+--- a/ui/text/text_renderer.cpp
++++ b/ui/text/text_renderer.cpp
+@@ -18,6 +18,7 @@ namespace Ui::Text {
+ namespace {
+ 
+ constexpr auto kQuoteHeaderTextLarge = 25;
++bool gAutoRevealSpoilers = false;
+ 
+ const ClickHandlerPtr &CustomEmojiMismatchLink() {
+ 	static const ClickHandlerPtr result
+@@ -171,6 +172,10 @@ bool Distinct(FixedRange a, FixedRange b) {
+ 	return (a.till < b.from) || (b.till < a.from);
+ }
+ 
++void SetAutoRevealSpoilers(bool enabled) {
++	gAutoRevealSpoilers = enabled;
++}
++
+ Renderer::Renderer(const Ui::Text::String &t)
+ : _t(&t)
+ , _spoiler(_t->_extended ? _t->_extended->spoiler.get() : nullptr) {
+@@ -226,7 +231,7 @@ void Renderer::draw(QPainter &p, const PaintContext &context) {
+ 	_cachedNow = context.now;
+ 	_pausedEmoji = context.paused || context.pausedEmoji;
+ 	_pausedSpoiler = context.paused || context.pausedSpoiler;
+-	_spoilerOpacity = _spoiler
++	_spoilerOpacity = (_spoiler && !gAutoRevealSpoilers)
+ 		? (1. - _spoiler->revealAnimation.value(
+ 			_spoiler->revealed ? 1. : 0.))
+ 		: 0.;
+@@ -2123,7 +2128,7 @@ void Renderer::applyBlockProperties(
+ 		const auto flags = block->flags();
+ 		const auto isMono = IsMono(flags);
+ 		_background = {};
+-		if ((flags & TextBlockFlag::Spoiler) && _spoiler) {
++		if ((flags & TextBlockFlag::Spoiler) && _spoiler && !gAutoRevealSpoilers) {
+ 			_background.spoiler = true;
+ 		}
+ 		if (isMono
+@@ -2177,6 +2182,7 @@ void Renderer::applyBlockProperties(
+ 
+ ClickHandlerPtr Renderer::lookupLink(const AbstractBlock *block) const {
+ 	const auto spoilerLink = (_spoiler
++		&& !gAutoRevealSpoilers
+ 		&& !_spoiler->revealed
+ 		&& (block->flags() & TextBlockFlag::Spoiler))
+ 		? _spoiler->link
+diff --git a/ui/widgets/buttons.cpp b/ui/widgets/buttons.cpp
 index 379c27d..730d2d3 100644
 --- a/ui/widgets/buttons.cpp
 +++ b/ui/widgets/buttons.cpp

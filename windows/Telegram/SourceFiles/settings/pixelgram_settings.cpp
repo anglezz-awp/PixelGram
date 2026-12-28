@@ -71,6 +71,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <dpapi.h>
 #endif
 
+namespace Ui::Text {
+void SetAutoRevealSpoilers(bool enabled);
+} // namespace Ui::Text
+
 namespace PixelGram {
 namespace {
 
@@ -527,6 +531,7 @@ Config &CurrentConfig() {
 void SaveConfig() {
 	QJsonObject root;
 	const auto &cfg = CurrentConfig();
+	Ui::Text::SetAutoRevealSpoilers(cfg.autoRevealSpoilers);
 
 	// Base / Spy Mode
 	root["antiDelete"] = cfg.antiDelete;
@@ -595,6 +600,7 @@ void SaveConfig() {
 	root["hideSideShareButton"] = cfg.hideSideShareButton;
 	root["disableColorfulReplies"] = cfg.disableColorfulReplies;
 	root["translucentDeletedMessages"] = cfg.translucentDeletedMessages;
+	root["autoRevealSpoilers"] = cfg.autoRevealSpoilers;
 	root["messageBubbleRadius"] = cfg.messageBubbleRadius;
 	root["menuReactions"] = static_cast<int>(cfg.menuReactions);
 	root["menuViews"] = static_cast<int>(cfg.menuViews);
@@ -900,6 +906,7 @@ void LoadConfig() {
 	if (root.contains("hideSideShareButton")) cfg.hideSideShareButton = root["hideSideShareButton"].toBool();
 	if (root.contains("disableColorfulReplies")) cfg.disableColorfulReplies = root["disableColorfulReplies"].toBool();
 	if (root.contains("translucentDeletedMessages")) cfg.translucentDeletedMessages = root["translucentDeletedMessages"].toBool();
+	if (root.contains("autoRevealSpoilers")) cfg.autoRevealSpoilers = root["autoRevealSpoilers"].toBool();
 	if (root.contains("messageBubbleRadius")) cfg.messageBubbleRadius = root["messageBubbleRadius"].toInt();
 	if (root.contains("menuReactions")) cfg.menuReactions = static_cast<ContextMenuDisplay>(root["menuReactions"].toInt());
 	if (root.contains("menuViews")) cfg.menuViews = static_cast<ContextMenuDisplay>(root["menuViews"].toInt());
@@ -1026,6 +1033,7 @@ void LoadConfig() {
 	if (!cfg.monospaceFont.isEmpty()) {
 		style::SetCustomMonospaceFont(cfg.monospaceFont);
 	}
+	Ui::Text::SetAutoRevealSpoilers(cfg.autoRevealSpoilers);
 }
 
 void CheckGoOffline(not_null<Main::Session*> session) {
@@ -1993,7 +2001,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.12"_q;
+	return u"13.5.13"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {

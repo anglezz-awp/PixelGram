@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_text_helper.h"
 #include "history/view/media/history_view_media_common.h"
 #include "history/view/media/history_view_media_spoiler.h"
+#include "settings/pixelgram_settings.h"
 #include "history/view/media/history_view_sticker.h"
 #include "storage/storage_shared_media.h"
 #include "data/data_document.h"
@@ -382,6 +383,9 @@ void Media::drawSpoilerTag(
 			return;
 		}
 	}
+	if (tag->sensitive && PixelGram::CurrentConfig().autoRevealSpoilers) {
+		return;
+	}
 	const auto revealed = spoiler->revealAnimation.value(
 		spoiler->revealed ? 1. : 0.);
 	if (revealed == 1.) {
@@ -507,6 +511,9 @@ ClickHandlerPtr Media::spoilerTagLink(
 		if (!tag) {
 			return nullptr;
 		}
+	}
+	if (tag->sensitive && PixelGram::CurrentConfig().autoRevealSpoilers) {
+		return nullptr;
 	}
 	if (!tag->link) {
 		tag->link = tag->sensitive

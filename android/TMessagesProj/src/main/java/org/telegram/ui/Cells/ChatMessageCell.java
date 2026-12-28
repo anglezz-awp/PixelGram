@@ -4021,7 +4021,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         replyTextWidth = 0;
         needReplyImage = false;
         replySpoilers.clear();
-        if (drawCompactReply && compactReplyRow.text != null && (hasReplyQuote || messageObject.replyMessageObject != null && !messageObject.replyMessageObject.isSpoilersRevealed)) {
+        if (!org.pixelgram.PixelGramConfig.autoRevealSpoilers && drawCompactReply && compactReplyRow.text != null && (hasReplyQuote || messageObject.replyMessageObject != null && !messageObject.replyMessageObject.isSpoilersRevealed)) {
             // same as the bubble reply: spoilers stay hidden until revealed in the replied message
             SpoilerEffect.addSpoilers(this, compactReplyRow.text, 0, compactReplyRow.text.getWidth(), replySpoilersPool, replySpoilers);
         }
@@ -16003,6 +16003,44 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     void setMessageObjectInternal(MessageObject messageObject) {
+        if (org.pixelgram.PixelGramConfig.autoRevealSpoilers && messageObject != null) {
+            if (!messageObject.isSpoilersRevealed && !messageObject.didSpoilLoginCode()) {
+                messageObject.isSpoilersRevealed = true;
+                if (messageObject.textLayoutBlocks != null) {
+                    for (int i = 0; i < messageObject.textLayoutBlocks.size(); i++) {
+                        MessageObject.TextLayoutBlock block = messageObject.textLayoutBlocks.get(i);
+                        if (block != null && block.spoilers != null) {
+                            block.spoilers.clear();
+                        }
+                    }
+                }
+            }
+            if (messageObject.hasMediaSpoilers()
+                    && !messageObject.isMediaSpoilersRevealed
+                    && !messageObject.needDrawBluredPreview()
+                    && !messageObject.isRoundOnce()
+                    && (messageObject.messageOwner == null || messageObject.messageOwner.ttl <= 0)) {
+                messageObject.isMediaSpoilersRevealed = true;
+                messageObject.isMediaSpoilersRevealedInSharedMedia = true;
+            }
+            if (currentMessagesGroup != null && currentMessagesGroup.messages != null) {
+                for (int i = 0; i < currentMessagesGroup.messages.size(); i++) {
+                    MessageObject gm = currentMessagesGroup.messages.get(i);
+                    if (gm != null
+                            && gm.hasMediaSpoilers()
+                            && !gm.isMediaSpoilersRevealed
+                            && !gm.needDrawBluredPreview()
+                            && !gm.isRoundOnce()
+                            && (gm.messageOwner == null || gm.messageOwner.ttl <= 0)) {
+                        gm.isMediaSpoilersRevealed = true;
+                        gm.isMediaSpoilersRevealedInSharedMedia = true;
+                    }
+                }
+            }
+            if (messageObject.replyMessageObject != null && !messageObject.replyMessageObject.didSpoilLoginCode()) {
+                messageObject.replyMessageObject.isSpoilersRevealed = true;
+            }
+        }
         if (((messageObject.messageOwner.flags & TLRPC.MESSAGE_FLAG_HAS_VIEWS) != 0 || messageObject.messageOwner.replies != null) && !currentMessageObject.scheduled && !currentMessageObject.isSponsored()) {
             if (!currentMessageObject.viewsReloaded) {
                 MessagesController.getInstance(currentAccount).addToViewsQueue(currentMessageObject);
@@ -16928,7 +16966,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             replyTextWidth += dp(16);
                         }
                         replySpoilers.clear();
-                        if (hasReplyQuote || getMessageObject().replyMessageObject != null && !getMessageObject().replyMessageObject.isSpoilersRevealed) {
+                        if (!org.pixelgram.PixelGramConfig.autoRevealSpoilers && (hasReplyQuote || getMessageObject().replyMessageObject != null && !getMessageObject().replyMessageObject.isSpoilersRevealed)) {
                             SpoilerEffect.addSpoilers(this, replyTextLayout, replyTextOffset, replyTextOffset + replyTextWidth, replySpoilersPool, replySpoilers);
                         }
                         animatedEmojiReplyStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, false, animatedEmojiReplyStack, replyTextLayout);

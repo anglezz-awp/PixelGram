@@ -51,6 +51,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     private int ctxReplyRow;
     private int ctxForwardRow;
     private int alwaysHdRow;
+    private int autoRevealSpoilersRow;
     private int disableAdsRow;
     private int localPremiumRow;
     private int chatsSpacerRow;
@@ -94,6 +95,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         ctxReplyRow = rowCount++;
         ctxForwardRow = rowCount++;
         alwaysHdRow = rowCount++;
+        autoRevealSpoilersRow = rowCount++;
         disableAdsRow = rowCount++;
         localPremiumRow = rowCount++;
         chatsSpacerRow = rowCount++;
@@ -188,6 +190,9 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         } else if (position == alwaysHdRow) {
             title = ru ? "Отправлять фото всегда в HD" : "Always send photos in HD";
             desc = ru ? "Автоматически включает высокое разрешение (HD) при отправке фотографий." : "Automatically enables HD quality for outgoing photos.";
+        } else if (position == autoRevealSpoilersRow) {
+            title = ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages";
+            desc = ru ? "Автоматически раскрывает скрытый текст (спойлеры) и скрытые фото/видео в чатах без нажатия." : "Automatically reveals spoiler text and hidden media in chats without tapping.";
         } else if (position == disableAdsRow) {
             title = ru ? "Отключить рекламу" : "Disable ads";
             desc = ru ? "Скрывает рекламные сообщения Telegram в каналах и поиске." : "Hides sponsored ads in channels and search.";
@@ -596,6 +601,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.alwaysSendHdPhotos = !PixelGramConfig.alwaysSendHdPhotos;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.alwaysSendHdPhotos);
+        } else if (position == autoRevealSpoilersRow) {
+            PixelGramConfig.autoRevealSpoilers = !PixelGramConfig.autoRevealSpoilers;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.autoRevealSpoilers);
         } else if (position == disableAdsRow) {
             PixelGramConfig.disableAds = !PixelGramConfig.disableAds;
             PixelGramConfig.save();
@@ -852,6 +861,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 TextCheckCell tc = (TextCheckCell) holder.itemView;
                 if (position == alwaysHdRow) {
                     tc.setTextAndCheck(ru ? "Отправлять фото всегда в HD" : "Always send photos in HD", PixelGramConfig.alwaysSendHdPhotos, div);
+                } else if (position == autoRevealSpoilersRow) {
+                    tc.setTextAndCheck(ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages", PixelGramConfig.autoRevealSpoilers, div);
                 } else if (position == disableAdsRow) {
                     tc.setTextAndCheck(ru ? "Отключить рекламу" : "Disable ads", PixelGramConfig.disableAds, div);
                 } else if (position == localPremiumRow) {

@@ -173,6 +173,7 @@ public final class PixelGramConfig {
     public static int ctxReplyAction = 0;
     public static int ctxForwardAction = 1;
     public static boolean alwaysSendHdPhotos = false;
+    public static boolean autoRevealSpoilers = false;
     public static boolean boostNetworkSpeed = false;
     public static boolean cameraAdvanced = false;
     public static boolean cameraSeamlessSwitch = true;
@@ -1074,6 +1075,7 @@ public final class PixelGramConfig {
         ctxReplyAction = Math.max(0, Math.min(3, p.getInt("ctxReplyAction", 0)));
         ctxForwardAction = Math.max(0, Math.min(3, p.getInt("ctxForwardAction", 1)));
         alwaysSendHdPhotos = p.getBoolean("alwaysSendHdPhotos", false);
+        autoRevealSpoilers = p.getBoolean("autoRevealSpoilers", false);
         boostNetworkSpeed = p.getBoolean("boostNetworkSpeed", false);
         cameraAdvanced = p.getBoolean("cameraAdvanced", false);
         cameraSeamlessSwitch = p.getBoolean("cameraSeamlessSwitch", true);
@@ -1249,6 +1251,7 @@ public final class PixelGramConfig {
                 .putInt("ctxReplyAction", ctxReplyAction)
                 .putInt("ctxForwardAction", ctxForwardAction)
                 .putBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos)
+                .putBoolean("autoRevealSpoilers", autoRevealSpoilers)
                 .putBoolean("boostNetworkSpeed", boostNetworkSpeed)
                 .putBoolean("cameraAdvanced", cameraAdvanced)
                 .putBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch)
@@ -1454,6 +1457,7 @@ public final class PixelGramConfig {
         ctxReplyAction = 0;
         ctxForwardAction = 1;
         alwaysSendHdPhotos = false;
+        autoRevealSpoilers = false;
         boostNetworkSpeed = false;
         cameraAdvanced = false;
         cameraSeamlessSwitch = true;
@@ -1663,6 +1667,7 @@ public final class PixelGramConfig {
             visual.put("ctxReplyAction", ctxReplyAction);
             visual.put("ctxForwardAction", ctxForwardAction);
             visual.put("alwaysSendHdPhotos", alwaysSendHdPhotos);
+            visual.put("autoRevealSpoilers", autoRevealSpoilers);
             visual.put("boostNetworkSpeed", boostNetworkSpeed);
             visual.put("cameraAdvanced", cameraAdvanced);
             visual.put("cameraSeamlessSwitch", cameraSeamlessSwitch);
@@ -1932,6 +1937,7 @@ public final class PixelGramConfig {
                 ctxReplyAction = Math.max(0, Math.min(3, visual.optInt("ctxReplyAction", ctxReplyAction)));
                 ctxForwardAction = Math.max(0, Math.min(3, visual.optInt("ctxForwardAction", ctxForwardAction)));
                 alwaysSendHdPhotos = visual.optBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos);
+                autoRevealSpoilers = visual.optBoolean("autoRevealSpoilers", autoRevealSpoilers);
                 boostNetworkSpeed = visual.optBoolean("boostNetworkSpeed", boostNetworkSpeed);
                 cameraAdvanced = visual.optBoolean("cameraAdvanced", cameraAdvanced);
                 cameraSeamlessSwitch = visual.optBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch);

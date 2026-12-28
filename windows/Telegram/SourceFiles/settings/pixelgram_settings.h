@@ -123,6 +123,7 @@ struct Config {
 	bool hideSideShareButton = false;
 	bool disableColorfulReplies = false;
 	bool translucentDeletedMessages = true;
+	bool autoRevealSpoilers = false;
 	int messageBubbleRadius = 16;
 	ContextMenuDisplay menuReactions = ContextMenuDisplay::Shown;
 	ContextMenuDisplay menuViews = ContextMenuDisplay::Shown;

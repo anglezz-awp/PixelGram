@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_cursor_state.h"
 #include "history/view/media/history_view_media_common.h"
 #include "history/view/media/history_view_media_spoiler.h"
+#include "settings/pixelgram_settings.h"
 #include "lang/lang_keys.h"
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_player.h"
@@ -472,7 +473,10 @@ void Photo::draw(Painter &p, const PaintContext &context) const {
 			Assert(rounding.has_value());
 			fillImageShadow(p, rthumb, *rounding, context);
 		}
-		const auto revealed = (_spoiler && !mediaEditor)
+		const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+			&& !_ttlCover
+			&& !preview;
+		const auto revealed = (_spoiler && !mediaEditor && !autoRevealed)
 			? _spoiler->revealAnimation.value(_spoiler->revealed ? 1. : 0.)
 			: 1.;
 		if (revealed < 1.) {
@@ -855,7 +859,10 @@ TextState Photo::textState(QPoint point, StateRequest request) const {
 
 	if (QRect(paintx, painty, paintw, painth).contains(point)) {
 		ensureDataMediaCreated();
-		result.link = (_spoiler && !_spoiler->revealed)
+		const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+			&& !_ttlCover
+			&& !_data->extendedMediaPreview();
+		result.link = (_spoiler && !_spoiler->revealed && !autoRevealed)
 			? ((_data->extendedMediaPreview() || _sensitiveSpoiler)
 				? spoilerTagLink()
 				: _spoiler->link)
@@ -939,7 +946,10 @@ void Photo::drawGrouped(
 	}
 	const auto radial = isRadialAnimation();
 
-	const auto revealed = (_spoiler && !mediaEditor)
+	const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+		&& !_ttlCover
+		&& !_data->extendedMediaPreview();
+	const auto revealed = (_spoiler && !mediaEditor && !autoRevealed)
 		? _spoiler->revealAnimation.value(_spoiler->revealed ? 1. : 0.)
 		: 1.;
 	if (revealed < 1.) {
@@ -1062,7 +1072,10 @@ TextState Photo::getStateGrouped(
 		return {};
 	}
 	ensureDataMediaCreated();
-	auto link = (_spoiler && !_spoiler->revealed)
+	const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+		&& !_ttlCover
+		&& !_data->extendedMediaPreview();
+	auto link = (_spoiler && !_spoiler->revealed && !autoRevealed)
 		? ((_data->extendedMediaPreview() || _sensitiveSpoiler)
 			? spoilerTagLink()
 			: _spoiler->link)

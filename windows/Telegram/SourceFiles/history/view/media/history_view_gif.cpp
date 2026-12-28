@@ -37,6 +37,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_ephemeral_plate.h"
 #include "history/view/media/history_view_media_common.h"
 #include "history/view/media/history_view_media_spoiler.h"
+#include "settings/pixelgram_settings.h"
 #include "history/view/media/history_view_video_message_seek.h"
 #include "history/view/media/history_view_video_status.h"
 #include "window/window_session_controller.h"
@@ -603,12 +604,15 @@ float64 Gif::revealedProgress() const {
 	const auto isRound = _data->isVideoMessage();
 	const auto inTTLViewer = _parent->delegate()->elementContext()
 		== Context::TTLViewer;
+	const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+		&& !_ttlCover
+		&& !isRound;
 	return ((isRound || _ttlCover)
 		&& item->media()
 		&& item->media()->ttlSeconds()
 		&& !inTTLViewer)
 		? 0.
-		: (!isRound && _spoiler)
+		: (!isRound && _spoiler && !autoRevealed)
 		? _spoiler->revealAnimation.value(_spoiler->revealed ? 1. : 0.)
 		: 1.;
 }
@@ -1529,7 +1533,10 @@ TextState Gif::textState(QPoint point, StateRequest request) const {
 	}
 	if (QRect(usex + paintx, painty, usew, painth).contains(point)) {
 		ensureDataMediaCreated();
-		if (_spoiler && !_spoiler->revealed) {
+		const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+			&& !_ttlCover
+			&& !isRound;
+		if (_spoiler && !_spoiler->revealed && !autoRevealed) {
 			const auto media = _parent->data()->media();
 			result.link = _sensitiveSpoiler
 				? spoilerTagLink()
@@ -2008,7 +2015,10 @@ TextState Gif::getStateGrouped(
 	}
 	ensureDataMediaCreated();
 
-	auto link = (_spoiler && !_spoiler->revealed)
+	const auto autoRevealed = PixelGram::CurrentConfig().autoRevealSpoilers
+		&& !_ttlCover
+		&& !_data->isVideoMessage();
+	auto link = (_spoiler && !_spoiler->revealed && !autoRevealed)
 		? (_sensitiveSpoiler ? spoilerTagLink() : _spoiler->link)
 		: currentVideoLink(fullFeatured);
 	return TextState(_parent, std::move(link));
