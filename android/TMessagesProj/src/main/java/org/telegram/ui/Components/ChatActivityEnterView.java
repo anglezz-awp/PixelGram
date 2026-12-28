@@ -1112,6 +1112,66 @@ public class ChatActivityEnterView extends FrameLayout implements
 
     private boolean recordAudioVideoRunnableStarted;
     private boolean calledRecordRunnable;
+    private boolean roundCameraPromptShowing;
+
+    private void startRoundVideoRecordingNow(boolean lockHandsFree) {
+        if (delegate == null || parentActivity == null || parentActivity.isFinishing()) {
+            return;
+        }
+        calledRecordRunnable = true;
+        org.pixelgram.pixel.PixelHaptics.recordStart(ChatActivityEnterView.this);
+        delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
+        if (!recordingAudioVideo) {
+            recordingAudioVideo = true;
+            updateRecordInterface(RECORD_STATE_ENTER, true);
+            if (recordCircle != null) {
+                recordCircle.showWaves(false, false);
+            }
+            if (recordTimerView != null) {
+                recordTimerView.reset();
+            }
+        }
+        if (lockHandsFree) {
+            sendButtonVisible = true;
+            AndroidUtilities.runOnUIThread(() -> {
+                if (recordingAudioVideo && isInVideoMode()) {
+                    startLockTransition();
+                }
+            }, 80L);
+        }
+    }
+
+    private void showRoundCameraChoiceDialog() {
+        if (roundCameraPromptShowing || parentActivity == null || parentActivity.isFinishing()) {
+            return;
+        }
+        roundCameraPromptShowing = true;
+        calledRecordRunnable = false;
+        org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
+        boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+        String[] items = ru
+                ? new String[]{"Фронтальная камера", "Основная камера"}
+                : new String[]{"Front camera", "Rear camera"};
+        try {
+            new AlertDialog.Builder(parentActivity, resourcesProvider)
+                    .setTitle(ru ? "Камера для видеосообщения" : "Video message camera")
+                    .setItems(items, (d, which) -> {
+                        roundCameraPromptShowing = false;
+                        org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = which == 1 ? 1 : 0;
+                        startRoundVideoRecordingNow(true);
+                    })
+                    .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, w) -> {
+                        roundCameraPromptShowing = false;
+                        org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
+                    })
+                    .setOnDismissListener(d -> roundCameraPromptShowing = false)
+                    .show();
+        } catch (Throwable e) {
+            roundCameraPromptShowing = false;
+            org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
+        }
+    }
+
     private Runnable recordAudioVideoRunnable = new Runnable() {
         @Override
         public void run() {
@@ -1145,18 +1205,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                         return;
                     }
                 }
-                org.pixelgram.pixel.PixelHaptics.recordStart(ChatActivityEnterView.this);
-                delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
-                if (!recordingAudioVideo) {
-                    recordingAudioVideo = true;
-                    updateRecordInterface(RECORD_STATE_ENTER, true);
-                    if (recordCircle != null) {
-                        recordCircle.showWaves(false, false);
-                    }
-                    if (recordTimerView != null) {
-                        recordTimerView.reset();
-                    }
+                if (org.pixelgram.PixelGramConfig.cameraRoundDefault == 3 && !org.pixelgram.PixelGramConfig.cameraRememberLast) {
+                    showRoundCameraChoiceDialog();
+                    return;
                 }
+                startRoundVideoRecordingNow(false);
             } else {
                 if (Build.VERSION.SDK_INT >= 23 && parentActivity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     parentActivity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 3);

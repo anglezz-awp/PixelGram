@@ -393,6 +393,8 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                             org.pixelgram.PixelGramConfig.dontReadStories = true;
                             org.pixelgram.PixelGramConfig.ghostMode = true;
                             org.pixelgram.PixelGramConfig.save();
+                            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.updateInterfaces, 0);
+                            NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, 0);
                             storyGhostBypassOnce = true;
                             open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
                             storyGhostBypassOnce = false;
@@ -2649,6 +2651,9 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                     isShowing = false;
                     foundViewToClose = false;
+                    if (globalInstances.size() <= 1 && !org.pixelgram.PixelGramConfig.dontReadStories) {
+                        org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
+                    }
                     if (onCloseListener != null) {
                         onCloseListener.run();
                         onCloseListener = null;
@@ -2702,6 +2707,9 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
         }
 
         globalInstances.remove(this);
+        if (globalInstances.isEmpty() && !org.pixelgram.PixelGramConfig.dontReadStories) {
+            org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
+        }
         doOnAnimationReadyRunnables.clear();
         selfStoriesViewsOffset = 0;
         lastStoryItem = null;

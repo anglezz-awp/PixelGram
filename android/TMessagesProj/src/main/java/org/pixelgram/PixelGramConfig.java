@@ -178,7 +178,8 @@ public final class PixelGramConfig {
     public static boolean cameraSeamlessSwitch = true;
     public static boolean cameraExtendedFps = true;
     public static boolean cameraStabilization = true;
-    public static int cameraRoundDefault = 0; // 0=Front, 1=Back, 2=Last
+    public static int cameraRoundDefault = 0; // 0=Front, 1=Back, 2=Last, 3=Ask on record
+    public static volatile int pendingRoundCameraFacing = -1; // -1=use config, 0=Front, 1=Back (one-shot)
     public static boolean cameraInAttachBar = false;
     public static boolean cameraRememberLast = false;
     public static final Set<Long> spyExcludedChats = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -1901,7 +1902,7 @@ public final class PixelGramConfig {
                 cameraSeamlessSwitch = visual.optBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch);
                 cameraExtendedFps = visual.optBoolean("cameraExtendedFps", cameraExtendedFps);
                 cameraStabilization = visual.optBoolean("cameraStabilization", cameraStabilization);
-                cameraRoundDefault = Math.max(0, Math.min(2, visual.optInt("cameraRoundDefault", cameraRoundDefault)));
+                cameraRoundDefault = Math.max(0, Math.min(3, visual.optInt("cameraRoundDefault", cameraRoundDefault)));
                 cameraInAttachBar = visual.optBoolean("cameraInAttachBar", cameraInAttachBar);
                 cameraRememberLast = visual.optBoolean("cameraRememberLast", cameraRememberLast);
             }

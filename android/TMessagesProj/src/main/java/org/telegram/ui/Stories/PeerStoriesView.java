@@ -1832,7 +1832,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             });
                         }
 
-                        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !currentStory.isLive && !isChannel) {
+                        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !currentStory.isLive && !isChannel && org.pixelgram.ghost.GhostHelper.shouldSendStoryRead()) {
                             createStealthModeItem(popupLayout);
                         }
 
@@ -2106,7 +2106,7 @@ public class PeerStoriesView extends SizeNotifierFrameLayout implements Notifica
                             }
                         }
 
-                        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !isChannel) {
+                        if (!MessagesController.getInstance(currentAccount).premiumFeaturesBlocked() && !isChannel && org.pixelgram.ghost.GhostHelper.shouldSendStoryRead()) {
                             createStealthModeItem(popupLayout);
                         }
                         if (allowShareLink) {

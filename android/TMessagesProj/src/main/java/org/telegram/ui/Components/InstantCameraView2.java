@@ -418,11 +418,21 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
+        int pendingFacing = PixelGramConfig.pendingRoundCameraFacing;
+        PixelGramConfig.pendingRoundCameraFacing = -1;
+        RoundVideoSession.CameraFacing initialFacing;
+        if (pendingFacing == 1) {
+            initialFacing = RoundVideoSession.CameraFacing.BACK;
+        } else if (pendingFacing == 0) {
+            initialFacing = RoundVideoSession.CameraFacing.FRONT;
+        } else if (PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2) {
+            initialFacing = SharedSettings.roundVideoLastCamera.get();
+        } else {
+            initialFacing = PixelGramConfig.cameraRoundDefault == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT;
+        }
         session = new RoundVideoSession.Builder(getContext(), textureView)
                 .setOutputDirectory(org.telegram.messenger.FileLoader.getDirectory(org.telegram.messenger.FileLoader.MEDIA_DIR_CACHE))
-                .setInitialFacing(PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2
-                        ? SharedSettings.roundVideoLastCamera.get()
-                        : PixelGramConfig.cameraRoundDefault == 1 ? RoundVideoSession.CameraFacing.BACK : RoundVideoSession.CameraFacing.FRONT)
+                .setInitialFacing(initialFacing)
                 .setOutputResolution(activeOutputResolution)
                 .setVideoBitrate(SharedSettings.roundVideoVideoBitrate.get())
                 .setCameraResolution(SharedSettings.roundVideoCameraResolution.get())

@@ -449,10 +449,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(after ? roles.onPrimary : roles.onSecondaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(11f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? "🏔" : "🤳", midX, midY - AndroidUtilities.dp(2), textPaint);
+                canvas.drawText(after ? (PixelGramConfig.cameraRoundDefault == 3 ? "❓" : "🏔") : "🤳", midX, midY - AndroidUtilities.dp(2), textPaint);
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
-                canvas.drawText(after ? (ru ? "Задняя" : "Rear") : (ru ? "Фронт." : "Front"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
+                canvas.drawText(after ? (PixelGramConfig.cameraRoundDefault == 3 ? (ru ? "Спрос." : "Ask") : (ru ? "Задняя" : "Rear")) : (ru ? "Фронт." : "Front"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camAttachRow) {
                 if (!after) {
@@ -626,16 +626,20 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             if (listAdapter != null) listAdapter.notifyItemChanged(camAdvancedRow);
         } else if (position == camRoundDefaultRow) {
             String[] opts = ru
-                    ? new String[]{"Фронтальная", "Основная", "Последняя"}
-                    : new String[]{"Front", "Back", "Last used"};
+                    ? new String[]{"Фронтальная", "Основная", "Последняя", "Спрашивать при записи"}
+                    : new String[]{"Front", "Back", "Last used", "Ask on record"};
+            String[] shortOpts = ru
+                    ? new String[]{"Фронтальная", "Основная", "Последняя", "Спрашивать"}
+                    : new String[]{"Front", "Back", "Last", "Ask"};
+            int curIdx = PixelGramConfig.cameraRememberLast ? 2 : Math.max(0, Math.min(opts.length - 1, PixelGramConfig.cameraRoundDefault));
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Камера в видеосообщениях" : "Video Message Camera", opts, PixelGramConfig.cameraRememberLast ? 2 : PixelGramConfig.cameraRoundDefault, idx -> {
+                    ru ? "Камера в видеосообщениях" : "Video Message Camera", opts, curIdx, idx -> {
                         PixelGramConfig.cameraRoundDefault = idx;
                         PixelGramConfig.cameraRememberLast = idx == 2;
                         if (listAdapter != null) listAdapter.notifyItemChanged(camRememberRow);
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, camRoundDefaultRow,
-                                ru ? "Камера в видеосообщениях" : "Video circle camera", opts[idx], true);
+                                ru ? "Камера в видеосообщениях" : "Video circle camera", shortOpts[idx], true);
                     });
         } else if (position == camAttachRow) {
             PixelGramConfig.cameraInAttachBar = !PixelGramConfig.cameraInAttachBar;
@@ -643,7 +647,11 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraInAttachBar);
         } else if (position == camRememberRow) {
             PixelGramConfig.cameraRememberLast = !(PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2);
-            if (!PixelGramConfig.cameraRememberLast && PixelGramConfig.cameraRoundDefault == 2) PixelGramConfig.cameraRoundDefault = 0;
+            if (PixelGramConfig.cameraRememberLast) {
+                PixelGramConfig.cameraRoundDefault = 2;
+            } else if (PixelGramConfig.cameraRoundDefault == 2) {
+                PixelGramConfig.cameraRoundDefault = 0;
+            }
             if (listAdapter != null) listAdapter.notifyItemChanged(camRoundDefaultRow);
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.cameraRememberLast);
@@ -820,7 +828,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                                     : (ru ? "Меню: «Переслать»" : "Context menu: Forward"),
                             opts[Math.max(0, Math.min(opts.length - 1, val))], div);
                 } else if (position == camRoundDefaultRow) {
-                    String[] opts = ru ? new String[]{"Фронтальная", "Основная", "Последняя"} : new String[]{"Front", "Back", "Last"};
+                    String[] opts = ru ? new String[]{"Фронтальная", "Основная", "Последняя", "Спрашивать"} : new String[]{"Front", "Back", "Last", "Ask"};
                     sc.setTextAndValue(ru ? "Камера в видеосообщениях" : "Video circle camera",
                             opts[PixelGramConfig.cameraRememberLast ? 2 : Math.max(0, Math.min(opts.length - 1, PixelGramConfig.cameraRoundDefault))], div);
                 } else if (position == downloadPathRow) {
