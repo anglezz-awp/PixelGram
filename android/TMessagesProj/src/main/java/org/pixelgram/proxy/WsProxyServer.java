@@ -76,8 +76,8 @@ import javax.crypto.spec.SecretKeySpec;
  * Built-in local MTProto-over-WebSocket proxy.
  * Combines the proven pre-audit nv-websocket-client + MsgSplitter engine (620c55400)
  * with TgWsProxy v1.11.11 reliability mechanisms:
- * - wss:// (TLS port 443) default + Chrome User-Agent header
- * - Bounded MsgSplitter (1 MTProto packet per WS frame, auto-disables on bulk uploads)
+ * - ws:// (port 80) default on Android (avoids Conscrypt TLS stalls on .co.uk mirrors) + wss:// fallback + Chrome User-Agent header
+ * - Bounded MsgSplitter (1 MTProto packet per WS frame, streams large packets in chunks without permanently disabling framing)
  * - SynchronousQueue thread pools (no queueing starvation)
  * - Timed DNS resolution + 5-min cache (IPv4 preferred)
  * - Per-(host, tls) cooldown circuit breaker (network/HTTP 302/403/429/5xx/zero_down)
@@ -126,8 +126,8 @@ public final class WsProxyServer {
     private static final int MAX_DNS_CACHE_ENTRIES = 256;
     private static final int WS_READ_SO_TIMEOUT_MS = 105_000; // CF closes idle /apiws at ~90s
     private static final long ZERO_DOWN_TIMEOUT_MS = 5_000L;
-    private static final long BULK_STALL_TIMEOUT_MS = 35_000L;
-    private static final long BULK_STALL_MIN_TX_BYTES = 64 * 1024L;
+    private static final long BULK_STALL_TIMEOUT_MS = 60_000L;
+    private static final long BULK_STALL_MIN_TX_BYTES = 256 * 1024L;
     private static final long WATCHDOG_PERIOD_MS = 2_000L;
     private static final long RACE_STAGGER_MS = 250L;
     private static final int MAX_PRE_DATA_FAILOVERS = 3;
@@ -143,6 +143,9 @@ public final class WsProxyServer {
     private static volatile boolean mirrorLoaded = false;
 
     private static final ConcurrentHashMap<String, CachedDns> DNS_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<InetAddress[]>> DNS_INFLIGHT = new ConcurrentHashMap<>();
+    private static final AtomicLong NET_EPOCH = new AtomicLong(0);
+    private static final AtomicInteger DNS_RR_INDEX = new AtomicInteger(0);
     private static final ConcurrentHashMap<String, CooldownEntry> ENDPOINT_COOLDOWNS = new ConcurrentHashMap<>();
 
     // SynchronousQueue with corePoolSize=0 spawns threads immediately without serial queueing and shrinks back to 0 when idle.
@@ -175,6 +178,7 @@ public final class WsProxyServer {
     private static volatile int activePort = 0;
     private static volatile String statusText = "Не активен";
     private static volatile boolean pausedByVpn = false;
+    private static volatile boolean pausedByVpnLocalProxy = false;
     private static volatile boolean vpnWatcherRegistered = false;
     private static volatile boolean defaultNetWatcherRegistered = false;
 
@@ -219,7 +223,9 @@ public final class WsProxyServer {
     private static final class WsConn {
         final WebSocket ws;
         final Endpoint endpoint;
+        volatile Cipher relayDec;
         volatile String forcedCloseReason;
+        volatile String droppedBeforeActivateReason;
 
         WsConn(WebSocket ws, Endpoint endpoint) {
             this.ws = ws;
@@ -242,6 +248,126 @@ public final class WsProxyServer {
         }
     }
 
+    private static void safeCloseWebSocket(WebSocket w) {
+        if (w == null) return;
+        try {
+            Socket s = w.getSocket();
+            if (s != null) s.close();
+        } catch (Throwable ignored) {
+        }
+        try {
+            w.disconnect();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static final class FixedHostSocketFactory extends javax.net.SocketFactory {
+        private final InetAddress resolvedAddr;
+
+        FixedHostSocketFactory(InetAddress resolvedAddr) {
+            this.resolvedAddr = resolvedAddr;
+        }
+
+        private Socket wrapSocket() {
+            final InetAddress fixed = resolvedAddr;
+            return new Socket() {
+                @Override
+                public void connect(java.net.SocketAddress endpoint, int timeout) throws IOException {
+                    if (fixed != null && endpoint instanceof InetSocketAddress) {
+                        int port = ((InetSocketAddress) endpoint).getPort();
+                        super.connect(new InetSocketAddress(fixed, port), timeout);
+                    } else {
+                        super.connect(endpoint, timeout);
+                    }
+                }
+            };
+        }
+
+        @Override
+        public Socket createSocket() {
+            return wrapSocket();
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException {
+            Socket s = wrapSocket();
+            s.connect(new InetSocketAddress(resolvedAddr, port));
+            return s;
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            Socket s = wrapSocket();
+            s.bind(new InetSocketAddress(localHost, localPort));
+            s.connect(new InetSocketAddress(resolvedAddr, port));
+            return s;
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            Socket s = new Socket();
+            s.connect(new InetSocketAddress(host, port));
+            return s;
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            Socket s = new Socket();
+            s.bind(new InetSocketAddress(localAddress, localPort));
+            s.connect(new InetSocketAddress(address, port));
+            return s;
+        }
+    }
+
+    private static final class FixedHostSSLSocketFactory extends javax.net.ssl.SSLSocketFactory {
+        private final javax.net.ssl.SSLSocketFactory delegate;
+        private final InetAddress resolvedAddr;
+
+        FixedHostSSLSocketFactory(javax.net.ssl.SSLSocketFactory delegate, InetAddress resolvedAddr) {
+            this.delegate = delegate;
+            this.resolvedAddr = resolvedAddr;
+        }
+
+        private Socket wrapPlain() {
+            final InetAddress fixed = resolvedAddr;
+            return new Socket() {
+                @Override
+                public void connect(java.net.SocketAddress endpoint, int timeout) throws IOException {
+                    if (fixed != null && endpoint instanceof InetSocketAddress) {
+                        int port = ((InetSocketAddress) endpoint).getPort();
+                        super.connect(new InetSocketAddress(fixed, port), timeout);
+                    } else {
+                        super.connect(endpoint, timeout);
+                    }
+                }
+            };
+        }
+
+        @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
+        @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
+        @Override public Socket createSocket() { return wrapPlain(); }
+        @Override public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return delegate.createSocket(s, host, port, autoClose);
+        }
+        @Override public Socket createSocket(String host, int port) throws IOException {
+            Socket s = wrapPlain();
+            s.connect(new InetSocketAddress(resolvedAddr, port));
+            return delegate.createSocket(s, host, port, true);
+        }
+        @Override public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            Socket s = wrapPlain();
+            s.bind(new InetSocketAddress(localHost, localPort));
+            s.connect(new InetSocketAddress(resolvedAddr, port));
+            return delegate.createSocket(s, host, port, true);
+        }
+        @Override public Socket createSocket(InetAddress host, int port) throws IOException {
+            return delegate.createSocket(host, port);
+        }
+        @Override public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
+            return delegate.createSocket(address, port, localAddress, localPort);
+        }
+    }
+
     private WsProxyServer() {
     }
 
@@ -250,7 +376,9 @@ public final class WsProxyServer {
     }
 
     private static void resetNetworkCaches() {
+        NET_EPOCH.incrementAndGet();
         DNS_CACHE.clear();
+        DNS_INFLIGHT.clear();
         ENDPOINT_COOLDOWNS.clear();
         lastWorkingTlsSet = false;
     }
@@ -320,42 +448,62 @@ public final class WsProxyServer {
     }
 
     private static InetAddress[] resolveHostWithTimeout(String host, int timeoutMs) throws IOException {
+        long epoch = NET_EPOCH.get();
         long now = SystemClock.elapsedRealtime();
         CachedDns cached = DNS_CACHE.get(host);
         if (cached != null && cached.expiresAtMs > now && cached.addrs != null && cached.addrs.length > 0) {
             return cached.addrs;
         }
-        Future<InetAddress[]> f;
-        try {
-            f = DNS_EXECUTOR.submit(() -> InetAddress.getAllByName(host));
-        } catch (java.util.concurrent.RejectedExecutionException re) {
-            if (cached != null && cached.addrs != null && cached.addrs.length > 0) {
-                return cached.addrs;
+        String inflightKey = epoch + ":" + host;
+        final boolean[] isOwner = {false};
+        java.util.concurrent.CompletableFuture<InetAddress[]> inflight = DNS_INFLIGHT.computeIfAbsent(inflightKey, h -> {
+            isOwner[0] = true;
+            return new java.util.concurrent.CompletableFuture<>();
+        });
+        if (isOwner[0]) {
+            try {
+                DNS_EXECUTOR.execute(() -> {
+                    try {
+                        InetAddress[] raw = InetAddress.getAllByName(host);
+                        if (raw == null || raw.length == 0) {
+                            throw new IOException("DNS empty: " + host);
+                        }
+                        InetAddress[] sorted = Arrays.copyOf(raw, raw.length);
+                        Arrays.sort(sorted, (a, b) -> {
+                            boolean a4 = a instanceof Inet4Address;
+                            boolean b4 = b instanceof Inet4Address;
+                            return (a4 == b4) ? 0 : (a4 ? -1 : 1);
+                        });
+                        if (NET_EPOCH.get() == epoch) {
+                            if (DNS_CACHE.size() > MAX_DNS_CACHE_ENTRIES) {
+                                DNS_CACHE.clear();
+                            }
+                            DNS_CACHE.put(host, new CachedDns(sorted, SystemClock.elapsedRealtime() + DNS_CACHE_TTL_MS));
+                        }
+                        inflight.complete(sorted);
+                    } catch (Throwable e) {
+                        inflight.completeExceptionally(e);
+                    } finally {
+                        DNS_INFLIGHT.remove(inflightKey, inflight);
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException re) {
+                DNS_INFLIGHT.remove(inflightKey, inflight);
+                if (cached != null && cached.addrs != null && cached.addrs.length > 0) {
+                    inflight.complete(cached.addrs);
+                    return cached.addrs;
+                }
+                IOException ex = new IOException("DNS busy: " + host);
+                inflight.completeExceptionally(ex);
+                throw ex;
             }
-            throw new IOException("DNS busy: " + host);
         }
         int dnsWait = Math.max(800, Math.min(timeoutMs, DNS_TIMEOUT_MS));
         try {
-            InetAddress[] raw = f.get(dnsWait, TimeUnit.MILLISECONDS);
-            if (raw == null || raw.length == 0) {
-                throw new IOException("DNS empty: " + host);
-            }
-            InetAddress[] sorted = Arrays.copyOf(raw, raw.length);
-            Arrays.sort(sorted, (a, b) -> {
-                boolean a4 = a instanceof Inet4Address;
-                boolean b4 = b instanceof Inet4Address;
-                return (a4 == b4) ? 0 : (a4 ? -1 : 1);
-            });
-            if (DNS_CACHE.size() > MAX_DNS_CACHE_ENTRIES) {
-                DNS_CACHE.clear();
-            }
-            DNS_CACHE.put(host, new CachedDns(sorted, SystemClock.elapsedRealtime() + DNS_CACHE_TTL_MS));
-            return sorted;
+            return inflight.get(dnsWait, TimeUnit.MILLISECONDS);
         } catch (TimeoutException te) {
-            f.cancel(true);
             throw new SocketTimeoutException("DNS timeout: " + host);
         } catch (InterruptedException ie) {
-            f.cancel(true);
             Thread.currentThread().interrupt();
             throw new IOException("DNS interrupted: " + host);
         } catch (ExecutionException ee) {
@@ -473,16 +621,26 @@ public final class WsProxyServer {
 
     private static synchronized void restoreAfterVpnPause() {
         boolean shouldStartWs = pausedByVpn && PixelGramConfig.wsProxyEnabled;
+        boolean shouldRestoreLocal = pausedByVpnLocalProxy;
         boolean shouldRestoreSys = PixelGramConfig.proxyPausedByVpn;
         pausedByVpn = false;
+        pausedByVpnLocalProxy = false;
         if (shouldRestoreSys) {
             PixelGramConfig.proxyPausedByVpn = false;
             PixelGramConfig.save();
         }
-        if (shouldStartWs) {
-            start();
-        } else if (shouldRestoreSys) {
+        if (shouldRestoreSys) {
+            if (shouldStartWs) {
+                // Restart local WS server silently without overwriting the user's external proxy
+                startInternal(false);
+            }
             setSystemProxyEnabled(true);
+        } else if (shouldStartWs) {
+            if (shouldRestoreLocal) {
+                start();
+            } else {
+                startInternal(false);
+            }
         }
     }
 
@@ -494,7 +652,9 @@ public final class WsProxyServer {
             }
             int port = p.getInt("proxy_port", 0);
             int curActive = activePort;
-            return port > 0 && (port == curActive || port == PixelGramConfig.wsProxyPort);
+            String secret = p.getString("proxy_secret", "");
+            return port > 0 && (port == curActive || port == PixelGramConfig.wsProxyPort)
+                    && getFullSecret().equals(secret);
         } catch (Throwable ignored) {
             return false;
         }
@@ -511,15 +671,17 @@ public final class WsProxyServer {
             } catch (Throwable ignored) {
             }
             boolean runningNow = isRunning();
-            boolean localProxyConfigured = isSystemProxyPointingToLocalWs();
+            boolean localProxyConfigured = wasSystemProxy && isSystemProxyPointingToLocalWs();
             if (runningNow) {
                 pausedByVpn = true;
+                pausedByVpnLocalProxy = localProxyConfigured;
             }
             if (wasSystemProxy && !localProxyConfigured) {
                 PixelGramConfig.proxyPausedByVpn = true;
                 PixelGramConfig.save();
-            } else if (wasSystemProxy && runningNow) {
+            } else if (wasSystemProxy && runningNow && PixelGramConfig.proxyPausedByVpn) {
                 PixelGramConfig.proxyPausedByVpn = false;
+                PixelGramConfig.save();
             }
             if (runningNow) {
                 stopInternal(true);
@@ -575,19 +737,30 @@ public final class WsProxyServer {
     }
 
     public static synchronized void start() {
+        startInternal(true);
+    }
+
+    private static synchronized void startInternal(boolean applyToTelegram) {
         PixelGramConfig.load();
         ensureLastMirrorLoaded();
         if (!PixelGramConfig.wsProxyEnabled) {
             pausedByVpn = false;
+            pausedByVpnLocalProxy = false;
             stop();
             return;
         }
         if (PixelGramConfig.wsProxyAutoDisableOnVpn && isVpnActive()) {
+            boolean wasEnabled = false;
+            try {
+                wasEnabled = MessagesController.getGlobalMainSettings().getBoolean("proxy_enabled", false);
+            } catch (Throwable ignored) {}
             pausedByVpn = true;
+            pausedByVpnLocalProxy = wasEnabled && isSystemProxyPointingToLocalWs();
             stopInternal(true);
             return;
         }
         pausedByVpn = false;
+        pausedByVpnLocalProxy = false;
         if (isRunning()) {
             return;
         }
@@ -694,11 +867,14 @@ public final class WsProxyServer {
         Log.i(LOG_TAG, "Started on 127.0.0.1:" + activePort
                 + " tlsDefault=" + !PixelGramConfig.wsProxyDisableTls
                 + " mirror=" + CF_DOMAINS[LAST_WORKING_MIRROR.get()]);
-        applyProxyToTelegram();
+        if (applyToTelegram) {
+            applyProxyToTelegram();
+        }
     }
 
     public static synchronized void stop() {
         pausedByVpn = false;
+        pausedByVpnLocalProxy = false;
         if (PixelGramConfig.proxyPausedByVpn) {
             PixelGramConfig.proxyPausedByVpn = false;
             PixelGramConfig.save();
@@ -739,7 +915,8 @@ public final class WsProxyServer {
                         && "127.0.0.1".equals(cur.settings.getAddress())
                         && cur.settings.getPort() == prevPort
                         && prevSecret.equals(cur.settings.getSecret());
-                if (isOurProxy || (dueToVpn && PixelGramConfig.proxyPausedByVpn)) {
+                boolean isStaleLocalOnVpnStart = dueToVpn && pausedByVpnLocalProxy && prevPort == 0 && isSystemProxyPointingToLocalWs();
+                if (isOurProxy || isStaleLocalOnVpnStart || (dueToVpn && PixelGramConfig.proxyPausedByVpn)) {
                     MessagesController.getGlobalMainSettings().edit().putBoolean("proxy_enabled", false).apply();
                     ConnectionsManager.setProxySettings(false, cur != null ? cur.settings : null);
                     org.telegram.messenger.NotificationCenter.getGlobalInstance()
@@ -952,15 +1129,16 @@ public final class WsProxyServer {
     }
 
     /**
-     * MTProto packet splitter (restored from 620c55400) so normal messages/photos/handshakes
-     * map 1:1 to discrete WebSocket binary frames. Automatically switches to raw pass-through
-     * when a bulk chunk arrives so large uploads never hit O(n^2) buffering or get killed.
+     * MTProto packet splitter so normal messages/photos/handshakes map 1:1 to discrete WS binary frames.
+     * Large packets (e.g. round video / file upload chunks) are streamed in place without O(n^2) buffering,
+     * and exact 1:1 framing resumes cleanly right after the large packet finishes.
      */
     private static final class MsgSplitter {
         private static final int MAX_BUFFER_BYTES = 256 * 1024;
         private static final int MAX_PACKET_BYTES = 16 * 1024 * 1024;
         private final long proto;
         private final ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        private long remainingLargeBytes = 0L;
         private boolean disabled = false;
 
         MsgSplitter(long proto) {
@@ -969,31 +1147,76 @@ public final class WsProxyServer {
 
         List<byte[]> split(byte[] plain, int len) {
             List<byte[]> parts = new ArrayList<>(4);
-            if (disabled || len >= STREAM_CHUNK_BYTES || buf.size() + len > MAX_BUFFER_BYTES) {
-                if (buf.size() > 0) {
-                    parts.add(buf.toByteArray());
-                    buf.reset();
-                }
+            if (len <= 0) return parts;
+            if (disabled) {
                 parts.add(Arrays.copyOf(plain, len));
-                disabled = true;
                 return parts;
             }
-            buf.write(plain, 0, len);
+            int pos = 0;
+            // Continue streaming an in-progress large packet without mixing with the next packet
+            if (remainingLargeBytes > 0L) {
+                int take = (int) Math.min(remainingLargeBytes, len);
+                parts.add(Arrays.copyOfRange(plain, 0, take));
+                remainingLargeBytes -= take;
+                pos += take;
+                if (pos >= len) {
+                    return parts;
+                }
+            }
+            if (buf.size() + (len - pos) > MAX_BUFFER_BYTES && buf.size() == 0) {
+                // No pending partial header; try reading packet header directly before falling back
+                int pktLen = nextPacketLen(plain, pos, len - pos);
+                if (pktLen > 0) {
+                    parts.add(Arrays.copyOfRange(plain, pos, pos + pktLen));
+                    pos += pktLen;
+                } else {
+                    int expected = peekExpectedPacketLen(plain, pos, len - pos);
+                    if (expected > 0) {
+                        parts.add(Arrays.copyOfRange(plain, pos, len));
+                        remainingLargeBytes = expected - (len - pos);
+                        return parts;
+                    }
+                    parts.add(Arrays.copyOfRange(plain, pos, len));
+                    disabled = true;
+                    return parts;
+                }
+            }
+            if (pos < len) {
+                buf.write(plain, pos, len - pos);
+            }
             byte[] all = buf.toByteArray();
             int offset = 0;
             int total = all.length;
 
             while (offset < total) {
-                int pktLen = nextPacketLen(all, offset, total - offset);
-                if (pktLen < 0) break;
-                if (pktLen == 0) {
-                    parts.add(Arrays.copyOfRange(all, offset, total));
-                    offset = total;
-                    disabled = true;
+                int avail = total - offset;
+                int pktLen = nextPacketLen(all, offset, avail);
+                if (pktLen > 0) {
+                    parts.add(Arrays.copyOfRange(all, offset, offset + pktLen));
+                    offset += pktLen;
+                    continue;
+                }
+                if (pktLen < 0) {
+                    int expected = peekExpectedPacketLen(all, offset, avail);
+                    if (expected > STREAM_CHUNK_BYTES) {
+                        // Stream this large packet immediately and track exact remainder so framing resumes afterwards
+                        parts.add(Arrays.copyOfRange(all, offset, total));
+                        remainingLargeBytes = expected - avail;
+                        offset = total;
+                        break;
+                    }
+                    if (avail > MAX_BUFFER_BYTES) {
+                        parts.add(Arrays.copyOfRange(all, offset, total));
+                        offset = total;
+                        disabled = true;
+                    }
                     break;
                 }
-                parts.add(Arrays.copyOfRange(all, offset, offset + pktLen));
-                offset += pktLen;
+                // Unknown/invalid framing header: safely switch to raw stream
+                parts.add(Arrays.copyOfRange(all, offset, total));
+                offset = total;
+                disabled = true;
+                break;
             }
 
             if (offset > 0) {
@@ -1005,13 +1228,13 @@ public final class WsProxyServer {
             return parts;
         }
 
-        private int nextPacketLen(byte[] plain, int offset, int avail) {
+        private int peekExpectedPacketLen(byte[] plain, int offset, int avail) {
             if (avail <= 0) return -1;
             if (proto == 0xEFEFEFEFL) {
                 int first = plain[offset] & 0xFF;
                 int payloadLen;
                 int headerLen;
-                if (first == 0x7F) {
+                if ((first & 0x7F) == 0x7F) {
                     if (avail < 4) return -1;
                     payloadLen = ((plain[offset + 1] & 0xFF)
                             | ((plain[offset + 2] & 0xFF) << 8)
@@ -1022,16 +1245,22 @@ public final class WsProxyServer {
                     headerLen = 1;
                 }
                 if (payloadLen <= 0 || payloadLen > MAX_PACKET_BYTES) return 0;
-                return avail < headerLen + payloadLen ? -1 : headerLen + payloadLen;
+                return headerLen + payloadLen;
             }
             if (proto == 0xEEEEEEEEL || proto == 0xDDDDDDDDL) {
                 if (avail < 4) return -1;
                 long raw = ByteBuffer.wrap(plain, offset, 4).order(ByteOrder.LITTLE_ENDIAN).getInt() & 0xFFFFFFFFL;
                 long payloadLen = raw & 0x7FFFFFFFL;
                 if (payloadLen <= 0 || payloadLen > MAX_PACKET_BYTES) return 0;
-                return avail < 4 + payloadLen ? -1 : 4 + (int) payloadLen;
+                return 4 + (int) payloadLen;
             }
             return 0;
+        }
+
+        private int nextPacketLen(byte[] plain, int offset, int avail) {
+            int expected = peekExpectedPacketLen(plain, offset, avail);
+            if (expected <= 0) return expected;
+            return avail < expected ? -1 : expected;
         }
     }
 
@@ -1058,10 +1287,12 @@ public final class WsProxyServer {
 
         // Lock ordering: txLock -> stateLock (NEVER acquire txLock while holding stateLock!)
         private final Object txLock = new Object();
+        private final Object rxLock = new Object();
         private final Object stateLock = new Object();
         private final List<byte[]> replayChunks = new ArrayList<>();
         private int replayBytes = 0;
         private boolean replayOverflowed = false;
+        private int failoverGen = 0;
 
         private Cipher cltDec;
         private Cipher cltEnc;
@@ -1180,12 +1411,25 @@ public final class WsProxyServer {
                 cltEnc = createCtrCipher(cltEncKey, Arrays.copyOfRange(reversedClt, 32, 48));
                 plainSplitter = new MsgSplitter(protoTag);
 
-                WsConn connected = connectWithFailover(null);
-                if (connected == null || closedFlag.get()) {
+                Endpoint excludeEp = null;
+                boolean activated = false;
+                for (int attempt = 0; attempt <= MAX_PRE_DATA_FAILOVERS && !closedFlag.get(); attempt++) {
+                    WsConn connected = connectWithFailover(excludeEp);
+                    if (connected == null || closedFlag.get()) {
+                        closeReason = "connect_failed";
+                        return;
+                    }
+                    if (activateConnection(connected)) {
+                        activated = true;
+                        break;
+                    }
+                    markEndpointFailed(connected.endpoint, false);
+                    excludeEp = connected.endpoint;
+                }
+                if (!activated) {
                     closeReason = "connect_failed";
                     return;
                 }
-                activateConnection(connected);
 
                 byte[] readBuf = new byte[STREAM_CHUNK_BYTES];
                 byte[] plainBuf = new byte[STREAM_CHUNK_BYTES];
@@ -1302,13 +1546,24 @@ public final class WsProxyServer {
             }
         }
 
-        private WebSocket buildWs(Endpoint ep, int timeoutMs) throws IOException {
+        private WebSocket buildWs(Endpoint ep, InetAddress[] resolvedAddrs, int timeoutMs) throws IOException {
             WebSocketFactory factory = new WebSocketFactory()
                     .setConnectionTimeout(timeoutMs)
                     .setSocketTimeout(WS_READ_SO_TIMEOUT_MS)
                     .setVerifyHostname(true);
             if (ep.tls) {
                 factory.setServerName(ep.host);
+                if (resolvedAddrs != null && resolvedAddrs.length > 0) {
+                    int idx = Math.floorMod(DNS_RR_INDEX.getAndIncrement(), resolvedAddrs.length);
+                    javax.net.SocketFactory defSsl = javax.net.ssl.SSLSocketFactory.getDefault();
+                    if (defSsl instanceof javax.net.ssl.SSLSocketFactory) {
+                        factory.setSSLSocketFactory(new FixedHostSSLSocketFactory((javax.net.ssl.SSLSocketFactory) defSsl, resolvedAddrs[idx]));
+                    }
+                }
+            } else if (resolvedAddrs != null && resolvedAddrs.length > 0) {
+                // Connect directly to a cached/timed resolved address (rotating on retries)
+                int idx = Math.floorMod(DNS_RR_INDEX.getAndIncrement(), resolvedAddrs.length);
+                factory.setSocketFactory(new FixedHostSocketFactory(resolvedAddrs[idx]));
             }
             return factory.createSocket(ep.url(), timeoutMs)
                     .addProtocol("binary")
@@ -1316,41 +1571,53 @@ public final class WsProxyServer {
         }
 
         private WsConn connectSingle(Endpoint ep, int timeoutMs, List<WebSocket> waveList,
-                                     AtomicReference<WsConn> winner, Object raceLock) throws Exception {
-            if (closedFlag.get() || (winner != null && winner.get() != null)) {
+                                     AtomicReference<WsConn> winner, AtomicBoolean waveCancelled, Object raceLock) throws Exception {
+            if (closedFlag.get() || (waveCancelled != null && waveCancelled.get()) || (winner != null && winner.get() != null)) {
                 return null;
             }
-            // Enforce timed DNS resolution first (also warms OS resolver cache with IPv4 preference)
-            resolveHostWithTimeout(ep.host, timeoutMs);
-            if (closedFlag.get() || (winner != null && winner.get() != null)) {
+            // Enforce timed + deduplicated DNS resolution first (IPv4 preferred)
+            InetAddress[] resolvedAddrs = resolveHostWithTimeout(ep.host, timeoutMs);
+            if (closedFlag.get() || (waveCancelled != null && waveCancelled.get()) || (winner != null && winner.get() != null)) {
                 return null;
             }
-            final WebSocket ws = buildWs(ep, timeoutMs);
+            final WebSocket ws = buildWs(ep, resolvedAddrs, timeoutMs);
             final WsConn holder = new WsConn(ws, ep);
             ws.addListener(new WebSocketAdapter() {
                 @Override
                 public void onBinaryMessage(WebSocket websocket, byte[] binary) {
-                    if (closedFlag.get() || conn != holder || binary == null || binary.length == 0) {
+                    if (binary == null || binary.length == 0) {
                         return;
                     }
                     try {
-                        recordRx();
-                        if (!receivedServerData) {
+                        boolean firstRx = false;
+                        byte[] outData;
+                        synchronized (rxLock) {
+                            Cipher dec;
                             synchronized (stateLock) {
-                                receivedServerData = true;
-                                replayChunks.clear();
-                                replayBytes = 0;
+                                if (closedFlag.get() || conn != holder || holder.relayDec == null) {
+                                    return;
+                                }
+                                dec = holder.relayDec;
+                                if (!receivedServerData) {
+                                    receivedServerData = true;
+                                    replayChunks.clear();
+                                    replayBytes = 0;
+                                    firstRx = true;
+                                }
                             }
-                            markEndpointSuccess(ep);
+                            recordRx();
+                            byte[] plain = dec.update(binary);
+                            outData = cltEnc.update(plain);
+                            OutputStream out = clientOut;
+                            if (out != null) {
+                                synchronized (out) {
+                                    out.write(outData);
+                                    out.flush();
+                                }
+                            }
                         }
-                        byte[] plain = relayDec.update(binary);
-                        byte[] outData = cltEnc.update(plain);
-                        OutputStream out = clientOut;
-                        if (out != null) {
-                            synchronized (out) {
-                                out.write(outData);
-                                out.flush();
-                            }
+                        if (firstRx) {
+                            markEndpointSuccess(ep);
                         }
                         rxBytes.addAndGet(outData.length);
                     } catch (Throwable e) {
@@ -1361,20 +1628,34 @@ public final class WsProxyServer {
                 @Override
                 public void onDisconnected(WebSocket websocket, WebSocketFrame serverCloseFrame,
                                            WebSocketFrame clientCloseFrame, boolean closedByServer) {
-                    if (conn == holder) {
-                        String reason = holder.forcedCloseReason != null
-                                ? holder.forcedCloseReason
-                                : (closedByServer ? "ws_close_frame" : "ws_eof");
+                    String reason = holder.forcedCloseReason != null
+                            ? holder.forcedCloseReason
+                            : (closedByServer ? "ws_close_frame" : "ws_eof");
+                    boolean active;
+                    synchronized (stateLock) {
+                        active = (conn == holder);
+                        if (!active && holder.relayDec == null) {
+                            holder.droppedBeforeActivateReason = reason;
+                        }
+                    }
+                    if (active) {
                         handleUpstreamDrop(holder, reason);
                     }
                 }
 
                 @Override
                 public void onError(WebSocket websocket, WebSocketException cause) {
-                    if (conn == holder) {
-                        String reason = holder.forcedCloseReason != null
-                                ? holder.forcedCloseReason
-                                : ("ws_err:" + (cause != null ? cause.getError() : "unknown"));
+                    String reason = holder.forcedCloseReason != null
+                            ? holder.forcedCloseReason
+                            : ("ws_err:" + (cause != null ? cause.getError() : "unknown"));
+                    boolean active;
+                    synchronized (stateLock) {
+                        active = (conn == holder);
+                        if (!active && holder.relayDec == null) {
+                            holder.droppedBeforeActivateReason = reason;
+                        }
+                    }
+                    if (active) {
                         handleUpstreamDrop(holder, reason);
                     }
                 }
@@ -1383,7 +1664,7 @@ public final class WsProxyServer {
             if (waveList != null) waveList.add(ws);
             connectingSockets.add(ws);
             try {
-                if (closedFlag.get() || (winner != null && winner.get() != null)) {
+                if (closedFlag.get() || (waveCancelled != null && waveCancelled.get()) || (winner != null && winner.get() != null)) {
                     return null;
                 }
                 ws.connect();
@@ -1405,17 +1686,17 @@ public final class WsProxyServer {
             if (winner != null) {
                 boolean took = false;
                 synchronized (raceLock) {
-                    if (winner.get() == null && !closedFlag.get()) {
+                    if (winner.get() == null && !closedFlag.get() && (waveCancelled == null || !waveCancelled.get())) {
                         winner.set(holder);
                         took = true;
                         raceLock.notifyAll();
                     }
                 }
                 if (!took) {
-                    holder.close("race_lost");
+                    holder.close((waveCancelled != null && waveCancelled.get()) ? "wave_cancelled" : "race_lost");
                     return null;
                 }
-            } else if (closedFlag.get()) {
+            } else if (closedFlag.get() || (waveCancelled != null && waveCancelled.get())) {
                 holder.close("closed");
                 return null;
             }
@@ -1445,6 +1726,7 @@ public final class WsProxyServer {
 
                 final Object raceLock = new Object();
                 final AtomicReference<WsConn> winner = new AtomicReference<>();
+                final AtomicBoolean waveCancelled = new AtomicBoolean(false);
                 final AtomicBoolean secondStarted = new AtomicBoolean(false);
                 final AtomicInteger pending = new AtomicInteger(1);
                 final List<WebSocket> waveSockets = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -1452,14 +1734,14 @@ public final class WsProxyServer {
                 Runnable launchEp1 = () -> {
                     long t0 = SystemClock.elapsedRealtime();
                     try {
-                        WsConn c = connectSingle(ep1, timeoutMs, waveSockets, winner, raceLock);
+                        WsConn c = connectSingle(ep1, timeoutMs, waveSockets, winner, waveCancelled, raceLock);
                         if (c != null) {
                             long dt = SystemClock.elapsedRealtime() - t0;
                             Log.i(LOG_TAG, "#" + id + " DC" + dcIdx + " connected " + (ep1.tls ? "wss://" : "ws://")
                                     + ep1.host + " in " + dt + "ms");
                         }
                     } catch (Throwable e) {
-                        if (winner.get() == null) {
+                        if (winner.get() == null && !waveCancelled.get()) {
                             recordConnectFailure(ep1, SystemClock.elapsedRealtime() - t0, timeoutMs, e);
                         }
                     } finally {
@@ -1474,7 +1756,7 @@ public final class WsProxyServer {
                 } catch (java.util.concurrent.RejectedExecutionException re) {
                     long t0 = SystemClock.elapsedRealtime();
                     try {
-                        WsConn c = connectSingle(ep1, timeoutMs, null, null, null);
+                        WsConn c = connectSingle(ep1, timeoutMs, null, null, waveCancelled, null);
                         if (c != null) {
                             Log.i(LOG_TAG, "#" + id + " DC" + dcIdx + " connected " + (ep1.tls ? "wss://" : "ws://")
                                     + ep1.host + " in " + (SystemClock.elapsedRealtime() - t0) + "ms");
@@ -1494,7 +1776,7 @@ public final class WsProxyServer {
                             pending.incrementAndGet();
                             try {
                                 RACE_EXECUTOR.execute(() -> {
-                                    if (closedFlag.get() || winner.get() != null) {
+                                    if (closedFlag.get() || waveCancelled.get() || winner.get() != null) {
                                         if (pending.decrementAndGet() == 0) {
                                             synchronized (raceLock) { raceLock.notifyAll(); }
                                         }
@@ -1502,14 +1784,14 @@ public final class WsProxyServer {
                                     }
                                     long t0 = SystemClock.elapsedRealtime();
                                     try {
-                                        WsConn c = connectSingle(ep2, timeoutMs, waveSockets, winner, raceLock);
+                                        WsConn c = connectSingle(ep2, timeoutMs, waveSockets, winner, waveCancelled, raceLock);
                                         if (c != null) {
                                             long dt = SystemClock.elapsedRealtime() - t0;
                                             Log.i(LOG_TAG, "#" + id + " DC" + dcIdx + " connected " + (ep2.tls ? "wss://" : "ws://")
                                                     + ep2.host + " in " + dt + "ms (race)");
                                         }
                                     } catch (Throwable e) {
-                                        if (winner.get() == null) {
+                                        if (winner.get() == null && !waveCancelled.get()) {
                                             recordConnectFailure(ep2, SystemClock.elapsedRealtime() - t0, timeoutMs, e);
                                         }
                                     } finally {
@@ -1528,13 +1810,10 @@ public final class WsProxyServer {
                         long totalElapsed = SystemClock.elapsedRealtime() - waveStart;
                         long hardDeadline = timeoutMs + (ep2 != null ? RACE_STAGGER_MS : 0L) + 600L;
                         if (totalElapsed >= hardDeadline) {
+                            waveCancelled.set(true);
                             for (WebSocket w : waveSockets) {
                                 connectingSockets.remove(w);
-                                try {
-                                    Socket s = w.getSocket();
-                                    if (s != null) s.close();
-                                } catch (Throwable ignored) {}
-                                try { w.disconnect(); } catch (Throwable ignored) {}
+                                safeCloseWebSocket(w);
                             }
                             break;
                         }
@@ -1544,9 +1823,13 @@ public final class WsProxyServer {
                         try {
                             raceLock.wait(waitMs);
                         } catch (InterruptedException ie) {
+                            waveCancelled.set(true);
                             Thread.currentThread().interrupt();
                             break;
                         }
+                    }
+                    if (winner.get() == null) {
+                        waveCancelled.set(true);
                     }
                 }
 
@@ -1555,7 +1838,7 @@ public final class WsProxyServer {
                     for (WebSocket w : waveSockets) {
                         if (w != won.ws) {
                             connectingSockets.remove(w);
-                            try { w.disconnect(); } catch (Throwable ignored) {}
+                            safeCloseWebSocket(w);
                         }
                     }
                     // Do NOT persist working mirror yet — wait for real server bytes in onBinaryMessage!
@@ -1563,7 +1846,7 @@ public final class WsProxyServer {
                 }
                 for (WebSocket w : waveSockets) {
                     connectingSockets.remove(w);
-                    try { w.disconnect(); } catch (Throwable ignored) {}
+                    safeCloseWebSocket(w);
                 }
             }
             return null;
@@ -1585,45 +1868,60 @@ public final class WsProxyServer {
                     + ep.host + " (" + dt + "ms): " + e.getMessage());
         }
 
-        private void activateConnection(WsConn connected) throws Exception {
-            byte[] initPacket;
-            List<byte[]> replayCopy;
+        private boolean activateConnection(WsConn connected) throws Exception {
+            byte[] initPacket = null;
+            List<byte[]> replayCopy = null;
+            String dropBeforeReason = null;
             synchronized (txLock) {
                 synchronized (stateLock) {
                     if (closedFlag.get()) {
-                        failingOver = false;
-                        stateLock.notifyAll();
-                        connected.close("closed");
-                        return;
+                        if (conn == null) {
+                            failingOver = false;
+                            stateLock.notifyAll();
+                        }
+                        dropBeforeReason = "closed";
+                    } else if (connected.droppedBeforeActivateReason != null) {
+                        dropBeforeReason = connected.droppedBeforeActivateReason;
+                    } else {
+                        generateRelayInit(protoTag, dcIdx);
+                        connected.relayDec = relayDec;
+                        conn = connected;
+                        resetActivityForNewWs();
+                        initPacket = relayInit;
+                        replayCopy = replayChunks.isEmpty() ? Collections.emptyList() : new ArrayList<>(replayChunks);
                     }
-                    generateRelayInit(protoTag, dcIdx);
-                    conn = connected;
-                    resetActivityForNewWs();
-                    initPacket = relayInit;
-                    replayCopy = replayChunks.isEmpty() ? Collections.emptyList() : new ArrayList<>(replayChunks);
                 }
-                try {
-                    long now = SystemClock.elapsedRealtime();
-                    connected.ws.sendBinary(initPacket);
-                    txBytes.addAndGet(initPacket.length);
-                    recordTx(initPacket.length, now);
-                    for (byte[] p : replayCopy) {
-                        byte[] enc = relayEnc.update(p);
-                        connected.ws.sendBinary(enc);
-                        txBytes.addAndGet(enc.length);
-                        recordTx(enc.length, now);
+                if (dropBeforeReason == null) {
+                    try {
+                        long now = SystemClock.elapsedRealtime();
+                        connected.ws.sendBinary(initPacket);
+                        txBytes.addAndGet(initPacket.length);
+                        recordTx(initPacket.length, now);
+                        for (byte[] p : replayCopy) {
+                            byte[] enc = relayEnc.update(p);
+                            connected.ws.sendBinary(enc);
+                            txBytes.addAndGet(enc.length);
+                            recordTx(enc.length, now);
+                        }
+                    } finally {
+                        synchronized (stateLock) {
+                            // Keep failingOver=true if another failover already replaced conn while sending
+                            if (conn == connected || closedFlag.get()) {
+                                failingOver = false;
+                                stateLock.notifyAll();
+                            }
+                        }
                     }
-                } finally {
-                    synchronized (stateLock) {
-                        failingOver = false;
-                        stateLock.notifyAll();
-                    }
+                    return true;
                 }
             }
+            connected.close(dropBeforeReason);
+            return false;
         }
 
         private void handleUpstreamDrop(WsConn failed, String reason) {
             boolean doFailover = false;
+            final int myGen;
             synchronized (stateLock) {
                 if (closedFlag.get() || conn != failed) {
                     return;
@@ -1631,8 +1929,11 @@ public final class WsProxyServer {
                 if (!receivedServerData && !replayOverflowed && failoverCount < MAX_PRE_DATA_FAILOVERS) {
                     failingOver = true;
                     failoverCount++;
+                    myGen = ++failoverGen;
                     conn = null;
                     doFailover = true;
+                } else {
+                    myGen = -1;
                 }
             }
             if (!doFailover) {
@@ -1644,19 +1945,32 @@ public final class WsProxyServer {
             }
             failed.close(reason);
             Runnable failoverTask = () -> {
-                WsConn next = null;
+                Endpoint exclude = failed.endpoint;
                 try {
-                    next = connectWithFailover(failed.endpoint);
-                    if (next != null && !closedFlag.get()) {
-                        activateConnection(next);
-                        return;
+                    while (!closedFlag.get()) {
+                        WsConn next = connectWithFailover(exclude);
+                        if (next == null || closedFlag.get()) {
+                            break;
+                        }
+                        if (activateConnection(next)) {
+                            return;
+                        }
+                        markEndpointFailed(next.endpoint, false);
+                        exclude = next.endpoint;
+                        synchronized (stateLock) {
+                            if (failoverCount >= MAX_PRE_DATA_FAILOVERS) {
+                                break;
+                            }
+                            failoverCount++;
+                        }
                     }
                 } catch (Throwable ignored) {
-                    if (next != null) next.close("failover_err");
                 } finally {
                     synchronized (stateLock) {
-                        failingOver = false;
-                        stateLock.notifyAll();
+                        if (myGen == failoverGen && conn == null) {
+                            failingOver = false;
+                            stateLock.notifyAll();
+                        }
                     }
                 }
                 close(reason);
@@ -1665,8 +1979,10 @@ public final class WsProxyServer {
                 RACE_EXECUTOR.execute(failoverTask);
             } catch (java.util.concurrent.RejectedExecutionException re) {
                 synchronized (stateLock) {
-                    failingOver = false;
-                    stateLock.notifyAll();
+                    if (myGen == failoverGen && conn == null) {
+                        failingOver = false;
+                        stateLock.notifyAll();
+                    }
                 }
                 close(reason);
             }
@@ -1732,7 +2048,7 @@ public final class WsProxyServer {
                 stateLock.notifyAll();
             }
             for (WebSocket w : connectingSockets) {
-                try { w.disconnect(); } catch (Throwable ignored) {}
+                safeCloseWebSocket(w);
             }
             connectingSockets.clear();
             WsConn cur = conn;
