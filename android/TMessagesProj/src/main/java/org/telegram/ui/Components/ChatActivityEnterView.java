@@ -1113,14 +1113,33 @@ public class ChatActivityEnterView extends FrameLayout implements
     private boolean recordAudioVideoRunnableStarted;
     private boolean calledRecordRunnable;
     private boolean roundCameraPromptShowing;
+    private AlertDialog roundCameraDialog;
+    private Runnable pendingRoundLockRunnable;
+    private int roundRecordToken;
+
+    private void cancelPendingRoundLock() {
+        roundRecordToken++;
+        if (pendingRoundLockRunnable != null) {
+            AndroidUtilities.cancelRunOnUIThread(pendingRoundLockRunnable);
+            pendingRoundLockRunnable = null;
+        }
+    }
 
     private void startRoundVideoRecordingNow(boolean lockHandsFree) {
-        if (delegate == null || parentActivity == null || parentActivity.isFinishing()) {
+        if (destroyed || delegate == null || parentActivity == null || parentActivity.isFinishing()
+                || (Build.VERSION.SDK_INT >= 17 && parentActivity.isDestroyed())) {
+            org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
             return;
         }
+        cancelPendingRoundLock();
+        startedDraggingX = -1;
         calledRecordRunnable = true;
         org.pixelgram.pixel.PixelHaptics.recordStart(ChatActivityEnterView.this);
-        delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
+        try {
+            delegate.needStartRecordVideo(0, true, 0, 0, 0, 0, 0);
+        } finally {
+            org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
+        }
         if (!recordingAudioVideo) {
             recordingAudioVideo = true;
             updateRecordInterface(RECORD_STATE_ENTER, true);
@@ -1132,42 +1151,55 @@ public class ChatActivityEnterView extends FrameLayout implements
             }
         }
         if (lockHandsFree) {
+            cancelPendingRoundLock();
+            final int token = ++roundRecordToken;
             sendButtonVisible = true;
-            AndroidUtilities.runOnUIThread(() -> {
-                if (recordingAudioVideo && isInVideoMode()) {
+            pendingRoundLockRunnable = () -> {
+                pendingRoundLockRunnable = null;
+                if (!destroyed && token == roundRecordToken && recordingAudioVideo && isInVideoMode() && slideText != null) {
                     startLockTransition();
                 }
-            }, 80L);
+            };
+            AndroidUtilities.runOnUIThread(pendingRoundLockRunnable, 80L);
         }
     }
 
     private void showRoundCameraChoiceDialog() {
-        if (roundCameraPromptShowing || parentActivity == null || parentActivity.isFinishing()) {
+        if (destroyed || roundCameraPromptShowing || parentActivity == null || parentActivity.isFinishing()
+                || (Build.VERSION.SDK_INT >= 17 && parentActivity.isDestroyed())) {
             return;
         }
         roundCameraPromptShowing = true;
         calledRecordRunnable = false;
+        startedDraggingX = -1;
         org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
         boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
         String[] items = ru
                 ? new String[]{"Фронтальная камера", "Основная камера"}
                 : new String[]{"Front camera", "Rear camera"};
         try {
-            new AlertDialog.Builder(parentActivity, resourcesProvider)
+            roundCameraDialog = new AlertDialog.Builder(parentActivity, resourcesProvider)
                     .setTitle(ru ? "Камера для видеосообщения" : "Video message camera")
                     .setItems(items, (d, which) -> {
                         roundCameraPromptShowing = false;
+                        roundCameraDialog = null;
                         org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = which == 1 ? 1 : 0;
                         startRoundVideoRecordingNow(true);
                     })
                     .setNegativeButton(LocaleController.getString(R.string.Cancel), (d, w) -> {
                         roundCameraPromptShowing = false;
+                        roundCameraDialog = null;
                         org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
                     })
-                    .setOnDismissListener(d -> roundCameraPromptShowing = false)
-                    .show();
+                    .setOnDismissListener(d -> {
+                        roundCameraPromptShowing = false;
+                        roundCameraDialog = null;
+                    })
+                    .create();
+            roundCameraDialog.show();
         } catch (Throwable e) {
             roundCameraPromptShowing = false;
+            roundCameraDialog = null;
             org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
         }
     }
@@ -4561,7 +4593,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                                 MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0);
                             }
                             millisecondsRecorded = 0;
+                            startedDraggingX = -1;
                             recordingAudioVideo = false;
+                            cancelPendingRoundLock();
                             org.pixelgram.pixel.PixelHaptics.warning();
                             updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE, true);
                         } else {
@@ -4591,7 +4625,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                             MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0);
                         }
                         millisecondsRecorded = 0;
+                        startedDraggingX = -1;
                         recordingAudioVideo = false;
+                        cancelPendingRoundLock();
                         org.pixelgram.pixel.PixelHaptics.warning();
                         updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE, true);
                     } else {
@@ -4709,7 +4745,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                             delegate.needStartRecordAudio(0);
                             MediaController.getInstance().stopRecording(0, false, 0, voiceOnce, 0);
                         }
+                        startedDraggingX = -1;
                         recordingAudioVideo = false;
+                        cancelPendingRoundLock();
                         org.pixelgram.pixel.PixelHaptics.warning();
                         updateRecordInterface(RECORD_STATE_CANCEL_BY_GESTURE, true);
                     }
@@ -10942,6 +10980,18 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     public void onDestroy() {
+        cancelPendingRoundLock();
+        roundRecordToken++;
+        if (roundCameraDialog != null) {
+            try {
+                if (roundCameraDialog.isShowing()) {
+                    roundCameraDialog.dismiss();
+                }
+            } catch (Throwable ignored) {}
+            roundCameraDialog = null;
+        }
+        roundCameraPromptShowing = false;
+        org.pixelgram.PixelGramConfig.pendingRoundCameraFacing = -1;
         aiAlwaysCancel(false); // [AI-ALWAYS]
         if (voiceLive != null) { // [VOICE-LIVE]
             voiceLive.onDestroy();

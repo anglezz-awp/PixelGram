@@ -227,9 +227,13 @@ public class PixelGramPluginsActivity extends BaseFragment {
             PixelGramConfig.linkGuardEnabled = !PixelGramConfig.linkGuardEnabled;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.linkGuardEnabled);
+            String lgStatus = PixelGramConfig.linkGuardEnabled ? "ON" : "OFF";
+            if (PixelGramConfig.linkGuardDbEntries > 0) {
+                lgStatus += " • " + (PixelGramConfig.linkGuardDbEntries / 1000) + "k";
+            }
             PixelGramUiHelper.updateSettingsValueAt(listView, lgOpenSecurityRow,
                     ru ? "Браузер и защита (LinkGuard)" : "Browser & Protection (LinkGuard)",
-                    PixelGramConfig.linkGuardEnabled ? "ON" : "OFF", false);
+                    lgStatus, false);
         } else if (position == lgOpenSecurityRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramSecurityActivity());
@@ -364,14 +368,13 @@ public class PixelGramPluginsActivity extends BaseFragment {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
                         ru ? "JSON плагина скопирован" : "Plugin JSON copied").show();
             });
-        }
-
-        if (!entry.builtIn) {
-            b.setNegativeButton(ru ? "Удалить" : "Delete", (d, w) -> {
-                PixelHaptics.warning();
-                PixelGramPluginEngine.removePlugin(entry.id);
-                reloadPlugins();
-            });
+            if (!entry.builtIn) {
+                b.setNegativeButton(ru ? "Удалить" : "Delete", (d, w) -> {
+                    PixelHaptics.warning();
+                    PixelGramPluginEngine.removePlugin(entry.id);
+                    reloadPlugins();
+                });
+            }
         }
         b.show();
     }
@@ -548,7 +551,8 @@ public class PixelGramPluginsActivity extends BaseFragment {
     }
 
     private boolean isLastInCard(int position) {
-        return position == lgOpenSecurityRow || position == restoreDefaultsRow || position == (pluginEndRow - 1);
+        return position == lgOpenSecurityRow || position == restoreDefaultsRow
+                || (pluginEndRow > listHeaderRow + 1 ? position == (pluginEndRow - 1) : position == listHeaderRow);
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {

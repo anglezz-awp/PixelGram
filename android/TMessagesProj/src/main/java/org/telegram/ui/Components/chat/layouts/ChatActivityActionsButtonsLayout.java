@@ -94,9 +94,7 @@ public class ChatActivityActionsButtonsLayout extends LinearLayout {
         int cachedIcon = isLeft ? leftIconRes : rightIconRes;
         if (iconRes != 0 && iconRes != cachedIcon) {
             Drawable image = getContext().getResources().getDrawable(iconRes).mutate();
-            image.setColorFilter(new PorterDuffColorFilter(
-                    Theme.getColor(Theme.key_glass_defaultIcon, resourcesProvider),
-                    PorterDuff.Mode.MULTIPLY));
+            ThemeBind.drawableColorFilter(this, image, Theme.key_glass_defaultIcon, resourcesProvider, PorterDuff.Mode.MULTIPLY);
             holder.textView.setCompoundDrawablesWithIntrinsicBounds(iconLeft ? image : null, null, iconLeft ? null : image, null);
             if (isLeft) leftIconRes = iconRes;
             else rightIconRes = iconRes;

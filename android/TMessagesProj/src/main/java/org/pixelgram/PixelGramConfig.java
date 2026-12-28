@@ -676,7 +676,7 @@ public final class PixelGramConfig {
         customPresetIndex = target;
         applyCustomPresetToLive(customPresets[customPresetIndex]);
         org.pixelgram.ui.AvatarShapeHelper.clearCache();
-        save();
+        save(false);
     }
 
     public static synchronized void resetCurrentCustomPreset() {
@@ -684,7 +684,7 @@ public final class PixelGramConfig {
         customPresets[customPresetIndex] = createDefaultCustomPreset(customPresetIndex);
         applyCustomPresetToLive(customPresets[customPresetIndex]);
         org.pixelgram.ui.AvatarShapeHelper.clearCache();
-        save();
+        save(false);
     }
 
     private static StyleProfile createDefaultProfile(int style) {
@@ -762,8 +762,8 @@ public final class PixelGramConfig {
         uiCardRadiusDp = sp.uiCardRadiusDp;
         uiCardMarginDp = sp.uiCardMarginDp;
         uiCardGapDp = sp.uiCardGapDp;
-        uiCompactRows = false;
-        uiLargePixelHeader = true;
+        uiCompactRows = sp.uiCompactRows;
+        uiLargePixelHeader = sp.uiLargePixelHeader;
         yougramChatGrid = sp.yougramChatGrid;
         yougramSnowfall = sp.yougramSnowfall;
         snowEverywhere = sp.snowEverywhere;
@@ -860,7 +860,22 @@ public final class PixelGramConfig {
                     .edit().putInt("bubbleRadius", next.bubbleRadius).apply();
         }
         org.pixelgram.ui.AvatarShapeHelper.clearCache();
-        save();
+        save(true);
+    }
+
+    public static synchronized void setChatBgImageForPreset(int presetIdx, String imagePath) {
+        load();
+        if (presetIdx == customPresetIndex) {
+            chatBgImagePath = imagePath;
+            chatBgMode = 7;
+            yougramChatGrid = false;
+            save(true);
+        } else if (presetIdx >= 0 && presetIdx < CUSTOM_PRESET_COUNT && customPresets[presetIdx] != null) {
+            customPresets[presetIdx].chatBgImagePath = imagePath;
+            customPresets[presetIdx].chatBgMode = 7;
+            customPresets[presetIdx].yougramChatGrid = false;
+            save(false);
+        }
     }
 
     public static synchronized void setBubbleRadius(int radiusDp) {
@@ -1061,6 +1076,13 @@ public final class PixelGramConfig {
         cameraRoundDefault = p.getInt("cameraRoundDefault", 0);
         cameraInAttachBar = p.getBoolean("cameraInAttachBar", false);
         cameraRememberLast = p.getBoolean("cameraRememberLast", false);
+        if (cameraRememberLast) {
+            cameraRoundDefault = 2;
+        } else if (cameraRoundDefault == 2) {
+            cameraRememberLast = true;
+        } else if (cameraRoundDefault < 0 || cameraRoundDefault > 3) {
+            cameraRoundDefault = 0;
+        }
         spyExcludedChats.clear();
         for (String s : p.getStringSet("spyExcludedChats", new HashSet<>())) {
             try { spyExcludedChats.add(Long.parseLong(s)); } catch (Throwable ignored) {}
@@ -1094,11 +1116,15 @@ public final class PixelGramConfig {
     }
 
     public static synchronized void save() {
+        save(true);
+    }
+
+    public static synchronized void save(boolean syncActivePreset) {
         if (ApplicationLoader.applicationContext == null) {
             return;
         }
         captureLiveToProfile(activeProfile());
-        if (customPresetIndex >= 0 && customPresetIndex < CUSTOM_PRESET_COUNT && customPresets[customPresetIndex] != null) {
+        if (syncActivePreset && customPresetIndex >= 0 && customPresetIndex < CUSTOM_PRESET_COUNT && customPresets[customPresetIndex] != null) {
             captureLiveToCustomPreset(customPresets[customPresetIndex]);
         }
         SharedPreferences.Editor ed = prefs().edit()
@@ -1240,7 +1266,7 @@ public final class PixelGramConfig {
         ed.apply();
     }
 
-    public static void setMasterGhostMode(boolean enabled) {
+    public static synchronized void setMasterGhostMode(boolean enabled) {
         load();
         ghostMode = enabled;
         dontReadMessages = enabled;
@@ -1248,10 +1274,13 @@ public final class PixelGramConfig {
         dontSendOnline = enabled;
         dontSendTyping = enabled;
         save();
-        if (enabled) {
-            org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(org.telegram.messenger.UserConfig.selectedAccount);
-        } else {
-            org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(org.telegram.messenger.UserConfig.selectedAccount);
+        for (int a = 0; a < org.telegram.messenger.UserConfig.MAX_ACCOUNT_COUNT; a++) {
+            if (!org.telegram.messenger.UserConfig.getInstance(a).isClientActivated()) continue;
+            if (enabled) {
+                org.pixelgram.ghost.GhostHelper.enforceOfflineIfEnabled(a);
+            } else {
+                org.pixelgram.ghost.GhostHelper.restoreOnlineIfDisabled(a);
+            }
         }
     }
 
@@ -1861,7 +1890,7 @@ public final class PixelGramConfig {
                 folderHideUnread = visual.optBoolean("folderHideUnread", folderHideUnread);
                 hideAllChatsTab = visual.optBoolean("hideAllChatsTab", hideAllChatsTab);
                 spyAutoCleanMask = visual.optInt("spyAutoCleanMask", spyAutoCleanMask);
-                customPresetIndex = Math.max(0, Math.min(CUSTOM_PRESET_COUNT - 1, visual.optInt("customPresetIndex", customPresetIndex)));
+                // Do not jump customPresetIndex to the exporter's slot (would overwrite another preset on save())
                 if (visual.has("bubbleRadius")) {
                     int br = Math.max(4, Math.min(28, visual.optInt("bubbleRadius", org.telegram.messenger.SharedConfig.bubbleRadius)));
                     org.telegram.messenger.SharedConfig.bubbleRadius = br;
@@ -1902,10 +1931,26 @@ public final class PixelGramConfig {
                 cameraSeamlessSwitch = visual.optBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch);
                 cameraExtendedFps = visual.optBoolean("cameraExtendedFps", cameraExtendedFps);
                 cameraStabilization = visual.optBoolean("cameraStabilization", cameraStabilization);
+                boolean hasRoundDef = visual.has("cameraRoundDefault");
+                boolean hasRemember = visual.has("cameraRememberLast");
                 cameraRoundDefault = Math.max(0, Math.min(3, visual.optInt("cameraRoundDefault", cameraRoundDefault)));
                 cameraInAttachBar = visual.optBoolean("cameraInAttachBar", cameraInAttachBar);
                 cameraRememberLast = visual.optBoolean("cameraRememberLast", cameraRememberLast);
+                if (hasRemember && !hasRoundDef) {
+                    if (cameraRememberLast) {
+                        cameraRoundDefault = 2;
+                    } else if (cameraRoundDefault == 2) {
+                        cameraRoundDefault = 0;
+                    }
+                } else if (hasRoundDef && !hasRemember) {
+                    cameraRememberLast = (cameraRoundDefault == 2);
+                } else if (cameraRememberLast) {
+                    cameraRoundDefault = 2;
+                } else if (cameraRoundDefault == 2) {
+                    cameraRememberLast = true;
+                }
             }
+            ghostMode = activeGhostCount() > 0;
             org.pixelgram.ui.AvatarShapeHelper.clearCache();
             save();
             return true;

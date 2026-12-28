@@ -449,10 +449,16 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(after ? roles.onPrimary : roles.onSecondaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(11f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? (PixelGramConfig.cameraRoundDefault == 3 ? "❓" : "🏔") : "🤳", midX, midY - AndroidUtilities.dp(2), textPaint);
+                canvas.drawText(after
+                        ? (PixelGramConfig.cameraRoundDefault == 3 ? "❓" : (PixelGramConfig.cameraRoundDefault == 2 ? "🔄" : "🏔"))
+                        : "🤳", midX, midY - AndroidUtilities.dp(2), textPaint);
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
-                canvas.drawText(after ? (PixelGramConfig.cameraRoundDefault == 3 ? (ru ? "Спрос." : "Ask") : (ru ? "Задняя" : "Rear")) : (ru ? "Фронт." : "Front"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
+                canvas.drawText(after
+                        ? (PixelGramConfig.cameraRoundDefault == 3 ? (ru ? "Спрос." : "Ask")
+                        : (PixelGramConfig.cameraRoundDefault == 2 ? (ru ? "Посл." : "Last")
+                        : (ru ? "Задняя" : "Rear")))
+                        : (ru ? "Фронт." : "Front"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camAttachRow) {
                 if (!after) {
@@ -649,7 +655,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.cameraRememberLast = !(PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2);
             if (PixelGramConfig.cameraRememberLast) {
                 PixelGramConfig.cameraRoundDefault = 2;
-            } else if (PixelGramConfig.cameraRoundDefault == 2) {
+            } else if (PixelGramConfig.cameraRoundDefault == 2 || PixelGramConfig.cameraRoundDefault == 3) {
                 PixelGramConfig.cameraRoundDefault = 0;
             }
             if (listAdapter != null) listAdapter.notifyItemChanged(camRoundDefaultRow);

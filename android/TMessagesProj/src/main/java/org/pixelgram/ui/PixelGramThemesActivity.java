@@ -1353,14 +1353,13 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 final boolean copied = ok;
                 AndroidUtilities.runOnUIThread(() -> {
                     if (!copied || fragmentView == null || getParentActivity() == null) return;
-                    PixelGramConfig.chatBgImagePath = target.getAbsolutePath();
-                    PixelGramConfig.chatBgMode = 7;
-                    PixelGramConfig.yougramChatGrid = false;
-                    PixelGramConfig.save();
-                    PixelGramUiHelper.updateSettingsValueAt(listView, yougramGridRow,
-                            PixelGramUiHelper.isRu() ? "Фон чата" : "Chat Background",
-                            PixelGramUiHelper.isRu() ? "Картинка" : "Image", true);
-                    refreshColorsAndPreview();
+                    PixelGramConfig.setChatBgImageForPreset(presetIdx, target.getAbsolutePath());
+                    if (PixelGramConfig.customPresetIndex == presetIdx) {
+                        PixelGramUiHelper.updateSettingsValueAt(listView, yougramGridRow,
+                                PixelGramUiHelper.isRu() ? "Фон чата" : "Chat Background",
+                                PixelGramUiHelper.isRu() ? "Картинка" : "Image", true);
+                        refreshColorsAndPreview();
+                    }
                 });
             });
         }
@@ -1937,7 +1936,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
             paint.setShader(null);
             float cardAlpha = PixelGramConfig.fullMaterialDesign ? 1f : 1f - (Math.max(0, Math.min(100, PixelGramConfig.uiTransparency)) / 100f) * 0.30f;
-            paint.setColor(Theme.multAlpha(roles.surfaceContainer, cardAlpha));
+            paint.setColor(Theme.multAlpha(roles.cardBg, cardAlpha));
             canvas.drawRoundRect(rect, cardR, cardR, paint);
 
             if (!PixelGramConfig.fullMaterialDesign && (PixelGramConfig.chatBgMode == 1 || PixelGramConfig.yougramChatGrid)) {

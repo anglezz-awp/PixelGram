@@ -4948,6 +4948,7 @@ public class ChatActivity extends BaseFragment implements
             private float pgAnchorY;
             private float pgLastScrollY;
             private float pgScrollAccumSlop;
+            private float pgScrollPendingDy;
             private boolean pgMultiDragConsumed;
             private int pgLastSelectMsgId = 0;
             private long pgLastSelectDialogId = 0L;
@@ -4956,16 +4957,20 @@ public class ChatActivity extends BaseFragment implements
                 View child = findChildViewUnder(x, y);
                 if (child instanceof ChatMessageCell) {
                     MessageObject msg = ((ChatMessageCell) child).getMessageObject();
-                    if (msg != null && msg.getId() > 0 && !msg.isSponsored()
+                    if (msg != null && (msg.getId() > 0 || (msg.getId() < 0 && currentEncryptedChat != null)) && !msg.isSponsored()
                             && (msg.getId() != pgLastSelectMsgId || msg.getDialogId() != pgLastSelectDialogId)) {
                         int idx = msg.getDialogId() == dialog_id ? 0 : 1;
                         if (selectedMessagesIds[idx].indexOfKey(msg.getId()) < 0) {
                             pgLastSelectMsgId = msg.getId();
                             pgLastSelectDialogId = msg.getDialogId();
+                            int beforeCount = selectedMessagesIds[0].size() + selectedMessagesIds[1].size();
                             addToSelectedMessages(msg, true);
-                            updateVisibleRows();
-                            updateActionModeTitle();
-                            org.pixelgram.pixel.PixelHaptics.tick(this);
+                            int afterCount = selectedMessagesIds[0].size() + selectedMessagesIds[1].size();
+                            if (afterCount > beforeCount) {
+                                updateVisibleRows();
+                                updateActionModeTitle();
+                                org.pixelgram.pixel.PixelHaptics.tick(this);
+                            }
                         }
                     }
                 }
@@ -4995,6 +5000,7 @@ public class ChatActivity extends BaseFragment implements
                     pgAnchorX = e.getX(0);
                     pgAnchorY = e.getY(0);
                     pgScrollAccumSlop = 0f;
+                    pgScrollPendingDy = 0f;
                     pgMultiDragConsumed = false;
                     pgLastSelectMsgId = 0;
                 } else if (act == MotionEvent.ACTION_POINTER_DOWN) {
@@ -5024,9 +5030,12 @@ public class ChatActivity extends BaseFragment implements
                             float curScrollY = e.getY(sIdx);
                             float dy = pgLastScrollY - curScrollY;
                             pgLastScrollY = curScrollY;
-                            if (Math.abs(dy) >= 0.5f) {
-                                scrollBy(0, Math.round(dy));
-                                pgSelectUnderAnchor(dy);
+                            pgScrollPendingDy += dy;
+                            int step = Math.round(pgScrollPendingDy);
+                            if (step != 0) {
+                                pgScrollPendingDy -= step;
+                                scrollBy(0, step);
+                                pgSelectUnderAnchor(step);
                             }
                         }
                         return true;
@@ -5060,9 +5069,12 @@ public class ChatActivity extends BaseFragment implements
                                 super.dispatchTouchEvent(cancel);
                                 cancel.recycle();
                                 pgSelectUnderAnchor(0f);
-                                if (Math.abs(dy) >= 0.5f) {
-                                    scrollBy(0, Math.round(dy));
-                                    pgSelectUnderAnchor(dy);
+                                pgScrollPendingDy += dy;
+                                int step = Math.round(pgScrollPendingDy);
+                                if (step != 0) {
+                                    pgScrollPendingDy -= step;
+                                    scrollBy(0, step);
+                                    pgSelectUnderAnchor(step);
                                 }
                                 return true;
                             }
@@ -5088,6 +5100,7 @@ public class ChatActivity extends BaseFragment implements
                     pgAnchorPointerId = -1;
                     pgScrollPointerId = -1;
                     pgScrollAccumSlop = 0f;
+                    pgScrollPendingDy = 0f;
                     pgMultiDragConsumed = false;
                     pgLastSelectMsgId = 0;
                     pgLastSelectDialogId = 0L;
@@ -8482,8 +8495,14 @@ public class ChatActivity extends BaseFragment implements
         }
 
         actionsButtonsLayout = new ChatActivityActionsButtonsLayout(context, resourceProvider, blurredBackgroundButtonsColorProvider, glassBackgroundDrawableFactory);
-        actionsButtonsLayout.setForwardButtonOnClickListener(v -> applySelBarAction(org.pixelgram.PixelGramConfig.selBarRightAction));
-        actionsButtonsLayout.setReplyButtonOnClickListener(v -> applySelBarAction(org.pixelgram.PixelGramConfig.selBarLeftAction));
+        actionsButtonsLayout.setForwardButtonOnClickListener(v -> {
+            lastSelBarFwdFromLeft = false;
+            applySelBarAction(org.pixelgram.PixelGramConfig.selBarRightAction);
+        });
+        actionsButtonsLayout.setReplyButtonOnClickListener(v -> {
+            lastSelBarFwdFromLeft = true;
+            applySelBarAction(org.pixelgram.PixelGramConfig.selBarLeftAction);
+        });
         actionsButtonsLayout.configureButton(true, getSelBarActionLabel(org.pixelgram.PixelGramConfig.selBarLeftAction), getSelBarActionIcon(org.pixelgram.PixelGramConfig.selBarLeftAction), false);
         actionsButtonsLayout.configureButton(false, getSelBarActionLabel(org.pixelgram.PixelGramConfig.selBarRightAction), getSelBarActionIcon(org.pixelgram.PixelGramConfig.selBarRightAction), true);
         bottomViewsVisibilityController.setViewVisible(MESSAGE_ACTION_CONTAINER, false, false);
@@ -13308,6 +13327,30 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private boolean lastSelBarFwdFromLeft = false;
+
+    private boolean canForwardMenuMessage(MessageObject selectedObject, MessageObject message, boolean noforwards, boolean checkBlurred) {
+        boolean oneTimeForwardAllowed = message.isSecretMedia()
+                && !(message.messageOwner instanceof TLRPC.TL_message_secret);
+        return !selectedObject.isSponsored()
+                && !isQuickRepliesOrWelcomeMessagesMode()
+                && chatMode != MODE_SCHEDULED
+                && (!checkBlurred || !selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview() || oneTimeForwardAllowed)
+                && !selectedObject.isLiveLocation()
+                && selectedObject.type != MessageObject.TYPE_PHONE_CALL
+                && !noforwards && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
+                && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM
+                && selectedObject.type != MessageObject.TYPE_GIFT_OFFER
+                && selectedObject.type != MessageObject.TYPE_COMMUNITY_CHANGED
+                && selectedObject.type != MessageObject.TYPE_GIFT_OFFER_REJECTED
+                && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM_CHANNEL
+                && selectedObject.type != MessageObject.TYPE_SUGGEST_PHOTO
+                && !selectedObject.isWallpaperAction()
+                && !message.isExpiredStory()
+                && message.type != MessageObject.TYPE_STORY_MENTION
+                && message.type != MessageObject.TYPE_GIFT_STARS;
+    }
+
     private void openForward(boolean fromActionBar) {
         openForward(fromActionBar, false);
     }
@@ -13352,9 +13395,8 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 fwdRestrictedBottomHint.setText(str);
-                View anchor = (actionsButtonsLayout != null && org.pixelgram.PixelGramConfig.selBarLeftAction == (hideAuthor ? 2 : 1))
-                        ? actionsButtonsLayout.getReplyButton()
-                        : (actionsButtonsLayout != null ? actionsButtonsLayout.getForwardButton() : null);
+                View anchor = actionsButtonsLayout == null ? null
+                        : (lastSelBarFwdFromLeft ? actionsButtonsLayout.getReplyButton() : actionsButtonsLayout.getForwardButton());
                 if (anchor != null) {
                     fwdRestrictedBottomHint.showForView(anchor, true);
                 }
@@ -16445,6 +16487,10 @@ public class ChatActivity extends BaseFragment implements
                 final SimpleTextView replyObjectTextView = replyLayout.current().obj;
                 final SimpleTextView replyObjectHintTextView = replyLayout.current().objHint;
 
+                boolean isNewForward = messagePreviewParams == null
+                        || messagePreviewParams.forwardMessages == null
+                        || messagePreviewParams.forwardMessages.messages == null
+                        || messagePreviewParams.forwardMessages.messages.isEmpty();
                 if (messagePreviewParams == null) {
                     messagePreviewParams = new MessagePreviewParams(currentEncryptedChat != null, isPeerNoForwards(), ChatObject.isMonoForum(currentChat));
                     messagePreviewParams.attach(forwardingPreviewView);
@@ -16452,8 +16498,8 @@ public class ChatActivity extends BaseFragment implements
                 messagePreviewParams.updateForward(messageObjectsToForward, dialog_id);
                 if (messagePreviewParams.isEmpty() && editingMessageObject == null) {
                     messagePreviewParams = null;
-                } else if (pendingForwardHideAuthor) {
-                    messagePreviewParams.hideForwardSendersName = true;
+                } else if (isNewForward || pendingForwardHideAuthor) {
+                    messagePreviewParams.hideForwardSendersName = pendingForwardHideAuthor;
                 }
                 editingMessageObject = null;
                 chatActivityEnterView.setEditingMessageObject(null, null, false);
@@ -47928,7 +47974,7 @@ public class ChatActivity extends BaseFragment implements
         } else if (type == 1) {
             if (currentChat != null) {
                 if ((allowChatActions || isEphemeralFromBot) && (primaryMessage == null || !primaryMessage.isWelcomeMessage()) && !isInsideContainer && chatMode != MODE_WELCOME_MESSAGES) {
-                    boolean canFwdSlot = !selectedObject.isSponsored() && !isQuickRepliesOrWelcomeMessagesMode() && chatMode != MODE_SCHEDULED && !noforwards && message.getId() > 0 && selectedObject.type != MessageObject.TYPE_PHONE_CALL && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM && selectedObject.type != MessageObject.TYPE_GIFT_OFFER && selectedObject.type != MessageObject.TYPE_GIFT_STARS && !message.isExpiredStory();
+                    boolean canFwdSlot = message.getId() > 0 && canForwardMenuMessage(selectedObject, message, noforwards, true);
                     addConfiguredMenuSlot(org.pixelgram.PixelGramConfig.ctxReplyAction, true, canFwdSlot, items, options, icons);
                 }
                 if (!isThreadChat() && chatMode != MODE_SCHEDULED && primaryMessage != null && primaryMessage.hasReplies() && currentChat.megagroup && primaryMessage.canViewThread()) {
@@ -47977,7 +48023,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             } else {
                 if (selectedObject.getId() > 0 && (allowChatActions || isEphemeralFromBot) && (primaryMessage == null || !primaryMessage.isWelcomeMessage()) && !isInsideContainer && chatMode != MODE_WELCOME_MESSAGES) {
-                    boolean canFwdSlot = !selectedObject.isSponsored() && !isQuickRepliesOrWelcomeMessagesMode() && chatMode != MODE_SCHEDULED && !noforwards && selectedObject.type != MessageObject.TYPE_PHONE_CALL && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM && selectedObject.type != MessageObject.TYPE_GIFT_OFFER && selectedObject.type != MessageObject.TYPE_GIFT_STARS && !message.isExpiredStory();
+                    boolean canFwdSlot = canForwardMenuMessage(selectedObject, message, noforwards, true);
                     addConfiguredMenuSlot(org.pixelgram.PixelGramConfig.ctxReplyAction, true, canFwdSlot, items, options, icons);
                 }
             }
@@ -48030,7 +48076,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 if (((allowChatActions || isEphemeralFromBot) || !noforwardsOrPaidMedia && ChatObject.isChannelAndNotMegaGroup(currentChat) && !selectedObject.isSponsored() && selectedObject.contentType == 0 && chatMode == MODE_DEFAULT) && !isInsideContainer && (primaryMessage == null || !primaryMessage.isWelcomeMessage()) && chatMode != MODE_WELCOME_MESSAGES) {
-                    boolean canFwdSlot = !selectedObject.isSponsored() && !isQuickRepliesOrWelcomeMessagesMode() && chatMode != MODE_SCHEDULED && !noforwards && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview() || oneTimeForwardAllowed) && !selectedObject.isLiveLocation() && selectedObject.type != MessageObject.TYPE_PHONE_CALL && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM && selectedObject.type != MessageObject.TYPE_GIFT_OFFER && selectedObject.type != MessageObject.TYPE_GIFT_STARS && !message.isExpiredStory();
+                    boolean canFwdSlot = canForwardMenuMessage(selectedObject, message, noforwards, true);
                     addConfiguredMenuSlot(org.pixelgram.PixelGramConfig.ctxReplyAction, true, canFwdSlot, items, options, icons);
                 }
                 if ((selectedObject.type == MessageObject.TYPE_TEXT || selectedObject.type == MessageObject.TYPE_ARTICLE || selectedObject.isDice() || selectedObject.isAnimatedEmoji() || selectedObject.isAnimatedEmojiStickers() || getMessageCaption(selectedObject, selectedObjectGroup) != null) && (!noforwardsOrPaidMedia || isEphemeral) && !selectedObject.sponsoredCanReport) {
@@ -48274,23 +48320,7 @@ public class ChatActivity extends BaseFragment implements
                         icons.add(R.drawable.msg_cancel);
                     }
                 }
-                final boolean canForward = !selectedObject.isSponsored()
-                    && !isQuickRepliesOrWelcomeMessagesMode()
-                    && chatMode != MODE_SCHEDULED
-                    && (!selectedObject.needDrawBluredPreview() || selectedObject.hasExtendedMediaPreview() || oneTimeForwardAllowed)
-                    && !selectedObject.isLiveLocation()
-                    && selectedObject.type != MessageObject.TYPE_PHONE_CALL
-                    && !noforwards && selectedObject.type != MessageObject.TYPE_SHARING_OFFER
-                    && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM
-                    && selectedObject.type != MessageObject.TYPE_GIFT_OFFER
-                    && selectedObject.type != MessageObject.TYPE_COMMUNITY_CHANGED
-                    && selectedObject.type != MessageObject.TYPE_GIFT_OFFER_REJECTED
-                    && selectedObject.type != MessageObject.TYPE_GIFT_PREMIUM_CHANNEL
-                    && selectedObject.type != MessageObject.TYPE_SUGGEST_PHOTO
-                    && !selectedObject.isWallpaperAction()
-                    && !message.isExpiredStory()
-                    && message.type != MessageObject.TYPE_STORY_MENTION
-                    && message.type != MessageObject.TYPE_GIFT_STARS;
+                final boolean canForward = canForwardMenuMessage(selectedObject, message, noforwards, true);
                 if (canForward) {
                     boolean canReplySlot = ((allowChatActions || isEphemeralFromBot) || !noforwardsOrPaidMedia && ChatObject.isChannelAndNotMegaGroup(currentChat) && !selectedObject.isSponsored() && selectedObject.contentType == 0 && chatMode == MODE_DEFAULT) && !isInsideContainer && (primaryMessage == null || !primaryMessage.isWelcomeMessage()) && chatMode != MODE_WELCOME_MESSAGES;
                     addConfiguredMenuSlot(org.pixelgram.PixelGramConfig.ctxForwardAction, canReplySlot, true, items, options, icons);
