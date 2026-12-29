@@ -40,10 +40,10 @@ Features vary between the desktop and Android clients. PixelGram is an independe
 
 ## Downloads
 
-| Platform | Latest published files |
+| Platform | Latest published files (`v13.5.13`) |
 | --- | --- |
-| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-setup.exe) &middot; [Portable ZIP](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram1.2-v7.4.4-x64-portable.zip) |
-| Android | [Android arm64 APK](https://github.com/anglezz-awp/PixelGram/releases/download/v13.4.9/PixelGram-Android-13.4.9.apk) |
+| Windows | [Windows x64 installer](https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.13/PixelGram-Windows-x64-setup.exe) &middot; [Portable ZIP](https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.13/PixelGram-Windows-x64-portable.zip) |
+| Android | [Android arm64 APK](https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.13/PixelGram-Android-13.5.13.apk) |
 
 See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for changelogs and checksums. The Windows and Android clients have independent version numbers.
 
