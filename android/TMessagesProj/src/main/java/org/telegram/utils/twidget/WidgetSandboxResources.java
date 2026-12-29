@@ -43,10 +43,13 @@ public final class WidgetSandboxResources {
         File directory = new File(context.getFilesDir(), "widget-sandbox/" + name);
         File ready = new File(directory, "ready");
         if (!ready.isFile()) {
-            for (String line : manifest.split("\n")) {
+            for (String rawLine : manifest.split("\n")) {
+                String line = rawLine.trim();
                 if (line.isEmpty()) continue;
                 String[] fields = line.split(" ", 2);
-                String path = fields[1];
+                if (fields.length < 2) continue;
+                String expectedHash = fields[0].trim();
+                String path = fields[1].trim();
                 if (path.contains("..") || path.startsWith("/"))
                     throw new IllegalArgumentException("Invalid bundle path");
                 File file = new File(directory, path);
@@ -65,7 +68,7 @@ public final class WidgetSandboxResources {
                 StringBuilder actual = new StringBuilder();
                 for (byte value : fileHash.digest())
                     actual.append(String.format("%02x", value & 255));
-                if (!fields[0].equals(actual.toString()))
+                if (!expectedHash.equals(actual.toString()))
                     throw new IllegalStateException("Bundle checksum mismatch: " + path);
             }
             try (FileOutputStream output = new FileOutputStream(ready)) {

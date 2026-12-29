@@ -441,15 +441,19 @@ public class WidgetEngineService extends Service {
                 manifest = WidgetSandboxResources.read(stream);
             }
             byte[] sandbox = null, validator = null, renderer = null;
-            for (String line : manifest.split("\n")) {
+            for (String rawLine : manifest.split("\n")) {
+                String line = rawLine.trim();
                 if (line.isEmpty()) continue;
                 String[] fields = line.split(" ", 2);
-                byte[] value = asset(source, fields[1]);
+                if (fields.length < 2) continue;
+                String expectedHash = fields[0].trim();
+                String path = fields[1].trim();
+                byte[] value = asset(source, path);
                 StringBuilder actual = new StringBuilder();
                 for (byte b : MessageDigest.getInstance("SHA-256").digest(value)) actual.append(String.format("%02x", b & 255));
-                if (!fields[0].equals(actual.toString()))
-                    throw new IllegalStateException("Bundle checksum mismatch: " + fields[1]);
-                switch (fields[1]) {
+                if (!expectedHash.equals(actual.toString()))
+                    throw new IllegalStateException("Bundle checksum mismatch: " + path);
+                switch (path) {
                     case "sandbox-bundle.js": sandbox = value; break;
                     case "validator-bundle.js": validator = value; break;
                     case "renderer-bundle.js": renderer = value; break;

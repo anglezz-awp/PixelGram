@@ -411,7 +411,8 @@ public final class PixelGramUiHelper {
         }
         canvas.restore();
         if (host != null && (chat || PixelGramConfig.yougramSnowfall)
-                && host.isAttachedToWindow() && host.getWindowVisibility() == View.VISIBLE) {
+                && host.isAttachedToWindow() && host.getWindowVisibility() == View.VISIBLE
+                && !org.telegram.messenger.ApplicationLoader.mainInterfaceStopped) {
             // VSync-aligned invalidation eliminates stutter and frame-pacing wobble on 60/90/120 Hz displays.
             if (chat) {
                 host.postInvalidateOnAnimation();
