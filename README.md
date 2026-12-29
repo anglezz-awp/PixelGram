@@ -63,6 +63,14 @@ See [all releases](https://github.com/anglezz-awp/PixelGram/releases) for change
 | OpenAI Codex | AI development assistant |
 | Google Antigravity (Gemini) | AI development assistant |
 
+## Support the Project
+
+If you like PixelGram and want to support ongoing development, bug fixes, and new features, donations are warmly appreciated:
+
+| Currency | Network | Address |
+| --- | --- | --- |
+| **USDT** | **TRC-20 (Tron)** | `TRj1my5R7ge4rcHU7JneYR6nTS3om6hZSg` |
+
 ## Acknowledgments
 
 PixelGram builds on the open-source Telegram Desktop and Telegram for Android projects. Thanks to their developers and the Material Design community.
