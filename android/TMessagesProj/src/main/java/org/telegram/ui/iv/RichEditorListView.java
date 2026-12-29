@@ -282,6 +282,7 @@ public class RichEditorListView extends UniversalRecyclerView {
     }
 
     private int lastListHeight;
+    private Runnable revealFocusedRunnable;
 
     private boolean isInList(View f) {
         return f != null && findContainingItemView(f) != null;
@@ -315,14 +316,68 @@ public class RichEditorListView extends UniversalRecyclerView {
         final boolean shrunk = lastListHeight > 0 && h < lastListHeight;
         super.onLayout(changed, l, t, r, b);
         if (shrunk) {
-            // keyboard opened: if the focused field is below the shrunk viewport, reveal it (keeps the field on screen
-            // so it retains focus and the keyboard stays open)
+            // Keyboard opened or viewport shrunk: keep only the active cursor line inside the
+            // visible area (instead of jumping to the bottom of a tall paragraph block).
             final View focused = findFocus();
             final View child = focused == null ? null : findContainingItemView(focused);
             if (child != null) {
-                final int overflow = child.getBottom() + AndroidUtilities.dp(8) - (h - getPaddingBottom());
+                final int visibleTop = getPaddingTop() + dp(12);
+                final int visibleBottom = h - getPaddingBottom() - dp(8);
+                int overflow = 0;
+                if (focused instanceof RichEditText) {
+                    final RichEditText et = (RichEditText) focused;
+                    final Layout layout = et.getLayout();
+                    if (layout != null && layout.getLineCount() > 0) {
+                        int etTop = 0;
+                        boolean reachedList = false;
+                        View cur = et;
+                        while (cur != null) {
+                            if (cur == this) {
+                                reachedList = true;
+                                break;
+                            }
+                            etTop += cur.getTop() + Math.round(cur.getTranslationY());
+                            if (cur.getParent() instanceof View) {
+                                cur = (View) cur.getParent();
+                            } else {
+                                break;
+                            }
+                        }
+                        if (reachedList) {
+                            final int sel = Utilities.clamp(et.getSelectionEnd(), layout.getText().length(), 0);
+                            final int line = layout.getLineForOffset(sel);
+                            final int baseY = etTop + et.getTotalPaddingTop() - et.getScrollY();
+                            final int cursorTop = baseY + layout.getLineTop(line);
+                            final int cursorBottom = baseY + layout.getLineBottom(line);
+                            if (cursorBottom > visibleBottom) {
+                                overflow = Math.min(cursorBottom - visibleBottom, Math.max(0, cursorTop - visibleTop));
+                            }
+                        }
+                    } else {
+                        final int rawOverflow = child.getBottom() + dp(8) - (h - getPaddingBottom());
+                        if (rawOverflow > 0) {
+                            overflow = Math.min(rawOverflow, Math.max(0, child.getTop() - visibleTop));
+                        }
+                    }
+                } else {
+                    final int rawOverflow = child.getBottom() + dp(8) - (h - getPaddingBottom());
+                    if (rawOverflow > 0) {
+                        overflow = Math.min(rawOverflow, Math.max(0, child.getTop() - visibleTop));
+                    }
+                }
+                if (revealFocusedRunnable != null) {
+                    removeCallbacks(revealFocusedRunnable);
+                    revealFocusedRunnable = null;
+                }
                 if (overflow > 0) {
-                    post(() -> scrollBy(0, overflow));
+                    final int dy = overflow;
+                    revealFocusedRunnable = () -> {
+                        revealFocusedRunnable = null;
+                        if (isAttachedToWindow()) {
+                            scrollBy(0, dy);
+                        }
+                    };
+                    post(revealFocusedRunnable);
                 }
             }
         }
@@ -338,6 +393,10 @@ public class RichEditorListView extends UniversalRecyclerView {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        if (revealFocusedRunnable != null) {
+            removeCallbacks(revealFocusedRunnable);
+            revealFocusedRunnable = null;
+        }
         getViewTreeObserver().removeOnGlobalFocusChangeListener(imeFocusListener);
         doNotDetachViews(false);
     }

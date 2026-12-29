@@ -450,39 +450,15 @@ public abstract class TextSelectionHelper<Cell extends TextSelectionHelper.Selec
                 x = endLine;
             }
 
-            if (magnifierY != newY) {
-                magnifierY = newY;
-                magnifierDy = (newY - magnifierYanimated) / 200f;
-            }
-            if (magnifierX != x) {
-                magnifierX = x;
-                magnifierDx = (x - magnifierXanimated) / 100f;
-            }
+            magnifierY = newY;
+            magnifierX = x;
+            magnifierDy = 0f;
+            magnifierDx = 0f;
+            magnifierYanimated = newY;
+            magnifierXanimated = x;
 
             if (magnifier == null) {
                 magnifier = new Magnifier(textSelectionOverlay);
-                magnifierYanimated = magnifierY;
-                magnifierXanimated = magnifierX;
-            }
-
-            if (magnifierYanimated != magnifierY) {
-                magnifierYanimated += magnifierDy * 16;
-            }
-
-            if (magnifierDy > 0 && magnifierYanimated > magnifierY) {
-                magnifierYanimated = magnifierY;
-            } else if (magnifierDy < 0 && magnifierYanimated < magnifierY) {
-                magnifierYanimated = magnifierY;
-            }
-
-            if (magnifierXanimated != magnifierX) {
-                magnifierXanimated += magnifierDx * 16;
-            }
-
-            if (magnifierDx > 0 && magnifierXanimated > magnifierX) {
-                magnifierXanimated = magnifierX;
-            } else if (magnifierDx < 0 && magnifierXanimated < magnifierX) {
-                magnifierXanimated = magnifierX;
             }
 
             magnifier.show(

@@ -2414,8 +2414,11 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
     public void onInsets(int left, int top, int right, int bottom) {
         bottomInset = bottom;
         FrameLayout.LayoutParams bottomGradientLayoutParams = (FrameLayout.LayoutParams) bottomGradient.getLayoutParams();
-        bottomGradientLayoutParams.height = dp(8 + 44 + 16) + bottomInset;
-        bottomGradient.setLayoutParams(bottomGradientLayoutParams);
+        final int newGradHeight = dp(8 + 44 + 16) + bottomInset;
+        if (bottomGradientLayoutParams.height != newGradHeight) {
+            bottomGradientLayoutParams.height = newGradHeight;
+            bottomGradient.setLayoutParams(bottomGradientLayoutParams);
+        }
         checkUI_listViewPadding();
     }
 
@@ -2429,7 +2432,12 @@ public class RichEditor extends BaseFragment implements NotificationCenter.Notif
         }
         applyEmojiSearchOffset();
         final int bottom = Math.max(Math.max(emojiPadding, bottomInset), imeInset);
-        listView.setPadding(0, dp(60), 0, dp(8 + 44 + 8 + 50) + bottom);
+        final int newPadTop = dp(60);
+        final int newPadBottom = dp(8 + 44 + 8 + 50) + bottom;
+        if (listView.getPaddingLeft() != 0 || listView.getPaddingTop() != newPadTop
+                || listView.getPaddingRight() != 0 || listView.getPaddingBottom() != newPadBottom) {
+            listView.setPadding(0, newPadTop, 0, newPadBottom);
+        }
         listView.setInsets(bottomInset, imeInset, emojiPadding);
         bottomContainer.setTranslationY(-bottom);
         bottomGradient.setTranslationY(-bottom + bottomInset);
