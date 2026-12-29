@@ -581,7 +581,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     snowPaint.setAlpha(Math.round((135 + (i % 4) * 28) * org.pixelgram.ui.PixelGramUiHelper.snowFade(y)));
                     canvas.drawCircle(x * w, y * h, sr[i], snowPaint);
                 }
-                if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE) {
+                if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE && !ApplicationLoader.mainInterfacePaused) {
                     postInvalidateOnAnimation();
                 }
             }
@@ -6992,6 +6992,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onPause() {
         super.onPause();
         org.pixelgram.PixelGramUpdater.onHostPause(this);
+        org.pixelgram.pixel.PixelSoundEngine.onHostPause();
         isResumed = false;
         LauncherIconController.flushPendingIcon();
         WidgetMedia.onAppPaused(true);
@@ -7212,6 +7213,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         }
 
         if (activeInstanceCount == 0) {
+            org.pixelgram.pixel.PixelSoundEngine.releaseNow();
             onDestroyStaticResources();
         }
 
@@ -7386,6 +7388,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         checkAppUpdate(false, null);
         org.pixelgram.PixelGramUpdater.onHostResume(this);
         org.pixelgram.PixelGramUpdater.checkOnLaunch(this);
+        org.pixelgram.pixel.PixelSoundEngine.onHostResume();
+        if (snowOverlayView != null && org.pixelgram.PixelGramConfig.snowEverywhere && snowOverlayView.getVisibility() == View.VISIBLE) {
+            snowOverlayView.postInvalidateOnAnimation();
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             ApplicationLoader.canDrawOverlays = Settings.canDrawOverlays(this);

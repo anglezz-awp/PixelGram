@@ -5,6 +5,9 @@ import android.media.AudioAttributes;
 import android.media.AudioManager;
 import android.media.SoundPool;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 
 import org.pixelgram.PixelGramConfig;
 import org.telegram.messenger.ApplicationLoader;
@@ -17,19 +20,27 @@ import java.util.concurrent.Executors;
 
 /**
  * Clean, subtle acoustic UI feedback engine powered by SoundPool.
- * Uses pure Hann-windowed sine pulses (no harsh white noise or clipping distortion).
+ * Uses pure Hann-windowed sine pulses and releases the underlying SoundPool
+ * shortly after going to background or after idle timeout to avoid AudioMix wakelocks.
  */
 public final class PixelSoundEngine {
 
     private static final int SAMPLE_RATE = 48000;
+    private static final long PAUSE_RELEASE_DELAY_MS = 700L;
+    private static final long IDLE_RELEASE_DELAY_MS = 30_000L;
+
     private static final ExecutorService INIT_EXEC = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "pixelgram-sfx-init");
         t.setDaemon(true);
         return t;
     });
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    private static final Object POOL_LOCK = new Object();
 
     private static volatile SoundPool soundPool;
     private static volatile boolean initialized = false;
+    private static volatile boolean initializing = false;
+    private static volatile int poolGen = 0;
     private static volatile int idTap = 0;
     private static volatile int idSwitchOn = 0;
     private static volatile int idSwitchOff = 0;
@@ -57,7 +68,70 @@ public final class PixelSoundEngine {
     private static final java.util.concurrent.atomic.AtomicReference<PendingPlay> PENDING_PLAY = new java.util.concurrent.atomic.AtomicReference<>();
     private static volatile long lastInitFailMs = 0L;
 
+    private static final Runnable RELEASE_TASK = PixelSoundEngine::releaseNow;
+
     private PixelSoundEngine() {
+    }
+
+    public static void onHostPause() {
+        PENDING_PLAY.set(null);
+        MAIN_HANDLER.removeCallbacks(RELEASE_TASK);
+        // Let a final short click (e.g. back button) finish, then autoPause & release AudioFlinger handle.
+        if (soundPool != null || initializing) {
+            MAIN_HANDLER.postDelayed(RELEASE_TASK, PAUSE_RELEASE_DELAY_MS);
+        }
+    }
+
+    public static void onHostResume() {
+        MAIN_HANDLER.removeCallbacks(RELEASE_TASK);
+        if (soundPool != null) {
+            scheduleIdleRelease();
+        }
+    }
+
+    public static void releaseNow() {
+        MAIN_HANDLER.removeCallbacks(RELEASE_TASK);
+        PENDING_PLAY.set(null);
+        final SoundPool toRelease;
+        synchronized (POOL_LOCK) {
+            poolGen++;
+            toRelease = soundPool;
+            soundPool = null;
+            initialized = false;
+            idTap = 0;
+            idSwitchOn = 0;
+            idSwitchOff = 0;
+            idSuccess = 0;
+            idRecordSend = 0;
+            idBack = 0;
+            idMenu = 0;
+            idTab = 0;
+            LOADED_IDS.clear();
+            LAST_PLAY_MS.clear();
+        }
+        if (toRelease != null) {
+            releasePoolSafely(toRelease);
+        }
+    }
+
+    private static void releasePoolSafely(SoundPool sp) {
+        try {
+            sp.setOnLoadCompleteListener(null);
+        } catch (Throwable ignored) {
+        }
+        try {
+            sp.autoPause();
+        } catch (Throwable ignored) {
+        }
+        try {
+            sp.release();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void scheduleIdleRelease() {
+        MAIN_HANDLER.removeCallbacks(RELEASE_TASK);
+        MAIN_HANDLER.postDelayed(RELEASE_TASK, IDLE_RELEASE_DELAY_MS);
     }
 
     public static void playTap() {
@@ -114,104 +188,142 @@ public final class PixelSoundEngine {
     }
 
     private static void playSound(int slot, int soundId, float gain, long cooldownMs) {
-        if (PixelGramConfig.pixelSoundVolume <= 0) return;
+        if (PixelGramConfig.pixelSoundVolume <= 0 || ApplicationLoader.mainInterfacePaused) return;
         ensureInit();
-        SoundPool sp = soundPool;
-        long now = android.os.SystemClock.uptimeMillis();
-        if (sp == null || soundId == 0 || !LOADED_IDS.contains(soundId)) {
-            PENDING_PLAY.set(new PendingPlay(slot, gain, now));
-            return;
-        }
-        Long prev = LAST_PLAY_MS.get(soundId);
-        if (prev != null && now - prev < cooldownMs) return;
-        LAST_PLAY_MS.put(soundId, now);
-        float vol = Math.max(0.03f, Math.min(0.85f, (PixelGramConfig.pixelSoundVolume / 100f) * gain));
-        try {
-            sp.play(soundId, vol, vol, 1, 0, 1.0f);
-        } catch (Throwable ignored) {
+        long now = SystemClock.uptimeMillis();
+        synchronized (POOL_LOCK) {
+            SoundPool sp = soundPool;
+            if (sp == null || soundId == 0 || !LOADED_IDS.contains(soundId)) {
+                PENDING_PLAY.set(new PendingPlay(slot, gain, now));
+                return;
+            }
+            Long prev = LAST_PLAY_MS.get(soundId);
+            if (prev != null && now - prev < cooldownMs) return;
+            LAST_PLAY_MS.put(soundId, now);
+            float vol = Math.max(0.03f, Math.min(0.85f, (PixelGramConfig.pixelSoundVolume / 100f) * gain));
+            try {
+                sp.play(soundId, vol, vol, 1, 0, 1.0f);
+                scheduleIdleRelease();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
-    private static volatile boolean initializing = false;
-
     private static void ensureInit() {
-        if (initialized || initializing) return;
+        if (initialized || initializing || ApplicationLoader.mainInterfacePaused) return;
         long failAt = lastInitFailMs;
-        if (failAt > 0L && android.os.SystemClock.uptimeMillis() - failAt < 5000L) return;
-        synchronized (PixelSoundEngine.class) {
-            if (initialized || initializing) return;
+        if (failAt > 0L && SystemClock.uptimeMillis() - failAt < 5000L) return;
+        final int targetGen;
+        synchronized (POOL_LOCK) {
+            if (initialized || initializing || ApplicationLoader.mainInterfacePaused) return;
             Context ctxCheck = ApplicationLoader.applicationContext;
             if (ctxCheck == null) return;
             initializing = true;
-            INIT_EXEC.execute(() -> {
-                SoundPool sp = null;
-                try {
-                    Context ctx = ApplicationLoader.applicationContext;
-                    if (ctx == null) return;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        sp = new SoundPool.Builder()
-                                .setMaxStreams(4)
-                                .setAudioAttributes(new AudioAttributes.Builder()
-                                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                        .build())
-                                .build();
-                    } else {
-                        sp = new SoundPool(4, AudioManager.STREAM_SYSTEM, 0);
+            targetGen = poolGen;
+        }
+        INIT_EXEC.execute(() -> {
+            SoundPool sp = null;
+            boolean attached = false;
+            try {
+                synchronized (POOL_LOCK) {
+                    if (poolGen != targetGen || ApplicationLoader.mainInterfacePaused || !PixelGramConfig.pixelSoundsEnabled) {
+                        return;
                     }
-                    cleanOldDir(new File(ctx.getCacheDir(), "pg_sfx"));
-                    cleanOldDir(new File(ctx.getCacheDir(), "pg_sfx_v2"));
-                    File dir = new File(ctx.getCacheDir(), "pg_sfx_v3");
-                    if (!dir.exists()) dir.mkdirs();
+                }
+                Context ctx = ApplicationLoader.applicationContext;
+                if (ctx == null) return;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    sp = new SoundPool.Builder()
+                            .setMaxStreams(4)
+                            .setAudioAttributes(new AudioAttributes.Builder()
+                                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                    .build())
+                            .build();
+                } else {
+                    sp = new SoundPool(4, AudioManager.STREAM_SYSTEM, 0);
+                }
+                cleanOldDir(new File(ctx.getCacheDir(), "pg_sfx"));
+                cleanOldDir(new File(ctx.getCacheDir(), "pg_sfx_v2"));
+                File dir = new File(ctx.getCacheDir(), "pg_sfx_v3");
+                if (!dir.exists()) dir.mkdirs();
 
-                    // Ultra-clean, subtle woodblock / waterdrop acoustic tones (zero noise, zero distortion)
-                    LOADED_IDS.clear();
-                    sp.setOnLoadCompleteListener((pool, sampleId, status) -> {
-                        if (status == 0) {
-                            LOADED_IDS.add(sampleId);
-                            PendingPlay p = PENDING_PLAY.get();
-                            if (p != null && sampleId == soundIdForSlot(p.slot) && PENDING_PLAY.compareAndSet(p, null)
-                                    && PixelGramConfig.pixelSoundsEnabled && PixelGramConfig.pixelSoundVolume > 0) {
-                                long now = android.os.SystemClock.uptimeMillis();
-                                if (now - p.timeMs <= 500L) {
-                                    LAST_PLAY_MS.put(sampleId, now);
-                                    float vol = Math.max(0.03f, Math.min(0.85f, (PixelGramConfig.pixelSoundVolume / 100f) * p.gain));
-                                    try { pool.play(sampleId, vol, vol, 1, 0, 1.0f); } catch (Throwable ignored) {}
+                final SoundPool created = sp;
+                sp.setOnLoadCompleteListener((pool, sampleId, status) -> {
+                    if (status != 0) return;
+                    synchronized (POOL_LOCK) {
+                        if (poolGen != targetGen || (soundPool != null && soundPool != created) || ApplicationLoader.mainInterfacePaused) {
+                            return;
+                        }
+                        LOADED_IDS.add(sampleId);
+                        PendingPlay p = PENDING_PLAY.get();
+                        if (p != null && sampleId == soundIdForSlot(p.slot) && PENDING_PLAY.compareAndSet(p, null)
+                                && PixelGramConfig.pixelSoundsEnabled && PixelGramConfig.pixelSoundVolume > 0) {
+                            long now = SystemClock.uptimeMillis();
+                            if (now - p.timeMs <= 500L) {
+                                LAST_PLAY_MS.put(sampleId, now);
+                                float vol = Math.max(0.03f, Math.min(0.85f, (PixelGramConfig.pixelSoundVolume / 100f) * p.gain));
+                                try {
+                                    pool.play(sampleId, vol, vol, 1, 0, 1.0f);
+                                    scheduleIdleRelease();
+                                } catch (Throwable ignored) {
                                 }
                             }
                         }
-                    });
-                    idTap = loadWav(sp, new File(dir, "tap.wav"), synthSoftDrop(12, 320f, 190f, 0.24f));
-                    idSwitchOn = loadWav(sp, new File(dir, "sw_on.wav"), synthTwoNote(26, 392f, 523.25f, 0.22f));
-                    idSwitchOff = loadWav(sp, new File(dir, "sw_off.wav"), synthTwoNote(24, 440f, 329.63f, 0.20f));
-                    idSuccess = loadWav(sp, new File(dir, "success.wav"), synthWarmBell());
-                    idRecordSend = loadWav(sp, new File(dir, "rec_send.wav"), synthSoftDrop(28, 340f, 580f, 0.24f));
-                    idBack = loadWav(sp, new File(dir, "back.wav"), synthSoftDrop(14, 280f, 165f, 0.20f));
-                    idMenu = loadWav(sp, new File(dir, "menu.wav"), synthSoftDrop(14, 420f, 290f, 0.20f));
-                    idTab = loadWav(sp, new File(dir, "tab.wav"), synthSoftDrop(13, 240f, 145f, 0.24f));
+                    }
+                });
+
+                int tap = loadWav(sp, new File(dir, "tap.wav"), synthSoftDrop(12, 320f, 190f, 0.24f));
+                int swOn = loadWav(sp, new File(dir, "sw_on.wav"), synthTwoNote(26, 392f, 523.25f, 0.22f));
+                int swOff = loadWav(sp, new File(dir, "sw_off.wav"), synthTwoNote(24, 440f, 329.63f, 0.20f));
+                int success = loadWav(sp, new File(dir, "success.wav"), synthWarmBell());
+                int recSend = loadWav(sp, new File(dir, "rec_send.wav"), synthSoftDrop(28, 340f, 580f, 0.24f));
+                int back = loadWav(sp, new File(dir, "back.wav"), synthSoftDrop(14, 280f, 165f, 0.20f));
+                int menu = loadWav(sp, new File(dir, "menu.wav"), synthSoftDrop(14, 420f, 290f, 0.20f));
+                int tab = loadWav(sp, new File(dir, "tab.wav"), synthSoftDrop(13, 240f, 145f, 0.24f));
+
+                synchronized (POOL_LOCK) {
+                    if (poolGen != targetGen || ApplicationLoader.mainInterfacePaused || !PixelGramConfig.pixelSoundsEnabled) {
+                        return;
+                    }
+                    idTap = tap;
+                    idSwitchOn = swOn;
+                    idSwitchOff = swOff;
+                    idSuccess = success;
+                    idRecordSend = recSend;
+                    idBack = back;
+                    idMenu = menu;
+                    idTab = tab;
                     soundPool = sp;
                     initialized = true;
+                    attached = true;
+                    scheduleIdleRelease();
                     PendingPlay p = PENDING_PLAY.get();
                     int pendingId = p != null ? soundIdForSlot(p.slot) : 0;
                     if (pendingId != 0 && LOADED_IDS.contains(pendingId) && PENDING_PLAY.compareAndSet(p, null)
                             && PixelGramConfig.pixelSoundsEnabled && PixelGramConfig.pixelSoundVolume > 0) {
-                        long now = android.os.SystemClock.uptimeMillis();
+                        long now = SystemClock.uptimeMillis();
                         if (now - p.timeMs <= 500L) {
                             LAST_PLAY_MS.put(pendingId, now);
                             float vol = Math.max(0.03f, Math.min(0.85f, (PixelGramConfig.pixelSoundVolume / 100f) * p.gain));
-                            try { sp.play(pendingId, vol, vol, 1, 0, 1.0f); } catch (Throwable ignored) {}
+                            try {
+                                sp.play(pendingId, vol, vol, 1, 0, 1.0f);
+                            } catch (Throwable ignored) {
+                            }
                         }
                     }
-                } catch (Throwable ignored) {
-                    lastInitFailMs = android.os.SystemClock.uptimeMillis();
-                    if (sp != null && soundPool != sp) {
-                        try { sp.release(); } catch (Throwable ignored2) {}
-                    }
-                } finally {
+                }
+            } catch (Throwable ignored) {
+                lastInitFailMs = SystemClock.uptimeMillis();
+            } finally {
+                synchronized (POOL_LOCK) {
                     initializing = false;
                 }
-            });
-        }
+                if (sp != null && !attached) {
+                    releasePoolSafely(sp);
+                }
+            }
+        });
     }
 
     private static void cleanOldDir(File dir) {
@@ -224,6 +336,12 @@ public final class PixelSoundEngine {
     }
 
     private static int loadWav(SoundPool sp, File file, short[] pcm) {
+        if (file.exists() && file.length() == 44L + pcm.length * 2L) {
+            try {
+                return sp.load(file.getAbsolutePath(), 1);
+            } catch (Throwable ignored) {
+            }
+        }
         try (FileOutputStream fos = new FileOutputStream(file)) {
             int dataBytes = pcm.length * 2;
             byte[] header = new byte[44];
@@ -272,7 +390,6 @@ public final class PixelSoundEngine {
         double phase = 0.0;
         for (int i = 0; i < count; i++) {
             double t = (double) i / count;
-            // Smooth raised-cosine fade-in + exponential decay (zero click artifacts)
             double attack = t < 0.18 ? 0.5 * (1.0 - Math.cos(Math.PI * t / 0.18)) : 1.0;
             double decay = Math.exp(-4.2 * t) * (1.0 - Math.pow(t, 4.0));
             double env = attack * decay;

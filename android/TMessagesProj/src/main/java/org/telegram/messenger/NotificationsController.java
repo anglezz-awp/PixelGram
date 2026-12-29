@@ -152,13 +152,36 @@ public class NotificationsController extends BaseController implements Notificat
 
     private long lastSoundPlay;
     private long lastSoundOutPlay;
-    private SoundPool soundPool;
+    private volatile SoundPool soundPool;
     private int soundIn;
     private int soundOut;
     private int soundRecord;
     private boolean soundInLoaded;
     private boolean soundOutLoaded;
     private boolean soundRecordLoaded;
+    private final Runnable releaseSoundPoolRunnable = () -> {
+        if (soundPool != null) {
+            try {
+                soundPool.setOnLoadCompleteListener(null);
+                soundPool.autoPause();
+                soundPool.release();
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+            soundPool = null;
+            soundIn = 0;
+            soundOut = 0;
+            soundRecord = 0;
+            soundInLoaded = false;
+            soundOutLoaded = false;
+            soundRecordLoaded = false;
+        }
+    };
+
+    private void scheduleSoundPoolRelease() {
+        notificationsQueue.cancelRunnable(releaseSoundPoolRunnable);
+        notificationsQueue.postRunnable(releaseSoundPoolRunnable, 15_000L);
+    }
     protected static AudioManager audioManager;
     private AlarmManager alarmManager;
 
@@ -3448,13 +3471,18 @@ public class NotificationsController extends BaseController implements Notificat
                 try {
                     if (soundPool == null) {
                         soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
-                        soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
+                        soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
                             if (status == 0) {
-                                try {
-                                    soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
-                                } catch (Exception e) {
-                                    FileLog.e(e);
-                                }
+                                notificationsQueue.postRunnable(() -> {
+                                    if (pool == soundPool) {
+                                        try {
+                                            pool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
+                                        } catch (Exception e) {
+                                            FileLog.e(e);
+                                        }
+                                        scheduleSoundPoolRelease();
+                                    }
+                                });
                             }
                         });
                     }
@@ -3469,6 +3497,7 @@ public class NotificationsController extends BaseController implements Notificat
                             FileLog.e(e);
                         }
                     }
+                    scheduleSoundPoolRelease();
                 } catch (Exception e) {
                     FileLog.e(e);
                 }
@@ -6051,13 +6080,18 @@ public class NotificationsController extends BaseController implements Notificat
                 lastSoundOutPlay = SystemClock.elapsedRealtime();
                 if (soundPool == null) {
                     soundPool = new SoundPool(3, AudioManager.STREAM_SYSTEM, 0);
-                    soundPool.setOnLoadCompleteListener((soundPool, sampleId, status) -> {
+                    soundPool.setOnLoadCompleteListener((pool, sampleId, status) -> {
                         if (status == 0) {
-                            try {
-                                soundPool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
-                            } catch (Exception e) {
-                                FileLog.e(e);
-                            }
+                            notificationsQueue.postRunnable(() -> {
+                                if (pool == soundPool) {
+                                    try {
+                                        pool.play(sampleId, 1.0f, 1.0f, 1, 0, 1.0f);
+                                    } catch (Exception e) {
+                                        FileLog.e(e);
+                                    }
+                                    scheduleSoundPoolRelease();
+                                }
+                            });
                         }
                     });
                 }
@@ -6072,6 +6106,7 @@ public class NotificationsController extends BaseController implements Notificat
                         FileLog.e(e);
                     }
                 }
+                scheduleSoundPoolRelease();
             } catch (Exception e) {
                 FileLog.e(e);
             }

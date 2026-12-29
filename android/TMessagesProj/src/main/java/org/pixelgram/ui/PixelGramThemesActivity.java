@@ -1691,6 +1691,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == pixelSoundsRow) {
             PixelGramConfig.pixelSoundsEnabled = !PixelGramConfig.pixelSoundsEnabled;
             PixelGramConfig.save();
+            if (!PixelGramConfig.pixelSoundsEnabled) {
+                PixelSoundEngine.releaseNow();
+            }
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.pixelSoundsEnabled);
         } else if (position == pixelSoundVolRow) {
             String[] items = new String[]{"35%", "75%", "100%"};
