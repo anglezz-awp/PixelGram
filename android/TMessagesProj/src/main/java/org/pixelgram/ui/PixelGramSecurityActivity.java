@@ -1,12 +1,20 @@
 package org.pixelgram.ui;
 
 import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
 import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.graphics.ColorUtils;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -185,7 +193,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
             desc = ru ? "Перед скачиванием и открытием проверяет расширение, скрытые RTL-символы, двойные расширения (фото.jpg.apk), подмену заголовка файла, опасные файлы внутри ZIP/APK, опасные разрешения APK (SMS, спец. возможности) и считает SHA-256 с опцией проверки хэша в VirusTotal. Можно отключить в любой момент." : "Scans risky/spoofed files before downloading or opening.";
         } else if (position == antiScamBannerRow) {
             title = ru ? "Антискам-баннер в ЛС" : "DM Anti-Scam Banner";
-            desc = ru ? "Полностью локально анализирует чаты с не-контактами: флаги SCAM/FAKE, скам-базы, подмену поддержки и последние входящие сообщения (коды входа, фейковые голосования, APK под видом фото). Переписка никуда не отправляется. Можно отключить здесь." : "Locally flags scam patterns in DMs from non-contacts.";
+            desc = ru ? "Локальный офлайн-фильтр по словам прямо в памяти телефона (без интернета, переписка никуда не отправляется, код открыт). Проверяет чаты с не-контактами на флаги SCAM/FAKE, скам-базы, подмену поддержки, запросы кодов входа, фейковые голосования и APK под видом фото. Можно отключить здесь." : "Offline in-memory keyword check for DMs from non-contacts (open source, nothing leaves device).";
         } else if (position == extraScamBasesRow) {
             title = ru ? "Доп. открытые скам-базы" : "Extra Public Scam Bases";
             desc = ru ? "Подключает открытые каналы @baza_scamoeda и @baza_GSNS в дополнение к @GID_ScamBase. При выключении используются только данные GiD (если включён модуль скам-базы)." : "Adds @baza_scamoeda and @baza_GSNS registries alongside @GID_ScamBase.";
@@ -194,40 +202,332 @@ public class PixelGramSecurityActivity extends BaseFragment {
             desc = ru ? "Загружает свежие ID мошенников из активных открытых каналов прямо через Telegram API." : "Downloads latest scammer IDs from open registries.";
         }
         if (title == null) return;
-        PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
-            float midX = (l + rX) / 2f;
-            float midY = (t + b) / 2f;
-            p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
-            rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
-            c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
-            tp.setTextSize(AndroidUtilities.dp(10.5f));
-            tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-            if (position == forceInAppRow) {
-                c.drawText(after ? (ru ? "Внутри PixelGram ✓" : "In-App Browser ✓") : (ru ? "Внешний Chrome" : "External Browser"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == blockDangerRedirectsRow) {
-                c.drawText(after ? (ru ? "🛡 Редирект остановлен" : "🛡 Redirect blocked") : (ru ? "⚠ Скрытый переход" : "⚠ Silent redirect"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == lgShowModeRow) {
-                c.drawText(after ? (ru ? "Карточка: домен+риск" : "Card: domain+risk") : (ru ? "Сразу открыть" : "Open directly"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == lgExpandShortRow) {
-                c.drawText(after ? "example.com/page" : "bit.ly/3xYz...", midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == lgRdapRow) {
-                c.drawText(after ? (ru ? "Домену 2 дня ⚠" : "Age: 2 days ⚠") : (ru ? "Возраст скрыт" : "Unknown age"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == lgCleanTrackersRow || position == lgCleanOutgoingRow || position == lgAggressiveCleanRow) {
-                c.drawText(after ? "site.com/item ✓" : "site.com/?utm=1&fb=", midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == lgWhitelistRow) {
-                c.drawText(after ? (ru ? "Доверенные: +1 ✓" : "Trusted: +1 ✓") : (ru ? "Проверять все" : "Check all"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == lgUpdateDbRow) {
-                c.drawText(after ? (ru ? "База обновлена ✓" : "DB updated ✓") : (ru ? "Старая база" : "Old list"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == fileShieldRow) {
-                c.drawText(after ? (ru ? "🚨 APK/подмена пойманы" : "🚨 Spoof caught") : (ru ? "Открыть без проверки" : "Open unchecked"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == antiScamBannerRow) {
-                c.drawText(after ? (ru ? "⚠ Код входа · Баннер" : "⚠ Scam banner ON") : (ru ? "Без подсказок в ЛС" : "No DM banner"), midX, midY + AndroidUtilities.dp(4), tp);
-            } else if (position == extraScamBasesRow || position == scamBasesRefreshRow) {
-                c.drawText(after ? "GiD + Скамоед + GSNS" : (ru ? "Только GiD" : "GiD only"), midX, midY + AndroidUtilities.dp(4), tp);
+        LinearLayout wrap = new LinearLayout(act);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
+
+        View previewGraphic = new SecuritySettingPreviewView(act, position, ru);
+        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 184, 0, 0, 0, 12));
+
+        TextView msgTv = new TextView(act);
+        msgTv.setText(desc);
+        msgTv.setTextSize(14);
+        msgTv.setTextColor(PixelGramUiHelper.getRoles().onSurfaceVariant);
+        wrap.addView(msgTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        new AlertDialog.Builder(act)
+                .setTitle(title)
+                .setView(wrap)
+                .setPositiveButton("OK", null)
+                .show();
+    }
+
+    private final class SecuritySettingPreviewView extends View {
+        private final int pos;
+        private final boolean ru;
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private final Path path = new Path();
+
+        SecuritySettingPreviewView(Context context, int pos, boolean ru) {
+            super(context);
+            this.pos = pos;
+            this.ru = ru;
+        }
+
+        @Override
+        protected void onDraw(@NonNull Canvas c) {
+            super.onDraw(c);
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) return;
+            M3SchemeGenerator.Roles r = PixelGramUiHelper.getRoles();
+            float gap = AndroidUtilities.dp(10);
+            float cardW = (w - gap) / 2f;
+            float rad = AndroidUtilities.dp(14);
+
+            drawSide(c, 0, 0, cardW, h, rad, false, r);
+            drawSide(c, cardW + gap, 0, w, h, rad, true, r);
+
+            tp.setColor(r.primary);
+            tp.setTextSize(AndroidUtilities.dp(14));
+            tp.setTypeface(AndroidUtilities.bold());
+            tp.setTextAlign(Paint.Align.CENTER);
+            c.drawText("→", w / 2f, h / 2f + AndroidUtilities.dp(5), tp);
+            tp.setTypeface(Typeface.DEFAULT);
+            tp.setTextAlign(Paint.Align.LEFT);
+        }
+
+        private void drawShield(Canvas c, float cx, float cy, float sz, int fillColor) {
+            path.reset();
+            path.moveTo(cx, cy - sz);
+            path.lineTo(cx + sz * 0.85f, cy - sz * 0.58f);
+            path.lineTo(cx + sz * 0.72f, cy + sz * 0.25f);
+            path.quadTo(cx + sz * 0.42f, cy + sz * 0.78f, cx, cy + sz);
+            path.quadTo(cx - sz * 0.42f, cy + sz * 0.78f, cx - sz * 0.72f, cy + sz * 0.25f);
+            path.lineTo(cx - sz * 0.85f, cy - sz * 0.58f);
+            path.close();
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(fillColor);
+            c.drawPath(path, p);
+        }
+
+        private void drawChip(Canvas c, float l, float t, float rgt, float btm, int bg, int fg, String label, float sp) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(bg);
+            rect.set(l, t, rgt, btm);
+            float rad = (btm - t) / 2f;
+            c.drawRoundRect(rect, rad, rad, p);
+            tp.setColor(fg);
+            tp.setTextSize(AndroidUtilities.dp(sp));
+            tp.setTypeface(AndroidUtilities.bold());
+            tp.setTextAlign(Paint.Align.CENTER);
+            c.drawText(label, (l + rgt) / 2f, (t + btm) / 2f + AndroidUtilities.dp(sp * 0.34f), tp);
+            tp.setTypeface(Typeface.DEFAULT);
+            tp.setTextAlign(Paint.Align.LEFT);
+        }
+
+        private void drawSide(Canvas c, float l, float t, float rgt, float btm, float rad, boolean after, M3SchemeGenerator.Roles r) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(r.surfaceContainerHigh);
+            rect.set(l, t, rgt, btm);
+            c.drawRoundRect(rect, rad, rad, p);
+
+            tp.setColor(after ? r.primary : r.onSurfaceVariant);
+            tp.setTextSize(AndroidUtilities.dp(10));
+            tp.setTypeface(after ? AndroidUtilities.bold() : Typeface.DEFAULT);
+            tp.setTextAlign(Paint.Align.CENTER);
+            c.drawText(after ? (ru ? "После" : "After") : (ru ? "До" : "Before"), (l + rgt) / 2f, t + AndroidUtilities.dp(15), tp);
+            tp.setTypeface(Typeface.DEFAULT);
+            tp.setTextAlign(Paint.Align.LEFT);
+
+            float bl = l + AndroidUtilities.dp(9);
+            float br = rgt - AndroidUtilities.dp(9);
+            float bt = t + AndroidUtilities.dp(22);
+            float bb = btm - AndroidUtilities.dp(9);
+            float mx = (bl + br) / 2f;
+            float my = (bt + bb) / 2f;
+            int red = 0xFFE53935;
+            int amber = 0xFFF57C00;
+            int green = 0xFF2E7D32;
+
+            // Mini phone canvas
+            p.setColor(r.surfaceContainerLowest);
+            rect.set(bl, bt, br, bb);
+            c.drawRoundRect(rect, AndroidUtilities.dp(11), AndroidUtilities.dp(11), p);
+
+            if (pos == fileShieldRow) {
+                // File card: фото.jpg.apk -> Shield alert + permission chips + VirusTotal hash pill
+                rect.set(bl + AndroidUtilities.dp(6), bt + AndroidUtilities.dp(10), br - AndroidUtilities.dp(6), bt + AndroidUtilities.dp(50));
+                p.setColor(after ? ColorUtils.setAlphaComponent(red, 36) : r.surfaceContainerHigh);
+                c.drawRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), p);
+                // Icon square
+                p.setColor(after ? red : 0xFF78909C);
+                rect.set(bl + AndroidUtilities.dp(12), bt + AndroidUtilities.dp(17), bl + AndroidUtilities.dp(36), bt + AndroidUtilities.dp(43));
+                c.drawRoundRect(rect, AndroidUtilities.dp(6), AndroidUtilities.dp(6), p);
+                tp.setColor(0xFFFFFFFF);
+                tp.setTextSize(AndroidUtilities.dp(7));
+                tp.setTypeface(AndroidUtilities.bold());
+                tp.setTextAlign(Paint.Align.CENTER);
+                c.drawText("APK", bl + AndroidUtilities.dp(24), bt + AndroidUtilities.dp(33), tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+                tp.setColor(r.onSurface);
+                tp.setTextSize(AndroidUtilities.dp(8.5f));
+                c.drawText("фото.jpg.apk", bl + AndroidUtilities.dp(42), bt + AndroidUtilities.dp(28), tp);
+                tp.setTypeface(Typeface.DEFAULT);
+                tp.setColor(after ? red : r.onSurfaceVariant);
+                tp.setTextSize(AndroidUtilities.dp(7));
+                c.drawText(after ? (ru ? "Двойное расширение" : "Double extension") : "4.2 MB", bl + AndroidUtilities.dp(42), bt + AndroidUtilities.dp(39), tp);
+
+                if (!after) {
+                    drawShield(c, mx, bt + AndroidUtilities.dp(82), AndroidUtilities.dp(15), ColorUtils.setAlphaComponent(red, 80));
+                    tp.setColor(r.onSurfaceVariant);
+                    tp.setTextSize(AndroidUtilities.dp(8));
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Открывается сразу" : "Opens directly", mx, bt + AndroidUtilities.dp(116), tp);
+                    tp.setTextAlign(Paint.Align.LEFT);
+                    drawChip(c, bl + AndroidUtilities.dp(18), bb - AndroidUtilities.dp(28), br - AndroidUtilities.dp(18), bb - AndroidUtilities.dp(10),
+                            ColorUtils.setAlphaComponent(red, 42), red, ru ? "Без проверки" : "Unchecked", 7.5f);
+                } else {
+                    drawChip(c, bl + AndroidUtilities.dp(7), bt + AndroidUtilities.dp(58), mx - AndroidUtilities.dp(2), bt + AndroidUtilities.dp(74),
+                            ColorUtils.setAlphaComponent(red, 36), red, "SMS", 7f);
+                    drawChip(c, mx + AndroidUtilities.dp(2), bt + AndroidUtilities.dp(58), br - AndroidUtilities.dp(7), bt + AndroidUtilities.dp(74),
+                            ColorUtils.setAlphaComponent(red, 36), red, ru ? "Экран" : "Screen", 7f);
+                    drawChip(c, bl + AndroidUtilities.dp(7), bt + AndroidUtilities.dp(80), br - AndroidUtilities.dp(7), bt + AndroidUtilities.dp(97),
+                            ColorUtils.setAlphaComponent(r.primary, 36), r.primary, "SHA-256 · VirusTotal", 6.8f);
+                    drawChip(c, bl + AndroidUtilities.dp(7), bb - AndroidUtilities.dp(27), mx + AndroidUtilities.dp(8), bb - AndroidUtilities.dp(9),
+                            ColorUtils.setAlphaComponent(green, 40), green, ru ? "Отмена" : "Cancel", 7.2f);
+                    drawShield(c, br - AndroidUtilities.dp(20), bb - AndroidUtilities.dp(18), AndroidUtilities.dp(9), green);
+                }
+            } else if (pos == antiScamBannerRow) {
+                // Mini DM chat header
+                p.setColor(r.surfaceContainerHigh);
+                rect.set(bl + AndroidUtilities.dp(4), bt + AndroidUtilities.dp(4), br - AndroidUtilities.dp(4), bt + AndroidUtilities.dp(25));
+                c.drawRoundRect(rect, AndroidUtilities.dp(8), AndroidUtilities.dp(8), p);
+                p.setColor(after ? amber : r.primary);
+                c.drawCircle(bl + AndroidUtilities.dp(15), bt + AndroidUtilities.dp(14.5f), AndroidUtilities.dp(6.5f), p);
+                tp.setColor(r.onSurface);
+                tp.setTextSize(AndroidUtilities.dp(7.5f));
+                tp.setTypeface(AndroidUtilities.bold());
+                c.drawText(ru ? "Незнакомец" : "Unknown", bl + AndroidUtilities.dp(26), bt + AndroidUtilities.dp(17), tp);
+                tp.setTypeface(Typeface.DEFAULT);
+
+                float bubbleTop = bt + AndroidUtilities.dp(after ? 54 : 38);
+                if (after) {
+                    // Warning top banner
+                    drawChip(c, bl + AndroidUtilities.dp(6), bt + AndroidUtilities.dp(29), br - AndroidUtilities.dp(6), bt + AndroidUtilities.dp(48),
+                            ColorUtils.setAlphaComponent(red, 42), red, ru ? "⚠ Код входа · Офлайн" : "⚠ Login code · Offline", 6.8f);
+                }
+                // Incoming scam bubble
+                p.setColor(r.surfaceContainerHigh);
+                rect.set(bl + AndroidUtilities.dp(7), bubbleTop, br - AndroidUtilities.dp(18), bubbleTop + AndroidUtilities.dp(34));
+                c.drawRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), p);
+                tp.setColor(r.onSurface);
+                tp.setTextSize(AndroidUtilities.dp(7.5f));
+                c.drawText(ru ? "Привет! Скинь код" : "Send me the code", bl + AndroidUtilities.dp(13), bubbleTop + AndroidUtilities.dp(14), tp);
+                c.drawText(ru ? "из SMS для входа" : "from Telegram SMS", bl + AndroidUtilities.dp(13), bubbleTop + AndroidUtilities.dp(26), tp);
+
+                // Bottom badge
+                if (after) {
+                    drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(27), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(9),
+                            ColorUtils.setAlphaComponent(r.primary, 32), r.primary, ru ? "Локально · без сети" : "Local · no network", 6.8f);
+                } else {
+                    tp.setColor(r.onSurfaceVariant);
+                    tp.setTextSize(AndroidUtilities.dp(7.5f));
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Нет предупреждений" : "No warning shown", mx, bb - AndroidUtilities.dp(16), tp);
+                    tp.setTextAlign(Paint.Align.LEFT);
+                }
+            } else if (pos == extraScamBasesRow || pos == scamBasesRefreshRow) {
+                // Profile scam registry mockup
+                p.setColor(after ? red : 0xFF78909C);
+                c.drawCircle(mx, bt + AndroidUtilities.dp(26), AndroidUtilities.dp(14), p);
+                tp.setColor(0xFFFFFFFF);
+                tp.setTextSize(AndroidUtilities.dp(11));
+                tp.setTypeface(AndroidUtilities.bold());
+                tp.setTextAlign(Paint.Align.CENTER);
+                c.drawText("!", mx, bt + AndroidUtilities.dp(30), tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+                tp.setTypeface(Typeface.DEFAULT);
+
+                drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(48), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(66),
+                        ColorUtils.setAlphaComponent(red, after ? 42 : 24), red, "GiD", 7.5f);
+                if (after) {
+                    drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(72), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(90),
+                            ColorUtils.setAlphaComponent(amber, 42), amber, ru ? "Скамоед" : "Scamoed", 7.5f);
+                    drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(96), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(114),
+                            ColorUtils.setAlphaComponent(r.primary, 42), r.primary, "GSNS", 7.5f);
+                    drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(7),
+                            ColorUtils.setAlphaComponent(green, 34), green, ru ? "3 открытые базы ✓" : "3 open bases ✓", 6.8f);
+                } else {
+                    tp.setColor(r.onSurfaceVariant);
+                    tp.setTextSize(AndroidUtilities.dp(7.5f));
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Только 1 реестр" : "Only 1 registry", mx, bt + AndroidUtilities.dp(98), tp);
+                    tp.setTextAlign(Paint.Align.LEFT);
+                }
+            } else if (pos == forceInAppRow) {
+                p.setColor(after ? r.primaryContainer : r.surfaceContainerHigh);
+                rect.set(bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(14), br - AndroidUtilities.dp(8), bb - AndroidUtilities.dp(14));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+                drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(22), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(38),
+                        after ? r.surfaceContainerLowest : ColorUtils.setAlphaComponent(r.onSurface, 20),
+                        after ? r.primary : r.onSurfaceVariant,
+                        after ? "PixelGram · https" : "Chrome", 7f);
+                if (after) {
+                    drawShield(c, mx, my + AndroidUtilities.dp(12), AndroidUtilities.dp(16), r.primary);
+                } else {
+                    tp.setColor(r.onSurfaceVariant);
+                    tp.setTextSize(AndroidUtilities.dp(8));
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Выход из чата ↗" : "Leaves app ↗", mx, my + AndroidUtilities.dp(16), tp);
+                    tp.setTextAlign(Paint.Align.LEFT);
+                }
+            } else if (pos == blockDangerRedirectsRow) {
+                drawChip(c, bl + AndroidUtilities.dp(10), bt + AndroidUtilities.dp(20), br - AndroidUtilities.dp(10), bt + AndroidUtilities.dp(39),
+                        r.surfaceContainerHigh, r.onSurface, "site.com", 7.5f);
+                tp.setColor(after ? green : red);
+                tp.setTextSize(AndroidUtilities.dp(12));
+                tp.setTextAlign(Paint.Align.CENTER);
+                c.drawText(after ? "✕" : "↓", mx, my + AndroidUtilities.dp(4), tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+                drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(50), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(31),
+                        ColorUtils.setAlphaComponent(red, after ? 22 : 45), red, "evil.apk", 7.5f);
+                if (after) {
+                    drawChip(c, bl + AndroidUtilities.dp(12), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(12), bb - AndroidUtilities.dp(7),
+                            ColorUtils.setAlphaComponent(green, 38), green, ru ? "Остановлено" : "Blocked", 7f);
+                }
+            } else if (pos == lgExpandShortRow) {
+                drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(28), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(48),
+                        after ? r.surfaceContainerHigh : ColorUtils.setAlphaComponent(amber, 40),
+                        after ? r.onSurfaceVariant : amber, "bit.ly/3xYz", 7.5f);
+                if (after) {
+                    tp.setColor(r.primary);
+                    tp.setTextSize(AndroidUtilities.dp(12));
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText("↓", mx, my + AndroidUtilities.dp(4), tp);
+                    tp.setTextAlign(Paint.Align.LEFT);
+                    drawChip(c, bl + AndroidUtilities.dp(8), bb - AndroidUtilities.dp(54), br - AndroidUtilities.dp(8), bb - AndroidUtilities.dp(34),
+                            ColorUtils.setAlphaComponent(green, 38), green, "example.com/page", 6.8f);
+                    drawShield(c, mx, bb - AndroidUtilities.dp(18), AndroidUtilities.dp(9), green);
+                } else {
+                    tp.setColor(r.onSurfaceVariant);
+                    tp.setTextSize(AndroidUtilities.dp(7.5f));
+                    tp.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Куда ведёт — ?" : "Destination hidden", mx, my + AndroidUtilities.dp(16), tp);
+                    tp.setTextAlign(Paint.Align.LEFT);
+                }
+            } else if (pos == lgRdapRow) {
+                rect.set(bl + AndroidUtilities.dp(12), bt + AndroidUtilities.dp(24), br - AndroidUtilities.dp(12), bt + AndroidUtilities.dp(84));
+                p.setColor(after ? ColorUtils.setAlphaComponent(amber, 32) : r.surfaceContainerHigh);
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+                tp.setColor(after ? amber : r.onSurfaceVariant);
+                tp.setTextSize(AndroidUtilities.dp(after ? 18 : 13));
+                tp.setTypeface(AndroidUtilities.bold());
+                tp.setTextAlign(Paint.Align.CENTER);
+                c.drawText(after ? "2d" : "?", mx, bt + AndroidUtilities.dp(60), tp);
+                tp.setTypeface(Typeface.DEFAULT);
+                tp.setTextSize(AndroidUtilities.dp(7.5f));
+                c.drawText(after ? (ru ? "Создан 2 дня назад" : "2 days old") : (ru ? "Возраст неизвестен" : "Age hidden"), mx, bb - AndroidUtilities.dp(26), tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+            } else if (pos == lgCleanTrackersRow || pos == lgCleanOutgoingRow || pos == lgAggressiveCleanRow) {
+                drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(26), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(46),
+                        r.surfaceContainerHigh, r.onSurface, "site.com/item", 7.2f);
+                if (!after) {
+                    drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(54), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(74),
+                            ColorUtils.setAlphaComponent(red, 38), red, "?utm_source=1", 6.8f);
+                    drawChip(c, bl + AndroidUtilities.dp(12), bt + AndroidUtilities.dp(80), br - AndroidUtilities.dp(12), bt + AndroidUtilities.dp(98),
+                            ColorUtils.setAlphaComponent(amber, 38), amber, "&fbclid=XyZ", 6.8f);
+                } else {
+                    drawShield(c, mx, bt + AndroidUtilities.dp(76), AndroidUtilities.dp(14), green);
+                    drawChip(c, bl + AndroidUtilities.dp(12), bb - AndroidUtilities.dp(28), br - AndroidUtilities.dp(12), bb - AndroidUtilities.dp(10),
+                            ColorUtils.setAlphaComponent(green, 38), green, ru ? "Без трекеров ✓" : "Trackers removed", 6.8f);
+                }
             } else {
-                c.drawText(after ? (ru ? "🛡 Защита ON" : "🛡 LinkGuard ON") : (ru ? "Без проверки" : "No check"), midX, midY + AndroidUtilities.dp(4), tp);
+                // LinkGuard / Whitelist / Update DB / Browser Settings visual card
+                drawShield(c, mx, bt + AndroidUtilities.dp(40), AndroidUtilities.dp(16), after ? r.primary : ColorUtils.setAlphaComponent(r.onSurfaceVariant, 100));
+                String chipTxt;
+                if (pos == lgWhitelistRow) {
+                    chipTxt = after ? (ru ? "Доверенный ✓" : "Trusted ✓") : (ru ? "Без исключений" : "No exceptions");
+                } else if (pos == lgUpdateDbRow) {
+                    chipTxt = after ? (ru ? "LGDB свежая ✓" : "LGDB fresh ✓") : (ru ? "Старая база" : "Outdated DB");
+                } else if (pos == lgShowModeRow) {
+                    chipTxt = after ? (ru ? "Домен + риск" : "Domain + risk") : (ru ? "Сразу открыть" : "Direct open");
+                } else if (pos == tgBrowserSettingsRow) {
+                    chipTxt = ru ? "Кэш · история" : "Cache · history";
+                } else {
+                    chipTxt = after ? (ru ? "Проверка ON" : "Guard ON") : (ru ? "Без защиты" : "Off");
+                }
+                drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(76), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(96),
+                        after ? ColorUtils.setAlphaComponent(r.primary, 36) : r.surfaceContainerHigh,
+                        after ? r.primary : r.onSurfaceVariant, chipTxt, 7f);
+                drawChip(c, bl + AndroidUtilities.dp(12), bb - AndroidUtilities.dp(26), br - AndroidUtilities.dp(12), bb - AndroidUtilities.dp(9),
+                        after ? ColorUtils.setAlphaComponent(green, 34) : ColorUtils.setAlphaComponent(r.onSurface, 16),
+                        after ? green : r.onSurfaceVariant,
+                        after ? (ru ? "Локально" : "Local") : "—", 6.8f);
             }
-        });
+        }
     }
 
     private void onRowClick(View view, int position) {
@@ -474,7 +774,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 } else if (position == antiScamBannerRow) {
                     tc.setTextAndValueAndCheck(
                             ru ? "Антискам-баннер в ЛС от незнакомцев" : "DM anti-scam banner (non-contacts)",
-                            ru ? "Локально предупреждает о запросах кодов входа, фейковых голосованиях, подмене поддержки и APK под видом фото. Без отправки переписки" : "Locally warns about phishing codes, fake votes, support spoofing and fake-media APKs. Fully offline",
+                            ru ? "Локальный офлайн-фильтр по словам в памяти (без интернета, код открыт). Предупреждает о кодах входа, фейковых голосованиях, подмене поддержки и APK под видом фото" : "Offline in-memory keyword filter (no internet, open source) for phishing codes, fake votes and decoy APKs",
                             PixelGramConfig.antiScamBannerEnabled, true, div);
                 } else if (position == extraScamBasesRow) {
                     tc.setTextAndValueAndCheck(
@@ -528,10 +828,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
                             ? new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(lastMs))
                             : (ru ? "ещё не обновлялись" : "not loaded yet");
                     String msg = ru
-                            ? ("Все проверки выше включены по умолчанию и работают локально на устройстве — вы можете отключить любой пункт здесь.\n"
+                            ? ("Все проверки выше включены по умолчанию и работают локально (без отправки переписки в сеть) — любой пункт можно отключить здесь. Удерживайте пункт, чтобы открыть наглядную картинку «До / После».\n"
                                     + "Скам-базы: " + ScamBaseController.getSourceCountsSummary() + "\n"
                                     + "Обновлено: " + lastStr)
-                            : ("All checks above are enabled by default and run locally on device — disable any toggle here anytime.\n"
+                            : ("All checks above are enabled by default and run locally (no messages sent online) — disable any toggle here anytime. Long-press any item to view a Before / After card.\n"
                                     + "Registries: " + ScamBaseController.getSourceCountsSummary() + "\n"
                                     + "Updated: " + lastStr);
                     ((TextInfoPrivacyCell) holder.itemView).setText(msg);
