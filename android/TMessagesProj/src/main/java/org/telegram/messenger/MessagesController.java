@@ -7556,136 +7556,177 @@ public class MessagesController extends BaseController implements NotificationCe
             return;
         }
 
-        long newTaskId;
+        // PixelGram: chunk >100 message IDs per delete RPC so multi-select >100 works reliably
+        final ArrayList<ArrayList<Integer>> deleteChunks = new ArrayList<>();
+        if (taskRequest == null) {
+            if (toSend != null && toSend.size() > 100) {
+                for (int off = 0; off < toSend.size(); off += 100) {
+                    deleteChunks.add(new ArrayList<>(toSend.subList(off, Math.min(off + 100, toSend.size()))));
+                }
+            } else {
+                deleteChunks.add(toSend);
+            }
+        }
         if (scheduled) {
-            TLRPC.TL_messages_deleteScheduledMessages req;
-
             if (taskRequest instanceof TLRPC.TL_messages_deleteScheduledMessages) {
-                req = (TLRPC.TL_messages_deleteScheduledMessages) taskRequest;
-                newTaskId = taskId;
+                TLRPC.TL_messages_deleteScheduledMessages req = (TLRPC.TL_messages_deleteScheduledMessages) taskRequest;
+                final long newTaskId = taskId;
+                getConnectionsManager().sendRequest(req, (response, error) -> {
+                    if (error == null) {
+                        processUpdates((TLRPC.Updates) response, false);
+                    }
+                    if (newTaskId != 0) {
+                        getMessagesStorage().removePendingTask(newTaskId);
+                    }
+                });
             } else {
-                req = new TLRPC.TL_messages_deleteScheduledMessages();
-                req.id = toSend;
-                req.peer = getInputPeer(dialogId);
+                for (ArrayList<Integer> chunk : deleteChunks) {
+                    TLRPC.TL_messages_deleteScheduledMessages req = new TLRPC.TL_messages_deleteScheduledMessages();
+                    req.id = chunk;
+                    req.peer = getInputPeer(dialogId);
 
-                NativeByteBuffer data = null;
-                try {
-                    data = new NativeByteBuffer(12 + req.getObjectSize());
-                    data.writeInt32(24);
-                    data.writeInt64(dialogId);
-                    req.serializeToStream(data);
-                } catch (Exception e) {
-                    FileLog.e(e);
+                    NativeByteBuffer data = null;
+                    try {
+                        data = new NativeByteBuffer(12 + req.getObjectSize());
+                        data.writeInt32(24);
+                        data.writeInt64(dialogId);
+                        req.serializeToStream(data);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    final long newTaskId = getMessagesStorage().createPendingTask(data);
+                    getConnectionsManager().sendRequest(req, (response, error) -> {
+                        if (error == null) {
+                            processUpdates((TLRPC.Updates) response, false);
+                        }
+                        if (newTaskId != 0) {
+                            getMessagesStorage().removePendingTask(newTaskId);
+                        }
+                    });
                 }
-                newTaskId = getMessagesStorage().createPendingTask(data);
             }
-
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (error == null) {
-                    TLRPC.Updates updates = (TLRPC.Updates) response;
-                    processUpdates(updates, false);
-                }
-                if (newTaskId != 0) {
-                    getMessagesStorage().removePendingTask(newTaskId);
-                }
-            });
         } else if (quickReplies) {
-            TLRPC.TL_messages_deleteQuickReplyMessages req;
             if (taskRequest instanceof TLRPC.TL_messages_deleteQuickReplyMessages) {
-                req = (TLRPC.TL_messages_deleteQuickReplyMessages) taskRequest;
-                newTaskId = taskId;
+                TLRPC.TL_messages_deleteQuickReplyMessages req = (TLRPC.TL_messages_deleteQuickReplyMessages) taskRequest;
+                final long newTaskId = taskId;
+                getConnectionsManager().sendRequest(req, (response, error) -> {
+                    if (error == null) {
+                        processUpdates((TLRPC.Updates) response, false);
+                    }
+                    if (newTaskId != 0) {
+                        getMessagesStorage().removePendingTask(newTaskId);
+                    }
+                });
             } else {
-                req = new TLRPC.TL_messages_deleteQuickReplyMessages();
-                req.id = toSend;
-                req.shortcut_id = topicId;
+                for (ArrayList<Integer> chunk : deleteChunks) {
+                    TLRPC.TL_messages_deleteQuickReplyMessages req = new TLRPC.TL_messages_deleteQuickReplyMessages();
+                    req.id = chunk;
+                    req.shortcut_id = topicId;
 
-                NativeByteBuffer data = null;
-                try {
-                    data = new NativeByteBuffer(4 + 8 + 4 + req.getObjectSize());
-                    data.writeInt32(103);
-                    data.writeInt64(dialogId);
-                    data.writeInt32(topicId);
-                    req.serializeToStream(data);
-                } catch (Exception e) {
-                    FileLog.e(e);
+                    NativeByteBuffer data = null;
+                    try {
+                        data = new NativeByteBuffer(4 + 8 + 4 + req.getObjectSize());
+                        data.writeInt32(103);
+                        data.writeInt64(dialogId);
+                        data.writeInt32(topicId);
+                        req.serializeToStream(data);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    final long newTaskId = getMessagesStorage().createPendingTask(data);
+                    getConnectionsManager().sendRequest(req, (response, error) -> {
+                        if (error == null) {
+                            processUpdates((TLRPC.Updates) response, false);
+                        }
+                        if (newTaskId != 0) {
+                            getMessagesStorage().removePendingTask(newTaskId);
+                        }
+                    });
                 }
-                newTaskId = getMessagesStorage().createPendingTask(data);
             }
-
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (error == null) {
-                    TLRPC.Updates updates = (TLRPC.Updates) response;
-                    processUpdates(updates, false);
-                }
-                if (newTaskId != 0) {
-                    getMessagesStorage().removePendingTask(newTaskId);
-                }
-            });
         } else if (channelId != 0) {
-            TLRPC.TL_channels_deleteMessages req;
             if (taskRequest != null) {
-                req = (TLRPC.TL_channels_deleteMessages) taskRequest;
-                newTaskId = taskId;
+                TLRPC.TL_channels_deleteMessages req = (TLRPC.TL_channels_deleteMessages) taskRequest;
+                final long newTaskId = taskId;
+                getConnectionsManager().sendRequest(req, (response, error) -> {
+                    if (error == null) {
+                        TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                        processNewChannelDifferenceParams(res.pts, res.pts_count, channelId);
+                    }
+                    if (newTaskId != 0) {
+                        getMessagesStorage().removePendingTask(newTaskId);
+                    }
+                });
             } else {
-                req = new TLRPC.TL_channels_deleteMessages();
-                req.id = toSend;
-                req.channel = getInputChannel(channelId);
+                for (ArrayList<Integer> chunk : deleteChunks) {
+                    TLRPC.TL_channels_deleteMessages req = new TLRPC.TL_channels_deleteMessages();
+                    req.id = chunk;
+                    req.channel = getInputChannel(channelId);
 
-                NativeByteBuffer data = null;
-                try {
-                    data = new NativeByteBuffer(12 + req.getObjectSize());
-                    data.writeInt32(24);
-                    data.writeInt64(dialogId);
-                    req.serializeToStream(data);
-                } catch (Exception e) {
-                    FileLog.e(e);
+                    NativeByteBuffer data = null;
+                    try {
+                        data = new NativeByteBuffer(12 + req.getObjectSize());
+                        data.writeInt32(24);
+                        data.writeInt64(dialogId);
+                        req.serializeToStream(data);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    final long newTaskId = getMessagesStorage().createPendingTask(data);
+                    getConnectionsManager().sendRequest(req, (response, error) -> {
+                        if (error == null) {
+                            TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                            processNewChannelDifferenceParams(res.pts, res.pts_count, channelId);
+                        }
+                        if (newTaskId != 0) {
+                            getMessagesStorage().removePendingTask(newTaskId);
+                        }
+                    });
                 }
-                newTaskId = getMessagesStorage().createPendingTask(data);
             }
-
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (error == null) {
-                    TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
-                    processNewChannelDifferenceParams(res.pts, res.pts_count, channelId);
-                }
-                if (newTaskId != 0) {
-                    getMessagesStorage().removePendingTask(newTaskId);
-                }
-            });
         } else {
             if (randoms != null && encryptedChat != null && !randoms.isEmpty()) {
                 getSecretChatHelper().sendMessagesDeleteMessage(encryptedChat, randoms, null);
             }
-            TLRPC.TL_messages_deleteMessages req;
             if (taskRequest instanceof TLRPC.TL_messages_deleteMessages) {
-                req = (TLRPC.TL_messages_deleteMessages) taskRequest;
-                newTaskId = taskId;
+                TLRPC.TL_messages_deleteMessages req = (TLRPC.TL_messages_deleteMessages) taskRequest;
+                final long newTaskId = taskId;
+                getConnectionsManager().sendRequest(req, (response, error) -> {
+                    if (error == null) {
+                        TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                        processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
+                    }
+                    if (newTaskId != 0) {
+                        getMessagesStorage().removePendingTask(newTaskId);
+                    }
+                });
             } else {
-                req = new TLRPC.TL_messages_deleteMessages();
-                req.id = toSend;
-                req.revoke = forAll;
+                for (ArrayList<Integer> chunk : deleteChunks) {
+                    TLRPC.TL_messages_deleteMessages req = new TLRPC.TL_messages_deleteMessages();
+                    req.id = chunk;
+                    req.revoke = forAll;
 
-                NativeByteBuffer data = null;
-                try {
-                    data = new NativeByteBuffer(12 + req.getObjectSize());
-                    data.writeInt32(24);
-                    data.writeInt64(dialogId);
-                    req.serializeToStream(data);
-                } catch (Exception e) {
-                    FileLog.e(e);
+                    NativeByteBuffer data = null;
+                    try {
+                        data = new NativeByteBuffer(12 + req.getObjectSize());
+                        data.writeInt32(24);
+                        data.writeInt64(dialogId);
+                        req.serializeToStream(data);
+                    } catch (Exception e) {
+                        FileLog.e(e);
+                    }
+                    final long newTaskId = getMessagesStorage().createPendingTask(data);
+                    getConnectionsManager().sendRequest(req, (response, error) -> {
+                        if (error == null) {
+                            TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
+                            processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
+                        }
+                        if (newTaskId != 0) {
+                            getMessagesStorage().removePendingTask(newTaskId);
+                        }
+                    });
                 }
-                newTaskId = getMessagesStorage().createPendingTask(data);
             }
-
-            getConnectionsManager().sendRequest(req, (response, error) -> {
-                if (error == null) {
-                    TLRPC.TL_messages_affectedMessages res = (TLRPC.TL_messages_affectedMessages) response;
-                    processNewDifferenceParams(-1, res.pts, -1, res.pts_count);
-                }
-                if (newTaskId != 0) {
-                    getMessagesStorage().removePendingTask(newTaskId);
-                }
-            });
         }
     }
 

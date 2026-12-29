@@ -2190,9 +2190,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     if (messageObject == null) return false;
                     final int loadIndex = messageObject.getDialogId() == dialog_id ? 0 : 1;
                     if (selectedFiles[loadIndex].indexOfKey(messageObject.getId()) < 0) {
-                        if (selectedFiles[0].size() + selectedFiles[1].size() >= 100) {
-                            return false;
-                        }
                         selectedFiles[loadIndex].put(messageObject.getId(), messageObject);
                         if (!messageObject.canDeleteMessage(false, null)) {
                             cantDeleteMessagesCount++;
@@ -7698,9 +7695,6 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                     cantDeleteMessagesCount--;
                 }
             } else {
-                if (selectedFiles[0].size() + selectedFiles[1].size() >= 100) {
-                    return;
-                }
                 selectedFiles[loadIndex].put(message.getId(), message);
                 if (!message.canDeleteMessage(false, null)) {
                     cantDeleteMessagesCount++;
