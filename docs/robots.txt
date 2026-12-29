@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://anglezz-awp.github.io/PixelGram/sitemap.xml
