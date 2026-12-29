@@ -39,6 +39,9 @@ public final class PixelGramConfig {
     public static boolean linkGuardUseDatabase = true;
     public static boolean forceInAppBrowser = true;
     public static boolean browserBlockDangerousRedirects = true;
+    public static boolean fileShieldEnabled = true;
+    public static boolean antiScamBannerEnabled = true;
+    public static boolean extraScamBasesEnabled = true;
     public static final Set<String> linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public static volatile long linkGuardStatsCleaned = 0L;
     public static volatile long linkGuardStatsWarned = 0L;
@@ -947,6 +950,9 @@ public final class PixelGramConfig {
         linkGuardUseDatabase = p.getBoolean("linkGuardUseDatabase", true);
         forceInAppBrowser = p.getBoolean("forceInAppBrowser", true);
         browserBlockDangerousRedirects = p.getBoolean("browserBlockDangerousRedirects", true);
+        fileShieldEnabled = p.getBoolean("fileShieldEnabled", true);
+        antiScamBannerEnabled = p.getBoolean("antiScamBannerEnabled", true);
+        extraScamBasesEnabled = p.getBoolean("extraScamBasesEnabled", true);
         linkGuardWhitelist.clear();
         Set<String> storedWl = p.getStringSet("linkGuardWhitelist", Collections.emptySet());
         if (storedWl != null) {
@@ -1158,6 +1164,9 @@ public final class PixelGramConfig {
                 .putBoolean("linkGuardUseDatabase", linkGuardUseDatabase)
                 .putBoolean("forceInAppBrowser", forceInAppBrowser)
                 .putBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects)
+                .putBoolean("fileShieldEnabled", fileShieldEnabled)
+                .putBoolean("antiScamBannerEnabled", antiScamBannerEnabled)
+                .putBoolean("extraScamBasesEnabled", extraScamBasesEnabled)
                 .putStringSet("linkGuardWhitelist", new HashSet<>(linkGuardWhitelist))
                 .putLong("linkGuardStatsCleaned", linkGuardStatsCleaned)
                 .putLong("linkGuardStatsWarned", linkGuardStatsWarned)
@@ -1349,6 +1358,9 @@ public final class PixelGramConfig {
         linkGuardUseDatabase = true;
         forceInAppBrowser = true;
         browserBlockDangerousRedirects = true;
+        fileShieldEnabled = true;
+        antiScamBannerEnabled = true;
+        extraScamBasesEnabled = true;
 
         ghostMode = false;
         dontReadMessages = false;
@@ -1570,6 +1582,9 @@ public final class PixelGramConfig {
             linkGuard.put("useDatabase", linkGuardUseDatabase);
             linkGuard.put("forceInAppBrowser", forceInAppBrowser);
             linkGuard.put("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
+            linkGuard.put("fileShieldEnabled", fileShieldEnabled);
+            linkGuard.put("antiScamBannerEnabled", antiScamBannerEnabled);
+            linkGuard.put("extraScamBasesEnabled", extraScamBasesEnabled);
             JSONArray wl = new JSONArray();
             for (String s : linkGuardWhitelist) {
                 wl.put(s);
@@ -1815,6 +1830,9 @@ public final class PixelGramConfig {
                 linkGuardUseDatabase = lg.optBoolean("useDatabase", linkGuardUseDatabase);
                 forceInAppBrowser = lg.optBoolean("forceInAppBrowser", forceInAppBrowser);
                 browserBlockDangerousRedirects = lg.optBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
+                fileShieldEnabled = lg.optBoolean("fileShieldEnabled", fileShieldEnabled);
+                antiScamBannerEnabled = lg.optBoolean("antiScamBannerEnabled", antiScamBannerEnabled);
+                extraScamBasesEnabled = lg.optBoolean("extraScamBasesEnabled", extraScamBasesEnabled);
                 JSONArray wl = lg.optJSONArray("whitelist");
                 if (wl != null) {
                     linkGuardWhitelist.clear();

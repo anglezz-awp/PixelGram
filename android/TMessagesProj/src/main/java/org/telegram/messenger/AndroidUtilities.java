@@ -4406,6 +4406,12 @@ public class AndroidUtilities {
                     parentFragment.showDialog(builder.create());
                 }
             } else {
+                String docNameCheck = message.getDocumentName();
+                String checkName = !TextUtils.isEmpty(docNameCheck) ? docNameCheck : (!TextUtils.isEmpty(fileName) ? fileName : f.getName());
+                if (org.pixelgram.security.FileSafetyGuard.maybeScanBeforeOpen(activity, f, checkName, document.mime_type,
+                        () -> openDocument(message, activity, parentFragment))) {
+                    return;
+                }
                 String realMimeType = null;
                 try {
                     String docName = message.getDocumentName();
@@ -4526,6 +4532,10 @@ public class AndroidUtilities {
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             if (restrict && isApkFile(f, fileName)) {
+                return true;
+            }
+            if (org.pixelgram.security.FileSafetyGuard.maybeScanBeforeOpen(activity, f, fileName, mimeType,
+                    () -> openForView(f, fileName, mimeType, activity, resourcesProvider, restrict))) {
                 return true;
             }
             boolean isApk = isApkFile(f, fileName);

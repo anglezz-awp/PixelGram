@@ -7530,6 +7530,9 @@ public class ChatActivity extends BaseFragment implements
         }
 
         pinnedMessageView = null;
+        pixelgramAntiScamView = null;
+        lastAntiScamWarning = null;
+        lastAntiScamText = null;
 
         undoView = null;
         topUndoView = null;
@@ -23606,6 +23609,7 @@ public class ChatActivity extends BaseFragment implements
             updateSearchUpDownButtonVisibility(true);
         }
         tryRestorePixelGramEditDraft();
+        updateAntiScamBanner(true);
         if (startReplyTo != 0) {
             MessageObject msg = messagesDict[0].get(startReplyTo);
             if (msg != null) {
@@ -23832,6 +23836,7 @@ public class ChatActivity extends BaseFragment implements
                     invalidatePaidMessagesPriceOnIncoming(arr);
                 }
                 processNewMessages(arr);
+                updateAntiScamBanner(true);
             } else if (ChatObject.isChannel(currentChat) && !currentChat.megagroup && chatInfo != null && did == -chatInfo.linked_chat_id) {
                 for (int a = 0, N = arr.size(); a < N; a++) {
                     MessageObject messageObject = arr.get(a);
@@ -26401,6 +26406,7 @@ public class ChatActivity extends BaseFragment implements
                 final int firstMessageGroupHeight = calculateHeightUntilOutOwner(startRow);
                 botDraftHeightController.setPreviousMessageHeight(firstMessageGroupHeight);
                 processNewMessages(arr);
+                updateAntiScamBanner(true);
             }
             botDraftHeightController.setMessageIdToOverride(arg.messageObject.getId(), arg.messageObject.getGroupId());
             checkSendButtonBlockedByTyping(true);
@@ -31067,6 +31073,9 @@ public class ChatActivity extends BaseFragment implements
     private boolean titleEmojiStatusHidden;
     public static final boolean DEBUG_TOP_PANELS = false;
     private TextView spamMarkedHintView;
+    private TextView pixelgramAntiScamView;
+    private org.pixelgram.security.AntiScamBanner.Warning lastAntiScamWarning;
+    private String lastAntiScamText;
     private boolean notSpamRequesting;
     private boolean linksHidden;
     private void checkLinksHidden() {
@@ -31697,8 +31706,57 @@ public class ChatActivity extends BaseFragment implements
             topPanelLayout.setViewVisible(spamMarkedHintView, show && showSpamMark, animated);
         }
         topPanelLayout.setViewVisible(topChatPanelView, show, animated);
+        updateAntiScamBanner(animated);
 
         checkListViewPaddings();
+    }
+
+    private void updateAntiScamBanner(boolean animated) {
+        if (chatMode != 0 || topPanelLayout == null) {
+            return;
+        }
+        org.pixelgram.security.AntiScamBanner.Warning warning = org.pixelgram.security.AntiScamBanner.evaluate(
+                currentAccount, currentUser, currentChat, currentEncryptedChat, messages);
+        lastAntiScamWarning = warning;
+        if (warning == null) {
+            lastAntiScamText = null;
+            if (pixelgramAntiScamView != null) {
+                topPanelLayout.setViewVisible(pixelgramAntiScamView, false, animated);
+            }
+            return;
+        }
+        if (pixelgramAntiScamView == null) {
+            if (getContext() == null) {
+                return;
+            }
+            pixelgramAntiScamView = new TextView(getContext());
+            pixelgramAntiScamView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            pixelgramAntiScamView.setTypeface(AndroidUtilities.bold());
+            pixelgramAntiScamView.setGravity(Gravity.CENTER);
+            pixelgramAntiScamView.setMaxLines(2);
+            pixelgramAntiScamView.setEllipsize(TextUtils.TruncateAt.END);
+            pixelgramAntiScamView.setPadding(dp(12), dp(8), dp(12), dp(8));
+            pixelgramAntiScamView.setOnClickListener(v2 -> {
+                if (lastAntiScamWarning != null && currentUser != null) {
+                    org.pixelgram.security.AntiScamBanner.showDetailsDialog(ChatActivity.this, currentUser.id, lastAntiScamWarning);
+                }
+            });
+            topPanelLayout.addView(pixelgramAntiScamView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 10, 4, 10, 4));
+            topPanelLayout.setPriority(pixelgramAntiScamView, 2);
+            topPanelLayout.setDebugName(pixelgramAntiScamView, "pixelgram anti scam banner");
+            topPanelLayout.setViewVisible(pixelgramAntiScamView, false, false);
+        }
+        if (!warning.shortLabel.equals(lastAntiScamText)) {
+            lastAntiScamText = warning.shortLabel;
+            pixelgramAntiScamView.setText(warning.shortLabel);
+            int fg = warning.critical
+                    ? getThemedColor(Theme.key_text_RedBold)
+                    : (Theme.isCurrentThemeDark() ? 0xFFFFB74D : 0xFFE65100);
+            int bg = androidx.core.graphics.ColorUtils.setAlphaComponent(fg, 0x22);
+            pixelgramAntiScamView.setTextColor(fg);
+            pixelgramAntiScamView.setBackground(Theme.createRoundRectDrawable(dp(12), bg));
+        }
+        topPanelLayout.setViewVisible(pixelgramAntiScamView, true, animated);
     }
 
     private void checkListViewPaddings() {
@@ -31960,6 +32018,7 @@ public class ChatActivity extends BaseFragment implements
         pausedDraft = null;
         applyDraftMaybe(draftChanged, draftChanged);
         tryRestorePixelGramEditDraft();
+        updateAntiScamBanner(true);
         applyChatLinkMessageMaybe();
         if (bottomChannelButtonsLayout != null && bottomChannelButtonsLayout.getVisibility() != View.VISIBLE && !actionBar.isSearchFieldVisible() && chatMode != MODE_SEARCH && !BaseFragment.hasSheets(this)) {
             chatActivityEnterView.setFieldFocused(true);

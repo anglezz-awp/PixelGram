@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.pixelgram.PixelGramConfig;
 import org.pixelgram.linkguard.LinkGuard;
 import org.pixelgram.pixel.PixelMotion;
+import org.pixelgram.plugins.ScamBaseController;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -48,6 +49,14 @@ public class PixelGramSecurityActivity extends BaseFragment {
     private int tgBrowserSettingsRow;
     private int browserSpacerRow;
 
+    private int scamHeaderRow;
+    private int fileShieldRow;
+    private int antiScamBannerRow;
+    private int extraScamBasesRow;
+    private int scamBasesRefreshRow;
+    private int scamBasesInfoRow;
+    private boolean scamUpdateInFlight = false;
+
     private int lgHeaderRow;
     private int lgEnableRow;
     private int lgShowModeRow;
@@ -75,6 +84,13 @@ public class PixelGramSecurityActivity extends BaseFragment {
         blockDangerRedirectsRow = rowCount++;
         tgBrowserSettingsRow = rowCount++;
         browserSpacerRow = rowCount++;
+
+        scamHeaderRow = rowCount++;
+        fileShieldRow = rowCount++;
+        antiScamBannerRow = rowCount++;
+        extraScamBasesRow = rowCount++;
+        scamBasesRefreshRow = rowCount++;
+        scamBasesInfoRow = rowCount++;
 
         lgHeaderRow = rowCount++;
         lgEnableRow = rowCount++;
@@ -164,6 +180,18 @@ public class PixelGramSecurityActivity extends BaseFragment {
         } else if (position == lgUpdateDbRow) {
             title = ru ? "Обновить базу фишинга" : "Update Phishing Database";
             desc = ru ? "Загружает свежие списки опасных и фишинговых доменов." : "Downloads latest phishing domain blocklists.";
+        } else if (position == fileShieldRow) {
+            title = ru ? "Антивирус и защита файлов" : "File Safety & Antivirus";
+            desc = ru ? "Перед скачиванием и открытием проверяет расширение, скрытые RTL-символы, двойные расширения (фото.jpg.apk), подмену заголовка файла, опасные файлы внутри ZIP/APK, опасные разрешения APK (SMS, спец. возможности) и считает SHA-256 с опцией проверки хэша в VirusTotal. Можно отключить в любой момент." : "Scans risky/spoofed files before downloading or opening.";
+        } else if (position == antiScamBannerRow) {
+            title = ru ? "Антискам-баннер в ЛС" : "DM Anti-Scam Banner";
+            desc = ru ? "Полностью локально анализирует чаты с не-контактами: флаги SCAM/FAKE, скам-базы, подмену поддержки и последние входящие сообщения (коды входа, фейковые голосования, APK под видом фото). Переписка никуда не отправляется. Можно отключить здесь." : "Locally flags scam patterns in DMs from non-contacts.";
+        } else if (position == extraScamBasesRow) {
+            title = ru ? "Доп. открытые скам-базы" : "Extra Public Scam Bases";
+            desc = ru ? "Подключает открытые каналы @baza_scamoeda и @baza_GSNS в дополнение к @GID_ScamBase. При выключении используются только данные GiD (если включён модуль скам-базы)." : "Adds @baza_scamoeda and @baza_GSNS registries alongside @GID_ScamBase.";
+        } else if (position == scamBasesRefreshRow) {
+            title = ru ? "Обновить скам-базы" : "Refresh Scam Bases";
+            desc = ru ? "Загружает свежие ID мошенников из активных открытых каналов прямо через Telegram API." : "Downloads latest scammer IDs from open registries.";
         }
         if (title == null) return;
         PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
@@ -190,6 +218,12 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 c.drawText(after ? (ru ? "Доверенные: +1 ✓" : "Trusted: +1 ✓") : (ru ? "Проверять все" : "Check all"), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == lgUpdateDbRow) {
                 c.drawText(after ? (ru ? "База обновлена ✓" : "DB updated ✓") : (ru ? "Старая база" : "Old list"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == fileShieldRow) {
+                c.drawText(after ? (ru ? "🚨 APK/подмена пойманы" : "🚨 Spoof caught") : (ru ? "Открыть без проверки" : "Open unchecked"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == antiScamBannerRow) {
+                c.drawText(after ? (ru ? "⚠ Код входа · Баннер" : "⚠ Scam banner ON") : (ru ? "Без подсказок в ЛС" : "No DM banner"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == extraScamBasesRow || position == scamBasesRefreshRow) {
+                c.drawText(after ? "GiD + Скамоед + GSNS" : (ru ? "Только GiD" : "GiD only"), midX, midY + AndroidUtilities.dp(4), tp);
             } else {
                 c.drawText(after ? (ru ? "🛡 Защита ON" : "🛡 LinkGuard ON") : (ru ? "Без проверки" : "No check"), midX, midY + AndroidUtilities.dp(4), tp);
             }
@@ -206,6 +240,40 @@ public class PixelGramSecurityActivity extends BaseFragment {
             PixelGramConfig.browserBlockDangerousRedirects = !PixelGramConfig.browserBlockDangerousRedirects;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.browserBlockDangerousRedirects);
+        } else if (position == fileShieldRow) {
+            PixelGramConfig.fileShieldEnabled = !PixelGramConfig.fileShieldEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.fileShieldEnabled);
+        } else if (position == antiScamBannerRow) {
+            PixelGramConfig.antiScamBannerEnabled = !PixelGramConfig.antiScamBannerEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.antiScamBannerEnabled);
+        } else if (position == extraScamBasesRow) {
+            PixelGramConfig.extraScamBasesEnabled = !PixelGramConfig.extraScamBasesEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.extraScamBasesEnabled);
+            if (listAdapter != null) {
+                listAdapter.notifyItemChanged(scamBasesRefreshRow);
+                listAdapter.notifyItemChanged(scamBasesInfoRow);
+            }
+        } else if (position == scamBasesRefreshRow) {
+            if (scamUpdateInFlight) {
+                return;
+            }
+            scamUpdateInFlight = true;
+            PixelGramUiHelper.tapFeedback(view);
+            BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
+                    ru ? "Обновление открытых скам-баз..." : "Refreshing public scam bases...").show();
+            ScamBaseController.refreshAllAsync(currentAccount, PixelGramConfig.extraScamBasesEnabled, () -> {
+                scamUpdateInFlight = false;
+                if (fragmentView != null && listAdapter != null) {
+                    listAdapter.notifyItemChanged(scamBasesRefreshRow);
+                    listAdapter.notifyItemChanged(scamBasesInfoRow);
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                            ru ? ("Скам-базы обновлены: " + ScamBaseController.getIdsCount() + " ID")
+                                    : ("Scam bases updated: " + ScamBaseController.getIdsCount() + " IDs")).show();
+                }
+            });
         } else if (position == tgBrowserSettingsRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new WebBrowserSettings(null));
@@ -306,11 +374,11 @@ public class PixelGramSecurityActivity extends BaseFragment {
     }
 
     private boolean isFirstInCard(int position) {
-        return position == browserHeaderRow || position == lgHeaderRow;
+        return position == browserHeaderRow || position == scamHeaderRow || position == lgHeaderRow;
     }
 
     private boolean isLastInCard(int position) {
-        return position == tgBrowserSettingsRow || position == lgUpdateDbRow;
+        return position == tgBrowserSettingsRow || position == scamBasesRefreshRow || position == lgUpdateDbRow;
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
@@ -333,10 +401,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == browserHeaderRow || position == lgHeaderRow) return TYPE_HEADER;
+            if (position == browserHeaderRow || position == scamHeaderRow || position == lgHeaderRow) return TYPE_HEADER;
             if (position == browserSpacerRow) return TYPE_SPACER;
-            if (position == infoRow) return TYPE_INFO;
-            if (position == tgBrowserSettingsRow || position == lgShowModeRow
+            if (position == infoRow || position == scamBasesInfoRow) return TYPE_INFO;
+            if (position == tgBrowserSettingsRow || position == scamBasesRefreshRow || position == lgShowModeRow
                     || position == lgWhitelistRow || position == lgUpdateDbRow) return TYPE_SETTINGS;
             return TYPE_CHECK;
         }
@@ -381,9 +449,15 @@ public class PixelGramSecurityActivity extends BaseFragment {
             boolean div = !isLastInCard(position);
 
             if (t == TYPE_HEADER) {
-                ((HeaderCell) holder.itemView).setText(position == browserHeaderRow
-                        ? (ru ? "Встроенный браузер Telegram" : "Built-in Telegram Browser")
-                        : (ru ? "Защита ссылок (LinkGuard)" : "LinkGuard Protection"));
+                String hdr;
+                if (position == browserHeaderRow) {
+                    hdr = ru ? "Встроенный браузер Telegram" : "Built-in Telegram Browser";
+                } else if (position == scamHeaderRow) {
+                    hdr = ru ? "Антискам и проверка файлов" : "Anti-Scam & File Guard";
+                } else {
+                    hdr = ru ? "Защита ссылок (LinkGuard)" : "LinkGuard Protection";
+                }
+                ((HeaderCell) holder.itemView).setText(hdr);
             } else if (t == TYPE_CHECK) {
                 TextCheckCell tc = (TextCheckCell) holder.itemView;
                 if (position == forceInAppRow) {
@@ -392,6 +466,21 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 } else if (position == blockDangerRedirectsRow) {
                     tc.setTextAndCheck(ru ? "Блокировать опасные и APK" : "Block dangerous redirects in browser",
                             PixelGramConfig.browserBlockDangerousRedirects, div);
+                } else if (position == fileShieldRow) {
+                    tc.setTextAndValueAndCheck(
+                            ru ? "Антивирус и защита файлов" : "File safety & antivirus guard",
+                            ru ? "Проверяет опасные APK/EXE/скрипты, подмену формата, содержимое ZIP/APK, разрешения и SHA-256 перед скачиванием и открытием" : "Checks risky APK/EXE/scripts, spoofing, ZIP/APK contents, permissions and SHA-256 before download and open",
+                            PixelGramConfig.fileShieldEnabled, true, div);
+                } else if (position == antiScamBannerRow) {
+                    tc.setTextAndValueAndCheck(
+                            ru ? "Антискам-баннер в ЛС от незнакомцев" : "DM anti-scam banner (non-contacts)",
+                            ru ? "Локально предупреждает о запросах кодов входа, фейковых голосованиях, подмене поддержки и APK под видом фото. Без отправки переписки" : "Locally warns about phishing codes, fake votes, support spoofing and fake-media APKs. Fully offline",
+                            PixelGramConfig.antiScamBannerEnabled, true, div);
+                } else if (position == extraScamBasesRow) {
+                    tc.setTextAndValueAndCheck(
+                            ru ? "Доп. открытые скам-базы" : "Extra public scam registries",
+                            ru ? "Подключает @baza_scamoeda и @baza_GSNS в дополнение к @GID_ScamBase" : "Adds @baza_scamoeda and @baza_GSNS alongside @GID_ScamBase",
+                            PixelGramConfig.extraScamBasesEnabled, true, div);
                 } else if (position == lgEnableRow) {
                     tc.setTextAndCheck(ru ? "Проверять ссылки перед открытием" : "Check links before opening",
                             PixelGramConfig.linkGuardEnabled, div);
@@ -415,6 +504,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
                 if (position == tgBrowserSettingsRow) {
                     sc.setText(ru ? "Параметры браузера" : "Telegram Browser Settings", div);
+                } else if (position == scamBasesRefreshRow) {
+                    int total = ScamBaseController.getIdsCount();
+                    sc.setTextAndValue(ru ? "Обновить скам-базы" : "Refresh scam bases",
+                            total > 0 ? (total + " ID") : "", div);
                 } else if (position == lgShowModeRow) {
                     String m = PixelGramConfig.linkGuardShowMode >= 1
                             ? (ru ? "Всегда" : "Always")
@@ -429,7 +522,22 @@ public class PixelGramSecurityActivity extends BaseFragment {
                             PixelGramConfig.linkGuardDbEntries > 0 ? String.valueOf(PixelGramConfig.linkGuardDbEntries) : "", div);
                 }
             } else if (t == TYPE_INFO) {
-                ((TextInfoPrivacyCell) holder.itemView).setText(LinkGuard.getDatabaseStatusText());
+                if (position == scamBasesInfoRow) {
+                    long lastMs = ScamBaseController.getLastUpdateMs();
+                    String lastStr = lastMs > 0
+                            ? new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(lastMs))
+                            : (ru ? "ещё не обновлялись" : "not loaded yet");
+                    String msg = ru
+                            ? ("Все проверки выше включены по умолчанию и работают локально на устройстве — вы можете отключить любой пункт здесь.\n"
+                                    + "Скам-базы: " + ScamBaseController.getSourceCountsSummary() + "\n"
+                                    + "Обновлено: " + lastStr)
+                            : ("All checks above are enabled by default and run locally on device — disable any toggle here anytime.\n"
+                                    + "Registries: " + ScamBaseController.getSourceCountsSummary() + "\n"
+                                    + "Updated: " + lastStr);
+                    ((TextInfoPrivacyCell) holder.itemView).setText(msg);
+                } else {
+                    ((TextInfoPrivacyCell) holder.itemView).setText(LinkGuard.getDatabaseStatusText());
+                }
             }
         }
     }

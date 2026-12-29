@@ -4944,7 +4944,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else if (position == usernameRow) {
                 processOnClickOrPress(position, view, x, y);
             } else if (position == pixelgramScamRow) {
-                org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), org.pixelgram.plugins.ScamBaseController.CHANNEL_LINK);
+                org.telegram.messenger.browser.Browser.openUrl(getParentActivity(), org.pixelgram.plugins.ScamBaseController.getMatchLink(userId));
             } else if (position == pixelgramIdRow) {
                 String idStr = userId != 0 ? String.valueOf(userId) : (ChatObject.isChannel(currentChat) ? "-100" + chatId : "-" + chatId);
                 AndroidUtilities.addToClipboard(idStr);
@@ -11787,7 +11787,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
                 infoStartRow = rowCount;
-                if (userId > 0 && org.pixelgram.plugins.PixelGramPluginEngine.isEnabled("scam_base_writer")) {
+                if (userId > 0 && (org.pixelgram.plugins.PixelGramPluginEngine.isEnabled("scam_base_writer") || org.pixelgram.PixelGramConfig.extraScamBasesEnabled)) {
                     org.pixelgram.plugins.ScamBaseController.ensureLoaded(currentAccount);
                     if (org.pixelgram.plugins.ScamBaseController.isScammer(userId)) {
                         pixelgramScamRow = rowCount++;
@@ -11934,7 +11934,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             usernameRow = rowCount++;
-            if (userId > 0 && org.pixelgram.plugins.PixelGramPluginEngine.isEnabled("scam_base_writer")) {
+            if (userId > 0 && (org.pixelgram.plugins.PixelGramPluginEngine.isEnabled("scam_base_writer") || org.pixelgram.PixelGramConfig.extraScamBasesEnabled)) {
                 org.pixelgram.plugins.ScamBaseController.ensureLoaded(currentAccount);
                 if (org.pixelgram.plugins.ScamBaseController.isScammer(userId)) {
                     pixelgramScamRow = rowCount++;
@@ -14472,7 +14472,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         String val = !uname.isEmpty() ? ("ID " + userId + " | @" + uname) : ("ID " + userId);
                         detailCell.setImage(null);
                         detailCell.setImageClickListener(null);
-                        detailCell.setTextAndValue("⚠️ В SCAM БАЗЕ GiD!", val, true);
+                        String matchLabel = org.pixelgram.plugins.ScamBaseController.getMatchSummary(userId);
+                        detailCell.setTextAndValue("⚠️ В SCAM-БАЗЕ: " + (matchLabel != null ? matchLabel : "GiD"), val, true);
                         int red = getThemedColor(Theme.key_text_RedRegular);
                         detailCell.textView.setTextColor(red);
                         detailCell.valueTextView.setTextColor(red);

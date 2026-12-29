@@ -7769,9 +7769,15 @@ public class SharedMediaLayout extends FrameLayout implements Theme.Colorable, N
                         AndroidUtilities.openDocument(message, profileActivity.getParentActivity(), profileActivity);
                     } else if (!cell.isLoading()) {
                         MessageObject messageObject = cell.getMessage();
-                        messageObject.putInDownloadsStore = true;
-                        profileActivity.getFileLoader().loadFile(document, messageObject, FileLoader.PRIORITY_LOW, 0);
-                        cell.updateFileExistIcon(true);
+                        Runnable startDl = () -> {
+                            messageObject.putInDownloadsStore = true;
+                            profileActivity.getFileLoader().loadFile(document, messageObject, FileLoader.PRIORITY_LOW, 0);
+                            cell.updateFileExistIcon(true);
+                        };
+                        if (!org.pixelgram.security.FileSafetyGuard.maybeWarnBeforeDownload(
+                                profileActivity.getParentActivity(), profileActivity.getCurrentAccount(), messageObject, startDl)) {
+                            startDl.run();
+                        }
                     } else {
                         profileActivity.getFileLoader().cancelLoadFile(document);
                         cell.updateFileExistIcon(true);

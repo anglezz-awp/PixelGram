@@ -15082,8 +15082,22 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     void didPressButton(boolean animated, boolean video) {
+        didPressButton(animated, video, false);
+    }
+
+    private void didPressButton(boolean animated, boolean video, boolean bypassFileGuard) {
         if (delegate != null && currentMessageObject.isSensitive() && currentMessageObject.hasMediaSpoilers() && !currentMessageObject.needDrawBluredPreview() && !currentMessageObject.isMediaSpoilersRevealed) {
             delegate.didPressRevealSensitiveContent(this);
+            return;
+        }
+        if (!bypassFileGuard && buttonState == 0 && (!drawVideoImageButton || video)
+                && currentMessageObject != null
+                && !currentMessageObject.isOut()
+                && (currentMessageObject.type == MessageObject.TYPE_FILE
+                        || (currentMessageObject.type == MessageObject.TYPE_TEXT && documentAttachType == DOCUMENT_ATTACH_TYPE_DOCUMENT))
+                && org.pixelgram.security.FileSafetyGuard.maybeWarnBeforeDownload(
+                        getContext(), currentAccount, currentMessageObject,
+                        () -> didPressButton(animated, video, true))) {
             return;
         }
         if (currentMessageObject != null && !currentMessageObject.isAnyKindOfSticker()) {
