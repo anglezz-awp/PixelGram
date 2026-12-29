@@ -1652,15 +1652,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 } else if (org.pixelgram.PixelGramConfig.antiDeleteMark == 2) {
                     markToken = "";
                     tag = "";
-                    tagColor = r.primary;
+                    tagColor = 0;
                 } else {
                     markToken = org.pixelgram.PixelGramConfig.antiDeleteMark == 3
                             ? (TextUtils.isEmpty(org.pixelgram.PixelGramConfig.antiDeleteCustomMark) ? "🗑" : org.pixelgram.PixelGramConfig.antiDeleteCustomMark.trim())
                             : (org.pixelgram.PixelGramConfig.antiDeleteMark == 0 ? (ru ? "удалено" : "deleted") : "🗑");
                     tag = markToken + " ";
-                    tagColor = org.pixelgram.PixelGramConfig.antiDeleteMarkColor != 0
-                            ? org.pixelgram.PixelGramConfig.antiDeleteMarkColor
-                            : r.primary;
+                    tagColor = org.pixelgram.PixelGramConfig.antiDeleteMarkColor;
                 }
                 meta.setText(org.pixelgram.ghost.GhostHelper.tintMarkInText(tag + timeStr, markToken, tagColor));
                 meta.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(e.isOut
