@@ -16,8 +16,11 @@ import android.graphics.RadialGradient;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.ImageDecoder;
 import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Base64;
@@ -258,7 +261,18 @@ public final class PixelGramProfileManager {
     private static final String BADGE_CACHE_PREFS = "pg_profile_badge_cache_v1";
     private static final ConcurrentHashMap<String, Bitmap> BITMAP_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Movie> MOVIE_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Drawable> ANIM_CACHE = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<ProfileUpdateListener> LISTENERS = new CopyOnWriteArrayList<>();
+
+    private static void evictMediaCache(String path) {
+        if (TextUtils.isEmpty(path)) return;
+        BITMAP_CACHE.remove(path);
+        MOVIE_CACHE.remove(path);
+        Drawable old = ANIM_CACHE.remove(path);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && old instanceof AnimatedImageDrawable) {
+            try { ((AnimatedImageDrawable) old).stop(); } catch (Throwable ignored) {}
+        }
+    }
 
     public static PixelGramBadgeDrawable getSharedBadgeDrawable(String style, int sizeDp) {
         String s = style != null ? style : "cherry";
@@ -671,8 +685,7 @@ public final class PixelGramProfileManager {
                             try (FileOutputStream fos = new FileOutputStream(out)) {
                                 fos.write(raw);
                             }
-                            BITMAP_CACHE.remove(out.getAbsolutePath());
-                            MOVIE_CACHE.remove(out.getAbsolutePath());
+                            evictMediaCache(out.getAbsolutePath());
                             PixelGramConfig.profileBannerLocalPath = out.getAbsolutePath();
                         }
                     } else if (!"image".equals(bt) && !"gif".equals(bt)) {
@@ -958,8 +971,7 @@ public final class PixelGramProfileManager {
                 }
                 type = "image";
             }
-            BITMAP_CACHE.remove(dst.getAbsolutePath());
-            MOVIE_CACHE.remove(dst.getAbsolutePath());
+            evictMediaCache(dst.getAbsolutePath());
             PixelGramConfig.profileBannerType = type;
             PixelGramConfig.profileBannerLocalPath = dst.getAbsolutePath();
             PixelGramConfig.save();
@@ -1846,32 +1858,67 @@ public final class PixelGramProfileManager {
                 canvas.drawRect(0, 0, width, height, p);
             }
         } else if ("gif".equals(info.bannerType) && !TextUtils.isEmpty(info.bannerMediaPath)) {
-            Movie mv = MOVIE_CACHE.get(info.bannerMediaPath);
-            if (mv == null) {
-                File f = new File(info.bannerMediaPath);
-                if (f.isFile()) {
-                    mv = Movie.decodeFile(info.bannerMediaPath);
-                    if (mv != null) MOVIE_CACHE.put(info.bannerMediaPath, mv);
+            boolean drewAnim = false;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                Drawable ad = ANIM_CACHE.get(info.bannerMediaPath);
+                if (ad == null) {
+                    File f = new File(info.bannerMediaPath);
+                    if (f.isFile()) {
+                        try {
+                            ImageDecoder.Source srcDec = ImageDecoder.createSource(f);
+                            Drawable decoded = ImageDecoder.decodeDrawable(srcDec);
+                            if (decoded instanceof AnimatedImageDrawable) {
+                                ((AnimatedImageDrawable) decoded).setRepeatCount(AnimatedImageDrawable.REPEAT_INFINITE);
+                                ((AnimatedImageDrawable) decoded).start();
+                            }
+                            ad = decoded;
+                            ANIM_CACHE.put(info.bannerMediaPath, ad);
+                        } catch (Throwable ignored) {}
+                    }
+                }
+                if (ad != null && ad.getIntrinsicWidth() > 0 && ad.getIntrinsicHeight() > 0) {
+                    if (ad instanceof AnimatedImageDrawable && !((AnimatedImageDrawable) ad).isRunning()) {
+                        try { ((AnimatedImageDrawable) ad).start(); } catch (Throwable ignored) {}
+                    }
+                    int iw = ad.getIntrinsicWidth();
+                    int ih = ad.getIntrinsicHeight();
+                    float scale = Math.max(width / (float) iw, height / (float) ih);
+                    float dw = iw * scale;
+                    float dh = ih * scale;
+                    int dx = Math.round((width - dw) / 2f);
+                    int dy = Math.round((height - dh) / 2f);
+                    ad.setBounds(dx, dy, dx + Math.round(dw), dy + Math.round(dh));
+                    ad.draw(canvas);
+                    drewAnim = true;
+                    if (host != null) host.postInvalidateOnAnimation();
                 }
             }
-            if (mv != null && mv.width() > 0 && mv.height() > 0) {
-                int dur = mv.duration();
-                if (dur <= 0) dur = 1000;
-                mv.setTime((int) (SystemClock.uptimeMillis() % dur));
-                float scale = Math.max(width / (float) mv.width(), height / (float) mv.height());
-                float dx = (width - mv.width() * scale) / 2f;
-                float dy = (height - mv.height() * scale) / 2f;
-                canvas.save();
-                canvas.translate(dx, dy);
-                canvas.scale(scale, scale);
-                mv.draw(canvas, 0, 0, p);
-                canvas.restore();
-                if (host != null) {
-                    host.postInvalidateOnAnimation();
+            if (!drewAnim) {
+                Movie mv = MOVIE_CACHE.get(info.bannerMediaPath);
+                if (mv == null) {
+                    File f = new File(info.bannerMediaPath);
+                    if (f.isFile()) {
+                        mv = Movie.decodeFile(info.bannerMediaPath);
+                        if (mv != null) MOVIE_CACHE.put(info.bannerMediaPath, mv);
+                    }
                 }
-            } else {
-                p.setColor(c1);
-                canvas.drawRect(0, 0, width, height, p);
+                if (mv != null && mv.width() > 0 && mv.height() > 0) {
+                    int dur = mv.duration();
+                    if (dur <= 0) dur = 1000;
+                    mv.setTime((int) (SystemClock.uptimeMillis() % dur));
+                    float scale = Math.max(width / (float) mv.width(), height / (float) mv.height());
+                    float dx = (width - mv.width() * scale) / 2f;
+                    float dy = (height - mv.height() * scale) / 2f;
+                    canvas.save();
+                    canvas.translate(dx, dy);
+                    canvas.scale(scale, scale);
+                    mv.draw(canvas, 0, 0, p);
+                    canvas.restore();
+                    if (host != null) host.postInvalidateOnAnimation();
+                } else {
+                    p.setColor(c1);
+                    canvas.drawRect(0, 0, width, height, p);
+                }
             }
         }
 
@@ -2736,7 +2783,7 @@ public final class PixelGramProfileManager {
                         try (FileOutputStream fos = new FileOutputStream(outFile)) {
                             fos.write(animatedGif);
                         }
-                        MOVIE_CACHE.remove(outFile.getAbsolutePath());
+                        evictMediaCache(outFile.getAbsolutePath());
                         newType = "gif";
                     } else {
                         // Safe fallback to sharp static frame if video cannot be encoded under 650 KB
