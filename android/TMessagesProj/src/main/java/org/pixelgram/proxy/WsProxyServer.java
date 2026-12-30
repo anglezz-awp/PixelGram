@@ -11,6 +11,7 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.Log;
 
+import com.neovisionaries.ws.client.DualStackMode;
 import com.neovisionaries.ws.client.OpeningHandshakeException;
 import com.neovisionaries.ws.client.StatusLine;
 import com.neovisionaries.ws.client.WebSocket;
@@ -34,6 +35,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.lang.reflect.Method;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -71,6 +73,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Built-in local MTProto-over-WebSocket proxy.
@@ -121,11 +127,11 @@ public final class WsProxyServer {
     private static final int SOCK_BUF_BYTES = 256 * 1024;
     private static final int MAX_REPLAY_BYTES = 1024 * 1024; // Bounds pre-ACK replay only; never kills active uploads
     private static final int DEFAULT_CONNECT_TIMEOUT_MS = 4000;
-    private static final int DNS_TIMEOUT_MS = 2500;
+    private static final int DNS_TIMEOUT_MS = 4000;
     private static final long DNS_CACHE_TTL_MS = 5L * 60_000L;
     private static final int MAX_DNS_CACHE_ENTRIES = 256;
     private static final int WS_READ_SO_TIMEOUT_MS = 105_000; // CF closes idle /apiws at ~90s
-    private static final long ZERO_DOWN_TIMEOUT_MS = 5_000L;
+    private static final long ZERO_DOWN_TIMEOUT_MS = 6_000L;
     private static final long BULK_STALL_TIMEOUT_MS = 60_000L;
     private static final long BULK_STALL_MIN_TX_BYTES = 256 * 1024L;
     private static final long WATCHDOG_PERIOD_MS = 2_000L;
@@ -145,8 +151,9 @@ public final class WsProxyServer {
     private static final ConcurrentHashMap<String, CachedDns> DNS_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<InetAddress[]>> DNS_INFLIGHT = new ConcurrentHashMap<>();
     private static final AtomicLong NET_EPOCH = new AtomicLong(0);
-    private static final AtomicInteger DNS_RR_INDEX = new AtomicInteger(0);
     private static final ConcurrentHashMap<String, CooldownEntry> ENDPOINT_COOLDOWNS = new ConcurrentHashMap<>();
+    private static volatile String lastConnectedSummary = "";
+    private static volatile String lastErrorSummary = "";
 
     // SynchronousQueue with corePoolSize=0 spawns threads immediately without serial queueing and shrinks back to 0 when idle.
     private static final ExecutorService DNS_EXECUTOR = new ThreadPoolExecutor(
@@ -261,110 +268,58 @@ public final class WsProxyServer {
         }
     }
 
-    private static final class FixedHostSocketFactory extends javax.net.SocketFactory {
-        private final InetAddress resolvedAddr;
+    private static final class SniSSLSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+        private final String host;
 
-        FixedHostSocketFactory(InetAddress resolvedAddr) {
-            this.resolvedAddr = resolvedAddr;
-        }
-
-        private Socket wrapSocket() {
-            final InetAddress fixed = resolvedAddr;
-            return new Socket() {
-                @Override
-                public void connect(java.net.SocketAddress endpoint, int timeout) throws IOException {
-                    if (fixed != null && endpoint instanceof InetSocketAddress) {
-                        int port = ((InetSocketAddress) endpoint).getPort();
-                        super.connect(new InetSocketAddress(fixed, port), timeout);
-                    } else {
-                        super.connect(endpoint, timeout);
-                    }
-                }
-            };
-        }
-
-        @Override
-        public Socket createSocket() {
-            return wrapSocket();
-        }
-
-        @Override
-        public Socket createSocket(String host, int port) throws IOException {
-            Socket s = wrapSocket();
-            s.connect(new InetSocketAddress(resolvedAddr, port));
-            return s;
-        }
-
-        @Override
-        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
-            Socket s = wrapSocket();
-            s.bind(new InetSocketAddress(localHost, localPort));
-            s.connect(new InetSocketAddress(resolvedAddr, port));
-            return s;
-        }
-
-        @Override
-        public Socket createSocket(InetAddress host, int port) throws IOException {
-            Socket s = new Socket();
-            s.connect(new InetSocketAddress(host, port));
-            return s;
-        }
-
-        @Override
-        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
-            Socket s = new Socket();
-            s.bind(new InetSocketAddress(localAddress, localPort));
-            s.connect(new InetSocketAddress(address, port));
-            return s;
-        }
-    }
-
-    private static final class FixedHostSSLSocketFactory extends javax.net.ssl.SSLSocketFactory {
-        private final javax.net.ssl.SSLSocketFactory delegate;
-        private final InetAddress resolvedAddr;
-
-        FixedHostSSLSocketFactory(javax.net.ssl.SSLSocketFactory delegate, InetAddress resolvedAddr) {
+        SniSSLSocketFactory(SSLSocketFactory delegate, String host) {
             this.delegate = delegate;
-            this.resolvedAddr = resolvedAddr;
+            this.host = host;
         }
 
-        private Socket wrapPlain() {
-            final InetAddress fixed = resolvedAddr;
-            return new Socket() {
-                @Override
-                public void connect(java.net.SocketAddress endpoint, int timeout) throws IOException {
-                    if (fixed != null && endpoint instanceof InetSocketAddress) {
-                        int port = ((InetSocketAddress) endpoint).getPort();
-                        super.connect(new InetSocketAddress(fixed, port), timeout);
-                    } else {
-                        super.connect(endpoint, timeout);
+        private Socket configure(Socket s) {
+            if (s instanceof SSLSocket && !TextUtils.isEmpty(host)) {
+                SSLSocket ssl = (SSLSocket) s;
+                boolean sniApplied = false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    try {
+                        SSLParameters params = ssl.getSSLParameters();
+                        if (params != null) {
+                            params.setServerNames(Collections.singletonList(new SNIHostName(host)));
+                            ssl.setSSLParameters(params);
+                            sniApplied = true;
+                        }
+                    } catch (Throwable ignored) {
                     }
                 }
-            };
+                if (!sniApplied) {
+                    try {
+                        Method setHostname = ssl.getClass().getMethod("setHostname", String.class);
+                        setHostname.invoke(ssl, host);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            return s;
         }
 
         @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
         @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
-        @Override public Socket createSocket() { return wrapPlain(); }
-        @Override public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
-            return delegate.createSocket(s, host, port, autoClose);
+        @Override public Socket createSocket() throws IOException { return configure(delegate.createSocket()); }
+        @Override public Socket createSocket(Socket s, String h, int p, boolean autoClose) throws IOException {
+            return configure(delegate.createSocket(s, h, p, autoClose));
         }
-        @Override public Socket createSocket(String host, int port) throws IOException {
-            Socket s = wrapPlain();
-            s.connect(new InetSocketAddress(resolvedAddr, port));
-            return delegate.createSocket(s, host, port, true);
+        @Override public Socket createSocket(String h, int p) throws IOException {
+            return configure(delegate.createSocket(h, p));
         }
-        @Override public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
-            Socket s = wrapPlain();
-            s.bind(new InetSocketAddress(localHost, localPort));
-            s.connect(new InetSocketAddress(resolvedAddr, port));
-            return delegate.createSocket(s, host, port, true);
+        @Override public Socket createSocket(String h, int p, InetAddress lh, int lp) throws IOException {
+            return configure(delegate.createSocket(h, p, lh, lp));
         }
-        @Override public Socket createSocket(InetAddress host, int port) throws IOException {
-            return delegate.createSocket(host, port);
+        @Override public Socket createSocket(InetAddress h, int p) throws IOException {
+            return configure(delegate.createSocket(h, p));
         }
-        @Override public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException {
-            return delegate.createSocket(address, port, localAddress, localPort);
+        @Override public Socket createSocket(InetAddress a, int p, InetAddress la, int lp) throws IOException {
+            return configure(delegate.createSocket(a, p, la, lp));
         }
     }
 
@@ -381,6 +336,8 @@ public final class WsProxyServer {
         DNS_INFLIGHT.clear();
         ENDPOINT_COOLDOWNS.clear();
         lastWorkingTlsSet = false;
+        lastConnectedSummary = "";
+        lastErrorSummary = "";
     }
 
     private static void ensureLastMirrorLoaded() {
@@ -421,6 +378,8 @@ public final class WsProxyServer {
     private static void markEndpointSuccess(Endpoint ep) {
         if (ep == null) return;
         ENDPOINT_COOLDOWNS.remove(endpointKey(ep));
+        lastConnectedSummary = (ep.tls ? "wss://" : "ws://") + ep.host;
+        lastErrorSummary = "";
         if (ep.mirrorIdx >= 0) {
             persistWorkingMirror(ep.mirrorIdx);
             lastWorkingTls = ep.tls;
@@ -946,6 +905,14 @@ public final class WsProxyServer {
         return statusText;
     }
 
+    public static String getLastConnectedSummary() {
+        return lastConnectedSummary;
+    }
+
+    public static String getLastErrorSummary() {
+        return lastErrorSummary;
+    }
+
     public static boolean isPausedByVpn() {
         return pausedByVpn;
     }
@@ -1049,12 +1016,11 @@ public final class WsProxyServer {
         int prefPort = preferTls ? 443 : 80;
         int altPort = preferTls ? 80 : 443;
 
-        int primaryCount = Math.min(8, total);
-        for (int i = 0; i < primaryCount; i++) {
+        for (int i = 0; i < total; i++) {
             int idx = (startIdx + i) % total;
             raw.add(new Endpoint("kws" + dc + "." + CF_DOMAINS[idx], prefPort, preferTls, idx));
-            // Add alternate scheme on a different mirror only when user opted into plaintext ws://
-            if (disableTls && (i == 1 || i == 3)) {
+            // When plaintext ws:// is allowed, pair slots with wss:// on the next mirror so Happy Eyeballs races both ports
+            if (disableTls && (i % 2 == 0)) {
                 int altIdx = (startIdx + i + 1) % total;
                 raw.add(new Endpoint("kws" + dc + "." + CF_DOMAINS[altIdx], altPort, !preferTls, altIdx));
             }
@@ -1357,6 +1323,7 @@ public final class WsProxyServer {
                 Log.w(LOG_TAG, "#" + id + " DC" + dcIdx + " zero_down_detected "
                         + (cur.endpoint.tls ? "wss://" : "ws://") + cur.endpoint.host
                         + " waited=" + waited + "ms tx=" + onWsTx + "B");
+                lastErrorSummary = "zero_down · " + (cur.endpoint.tls ? "wss://" : "ws://") + cur.endpoint.host;
                 markEndpointFailed(cur.endpoint, false);
                 cur.close("zero_down");
                 return;
@@ -1547,23 +1514,26 @@ public final class WsProxyServer {
         }
 
         private WebSocket buildWs(Endpoint ep, InetAddress[] resolvedAddrs, int timeoutMs) throws IOException {
+            boolean hasIpv4 = false;
+            if (resolvedAddrs != null) {
+                for (InetAddress addr : resolvedAddrs) {
+                    if (addr instanceof Inet4Address) {
+                        hasIpv4 = true;
+                        break;
+                    }
+                }
+            }
             WebSocketFactory factory = new WebSocketFactory()
                     .setConnectionTimeout(timeoutMs)
-                    .setSocketTimeout(WS_READ_SO_TIMEOUT_MS)
+                    .setSocketTimeout(timeoutMs)
+                    .setDualStackMode(hasIpv4 ? DualStackMode.IPV4_ONLY : DualStackMode.BOTH)
                     .setVerifyHostname(true);
             if (ep.tls) {
                 factory.setServerName(ep.host);
-                if (resolvedAddrs != null && resolvedAddrs.length > 0) {
-                    int idx = Math.floorMod(DNS_RR_INDEX.getAndIncrement(), resolvedAddrs.length);
-                    javax.net.SocketFactory defSsl = javax.net.ssl.SSLSocketFactory.getDefault();
-                    if (defSsl instanceof javax.net.ssl.SSLSocketFactory) {
-                        factory.setSSLSocketFactory(new FixedHostSSLSocketFactory((javax.net.ssl.SSLSocketFactory) defSsl, resolvedAddrs[idx]));
-                    }
+                javax.net.SocketFactory defSsl = SSLSocketFactory.getDefault();
+                if (defSsl instanceof SSLSocketFactory) {
+                    factory.setSSLSocketFactory(new SniSSLSocketFactory((SSLSocketFactory) defSsl, ep.host));
                 }
-            } else if (resolvedAddrs != null && resolvedAddrs.length > 0) {
-                // Connect directly to a cached/timed resolved address (rotating on retries)
-                int idx = Math.floorMod(DNS_RR_INDEX.getAndIncrement(), resolvedAddrs.length);
-                factory.setSocketFactory(new FixedHostSocketFactory(resolvedAddrs[idx]));
             }
             return factory.createSocket(ep.url(), timeoutMs)
                     .addProtocol("binary")
@@ -1707,10 +1677,9 @@ public final class WsProxyServer {
             if (!ApplicationLoader.isNetworkOnline()) {
                 return null;
             }
-            int baseTimeout = PixelGramConfig.wsProxyConnectTimeoutMs > 0
+            int timeoutMs = PixelGramConfig.wsProxyConnectTimeoutMs > 0
                     ? Math.max(2000, Math.min(8000, PixelGramConfig.wsProxyConnectTimeoutMs))
                     : DEFAULT_CONNECT_TIMEOUT_MS;
-            int timeoutMs = Math.min(baseTimeout, 4000);
             List<Endpoint> candidates = buildCandidateEndpoints(targetDc, dcIdx);
             if (skipEp != null && candidates.size() > 1) {
                 String skipKey = endpointKey(skipEp);
@@ -1863,6 +1832,16 @@ public final class WsProxyServer {
             }
             if (!likelySleep) {
                 markEndpointFailed(ep, harshHttp);
+                String errShort;
+                if (e instanceof OpeningHandshakeException) {
+                    StatusLine sl = ((OpeningHandshakeException) e).getStatusLine();
+                    errShort = "HTTP " + (sl != null ? sl.getStatusCode() : 0);
+                } else {
+                    String msg = e.getMessage();
+                    errShort = !TextUtils.isEmpty(msg) ? msg : e.getClass().getSimpleName();
+                    if (errShort.length() > 48) errShort = errShort.substring(0, 48);
+                }
+                lastErrorSummary = (ep.tls ? "wss://" : "ws://") + ep.host + ": " + errShort;
             }
             Log.w(LOG_TAG, "#" + id + " DC" + dcIdx + " fail " + (ep.tls ? "wss://" : "ws://")
                     + ep.host + " (" + dt + "ms): " + e.getMessage());

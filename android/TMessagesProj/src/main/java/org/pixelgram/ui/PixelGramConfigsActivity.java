@@ -1,6 +1,7 @@
 package org.pixelgram.ui;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -10,6 +11,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.FileProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -19,6 +21,7 @@ import org.pixelgram.pixel.PixelMotion;
 import org.pixelgram.pixel.PixelSoundEngine;
 import org.pixelgram.proxy.WsProxyServer;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
@@ -35,6 +38,8 @@ import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -123,8 +128,8 @@ public class PixelGramConfigsActivity extends BaseFragment {
             title = ru ? "Экспорт в файл (.json)" : "Export to file (.json)";
             desc = ru ? "Сохраняет все настройки PixelGram (темы, цвета, прокси, призрак, шпион) в JSON-файл на устройстве." : "Saves all PixelGram settings to a JSON file.";
         } else if (pos == shareTextRow) {
-            title = ru ? "Скопировать конфиг" : "Copy config JSON";
-            desc = ru ? "Копирует полный конфиг настроек в буфер обмена для быстрой передачи или бэкапа." : "Copies settings JSON to clipboard.";
+            title = ru ? "Поделиться конфигом (.json)" : "Share config (.json)";
+            desc = ru ? "Сохраняет настройки во временный файл pixelgram_config.json и отправляет его как файл (не обрезается в Telegram)." : "Shares full settings as a .json file attachment.";
         } else if (pos == importFileRow) {
             title = ru ? "Импорт из файла" : "Import from file";
             desc = ru ? "Загружает и применяет настройки PixelGram из ранее сохранённого JSON-файла." : "Imports PixelGram settings from a JSON file.";
@@ -147,7 +152,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
             if (pos == exportFileRow) {
                 c.drawText(after ? "pixelgram.json ↑" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (pos == shareTextRow) {
-                c.drawText(after ? "{ json } → 📋" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? "config.json ↗" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (pos == importFileRow) {
                 c.drawText(after ? (ru ? "Применено ✓" : "Applied ✓") : "pixelgram.json ↓", midX, midY + AndroidUtilities.dp(4), tp);
             } else if (pos == importTextRow) {
@@ -178,17 +183,62 @@ public class PixelGramConfigsActivity extends BaseFragment {
             Activity act = getParentActivity();
             if (act == null || act.isFinishing()) return;
             PixelGramUiHelper.tapFeedback(view);
-            String json = PixelGramConfig.exportConfigJson();
-            try {
-                Intent share = new Intent(Intent.ACTION_SEND);
-                share.setType("text/plain");
-                share.putExtra(Intent.EXTRA_TEXT, json);
-                act.startActivity(Intent.createChooser(share, ru ? "Поделиться конфигом PixelGram" : "Share PixelGram Config"));
-            } catch (Throwable ignored) {
-                AndroidUtilities.addToClipboard(json);
-                BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                        ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
-            }
+            final String json = PixelGramConfig.exportConfigJson();
+            final String fileName = "pixelgram_config_" + new SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(new Date()) + ".json";
+            Utilities.globalQueue.postRunnable(() -> {
+                File shareFile = null;
+                try {
+                    File dir = new File(act.getFilesDir(), "cache/configs");
+                    if (!dir.exists() && !dir.mkdirs()) {
+                        File ext = act.getExternalFilesDir(null);
+                        if (ext != null) {
+                            dir = new File(ext, "configs");
+                            dir.mkdirs();
+                        }
+                    }
+                    if (dir.isDirectory()) {
+                        File[] old = dir.listFiles();
+                        if (old != null) {
+                            for (File f : old) {
+                                if (f != null && f.isFile() && f.getName().startsWith("pixelgram_config_")) {
+                                    //noinspection ResultOfMethodCallIgnored
+                                    f.delete();
+                                }
+                            }
+                        }
+                        File dst = new File(dir, fileName);
+                        try (FileOutputStream fos = new FileOutputStream(dst)) {
+                            fos.write(json.getBytes(StandardCharsets.UTF_8));
+                            fos.flush();
+                        }
+                        shareFile = dst;
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+                final File finalFile = shareFile;
+                AndroidUtilities.runOnUIThread(() -> {
+                    Activity cur = getParentActivity();
+                    if (cur == null || cur.isFinishing()) return;
+                    try {
+                        if (finalFile != null && finalFile.isFile()) {
+                            Uri uri = FileProvider.getUriForFile(cur, ApplicationLoader.getApplicationId() + ".provider", finalFile);
+                            Intent share = new Intent(Intent.ACTION_SEND);
+                            share.setType("application/json");
+                            share.putExtra(Intent.EXTRA_STREAM, uri);
+                            share.setClipData(ClipData.newRawUri(fileName, uri));
+                            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            cur.startActivity(Intent.createChooser(share, ru ? "Поделиться конфигом PixelGram" : "Share PixelGram Config"));
+                            return;
+                        }
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                    AndroidUtilities.addToClipboard(json);
+                    BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
+                            ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
+                });
+            });
         } else if (position == importFileRow) {
             PixelGramUiHelper.tapFeedback(view);
             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -456,7 +506,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
             } else if (t == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
                 if (position == exportFileRow) sc.setTextAndValue(ru ? "Экспорт конфига в файл" : "Export Config to File", ".json", true);
-                else if (position == shareTextRow) sc.setText(ru ? "Поделиться конфигом (JSON)" : "Share Config (JSON)", true);
+                else if (position == shareTextRow) sc.setTextAndValue(ru ? "Поделиться конфигом" : "Share Config", ".json", true);
                 else if (position == importFileRow) sc.setText(ru ? "Импорт конфига из файла" : "Import Config from File", true);
                 else if (position == importTextRow) sc.setText(ru ? "Вставить JSON конфига" : "Paste Config JSON", true);
                 else if (position == resetRow) sc.setText(ru ? "Сбросить настройки PixelGram" : "Reset PixelGram Settings", false);

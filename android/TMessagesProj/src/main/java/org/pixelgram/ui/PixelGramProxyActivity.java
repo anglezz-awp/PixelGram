@@ -354,6 +354,23 @@ public class PixelGramProxyActivity extends BaseFragment {
         }
     }
 
+    private String buildProxyInfoText(boolean ru) {
+        String base = ru
+                ? "Когда на телефоне включается системный VPN (например Pixelflow), WS-Proxy автоматически ставится на паузу, чтобы не делать двойной туннель. После выключения VPN прокси запускается снова."
+                : "Automatically pauses local WS-Proxy while a system VPN is active, and resumes once the VPN disconnects.";
+        String lastOk = WsProxyServer.getLastConnectedSummary();
+        String lastErr = WsProxyServer.getLastErrorSummary();
+        StringBuilder sb = new StringBuilder(base);
+        if (!TextUtils.isEmpty(lastOk)) {
+            sb.append("\n\n").append(ru ? "Последний рабочий шлюз: " : "Last working relay: ").append(lastOk);
+        }
+        if (!TextUtils.isEmpty(lastErr)) {
+            sb.append(!TextUtils.isEmpty(lastOk) ? "\n" : "\n\n")
+                    .append(ru ? "Последняя ошибка: " : "Last error: ").append(lastErr);
+        }
+        return sb.toString();
+    }
+
     private void updateStatusCell() {
         boolean ru = PixelGramUiHelper.isRu();
         String vpnNote = WsProxyServer.isVpnActive() ? (ru ? " · VPN активен" : " · VPN active") : "";
@@ -363,6 +380,9 @@ public class PixelGramProxyActivity extends BaseFragment {
         PixelGramUiHelper.updateSettingsValueAt(listView, copyLinkRow,
                 ru ? "Копировать tg://proxy" : "Copy tg://proxy link",
                 "127.0.0.1:" + WsProxyServer.getActivePort(), false);
+        if (listAdapter != null) {
+            listAdapter.notifyItemChanged(mainInfoRow);
+        }
     }
 
     private String shortSecret() {
@@ -587,9 +607,7 @@ public class PixelGramProxyActivity extends BaseFragment {
             } else if (type == TYPE_INFO) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 if (position == mainInfoRow) {
-                    cell.setText(ru
-                            ? "Когда на телефоне включается системный VPN (например Pixelflow), WS-Proxy автоматически ставится на паузу, чтобы не делать двойной туннель. После выключения VPN прокси запускается снова."
-                            : "Automatically pauses local WS-Proxy while a system VPN is active, and resumes once the VPN disconnects.");
+                    cell.setText(buildProxyInfoText(ru));
                 } else if (position == proInfoRow) {
                     cell.setText(ru
                             ? "PRO-настройки позволяют выбрать конкретный домен зеркала Cloudflare, таймаут рукопожатия или приоритет прямого шлюза Telegram."
