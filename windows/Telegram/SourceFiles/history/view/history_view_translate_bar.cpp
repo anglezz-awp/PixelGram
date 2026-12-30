@@ -33,6 +33,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/painter.h"
+#include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 #include "window/window_session_controller.h"
 #include "styles/style_chat.h"
 #include "styles/style_menu_icons.h"
@@ -264,6 +266,11 @@ void TranslateBar::setShadowGeometryPostprocess(
 }
 
 void TranslateBar::updateShadowGeometry(QRect wrapGeometry) {
+	if (PixelGram::CurrentConfig().materialChats) {
+		_shadow->hide();
+		_shadow->setGeometry(0, 0, 0, 0);
+		return;
+	}
 	const auto regular = QRect(
 		wrapGeometry.x(),
 		wrapGeometry.y() + wrapGeometry.height(),
@@ -288,11 +295,38 @@ void TranslateBar::setup(not_null<History*> history) {
 	};
 	const auto button = static_cast<Ui::AbstractButton*>(_wrap.entity());
 	button->resize(0, st::historyTranslateBarHeight);
-	button->setAttribute(Qt::WA_OpaquePaintEvent);
+	const auto opaque = !PixelGram::CurrentConfig().materialChats;
+	_wrap.setAttribute(Qt::WA_OpaquePaintEvent, opaque);
+	button->setAttribute(Qt::WA_OpaquePaintEvent, opaque);
 
 	button->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		QPainter(button).fillRect(clip, st::historyComposeButtonBg);
+		auto p = QPainter(button);
+		if (PixelGram::CurrentConfig().materialChats) {
+			const auto &roles = PixelGram::CurrentM3Roles();
+			auto cardBg = roles.surfaceContainer.isValid()
+				? roles.surfaceContainer
+				: st::historyComposeButtonBg->c;
+			cardBg.setAlpha(238);
+			const auto insetX = style::ConvertScale(8);
+			const auto insetY = style::ConvertScale(2);
+			const auto cardRect = QRectF(
+				insetX,
+				insetY,
+				std::max(button->width() - insetX * 2, style::ConvertScale(64)),
+				std::max(button->height() - insetY * 2, style::ConvertScale(24)));
+			const auto r = std::min(
+				double(style::ConvertScale(PixelGram::M3Tokens::ChatPanelRadius)),
+				cardRect.height() / 2.);
+			auto hq = PainterHighQualityEnabler(p);
+			auto stroke = roles.outlineVariant.isValid() ? roles.outlineVariant : st::windowSubTextFg->c;
+			stroke.setAlpha(PixelGram::M3Tokens::OutlineHairlineAlpha);
+			p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
+			p.setBrush(cardBg);
+			p.drawRoundedRect(cardRect.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+		} else {
+			p.fillRect(clip, st::historyComposeButtonBg);
+		}
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {

@@ -3994,6 +3994,11 @@ void ChatWidget::showAtPosition(
 }
 
 void ChatWidget::updateAdaptiveLayout() {
+	if (PixelGram::CurrentConfig().materialChats) {
+		_topBarShadow->hide();
+		_topBarShadow->setGeometry(0, 0, 0, 0);
+		return;
+	}
 	_topBarShadow->moveToLeft(
 		controller()->adaptive().isOneColumn() ? 0 : st::lineWidth,
 		_topBar->height());
@@ -4058,7 +4063,7 @@ QPixmap ChatWidget::grabForShowAnimation(const Window::SectionSlideParams &param
 		_supportAutocomplete->hide();
 	}
 	auto result = Ui::GrabWidget(this);
-	if (hideTopBarShadow) {
+	if (hideTopBarShadow && !PixelGram::CurrentConfig().materialChats) {
 		_topBarShadow->show();
 	}
 	_topControls->hide();
@@ -4571,7 +4576,13 @@ void ChatWidget::updateControlsGeometry() {
 		? base::make_optional(takeTopDelta() + _scrollTopDelta)
 		: 0;
 	_topBar->resizeToWidth(contentWidth);
-	_topBarShadow->resize(contentWidth, st::lineWidth);
+	if (PixelGram::CurrentConfig().materialChats) {
+		_topBarShadow->hide();
+		_topBarShadow->setGeometry(0, 0, 0, 0);
+	} else {
+		_topBarShadow->show();
+		_topBarShadow->resize(contentWidth, st::lineWidth);
+	}
 	const auto tabsLeftSkip = _subsectionTabs
 		? _subsectionTabs->leftSkip()
 		: 0;
@@ -4703,7 +4714,9 @@ void ChatWidget::paintEvent(QPaintEvent *e) {
 		return;
 	}
 
-	const auto aboveHeight = _topBar->height();
+	const auto aboveHeight = PixelGram::CurrentConfig().materialChats
+		? 0
+		: _topBar->height();
 	const auto bg = e->rect().intersected(
 		QRect(0, aboveHeight, width(), height() - aboveHeight));
 	SectionWidget::PaintBackground(controller(), _theme.get(), this, bg);
@@ -4821,7 +4834,7 @@ void ChatWidget::showAnimatedHook(
 	}
 	_topBar->setAnimatingMode(true);
 	_topControls->setAnimatingMode(true);
-	if (params.withTopBarShadow && !params.fromBottom) {
+	if (params.withTopBarShadow && !params.fromBottom && !PixelGram::CurrentConfig().materialChats) {
 		_topBarShadow->show();
 	}
 	if (params.fromBottom && _subsectionTabs) {

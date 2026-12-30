@@ -2570,12 +2570,43 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
         boolean solidHeader = org.pixelgram.PixelGramConfig.fullMaterialDesign && glassDrawable != null && !glassOnlyBack;
         if (solidHeader) {
-            int headerKey = parentFragment instanceof org.telegram.ui.ChatActivity && org.pixelgram.PixelGramConfig.customColorActionBarBg == 0
-                    ? Theme.key_glass_targetMainTopPanel : Theme.key_actionBarDefault;
-            int bottom = getHeight() - extraHeight;
-            canvas.drawRect(0, 0, getWidth(), bottom, Theme.fillingPaint(getThemedColor(headerKey)));
             if (hasMaterialChatHeader()) {
-                canvas.drawRect(0, bottom - 1, getWidth(), bottom, Theme.fillingPaint(getThemedColor(Theme.key_divider)));
+                org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
+                int barBg = org.pixelgram.PixelGramConfig.customColorActionBarBg != 0
+                        ? getThemedColor(Theme.key_actionBarDefault)
+                        : roles.surfaceContainerHigh;
+                int insetX = dp(org.pixelgram.ui.M3Tokens.CHAT_BAR_HORIZONTAL_INSET);
+                float pillTop = Math.max(occupyStatusBar ? AndroidUtilities.statusBarHeight + dp(2) : dp(4), t + p - dp(2));
+                float pillBottom = Math.min(getHeight() - extraHeight - dp(2), b - p + dp(2));
+                if (pillBottom <= pillTop + dp(32)) {
+                    pillTop = occupyStatusBar ? AndroidUtilities.statusBarHeight + dp(2) : dp(4);
+                    pillBottom = getHeight() - extraHeight - dp(3);
+                }
+                float pillR = Math.min(dp(org.pixelgram.ui.M3Tokens.CHAT_HEADER_RADIUS), (pillBottom - pillTop) / 2f);
+                // Subtle top scrim so status bar icons stay crisp over scrolling chat
+                if (occupyStatusBar && AndroidUtilities.statusBarHeight > 0) {
+                    android.graphics.Paint scrimPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                    int surf = roles.surface;
+                    scrimPaint.setShader(new android.graphics.LinearGradient(
+                            0, 0, 0, pillTop + dp(14),
+                            org.pixelgram.ui.M3Tokens.withAlpha(surf, 210),
+                            org.pixelgram.ui.M3Tokens.withAlpha(surf, 0),
+                            android.graphics.Shader.TileMode.CLAMP));
+                    canvas.drawRect(0, 0, getWidth(), pillTop + dp(14), scrimPaint);
+                }
+                AndroidUtilities.rectTmp.set(insetX, pillTop, getWidth() - insetX, pillBottom);
+                android.graphics.Paint pillFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                pillFill.setColor(org.pixelgram.ui.M3Tokens.withAlpha(barBg, 244));
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, pillR, pillR, pillFill);
+
+                android.graphics.Paint pillStroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                pillStroke.setStyle(android.graphics.Paint.Style.STROKE);
+                pillStroke.setStrokeWidth(Math.max(1f, dp(1)));
+                pillStroke.setColor(org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, org.pixelgram.ui.M3Tokens.OUTLINE_HAIRLINE_ALPHA));
+                canvas.drawRoundRect(AndroidUtilities.rectTmp, pillR, pillR, pillStroke);
+            } else {
+                int bottom = getHeight() - extraHeight;
+                canvas.drawRect(0, 0, getWidth(), bottom, Theme.fillingPaint(getThemedColor(Theme.key_actionBarDefault)));
             }
         }
         if (glassDrawable != null && !glassOnlyBack && drawGlassTitle) {

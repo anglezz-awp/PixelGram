@@ -52,13 +52,22 @@ public class CameraZoomBar extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
-        setPadding(dp(10), dp(6), dp(10), dp(8));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(18));
-        bg.setColor(Color.argb(156, 16, 18, 24));
-        bg.setStroke(dp(1), Color.argb(46, 255, 255, 255));
-        setBackground(bg);
+        boolean gcam = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        if (gcam) {
+            setPadding(dp(8), dp(5), dp(8), dp(6));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(24));
+            bg.setColor(Color.argb(178, 16, 18, 24));
+            bg.setStroke(dp(1), Color.argb(38, 255, 255, 255));
+            setBackground(bg);
+        } else {
+            setPadding(dp(10), dp(6), dp(10), dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(18));
+            bg.setColor(Color.argb(156, 16, 18, 24));
+            bg.setStroke(dp(1), Color.argb(46, 255, 255, 255));
+            setBackground(bg);
+        }
 
         presetsRow = new LinearLayout(context);
         presetsRow.setOrientation(HORIZONTAL);
@@ -66,7 +75,7 @@ public class CameraZoomBar extends LinearLayout {
         addView(presetsRow, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
         trackView = new ZoomTrackView(context);
-        addView(trackView, LayoutHelper.createLinear(216, 26, 0, 4, 0, 0));
+        addView(trackView, LayoutHelper.createLinear(gcam ? 196 : 216, gcam ? 20 : 26, 0, gcam ? 2 : 4, 0, 0));
 
         rebuildPresets();
     }
@@ -152,15 +161,21 @@ public class CameraZoomBar extends LinearLayout {
             }
         }
 
+        boolean gcam = org.pixelgram.PixelGramConfig.fullMaterialDesign;
         for (int i = 0; i < presetValues.size(); i++) {
             final float targetRatio = presetValues.get(i);
             TextView btn = new TextView(getContext());
             btn.setGravity(Gravity.CENTER);
             btn.setSingleLine();
-            btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 12);
+            btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, gcam ? 12.5f : 12f);
             btn.setTypeface(AndroidUtilities.bold());
-            btn.setPadding(dp(presetValues.size() > 5 ? 6 : 8), 0, dp(presetValues.size() > 5 ? 6 : 8), 0);
-            btn.setMinWidth(dp(presetValues.size() > 5 ? 30 : 34));
+            if (gcam) {
+                btn.setPadding(dp(4), 0, dp(4), 0);
+                btn.setMinWidth(dp(34));
+            } else {
+                btn.setPadding(dp(presetValues.size() > 5 ? 6 : 8), 0, dp(presetValues.size() > 5 ? 6 : 8), 0);
+                btn.setMinWidth(dp(presetValues.size() > 5 ? 30 : 34));
+            }
             btn.setOnClickListener(v -> {
                 PixelHaptics.tick(v);
                 animateToZoomRatio(targetRatio);
@@ -168,9 +183,9 @@ public class CameraZoomBar extends LinearLayout {
                     listener.onLensSwitchRequested(targetRatio);
                 }
             });
-            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 28);
+            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(gcam ? 34 : LayoutHelper.WRAP_CONTENT, gcam ? 34 : 28);
             if (i > 0) {
-                lp.leftMargin = dp(4);
+                lp.leftMargin = dp(gcam ? 6 : 4);
             }
             presetsRow.addView(btn, lp);
             presetButtons.add(btn);
@@ -225,24 +240,48 @@ public class CameraZoomBar extends LinearLayout {
                 activeIndex = i;
             }
         }
+        boolean gcam = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        M3SchemeGenerator.Roles roles = gcam ? M3SchemeGenerator.getCurrentRoles(true) : null;
         for (int i = 0; i < presetButtons.size(); i++) {
             TextView btn = presetButtons.get(i);
             float pv = presetValues.get(i);
             boolean active = (i == activeIndex);
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(14));
+            bg.setCornerRadius(dp(gcam ? 17 : 14));
             if (active) {
-                bg.setColor(Color.WHITE);
-                btn.setTextColor(Color.BLACK);
-                btn.setText(formatZoomText(currentZoom));
+                if (gcam && roles != null) {
+                    bg.setColor(roles.primaryContainer != 0 ? roles.primaryContainer : 0xFFE8EAF0);
+                    btn.setTextColor(roles.onPrimaryContainer != 0 ? roles.onPrimaryContainer : 0xFF141418);
+                    btn.setText(formatGCamZoom(currentZoom, true));
+                } else {
+                    bg.setColor(Color.WHITE);
+                    btn.setTextColor(Color.BLACK);
+                    btn.setText(formatZoomText(currentZoom));
+                }
             } else {
-                bg.setColor(Color.argb(38, 255, 255, 255));
-                btn.setTextColor(Color.argb(230, 255, 255, 255));
-                btn.setText(formatZoomText(pv));
+                bg.setColor(gcam ? Color.TRANSPARENT : Color.argb(38, 255, 255, 255));
+                btn.setTextColor(Color.argb(232, 255, 255, 255));
+                btn.setText(gcam ? formatGCamZoom(pv, false) : formatZoomText(pv));
             }
             btn.setBackground(bg);
         }
         trackView.invalidate();
+    }
+
+    private static String formatGCamZoom(float ratio, boolean active) {
+        if (ratio < 0.96f) {
+            float rounded = Math.round(ratio * 10f) / 10f;
+            String s = String.format(Locale.US, "%.1f", rounded);
+            if (s.startsWith("0.")) s = s.substring(1); // ".5" / ".6" like Pixel Camera
+            return active ? (s + "×") : s;
+        }
+        if (Math.abs(ratio - Math.round(ratio)) < 0.05f) {
+            int n = Math.round(ratio);
+            return active ? (n + "×") : String.valueOf(n);
+        }
+        float rounded = Math.round(ratio * 10f) / 10f;
+        String s = String.format(Locale.US, "%.1f", rounded);
+        return active ? (s + "×") : s;
     }
 
     public static String formatZoomText(float ratio) {

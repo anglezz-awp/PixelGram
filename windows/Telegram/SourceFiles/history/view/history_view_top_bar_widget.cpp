@@ -212,7 +212,7 @@ TopBarWidget::TopBarWidget(
 , _menuToggle(object_ptr<TopBarM3Button>(this, st::topBarMenuToggle))
 , _titlePeerText(st::windowMinWidth / 3)
 , _onlineUpdater([=] { updateOnlineDisplay(); }) {
-	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_OpaquePaintEvent, !PixelGram::CurrentConfig().materialChats);
 
 	_clear->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
 	_forward->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
@@ -226,6 +226,7 @@ TopBarWidget::TopBarWidget(
 
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
+		setAttribute(Qt::WA_OpaquePaintEvent, !PixelGram::CurrentConfig().materialChats && !_animatingMode);
 		updateControlsGeometry();
 		update();
 	}, lifetime());
@@ -623,7 +624,31 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 		: -st::topBarHeight;
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
-	p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	if (PixelGram::CurrentConfig().materialChats) {
+		const auto &roles = PixelGram::CurrentM3Roles();
+		auto pillBg = roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
+			: st::topBarBg->c;
+		pillBg.setAlpha(242);
+		const auto insetX = style::ConvertScale(8);
+		const auto insetY = style::ConvertScale(4);
+		const auto pillRect = QRectF(
+			insetX,
+			insetY,
+			std::max(width() - insetX * 2, style::ConvertScale(80)),
+			std::max(st::topBarHeight - insetY * 2, style::ConvertScale(32)));
+		const auto radius = std::min(
+			double(style::ConvertScale(PixelGram::M3Tokens::CornerLarge)),
+			pillRect.height() / 2.);
+		auto hq = PainterHighQualityEnabler(p);
+		auto stroke = roles.outlineVariant.isValid() ? roles.outlineVariant : st::windowSubTextFg->c;
+		stroke.setAlpha(PixelGram::M3Tokens::OutlineHairlineAlpha);
+		p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
+		p.setBrush(pillBg);
+		p.drawRoundedRect(pillRect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+	} else {
+		p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
+	}
 	if (slidingTop < 0) {
 		p.translate(0, slidingTop + st::topBarHeight);
 		paintTopBar(p);
@@ -1306,15 +1331,18 @@ void TopBarWidget::updateControlsGeometry() {
 	}
 	_clear->moveToRight(st::topBarActionSkip, selectedButtonsTop);
 
+	const auto m3Pad = PixelGram::CurrentConfig().materialChats
+		? style::ConvertScale(14)
+		: 0;
 	if (!_cancelChoose->isHidden()) {
-		_leftTaken = 0;
+		_leftTaken = m3Pad ? style::ConvertScale(8) : 0;
 		_cancelChoose->moveToLeft(_leftTaken, otherButtonsTop);
 		_leftTaken += _cancelChoose->width();
 	} else if (_back->isHidden()) {
-		_leftTaken = st::topBarArrowPadding.right();
+		_leftTaken = st::topBarArrowPadding.right() + m3Pad;
 	} else {
 		_leftTaken = anim::interpolate(
-			0,
+			m3Pad ? style::ConvertScale(8) : 0,
 			(_narrowWidth - _back->width()) / 2,
 			_narrowRatio);
 		_back->moveToLeft(_leftTaken, backButtonTop);
@@ -1459,7 +1487,7 @@ void TopBarWidget::finishAnimating() {
 void TopBarWidget::setAnimatingMode(bool enabled) {
 	if (_animatingMode != enabled) {
 		_animatingMode = enabled;
-		setAttribute(Qt::WA_OpaquePaintEvent, !_animatingMode);
+		setAttribute(Qt::WA_OpaquePaintEvent, !PixelGram::CurrentConfig().materialChats && !_animatingMode);
 		finishAnimating();
 	} else if (!enabled) {
 		finishAnimating();

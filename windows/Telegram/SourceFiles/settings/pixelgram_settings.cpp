@@ -2145,7 +2145,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.15"_q;
+	return u"13.5.16"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -3009,6 +3009,72 @@ void PaintProfileBanner(
 	bottomFade.setColorAt(0.68, fade1);
 	bottomFade.setColorAt(0.86, fade2);
 	bottomFade.setColorAt(1.0, fade3);
+	p.fillRect(rect, bottomFade);
+	p.restore();
+}
+
+void PaintFallbackProfileBackdrop(
+		QPainter &p,
+		QRect rect,
+		float64 opacity,
+		QColor fadeBgColor) {
+	if (rect.isEmpty() || opacity <= 0.01) {
+		return;
+	}
+	p.save();
+	p.setOpacity(std::clamp(opacity, 0.0, 1.0));
+	PainterHighQualityEnabler hq(p);
+
+	const auto &roles = CurrentM3Roles();
+	const auto bgFade = fadeBgColor.isValid() ? fadeBgColor : st::windowBg->c;
+	const auto isDark = bgFade.lightness() < 128;
+
+	const auto topSurf = roles.surfaceContainerHigh.isValid()
+		? roles.surfaceContainerHigh
+		: (isDark ? bgFade.lighter(135) : bgFade.darker(106));
+	const auto midSurf = roles.surfaceContainer.isValid()
+		? roles.surfaceContainer
+		: (isDark ? bgFade.lighter(118) : bgFade.darker(103));
+
+	QLinearGradient baseGrad(0, rect.top(), 0, rect.bottom());
+	baseGrad.setColorAt(0.0, topSurf);
+	baseGrad.setColorAt(0.58, midSurf);
+	baseGrad.setColorAt(1.0, bgFade);
+	p.fillRect(rect, baseGrad);
+
+	auto aura1 = roles.primaryContainer.isValid() ? roles.primaryContainer : st::windowBgActive->c;
+	aura1.setAlpha(isDark ? 82 : 58);
+	auto aura2 = roles.secondaryContainer.isValid() ? roles.secondaryContainer : aura1;
+	aura2.setAlpha(isDark ? 32 : 24);
+	QRadialGradient aura(rect.center().x(), rect.top() + rect.height() * 0.14, std::max(rect.width() * 0.78, 1.));
+	aura.setColorAt(0.0, aura1);
+	aura.setColorAt(0.52, aura2);
+	aura.setColorAt(1.0, QColor(0, 0, 0, 0));
+	p.fillRect(rect, aura);
+
+	auto dotCol = roles.onSurface.isValid() ? roles.onSurface : st::windowFg->c;
+	dotCol.setAlpha(isDark ? 14 : 11);
+	p.setPen(Qt::NoPen);
+	p.setBrush(dotCol);
+	const auto step = style::ConvertScale(20);
+	const auto dotR = std::max(1.0, style::ConvertScale(1.2));
+	const auto maxY = rect.top() + int(rect.height() * 0.78);
+	for (int y = rect.top() + step / 2; y <= maxY; y += step) {
+		for (int x = rect.left() + step / 2; x <= rect.right(); x += step) {
+			p.drawEllipse(QPointF(x, y), dotR, dotR);
+		}
+	}
+
+	auto f0 = bgFade; f0.setAlpha(0);
+	auto f1 = bgFade; f1.setAlpha(110);
+	auto f2 = bgFade; f2.setAlpha(224);
+	auto f3 = bgFade; f3.setAlpha(255);
+	QLinearGradient bottomFade(0, rect.top(), 0, rect.bottom());
+	bottomFade.setColorAt(0.0, f0);
+	bottomFade.setColorAt(0.44, f0);
+	bottomFade.setColorAt(0.68, f1);
+	bottomFade.setColorAt(0.86, f2);
+	bottomFade.setColorAt(1.0, f3);
 	p.fillRect(rect, bottomFade);
 	p.restore();
 }

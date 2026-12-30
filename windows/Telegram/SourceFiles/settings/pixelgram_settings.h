@@ -376,6 +376,11 @@ void PaintProfileBanner(
 	const QImage &mediaFrame = QImage(),
 	float64 opacity = 1.0,
 	QColor fadeBgColor = QColor());
+void PaintFallbackProfileBackdrop(
+	QPainter &p,
+	QRect rect,
+	float64 opacity = 1.0,
+	QColor fadeBgColor = QColor());
 void ShowUserBadgeBox(
 	not_null<Window::SessionController*> controller,
 	not_null<UserData*> user,

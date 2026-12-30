@@ -625,6 +625,61 @@ public final class PixelGramProfileManager {
         return drawProfileBannerInfo(canvas, host, width, height, info, fadeBgColor);
     }
 
+    /**
+     * Subtle Material 3 tonal ambient backdrop for profiles without a custom banner or native peer color.
+     * Smoothly fades into fadeBgColor at the bottom edge with zero harsh seam.
+     */
+    public static void drawFallbackProfileBackdrop(Canvas canvas, int width, int height, int fadeBgColor) {
+        if (width <= 0 || height <= 0) return;
+        boolean dark = Theme.isCurrentThemeDark();
+        org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(dark);
+        int bg = fadeBgColor != 0 ? fadeBgColor : Theme.getColor(Theme.key_windowBackgroundGray);
+
+        // Soft tonal vertical wash from surfaceContainerHigh into UI background
+        Paint basePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        basePaint.setShader(new LinearGradient(0, 0, 0, height,
+                new int[]{roles.surfaceContainerHigh, roles.surfaceContainer, bg},
+                new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, width, height, basePaint);
+
+        // Ambient M3 primaryContainer radial aura at top-center (quiet tonal depth, not neon glow)
+        int auraCol = org.pixelgram.ui.M3Tokens.withAlpha(roles.primaryContainer, dark ? 86 : 64);
+        int auraMid = org.pixelgram.ui.M3Tokens.withAlpha(roles.secondaryContainer, dark ? 34 : 26);
+        Paint auraPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        auraPaint.setShader(new RadialGradient(
+                width * 0.5f, height * 0.12f, Math.max(width * 0.78f, 1f),
+                new int[]{auraCol, auraMid, Color.TRANSPARENT},
+                new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, width, height, auraPaint);
+
+        // Fine tonal dot lattice (M3 subtle texture)
+        Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        dotPaint.setColor(org.pixelgram.ui.M3Tokens.withAlpha(roles.onSurface, dark ? 14 : 12));
+        float d = AndroidUtilities.density;
+        int step = Math.max(14, Math.round(20 * d));
+        float radius = Math.max(1f, 1.2f * d);
+        int maxY = Math.round(height * 0.78f);
+        for (int y = step / 2; y <= maxY; y += step) {
+            for (int x = step / 2; x <= width; x += step) {
+                canvas.drawCircle(x, y, radius, dotPaint);
+            }
+        }
+
+        // Silky bottom fade into exact profile background
+        int r = Color.red(bg), g = Color.green(bg), b = Color.blue(bg);
+        Paint bottomFade = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bottomFade.setShader(new LinearGradient(0, 0, 0, height,
+                new int[]{
+                        Color.argb(0, r, g, b),
+                        Color.argb(0, r, g, b),
+                        Color.argb(110, r, g, b),
+                        Color.argb(225, r, g, b),
+                        Color.argb(255, r, g, b)
+                },
+                new float[]{0f, 0.44f, 0.68f, 0.86f, 1f}, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, width, height, bottomFade);
+    }
+
     public static boolean drawProfileBanner(Canvas canvas, View host, int width, int height, long userId, boolean isSelf) {
         return drawProfileBanner(canvas, host, width, height, userId, isSelf, Theme.getColor(Theme.key_windowBackgroundGray));
     }

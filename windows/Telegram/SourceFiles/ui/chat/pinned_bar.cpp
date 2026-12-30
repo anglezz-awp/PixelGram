@@ -12,6 +12,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/shadow.h"
 #include "ui/widgets/buttons.h"
 #include "ui/wrap/fade_wrap.h"
+#include "ui/painter.h"
+#include "ui/pixelgram_m3_scheme.h"
+#include "settings/pixelgram_settings.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/palette.h"
 
@@ -39,9 +42,36 @@ PinnedBar::PinnedBar(
 
 	_wrap.entity()->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		QPainter(_wrap.entity()).fillRect(clip, st::historyPinnedBg);
+		auto p = QPainter(_wrap.entity());
+		if (PixelGram::CurrentConfig().materialChats) {
+			const auto &roles = PixelGram::CurrentM3Roles();
+			auto cardBg = roles.surfaceContainer.isValid()
+				? roles.surfaceContainer
+				: st::historyPinnedBg->c;
+			cardBg.setAlpha(238);
+			const auto insetX = style::ConvertScale(8);
+			const auto insetY = style::ConvertScale(2);
+			const auto cardRect = QRectF(
+				insetX,
+				insetY,
+				std::max(_wrap.entity()->width() - insetX * 2, style::ConvertScale(64)),
+				std::max(_wrap.entity()->height() - insetY * 2, style::ConvertScale(24)));
+			const auto r = std::min(
+				double(style::ConvertScale(PixelGram::M3Tokens::ChatPanelRadius)),
+				cardRect.height() / 2.);
+			auto hq = PainterHighQualityEnabler(p);
+			auto stroke = roles.outlineVariant.isValid() ? roles.outlineVariant : st::windowSubTextFg->c;
+			stroke.setAlpha(PixelGram::M3Tokens::OutlineHairlineAlpha);
+			p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
+			p.setBrush(cardBg);
+			p.drawRoundedRect(cardRect.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
+		} else {
+			p.fillRect(clip, st::historyPinnedBg);
+		}
 	}, lifetime());
-	_wrap.setAttribute(Qt::WA_OpaquePaintEvent);
+	const auto opaque = !PixelGram::CurrentConfig().materialChats;
+	_wrap.setAttribute(Qt::WA_OpaquePaintEvent, opaque);
+	_wrap.entity()->setAttribute(Qt::WA_OpaquePaintEvent, opaque);
 
 	if (customEmojiPausedChanges) {
 		std::move(
@@ -133,9 +163,14 @@ void PinnedBar::setRightButton(object_ptr<Ui::RpWidget> button) {
 }
 
 void PinnedBar::updateControlsGeometry(QRect wrapGeometry) {
-	_bar->widget()->resizeToWidth(wrapGeometry.width());
+	const auto pad = PixelGram::CurrentConfig().materialChats
+		? style::ConvertScale(10)
+		: 0;
+	const auto innerW = std::max(wrapGeometry.width() - pad * 2, style::ConvertScale(40));
+	_bar->widget()->moveToLeft(pad, 0);
+	_bar->widget()->resizeToWidth(innerW);
 	if (_right.button) {
-		_right.button->moveToRight(0, 0);
+		_right.button->moveToRight(pad, 0);
 	}
 }
 
@@ -145,6 +180,11 @@ void PinnedBar::setShadowGeometryPostprocess(Fn<QRect(QRect)> postprocess) {
 }
 
 void PinnedBar::updateShadowGeometry(QRect wrapGeometry) {
+	if (PixelGram::CurrentConfig().materialChats) {
+		_shadow->hide();
+		_shadow->setGeometry(0, 0, 0, 0);
+		return;
+	}
 	const auto regular = QRect(
 		wrapGeometry.x(),
 		wrapGeometry.y() + wrapGeometry.height(),

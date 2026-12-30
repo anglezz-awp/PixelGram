@@ -1850,14 +1850,22 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (userId != 0) {
                     canvas.save();
                     canvas.clipRect(0, 0, getMeasuredWidth(), y1);
-                    org.pixelgram.PixelGramProfileManager.drawProfileBanner(
+                    final int fadeBg = getThemedColor(Theme.key_windowBackgroundGray);
+                    final boolean drewCustomBanner = org.pixelgram.PixelGramProfileManager.drawProfileBanner(
                             canvas,
                             this,
                             getMeasuredWidth(),
                             y1,
                             userId,
                             myProfile || userId == getUserConfig().getClientUserId(),
-                            getThemedColor(Theme.key_windowBackgroundGray));
+                            fadeBg);
+                    if (!drewCustomBanner && !hasColorById && progressToGradient < 0.05f && org.pixelgram.PixelGramConfig.usesMaterialColors()) {
+                        org.pixelgram.PixelGramProfileManager.drawFallbackProfileBackdrop(
+                                canvas,
+                                getMeasuredWidth(),
+                                y1,
+                                fadeBg);
+                    }
                     canvas.restore();
                 }
                 if (hasEmoji && !capturing) {

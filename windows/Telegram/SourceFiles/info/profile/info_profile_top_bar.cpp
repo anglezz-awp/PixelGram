@@ -3049,8 +3049,9 @@ void TopBar::paintEvent(QPaintEvent *e) {
 		paintAnimatedPattern(p, clipBounds, geometry);
 	}
 
-	if (_pixelgramProfile
-		&& _pixelgramProfile->bannerType != u"none"_q
+	const auto hasCustomBanner = _pixelgramProfile
+		&& _pixelgramProfile->bannerType != u"none"_q;
+	if ((hasCustomBanner || (!_hasGradientBg && PixelGram::CurrentConfig().materialProfile))
 		&& _progress.current() > 0.02) {
 		p.save();
 		if (clipTouchesRoundedCorners(clipBounds)) {
@@ -3063,16 +3064,24 @@ void TopBar::paintEvent(QPaintEvent *e) {
 			}
 			p.setClipPath(_cachedClipPath);
 		}
-		const auto frame = (_pixelgramBannerMovie && _pixelgramBannerMovie->isValid())
-			? _pixelgramBannerMovie->currentImage()
-			: _pixelgramBannerImage;
-		PixelGram::PaintProfileBanner(
-			p,
-			rect(),
-			*_pixelgramProfile,
-			frame,
-			std::clamp(_progress.current(), 0.0, 1.0),
-			st::windowBg->c);
+		if (hasCustomBanner) {
+			const auto frame = (_pixelgramBannerMovie && _pixelgramBannerMovie->isValid())
+				? _pixelgramBannerMovie->currentImage()
+				: _pixelgramBannerImage;
+			PixelGram::PaintProfileBanner(
+				p,
+				rect(),
+				*_pixelgramProfile,
+				frame,
+				std::clamp(_progress.current(), 0.0, 1.0),
+				st::windowBg->c);
+		} else {
+			PixelGram::PaintFallbackProfileBackdrop(
+				p,
+				rect(),
+				std::clamp(_progress.current(), 0.0, 1.0),
+				st::windowBg->c);
+		}
 		p.restore();
 	}
 

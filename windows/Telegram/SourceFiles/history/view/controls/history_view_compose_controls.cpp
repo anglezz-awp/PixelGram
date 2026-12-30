@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/core_settings.h"
 #include "core/shortcuts.h"
 #include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_m3_scheme.h"
 #include "core/ui_integration.h"
 #include "data/components/ephemeral_messages.h"
 #include "data/notify/data_notify_settings.h"
@@ -5951,13 +5952,21 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 		p.fillRect(clip, _st.bg);
 	} else {
 		auto hq = PainterHighQualityEnabler(p);
-		p.setBrush(_st.bg);
-		p.setPen(Qt::NoPen);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto fill = roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
+			: _st.bg->c;
+		auto stroke = roles.outlineVariant.isValid()
+			? roles.outlineVariant
+			: st::windowSubTextFg->c;
+		stroke.setAlpha(PixelGram::M3Tokens::OutlineHairlineAlpha);
+		p.setBrush(fill);
+		p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
 		if (full == _wrap->rect() && !_pillRect.isEmpty()) {
 			const auto r = std::min(
 				_pillRadiusAnim.value(_pillRadiusCurrent),
 				_pillRect.height() / 2.);
-			p.drawRoundedRect(_pillRect, r, r);
+			p.drawRoundedRect(QRectF(_pillRect).adjusted(0.5, 0.5, -0.5, -0.5), r, r);
 		} else {
 			const auto w = std::min(
 				std::max(full.width() - 2 * kFloatingSideMargin, 120),
@@ -5966,9 +5975,9 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 			const auto h = std::max(
 				full.height() - kFloatingTopMargin - kFloatingBottomMargin,
 				_st.attach.height);
-			const auto pill = QRect(left, kFloatingTopMargin, w, h);
+			const auto pill = QRectF(left, kFloatingTopMargin, w, h);
 			const auto r = pill.height() / 2.;
-			p.drawRoundedRect(pill, r, r);
+			p.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
 		}
 	}
 }

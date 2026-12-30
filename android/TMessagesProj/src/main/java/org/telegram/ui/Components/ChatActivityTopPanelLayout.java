@@ -68,7 +68,8 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
 
         clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
 
-        final float r = org.pixelgram.PixelGramConfig.fullMaterialDesign ? 0 : Math.min(dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+        final float m3R = dp(org.pixelgram.ui.M3Tokens.CHAT_PANEL_RADIUS);
+        final float r = Math.min(org.pixelgram.PixelGramConfig.fullMaterialDesign ? m3R : dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
         clipPath.rewind();
         clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
 
@@ -106,7 +107,14 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (getMetadata().getTotalVisibility() == 0) return;
 
-        if (backgroundDrawable != null) {
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
+            org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
+            float totalVis = getMetadata().getTotalVisibility();
+            float r = Math.min(dp(org.pixelgram.ui.M3Tokens.CHAT_PANEL_RADIUS), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+            android.graphics.Paint cardFill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            cardFill.setColor(org.pixelgram.ui.M3Tokens.withAlpha(roles.surfaceContainer, Math.round(240 * totalVis)));
+            canvas.drawRoundRect(clipRectF, r, r, cardFill);
+        } else if (backgroundDrawable != null) {
             backgroundDrawable.draw(canvas);
         }
 
@@ -170,18 +178,28 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
 
         super.dispatchDraw(canvas);
         if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
-            int divider = Theme.multAlpha(Theme.getColor(Theme.key_divider), getMetadata().getTotalVisibility());
+            org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
+            float totalVis = getMetadata().getTotalVisibility();
+            int divider = org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, Math.round(44 * totalVis));
             for (int i = 0; i < getEntriesCount(); i++) {
                 ListAnimator.Entry<AnimatedLinearLayout.Holder> entry = getEntry(i);
                 float y = Math.round(getPaddingTop() + entry.getRectF().top);
-                if (y > clipRectF.top && y < clipRectF.bottom && entry.getVisibility() > 0) {
-                    canvas.drawRect(clipRectF.left, y, clipRectF.right, y + 1,
+                if (y > clipRectF.top + dp(2) && y < clipRectF.bottom - dp(2) && entry.getVisibility() > 0) {
+                    canvas.drawRect(clipRectF.left + dp(16), y, clipRectF.right - dp(16), y + Math.max(1f, dp(0.75f)),
                             Theme.fillingPaint(Theme.multAlpha(divider, entry.getVisibility())));
                 }
             }
-            canvas.drawRect(clipRectF.left, clipRectF.top, clipRectF.right, clipRectF.top + 1, Theme.fillingPaint(divider));
-            canvas.drawRect(clipRectF.left, clipRectF.bottom - 1, clipRectF.right, clipRectF.bottom, Theme.fillingPaint(divider));
         }
         canvas.restore();
+        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
+            org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
+            float totalVis = getMetadata().getTotalVisibility();
+            float r = Math.min(dp(org.pixelgram.ui.M3Tokens.CHAT_PANEL_RADIUS), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+            android.graphics.Paint stroke = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            stroke.setStyle(android.graphics.Paint.Style.STROKE);
+            stroke.setStrokeWidth(Math.max(1f, dp(1)));
+            stroke.setColor(org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, Math.round(org.pixelgram.ui.M3Tokens.OUTLINE_HAIRLINE_ALPHA * totalVis)));
+            canvas.drawRoundRect(clipRectF, r, r, stroke);
+        }
     }
 }

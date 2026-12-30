@@ -9,6 +9,33 @@ class QWidget;
 
 namespace PixelGram {
 
+// Official Google Material 3 / Material 3 Expressive design tokens (logical px).
+namespace M3Tokens {
+inline constexpr int CornerNone = 0;
+inline constexpr int CornerExtraSmall = 4;
+inline constexpr int CornerSmall = 8;
+inline constexpr int CornerMedium = 12;
+inline constexpr int CornerLarge = 16;
+inline constexpr int CornerLargeIncreased = 20;
+inline constexpr int CornerExtraLarge = 28;
+inline constexpr int CornerExtraLargeIncreased = 32;
+inline constexpr int CornerExtraExtraLarge = 48;
+
+inline constexpr int ElevationLevel0 = 0;
+inline constexpr int ElevationLevel1 = 1;
+inline constexpr int ElevationLevel2 = 3;
+inline constexpr int ElevationLevel3 = 6;
+
+inline constexpr int StateHoverAlpha = 20;   // 8%
+inline constexpr int StatePressedAlpha = 26; // 10%
+inline constexpr int OutlineHairlineAlpha = 46; // 18%
+
+inline constexpr int ChatBarHorizontalInset = 12;
+inline constexpr int ChatBarVerticalInset = 4;
+inline constexpr int ChatHeaderRadius = CornerExtraLarge;
+inline constexpr int ChatPanelRadius = CornerLargeIncreased;
+} // namespace M3Tokens
+
 struct M3SchemeRoles {
 	QColor primary;
 	QColor onPrimary;

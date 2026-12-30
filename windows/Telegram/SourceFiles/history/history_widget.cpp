@@ -4349,7 +4349,7 @@ void HistoryWidget::updateControlsVisibility() {
 	};
 
 	if (!_showAnimation) {
-		_topShadow->setVisible(_peer != nullptr);
+		_topShadow->setVisible(_peer != nullptr && !PixelGram::CurrentConfig().materialChats);
 		_topBar->setVisible(_peer != nullptr);
 	}
 	_cornerButtons.updateJumpDownVisibility();
@@ -6415,16 +6415,16 @@ void HistoryWidget::showAnimated(
 		_requestsBar->finishAnimating();
 	}
 	const auto fromBottom = (direction == Window::SlideDirection::FromBottom);
-	_topShadow->setVisible(fromBottom
+	_topShadow->setVisible(!PixelGram::CurrentConfig().materialChats && (fromBottom
 		? params.withTopBarShadow
-		: !params.withTopBarShadow);
+		: !params.withTopBarShadow));
 	_preserveScrollTop = false;
 	_stickerToast = nullptr;
 
 	auto newContentCache = Ui::GrabWidget(this);
 
 	hideChildWidgets();
-	if (params.withTopBarShadow && !fromBottom) {
+	if (params.withTopBarShadow && !fromBottom && !PixelGram::CurrentConfig().materialChats) {
 		_topShadow->show();
 	}
 
@@ -6584,7 +6584,7 @@ void HistoryWidget::finishAnimating() {
 		return;
 	}
 	_showAnimation = nullptr;
-	_topShadow->setVisible(_peer != nullptr);
+	_topShadow->setVisible(_peer != nullptr && !PixelGram::CurrentConfig().materialChats);
 	_topBar->setVisible(_peer != nullptr);
 	_cornerButtons.finishAnimations();
 }
@@ -8571,7 +8571,7 @@ QPixmap HistoryWidget::grabForShowAnimation(
 	auto result = Ui::GrabWidget(this);
 	_inGrab = false;
 	updateControlsGeometry();
-	if (params.withTopBarShadow) {
+	if (params.withTopBarShadow && !PixelGram::CurrentConfig().materialChats) {
 		_topShadow->show();
 	}
 	return result;
@@ -8712,11 +8712,17 @@ void HistoryWidget::updateControlsGeometry() {
 	const auto topShadowRight = (isThreeColumn && !_inGrab && _peer)
 		? st::lineWidth
 		: 0;
-	_topShadow->setGeometryToLeft(
-		topShadowLeft,
-		_topBar->bottomNoMargins(),
-		width - topShadowLeft - topShadowRight,
-		st::lineWidth);
+	if (PixelGram::CurrentConfig().materialChats) {
+		_topShadow->hide();
+		_topShadow->setGeometry(0, 0, 0, 0);
+	} else {
+		_topShadow->show();
+		_topShadow->setGeometryToLeft(
+			topShadowLeft,
+			_topBar->bottomNoMargins(),
+			width - topShadowLeft - topShadowRight,
+			st::lineWidth);
+	}
 }
 
 void HistoryWidget::itemRemoved(not_null<const HistoryItem*> item) {
