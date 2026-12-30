@@ -3994,6 +3994,9 @@ public class ChatActivity extends BaseFragment implements
                 } else if (id == 9941) {
                     String chatTitle = currentChat != null ? currentChat.title : (currentUser != null ? UserObject.getUserName(currentUser) : "");
                     presentFragment(new org.pixelgram.ui.PixelGramSpyDbActivity(dialog_id, chatTitle));
+                } else if (id == 9942) {
+                    String chatTitle = currentChat != null ? currentChat.title : (currentUser != null ? UserObject.getUserName(currentUser) : "");
+                    org.pixelgram.PixelGramChatExporter.showExportDialog(ChatActivity.this, dialog_id, chatTitle);
                 } else if (id == clear_history || id == delete_chat || id == auto_delete_timer) {
                     if (getParentActivity() == null) {
                         return;
@@ -4545,6 +4548,8 @@ public class ChatActivity extends BaseFragment implements
             }
             headerItem.lazilyAddSubItem(9941, R.drawable.msg_delete,
                     org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Посмотреть удалёнки" : "View Deleted Messages");
+            headerItem.lazilyAddSubItem(9942, R.drawable.msg_archive,
+                    org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Экспорт чата (HTML)" : "Export Chat (HTML)");
             if (ChatObject.isBoostSupported(currentChat) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatInfo) || ChatObject.hasAdminRights(currentChat))) {
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
                 headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));

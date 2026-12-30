@@ -53,6 +53,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     private int alwaysHdRow;
     private int autoRevealSpoilersRow;
     private int unlimitedPinsRow;
+    private int dmStreaksRow;
     private int disableAdsRow;
     private int localPremiumRow;
     private int chatsSpacerRow;
@@ -98,6 +99,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         alwaysHdRow = rowCount++;
         autoRevealSpoilersRow = rowCount++;
         unlimitedPinsRow = rowCount++;
+        dmStreaksRow = rowCount++;
         disableAdsRow = rowCount++;
         localPremiumRow = rowCount++;
         chatsSpacerRow = rowCount++;
@@ -198,6 +200,9 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         } else if (position == unlimitedPinsRow) {
             title = ru ? "Бесконечные закрепы" : "Unlimited pinned chats";
             desc = ru ? "Снимает лимит Telegram на количество закреплённых чатов. Закрепы сверх лимита сохраняются локально на устройстве." : "Removes Telegram's pinned chat limit. Pins beyond the server limit are stored locally on device.";
+        } else if (position == dmStreaksRow) {
+            title = ru ? "Огоньки в ЛС (стрики)" : "DM Chat Streaks";
+            desc = ru ? "Как в TikTok: считает дни переписки подряд в личных чатах и показывает 🔥 рядом с временем (или ⏳, если сегодня ещё не писали). Работает полностью локально." : "Counts consecutive active days in DMs and displays 🔥 next to timestamps (or ⏳ if today has no message yet). 100% local.";
         } else if (position == disableAdsRow) {
             title = ru ? "Отключить рекламу" : "Disable ads";
             desc = ru ? "Скрывает рекламные сообщения Telegram в каналах и поиске." : "Hides sponsored ads in channels and search.";
@@ -614,6 +619,11 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.unlimitedPinnedChats = !PixelGramConfig.unlimitedPinnedChats;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.unlimitedPinnedChats);
+        } else if (position == dmStreaksRow) {
+            PixelGramConfig.dmStreaksEnabled = !PixelGramConfig.dmStreaksEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.dmStreaksEnabled);
+            applyUiRefresh();
         } else if (position == disableAdsRow) {
             PixelGramConfig.disableAds = !PixelGramConfig.disableAds;
             PixelGramConfig.save();
@@ -874,6 +884,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     tc.setTextAndCheck(ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages", PixelGramConfig.autoRevealSpoilers, div);
                 } else if (position == unlimitedPinsRow) {
                     tc.setTextAndCheck(ru ? "Бесконечные закрепы" : "Unlimited pinned chats", PixelGramConfig.unlimitedPinnedChats, div);
+                } else if (position == dmStreaksRow) {
+                    tc.setTextAndCheck(ru ? "Огоньки в ЛС (стрики 🔥)" : "DM Chat Streaks (🔥)", PixelGramConfig.dmStreaksEnabled, div);
                 } else if (position == disableAdsRow) {
                     tc.setTextAndCheck(ru ? "Отключить рекламу" : "Disable ads", PixelGramConfig.disableAds, div);
                 } else if (position == localPremiumRow) {

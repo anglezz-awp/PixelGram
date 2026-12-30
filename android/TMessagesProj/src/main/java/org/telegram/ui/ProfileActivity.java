@@ -635,6 +635,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int disable_no_forwards = 47;
     private final static int send_money = 48;
     private final static int pg_banner_customize = 97;
+    private final static int pg_check_scam_gid = 98;
 
     private Rect rect = new Rect();
 
@@ -3176,6 +3177,17 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         }
                         updateProfileData(false);
                     });
+                } else if (id == pg_check_scam_gid) {
+                    if (userId > 0) {
+                        String idStr = String.valueOf(userId);
+                        AndroidUtilities.addToClipboard(idStr);
+                        boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+                        BulletinFactory.of(ProfileActivity.this).createCopyBulletin(
+                                ru ? ("ID " + idStr + " скопирован — открываю @GID_ScamBase")
+                                        : ("ID " + idStr + " copied — opening @GID_ScamBase")).show();
+                        org.telegram.messenger.browser.Browser.openUrl(getParentActivity(),
+                                org.pixelgram.plugins.ScamBaseController.CHANNEL_LINK);
+                    }
                 } else if (id == invite_to_group) {
                     final TLRPC.User user = getMessagesController().getUser(userId);
                     if (user == null) {
@@ -11846,7 +11858,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
                 infoStartRow = rowCount;
-                if (userId > 0 && (org.pixelgram.plugins.PixelGramPluginEngine.isEnabled("scam_base_writer") || org.pixelgram.PixelGramConfig.extraScamBasesEnabled)) {
+                if (userId > 0 && org.pixelgram.plugins.ScamBaseController.hasAnyEnabled()) {
                     org.pixelgram.plugins.ScamBaseController.ensureLoaded(currentAccount);
                     if (org.pixelgram.plugins.ScamBaseController.isScammer(userId)) {
                         pixelgramScamRow = rowCount++;
@@ -11993,7 +12005,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
             }
             usernameRow = rowCount++;
-            if (userId > 0 && (org.pixelgram.plugins.PixelGramPluginEngine.isEnabled("scam_base_writer") || org.pixelgram.PixelGramConfig.extraScamBasesEnabled)) {
+            if (userId > 0 && org.pixelgram.plugins.ScamBaseController.hasAnyEnabled()) {
                 org.pixelgram.plugins.ScamBaseController.ensureLoaded(currentAccount);
                 if (org.pixelgram.plugins.ScamBaseController.isScammer(userId)) {
                     pixelgramScamRow = rowCount++;
@@ -13285,6 +13297,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             createAutoDeleteItem(context);
                         }
                         otherItem.addSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
+                        if (!isBot && !UserObject.isDeleted(user) && userId > 0) {
+                            otherItem.addSubItem(pg_check_scam_gid, R.drawable.msg_search,
+                                    org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Проверить ID в @GID_ScamBase" : "Check ID in @GID_ScamBase");
+                        }
                         if (isBot) {
                             otherItem.addSubItem(share, R.drawable.msg_share, LocaleController.getString(R.string.BotShare));
                             shareAction = true;
@@ -13321,6 +13337,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     otherItem.addSubItem(block_contact, !userBlocked ? R.drawable.msg_block : R.drawable.msg_block, !userBlocked ? LocaleController.getString(R.string.BlockContact) : LocaleController.getString(R.string.Unblock));
                     otherItem.addSubItem(edit_contact, R.drawable.msg_edit, LocaleController.getString(R.string.EditContact));
                     otherItem.addSubItem(delete_contact, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteContact));
+                    if (!isBot && !UserObject.isDeleted(user) && userId > 0) {
+                        otherItem.addSubItem(pg_check_scam_gid, R.drawable.msg_search,
+                                org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Проверить ID в @GID_ScamBase" : "Check ID in @GID_ScamBase");
+                    }
                 }
                 if (!UserObject.isDeleted(user) && !isBot && currentEncryptedChat == null && !userBlocked && userId != 333000 && userId != 777000 && userId != 42777) {
                     if (!BuildVars.IS_BILLING_UNAVAILABLE && !user.self && !user.bot && !MessagesController.isSupportUser(user) && !getMessagesController().premiumPurchaseBlocked()) {

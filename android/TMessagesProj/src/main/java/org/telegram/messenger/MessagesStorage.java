@@ -12844,6 +12844,9 @@ public class MessagesStorage extends BaseController {
 
     private void putMessagesInternal(ArrayList<TLRPC.Message> messages, boolean withTransaction, boolean doNotUpdateDialogDate, int downloadMask, boolean ifNoLastMessage, int mode, long threadMessageId) {
         if (messages != null) {
+            try {
+                org.pixelgram.PixelGramStreakManager.recordMessages(currentAccount, messages);
+            } catch (Throwable ignored) {}
             ArrayList<TL_ephemeral.EphemeralMessage> ephemeralMessages = null;
             for (TLRPC.Message message : messages) {
                 if (MessageObject.isEphemeralAndNotWelcome(message) && message.id > 0) {

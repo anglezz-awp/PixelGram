@@ -41,6 +41,7 @@ public final class PixelGramConfig {
     public static boolean browserBlockDangerousRedirects = true;
     public static boolean fileShieldEnabled = true;
     public static boolean antiScamBannerEnabled = true;
+    public static boolean gidScamBaseEnabled = true;
     public static boolean extraScamBasesEnabled = true;
     public static final Set<String> linkGuardWhitelist = java.util.concurrent.ConcurrentHashMap.newKeySet();
     public static volatile long linkGuardStatsCleaned = 0L;
@@ -178,6 +179,7 @@ public final class PixelGramConfig {
     public static boolean alwaysSendHdPhotos = false;
     public static boolean autoRevealSpoilers = false;
     public static boolean unlimitedPinnedChats = true;
+    public static boolean dmStreaksEnabled = true;
     public static boolean pixelgramBadgeEnabled = true;
     public static String pixelgramBadgeStyle = "cherry";
     public static String profileBannerType = "none";
@@ -963,6 +965,7 @@ public final class PixelGramConfig {
         browserBlockDangerousRedirects = p.getBoolean("browserBlockDangerousRedirects", true);
         fileShieldEnabled = p.getBoolean("fileShieldEnabled", true);
         antiScamBannerEnabled = p.getBoolean("antiScamBannerEnabled", true);
+        gidScamBaseEnabled = p.getBoolean("gidScamBaseEnabled", true);
         extraScamBasesEnabled = p.getBoolean("extraScamBasesEnabled", true);
         linkGuardWhitelist.clear();
         Set<String> storedWl = p.getStringSet("linkGuardWhitelist", Collections.emptySet());
@@ -1094,6 +1097,7 @@ public final class PixelGramConfig {
         alwaysSendHdPhotos = p.getBoolean("alwaysSendHdPhotos", false);
         autoRevealSpoilers = p.getBoolean("autoRevealSpoilers", false);
         unlimitedPinnedChats = p.getBoolean("unlimitedPinnedChats", true);
+        dmStreaksEnabled = p.getBoolean("dmStreaksEnabled", true);
         loadLocalPinnedDialogsFromPrefs(p);
         pixelgramBadgeEnabled = p.getBoolean("pixelgramBadgeEnabled", true);
         pixelgramBadgeStyle = p.getString("pixelgramBadgeStyle", "cherry");
@@ -1189,6 +1193,7 @@ public final class PixelGramConfig {
                 .putBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects)
                 .putBoolean("fileShieldEnabled", fileShieldEnabled)
                 .putBoolean("antiScamBannerEnabled", antiScamBannerEnabled)
+                .putBoolean("gidScamBaseEnabled", gidScamBaseEnabled)
                 .putBoolean("extraScamBasesEnabled", extraScamBasesEnabled)
                 .putStringSet("linkGuardWhitelist", new HashSet<>(linkGuardWhitelist))
                 .putLong("linkGuardStatsCleaned", linkGuardStatsCleaned)
@@ -1285,6 +1290,7 @@ public final class PixelGramConfig {
                 .putBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos)
                 .putBoolean("autoRevealSpoilers", autoRevealSpoilers)
                 .putBoolean("unlimitedPinnedChats", unlimitedPinnedChats)
+                .putBoolean("dmStreaksEnabled", dmStreaksEnabled)
                 .putBoolean("pixelgramBadgeEnabled", pixelgramBadgeEnabled)
                 .putString("pixelgramBadgeStyle", pixelgramBadgeStyle)
                 .putString("profileBannerType", profileBannerType)
@@ -1394,6 +1400,7 @@ public final class PixelGramConfig {
         browserBlockDangerousRedirects = true;
         fileShieldEnabled = true;
         antiScamBannerEnabled = true;
+        gidScamBaseEnabled = true;
         extraScamBasesEnabled = true;
 
         ghostMode = false;
@@ -1505,6 +1512,7 @@ public final class PixelGramConfig {
         alwaysSendHdPhotos = false;
         autoRevealSpoilers = false;
         unlimitedPinnedChats = true;
+        dmStreaksEnabled = true;
         boostNetworkSpeed = false;
         cameraAdvanced = false;
         cameraSeamlessSwitch = true;
@@ -1619,6 +1627,7 @@ public final class PixelGramConfig {
             linkGuard.put("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
             linkGuard.put("fileShieldEnabled", fileShieldEnabled);
             linkGuard.put("antiScamBannerEnabled", antiScamBannerEnabled);
+            linkGuard.put("gidScamBaseEnabled", gidScamBaseEnabled);
             linkGuard.put("extraScamBasesEnabled", extraScamBasesEnabled);
             JSONArray wl = new JSONArray();
             for (String s : linkGuardWhitelist) {
@@ -1719,6 +1728,7 @@ public final class PixelGramConfig {
             visual.put("alwaysSendHdPhotos", alwaysSendHdPhotos);
             visual.put("autoRevealSpoilers", autoRevealSpoilers);
             visual.put("unlimitedPinnedChats", unlimitedPinnedChats);
+            visual.put("dmStreaksEnabled", dmStreaksEnabled);
             visual.put("boostNetworkSpeed", boostNetworkSpeed);
             visual.put("cameraAdvanced", cameraAdvanced);
             visual.put("cameraSeamlessSwitch", cameraSeamlessSwitch);
@@ -1868,6 +1878,7 @@ public final class PixelGramConfig {
                 browserBlockDangerousRedirects = lg.optBoolean("browserBlockDangerousRedirects", browserBlockDangerousRedirects);
                 fileShieldEnabled = lg.optBoolean("fileShieldEnabled", fileShieldEnabled);
                 antiScamBannerEnabled = lg.optBoolean("antiScamBannerEnabled", antiScamBannerEnabled);
+                gidScamBaseEnabled = lg.optBoolean("gidScamBaseEnabled", gidScamBaseEnabled);
                 extraScamBasesEnabled = lg.optBoolean("extraScamBasesEnabled", extraScamBasesEnabled);
                 JSONArray wl = lg.optJSONArray("whitelist");
                 if (wl != null) {
@@ -1993,6 +2004,7 @@ public final class PixelGramConfig {
                 alwaysSendHdPhotos = visual.optBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos);
                 autoRevealSpoilers = visual.optBoolean("autoRevealSpoilers", autoRevealSpoilers);
                 unlimitedPinnedChats = visual.optBoolean("unlimitedPinnedChats", unlimitedPinnedChats);
+                dmStreaksEnabled = visual.optBoolean("dmStreaksEnabled", dmStreaksEnabled);
                 boostNetworkSpeed = visual.optBoolean("boostNetworkSpeed", boostNetworkSpeed);
                 cameraAdvanced = visual.optBoolean("cameraAdvanced", cameraAdvanced);
                 cameraSeamlessSwitch = visual.optBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch);

@@ -60,6 +60,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
     private int scamHeaderRow;
     private int fileShieldRow;
     private int antiScamBannerRow;
+    private int gidScamBaseRow;
     private int extraScamBasesRow;
     private int scamBasesRefreshRow;
     private int scamBasesInfoRow;
@@ -96,6 +97,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
         scamHeaderRow = rowCount++;
         fileShieldRow = rowCount++;
         antiScamBannerRow = rowCount++;
+        gidScamBaseRow = rowCount++;
         extraScamBasesRow = rowCount++;
         scamBasesRefreshRow = rowCount++;
         scamBasesInfoRow = rowCount++;
@@ -194,9 +196,12 @@ public class PixelGramSecurityActivity extends BaseFragment {
         } else if (position == antiScamBannerRow) {
             title = ru ? "Антискам-баннер в ЛС" : "DM Anti-Scam Banner";
             desc = ru ? "Локальный офлайн-фильтр по словам прямо в памяти телефона (без интернета, переписка никуда не отправляется, код открыт). Проверяет чаты с не-контактами на флаги SCAM/FAKE, скам-базы, подмену поддержки, запросы кодов входа, фейковые голосования и APK под видом фото. Можно отключить здесь." : "Offline in-memory keyword check for DMs from non-contacts (open source, nothing leaves device).";
+        } else if (position == gidScamBaseRow) {
+            title = ru ? "Основная скам-база GiD" : "Primary GiD Scam Base";
+            desc = ru ? "Кэширует открытый канал @GID_ScamBase на устройстве и помечает найденных мошенников красной строкой в профиле. В профиле любого пользователя также доступна кнопка «Проверить ID в @GID_ScamBase» (в меню ⋮)." : "Caches public @GID_ScamBase channel locally and marks matches in profiles. You can also check any user ID via the profile ⋮ menu.";
         } else if (position == extraScamBasesRow) {
             title = ru ? "Доп. открытые скам-базы" : "Extra Public Scam Bases";
-            desc = ru ? "Подключает открытые каналы @baza_scamoeda и @baza_GSNS в дополнение к @GID_ScamBase. При выключении используются только данные GiD (если включён модуль скам-базы)." : "Adds @baza_scamoeda and @baza_GSNS registries alongside @GID_ScamBase.";
+            desc = ru ? "Подключает открытые каналы @baza_scamoeda и @baza_GSNS вместе с основной базой GiD. Все 3 скам-базы теперь управляются здесь, а не в разделе «Плагины»." : "Adds @baza_scamoeda and @baza_GSNS registries alongside GiD. All 3 bases are managed here.";
         } else if (position == scamBasesRefreshRow) {
             title = ru ? "Обновить скам-базы" : "Refresh Scam Bases";
             desc = ru ? "Загружает свежие ID мошенников из активных открытых каналов прямо через Telegram API." : "Downloads latest scammer IDs from open registries.";
@@ -399,7 +404,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                     c.drawText(ru ? "Нет предупреждений" : "No warning shown", mx, bb - AndroidUtilities.dp(16), tp);
                     tp.setTextAlign(Paint.Align.LEFT);
                 }
-            } else if (pos == extraScamBasesRow || pos == scamBasesRefreshRow) {
+            } else if (pos == gidScamBaseRow || pos == extraScamBasesRow || pos == scamBasesRefreshRow) {
                 // Profile scam registry mockup
                 p.setColor(after ? red : 0xFF78909C);
                 c.drawCircle(mx, bt + AndroidUtilities.dp(26), AndroidUtilities.dp(14), p);
@@ -548,6 +553,14 @@ public class PixelGramSecurityActivity extends BaseFragment {
             PixelGramConfig.antiScamBannerEnabled = !PixelGramConfig.antiScamBannerEnabled;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.antiScamBannerEnabled);
+        } else if (position == gidScamBaseRow) {
+            PixelGramConfig.gidScamBaseEnabled = !PixelGramConfig.gidScamBaseEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.gidScamBaseEnabled);
+            if (listAdapter != null) {
+                listAdapter.notifyItemChanged(scamBasesRefreshRow);
+                listAdapter.notifyItemChanged(scamBasesInfoRow);
+            }
         } else if (position == extraScamBasesRow) {
             PixelGramConfig.extraScamBasesEnabled = !PixelGramConfig.extraScamBasesEnabled;
             PixelGramConfig.save();
@@ -558,6 +571,11 @@ public class PixelGramSecurityActivity extends BaseFragment {
             }
         } else if (position == scamBasesRefreshRow) {
             if (scamUpdateInFlight) {
+                return;
+            }
+            if (!ScamBaseController.hasAnyEnabled()) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
+                        ru ? "Включите хотя бы одну скам-базу выше" : "Enable at least one scam registry above").show();
                 return;
             }
             scamUpdateInFlight = true;
@@ -776,10 +794,15 @@ public class PixelGramSecurityActivity extends BaseFragment {
                             ru ? "Антискам-баннер в ЛС от незнакомцев" : "DM anti-scam banner (non-contacts)",
                             ru ? "Локальный офлайн-фильтр по словам в памяти (без интернета, код открыт). Предупреждает о кодах входа, фейковых голосованиях, подмене поддержки и APK под видом фото" : "Offline in-memory keyword filter (no internet, open source) for phishing codes, fake votes and decoy APKs",
                             PixelGramConfig.antiScamBannerEnabled, true, div);
+                } else if (position == gidScamBaseRow) {
+                    tc.setTextAndValueAndCheck(
+                            ru ? "Основная скам-база GiD" : "Primary GiD scam registry",
+                            ru ? "Открытый канал @GID_ScamBase — помечает мошенников в профиле" : "Public @GID_ScamBase channel — flags matches in profiles",
+                            PixelGramConfig.gidScamBaseEnabled, true, div);
                 } else if (position == extraScamBasesRow) {
                     tc.setTextAndValueAndCheck(
                             ru ? "Доп. открытые скам-базы" : "Extra public scam registries",
-                            ru ? "Подключает @baza_scamoeda и @baza_GSNS в дополнение к @GID_ScamBase" : "Adds @baza_scamoeda and @baza_GSNS alongside @GID_ScamBase",
+                            ru ? "Подключает @baza_scamoeda и @baza_GSNS вместе с GiD" : "Adds @baza_scamoeda and @baza_GSNS alongside GiD",
                             PixelGramConfig.extraScamBasesEnabled, true, div);
                 } else if (position == lgEnableRow) {
                     tc.setTextAndCheck(ru ? "Проверять ссылки перед открытием" : "Check links before opening",
@@ -828,10 +851,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
                             ? new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(lastMs))
                             : (ru ? "ещё не обновлялись" : "not loaded yet");
                     String msg = ru
-                            ? ("Все проверки выше включены по умолчанию и работают локально (без отправки переписки в сеть) — любой пункт можно отключить здесь. Удерживайте пункт, чтобы открыть наглядную картинку «До / После».\n"
+                            ? ("Все проверки и скам-базы теперь собраны здесь (без дублирования в «Плагинах») и работают локально без отправки переписки в сеть. Любой пункт можно отключить. Удерживайте пункт, чтобы открыть карточку «До / После».\n"
                                     + "Скам-базы: " + ScamBaseController.getSourceCountsSummary() + "\n"
                                     + "Обновлено: " + lastStr)
-                            : ("All checks above are enabled by default and run locally (no messages sent online) — disable any toggle here anytime. Long-press any item to view a Before / After card.\n"
+                            : ("All checks and scam registries are now unified here and run locally (no messages sent online). Disable any toggle anytime. Long-press any item to view a Before / After card.\n"
                                     + "Registries: " + ScamBaseController.getSourceCountsSummary() + "\n"
                                     + "Updated: " + lastStr);
                     ((TextInfoPrivacyCell) holder.itemView).setText(msg);

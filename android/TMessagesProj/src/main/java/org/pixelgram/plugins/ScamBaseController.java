@@ -102,7 +102,7 @@ public final class ScamBaseController {
         }
     }
 
-    private static boolean isGidEnabled() {
+    public static boolean isGidEnabled() {
         try {
             com.exteragram.messenger.plugins.Plugin pyScam =
                     com.exteragram.messenger.plugins.PluginsController.getInstance().getPlugins().get("scam_base_writer");
@@ -111,7 +111,11 @@ public final class ScamBaseController {
             }
         } catch (Throwable ignored) {
         }
-        return PixelGramPluginEngine.isEnabled("scam_base_writer");
+        return PixelGramConfig.gidScamBaseEnabled;
+    }
+
+    public static boolean hasAnyEnabled() {
+        return isGidEnabled() || PixelGramConfig.extraScamBasesEnabled;
     }
 
     private static boolean isRegistryEnabled(Registry reg) {
@@ -230,7 +234,7 @@ public final class ScamBaseController {
         if (!loading.compareAndSet(false, true)) return;
         loadCacheIfNeeded();
         List<Registry> queue = new ArrayList<>();
-        if (isGidEnabled() || !includeExtra) {
+        if (isGidEnabled()) {
             queue.add(REG_GID);
         }
         if (includeExtra) {

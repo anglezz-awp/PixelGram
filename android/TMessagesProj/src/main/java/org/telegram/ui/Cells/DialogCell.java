@@ -2333,6 +2333,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
         int timeWidth;
         if (drawTime) {
+            if (currentDialogFolderId == 0 && currentDialogId > 0 && org.pixelgram.PixelGramConfig.dmStreaksEnabled) {
+                String streakBadge = org.pixelgram.PixelGramStreakManager.formatBadge(currentAccount, currentDialogId);
+                if (streakBadge != null && timeString != null && !timeString.isEmpty()) {
+                    timeString = streakBadge + "  " + timeString;
+                }
+            }
             final TextPaint tp = getTimeTextPaint();
             timeWidth = (int) Math.ceil(tp.measureText(timeString));
             timeLayout = new StaticLayout(timeString, tp, timeWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);

@@ -127,28 +127,20 @@ public final class PixelGramPluginEngine {
         loadFromDisk();
 
         android.content.SharedPreferences prefs = getPrefs();
-        if (!prefs.getBoolean("scam_base_writer_preinstalled", false)) {
-            PluginEntry scam = makeBuiltin("scam_base_writer", "Скам метка из реестра GiD",
-                    "0patient v Hoffman", "1.0.0",
-                    "Парсит канал @GID_ScamBase и помечает мошенников красной строкой в профиле",
-                    true, "@GID_ScamBase");
-            scam.builtIn = false;
-            addIfMissing(scam);
-            for (PluginEntry e : PLUGINS) {
-                if ("scam_base_writer".equals(e.id)) {
-                    e.builtIn = false;
-                }
+        // Scam bases (GiD, Scamoed, GSNS) are managed centrally in Settings -> Browser & Security.
+        // Drop the legacy placeholder entry from Plugins list if present to avoid confusion.
+        boolean removedLegacyScam = false;
+        for (int i = PLUGINS.size() - 1; i >= 0; i--) {
+            if ("scam_base_writer".equals(PLUGINS.get(i).id)) {
+                PLUGINS.remove(i);
+                removedLegacyScam = true;
             }
-            prefs.edit().putBoolean("scam_base_writer_preinstalled", true).apply();
+        }
+        if (removedLegacyScam) {
             saveToDisk();
-        } else {
-            for (PluginEntry e : PLUGINS) {
-                if ("scam_base_writer".equals(e.id) && e.builtIn) {
-                    e.builtIn = false;
-                    saveToDisk();
-                    break;
-                }
-            }
+        }
+        if (!prefs.getBoolean("scam_base_writer_preinstalled", false)) {
+            prefs.edit().putBoolean("scam_base_writer_preinstalled", true).apply();
         }
 
         if (isCrashGuardEnabled()) {
@@ -208,10 +200,6 @@ public final class PixelGramPluginEngine {
                 "PixelGram", "1.2",
                 "Команды в чате: .shrug, .tableflip, .unflip, .time, .len <текст>, .calc <пример>",
                 true, ".shrug/.calc/.time"));
-        addIfMissing(makeBuiltin("scam_base_writer", "Скам-метка GiD (@GID_ScamBase)",
-                "@GID_ScamBase", "1.0",
-                "Проверяет профили пользователей по базе @GID_ScamBase и показывает предупреждение.",
-                true, "@GID_ScamBase"));
         saveToDisk();
     }
 
@@ -689,7 +677,7 @@ public final class PixelGramPluginEngine {
             for (int i = 0; i < arr.length(); i++) {
                 PluginEntry e = PluginEntry.fromJson(arr.optJSONObject(i));
                 if (e != null) {
-                    if (e.builtIn && !"smart_commands".equals(e.id) && !"scam_base_writer".equals(e.id)) {
+                    if ("scam_base_writer".equals(e.id) || (e.builtIn && !"smart_commands".equals(e.id))) {
                         droppedBuiltin = true;
                         continue;
                     }

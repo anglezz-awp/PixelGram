@@ -1174,6 +1174,14 @@ public class NotificationsController extends BaseController implements Notificat
 
         try {
             org.pixelgram.PixelGramAutoReplyManager.handleIncomingMessages(currentAccount, messageObjects);
+            if (org.pixelgram.PixelGramConfig.dmStreaksEnabled) {
+                for (int i = 0; i < messageObjects.size(); i++) {
+                    MessageObject mo = messageObjects.get(i);
+                    if (mo != null && mo.messageOwner != null) {
+                        org.pixelgram.PixelGramStreakManager.recordMessage(currentAccount, mo.getDialogId(), mo.messageOwner.date);
+                    }
+                }
+            }
         } catch (Throwable ignored) {}
 
         ArrayList<MessageObject> popupArrayAdd = new ArrayList<>(0);
