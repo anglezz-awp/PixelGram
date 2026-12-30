@@ -2848,6 +2848,21 @@ void Session::applyPinnedChats(
 		});
 	}
 	chatsList(folder)->pinned()->applyList(this, list);
+	if (PixelGram::CurrentConfig().unlimitedPinnedChats) {
+		const auto selfUid = _session->userId().bare;
+		const auto folderId = folder ? folder->id() : 0;
+		for (const auto rawPeerId : PixelGram::GetLocalPinnedChats(selfUid, folderId)) {
+			if (const auto pid = PeerId(rawPeerId)) {
+				const auto history = this->history(pid);
+				if (folder) {
+					history->setFolder(folder);
+				} else {
+					history->clearFolder();
+				}
+				chatsList(folder)->pinned()->addPinned(history);
+			}
+		}
+	}
 	notifyPinnedDialogsOrderUpdated();
 }
 
@@ -2884,7 +2899,12 @@ void Session::applyDialog(
 
 	const auto history = this->history(peerId);
 	history->applyDialog(requestFolder, data);
-	setPinnedFromEntryList(history, data.is_pinned());
+	const auto isLocalPin = PixelGram::CurrentConfig().unlimitedPinnedChats
+		&& PixelGram::IsLocalPinnedChat(
+			_session->userId().bare,
+			history->folder() ? history->folder()->id() : 0,
+			peerId.value);
+	setPinnedFromEntryList(history, data.is_pinned() || isLocalPin);
 
 	if (const auto from = history->peer->migrateFrom()) {
 		if (const auto historyFrom = historyLoaded(from)) {
@@ -2964,6 +2984,9 @@ bool Session::pinnedCanPin(
 }
 
 int Session::pinnedChatsLimit(Data::Folder *folder) const {
+	if (PixelGram::CurrentConfig().unlimitedPinnedChats) {
+		return 10000;
+	}
 	const auto limits = Data::PremiumLimits(_session);
 	return folder
 		? limits.dialogsFolderPinnedCurrent()
@@ -2996,9 +3019,10 @@ rpl::producer<int> Session::maxPinnedChatsLimitValue(
 	// premium-ly added chats from the pinned list because of sync issues.
 	return _session->appConfig().value(
 	) | rpl::map([folder, limits = Data::PremiumLimits(_session)] {
-		return folder
+		const auto base = folder
 			? limits.dialogsFolderPinnedPremium()
 			: limits.dialogsPinnedPremium();
+		return std::max(base, 10000);
 	});
 }
 
@@ -3687,6 +3711,9 @@ HistoryItem *Session::addNewMessage(
 		type);
 	if (type == NewMessageType::Unread) {
 		CheckForSwitchInlineButton(result);
+		if (data.type() == mtpc_message && result) {
+			PixelGram::HandleIncomingAutoReply(result);
+		}
 	}
 	return result;
 }

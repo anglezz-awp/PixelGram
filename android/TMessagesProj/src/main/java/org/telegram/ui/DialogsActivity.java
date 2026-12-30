@@ -1306,7 +1306,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     childTop = 0;
                 } else if (child == topPanelLayout || child == topBubblesFadeView || child == filterTabsView) {
                     if (child == filterTabsView && org.pixelgram.PixelGramConfig.foldersAtBottom) {
-                        int bottomOffset = additionNavigationBarHeight > 0 ? (additionNavigationBarHeight + dp(2)) : (AndroidUtilities.navigationBarHeight + dp(4));
+                        int navBottom = Math.max(navigationBarHeight, AndroidUtilities.navigationBarHeight);
+                        int bottomOffset = navBottom + additionNavigationBarHeight + dp(8);
                         childTop = getMeasuredHeight() - height - bottomOffset;
                     } else {
                         childTop += actionBar.getMeasuredHeight();
@@ -2096,7 +2097,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             int b = calculateListViewPaddingBottom();
             if (foldersBottom) {
-                b += (int) (filterTabsHeight * filterTabsVisibility);
+                b += (int) ((filterTabsHeight + dp(10)) * filterTabsVisibility);
             }
             if (t != topPadding || b != getPaddingBottom()) {
                 setTopGlowOffset(t);
@@ -2263,8 +2264,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                         long pullingTime = System.currentTimeMillis() - startArchivePullingTime;
                         if (diff < height || pullingTime < PullForegroundDrawable.minPullingTime) {
+                            stopScroll();
                             disableActionBarScrolling = true;
-                            smoothScrollBy(0, diff, CubicBezierInterpolator.EASE_OUT_QUINT);
+                            if (diff > 0) {
+                                smoothScrollBy(0, diff, CubicBezierInterpolator.EASE_OUT_QUINT);
+                            }
                             parentPage.archivePullViewState = ARCHIVE_ITEM_STATE_HIDDEN;
                         } else {
                             if (parentPage.archivePullViewState != ARCHIVE_ITEM_STATE_SHOWED) {
@@ -4491,6 +4495,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             viewPage.dialogsAdapter.notifyDataSetChanged();
                         }
                         checkAutoscrollToStories(viewPage);
+                        if (viewPage.dialogsType == DIALOGS_TYPE_DEFAULT
+                                && hasHiddenArchive()
+                                && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN
+                                && viewPage.layoutManager != null
+                                && viewPage.layoutManager.findFirstVisibleItemPosition() == 0) {
+                            DialogCell archiveView = findArchiveDialogCell(viewPage);
+                            if (archiveView != null) {
+                                int pTop = viewPage.listView.getPaddingTop();
+                                int exposed = archiveView.getBottom() - pTop;
+                                if (exposed > 0) {
+                                    disableActionBarScrolling = true;
+                                    viewPage.listView.smoothScrollBy(0, exposed, CubicBezierInterpolator.EASE_OUT_QUINT);
+                                }
+                            }
+                        }
                     }
                     if (!isPaused) listViewTick(); // a standstill ends at the scroll's start and begins at its stop
                 }
@@ -8811,6 +8830,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int maxPinnedCount;
             if (containsFilter && filter != null) {
                 maxPinnedCount = 100 - filter.alwaysShow.size();
+            } else if (org.pixelgram.PixelGramConfig.unlimitedPinnedChats && filter == null) {
+                maxPinnedCount = Integer.MAX_VALUE / 2;
             } else if (folderId != 0 || filter != null) {
                 if (getUserConfig().isPremium()) {
                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;
@@ -9500,6 +9521,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int maxPinnedCount;
             if (containsFilter) {
                 maxPinnedCount = 100 - filter.alwaysShow.size();
+            } else if (org.pixelgram.PixelGramConfig.unlimitedPinnedChats && filter == null) {
+                maxPinnedCount = Integer.MAX_VALUE / 2;
             } else if (folderId != 0 || filter != null) {
                 if (UserConfig.getInstance(currentAccount).isPremium()) {
                     maxPinnedCount = getMessagesController().maxFolderPinnedDialogsCountPremium;

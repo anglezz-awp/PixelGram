@@ -745,17 +745,28 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     private int getCenteredTitleLeft(SimpleTextView tv, int textLeft) {
         int viewWidth = tv.getMeasuredWidth();
-        int contentWidth = Math.min(viewWidth, Math.max(0,
-                tv.getTextWidth() + tv.getSideDrawablesSize() + tv.getPaddingLeft() + tv.getPaddingRight()));
+        int textWidth = Math.max(0, tv.getTextWidth());
+        int extraDrawableW = 0;
+        Drawable rd = tv.getRightDrawable();
+        if (rd != null) {
+            boolean emptySwap = (rd instanceof AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable)
+                    && ((AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable) rd).isEmpty();
+            if (!emptySwap) {
+                extraDrawableW += rd.getIntrinsicWidth() + dp(4);
+            }
+        }
+        int visualWidth = Math.min(viewWidth, Math.max(0,
+                textWidth + extraDrawableW + tv.getPaddingLeft() + tv.getPaddingRight()));
         int menuShift = (menu != null && menu.getVisibility() != GONE && menu.getTranslationX() < 0)
                 ? (int) Math.ceil(-menu.getTranslationX()) : 0;
         int occupied = menu != null && menu.getVisibility() != GONE
                 ? menu.getVisibleItemsMeasuredWidthWithAlpha() + menuShift : 0;
-        int right = getMeasuredWidth() - occupied - dp(10) - titleRightMargin;
-        int innerOffset = Math.max(0, (viewWidth - contentWidth) / 2);
-        int centeredVisibleLeft = (getMeasuredWidth() - contentWidth) / 2;
-        int clampedVisibleLeft = Math.max(textLeft, Math.min(centeredVisibleLeft, right - contentWidth));
-        return clampedVisibleLeft - innerOffset;
+        int right = getMeasuredWidth() - occupied - dp(4) - titleRightMargin;
+        boolean centeredGravity = isCenterTitle || centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle;
+        int textOffsetInsideView = centeredGravity ? Math.max(0, (viewWidth - textWidth) / 2) : tv.getPaddingLeft();
+        int centeredVisibleLeft = (getMeasuredWidth() - visualWidth) / 2;
+        int clampedVisibleLeft = Math.max(textLeft, Math.min(centeredVisibleLeft, right - visualWidth));
+        return clampedVisibleLeft - textOffsetInsideView;
     }
 
     public void setTitleRightMargin(int value) {
@@ -1663,13 +1674,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                             ? (int) Math.ceil(-menu.getTranslationX()) : 0;
                     int occupied = menu != null && menu.getVisibility() != GONE
                             ? menu.getVisibleItemsMeasuredWidthWithAlpha() + menuShift : 0;
-                    int sideInset = Math.max(textLeft, occupied + dp(16) + titleRightMargin);
-                    availableWidth = width - sideInset * 2;
-                    int fullGap = width - textLeft - occupied - dp(12) - titleRightMargin;
-                    if (availableWidth < dp(48) || (centerMainDialogsTitle() && fullGap > availableWidth)) {
-                        // On narrow screens or when multiple icons appear on the right, use the full gap between controls.
-                        availableWidth = fullGap;
-                    }
+                    availableWidth = width - textLeft - occupied - dp(8) - titleRightMargin;
                 } else {
                     availableWidth = width - menuWidth - dp(16) - textLeft - titleRightMargin;
                 }

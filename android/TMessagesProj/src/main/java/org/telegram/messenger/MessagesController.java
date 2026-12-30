@@ -11920,6 +11920,11 @@ public class MessagesController extends BaseController implements NotificationCe
                         if (!isCacheLoad) {
                             currentDialog.notify_settings = value.notify_settings;
                         }
+                        if (!value.pinned && org.pixelgram.PixelGramConfig.unlimitedPinnedChats
+                                && org.pixelgram.PixelGramConfig.isLocallyPinnedDialog(currentAccount, value.folder_id, key)) {
+                            value.pinned = true;
+                            value.pinnedNum = Math.max(1, currentDialog.pinnedNum);
+                        }
                         currentDialog.pinned = value.pinned;
                         currentDialog.pinnedNum = value.pinnedNum;
                         ArrayList<MessageObject> oldMsgs = dialogMessage.get(key);
@@ -15640,7 +15645,8 @@ public class MessagesController extends BaseController implements NotificationCe
                 }
                 dids.add(dialog.id);
                 pinned.add(dialog.pinnedNum);
-                if (!DialogObject.isEncryptedDialog(dialog.id)) {
+                if (!DialogObject.isEncryptedDialog(dialog.id)
+                        && !org.pixelgram.PixelGramConfig.isLocallyPinnedDialog(currentAccount, folderId, dialog.id)) {
                     TLRPC.InputPeer inputPeer = getInputPeer(dialog.id);
                     TLRPC.Chat chat = getMessagesController().getChat(-dialog.id);
                     if (ChatObject.isCommunity(chat)) {
@@ -15690,6 +15696,35 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         int folderId = dialog.folder_id;
         ArrayList<TLRPC.Dialog> dialogs = getDialogs(folderId);
+        int currentServerPinnedCount = 0;
+        if (pin && org.pixelgram.PixelGramConfig.unlimitedPinnedChats && !DialogObject.isEncryptedDialog(dialogId)) {
+            for (int a = 0; a < dialogs.size(); a++) {
+                TLRPC.Dialog d = dialogs.get(a);
+                if (d instanceof TLRPC.TL_dialogFolder) continue;
+                if (!d.pinned) {
+                    if (d.id != promoDialogId) break;
+                    continue;
+                }
+                if (!DialogObject.isEncryptedDialog(d.id)
+                        && !org.pixelgram.PixelGramConfig.isLocallyPinnedDialog(currentAccount, folderId, d.id)) {
+                    currentServerPinnedCount++;
+                }
+            }
+        }
+        int realServerLimit = folderId != 0
+                ? (getUserConfig().isPremium() ? maxFolderPinnedDialogsCountPremium : maxFolderPinnedDialogsCountDefault)
+                : (getUserConfig().isPremium() ? config.maxPinnedDialogsCountPremium.get() : config.maxPinnedDialogsCountDefault.get());
+        boolean wasLocalPin = org.pixelgram.PixelGramConfig.isLocallyPinnedDialog(currentAccount, folderId, dialogId);
+        boolean handleLocallyOnly = false;
+        if (pin && org.pixelgram.PixelGramConfig.unlimitedPinnedChats && !DialogObject.isEncryptedDialog(dialogId)
+                && currentServerPinnedCount >= realServerLimit) {
+            org.pixelgram.PixelGramConfig.setLocallyPinnedDialog(currentAccount, folderId, dialogId, true);
+            handleLocallyOnly = true;
+        } else if (!pin && wasLocalPin) {
+            org.pixelgram.PixelGramConfig.setLocallyPinnedDialog(currentAccount, folderId, dialogId, false);
+            handleLocallyOnly = true;
+        }
+
         dialog.pinned = pin;
         if (pin) {
             int maxPinnedNum = 0;
@@ -15715,7 +15750,7 @@ public class MessagesController extends BaseController implements NotificationCe
             dialogs.remove(dialogs.size() - 1);
         }
         getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
-        if (!DialogObject.isEncryptedDialog(dialogId)) {
+        if (!DialogObject.isEncryptedDialog(dialogId) && !handleLocallyOnly) {
             if (taskId != -1) {
                 TLRPC.TL_messages_toggleDialogPin req = new TLRPC.TL_messages_toggleDialogPin();
                 req.pinned = pin;
@@ -15749,6 +15784,10 @@ public class MessagesController extends BaseController implements NotificationCe
                 getConnectionsManager().sendRequest(req, (response, error) -> {
                     if (newTaskId != 0) {
                         getMessagesStorage().removePendingTask(newTaskId);
+                    }
+                    if (error != null && pin && org.pixelgram.PixelGramConfig.unlimitedPinnedChats
+                            && error.text != null && error.text.contains("PINNED_DIALOGS_TOO_MUCH")) {
+                        org.pixelgram.PixelGramConfig.setLocallyPinnedDialog(currentAccount, folderId, dialogId, true);
                     }
                 });
             }
@@ -15936,6 +15975,32 @@ public class MessagesController extends BaseController implements NotificationCe
                             changed = true;
                         }
                         getMessagesStorage().setDialogsPinned(dids, pinned);
+                    }
+                    if (org.pixelgram.PixelGramConfig.unlimitedPinnedChats) {
+                        ArrayList<Long> localPins = org.pixelgram.PixelGramConfig.getLocallyPinnedDialogs(currentAccount, folderId);
+                        if (!localPins.isEmpty()) {
+                            ArrayList<Long> localDids = new ArrayList<>();
+                            ArrayList<Integer> localNums = new ArrayList<>();
+                            int nextLocalNum = maxPinnedNum + newPinnedDialogs.size() + localPins.size() + 1;
+                            for (int i = 0; i < localPins.size(); i++) {
+                                long ldid = localPins.get(i);
+                                if (pinnedDialogs.contains(ldid)) {
+                                    continue;
+                                }
+                                pinnedDialogs.add(ldid);
+                                TLRPC.Dialog ld = dialogs_dict.get(ldid);
+                                if (ld != null && ld.folder_id == folderId) {
+                                    ld.pinned = true;
+                                    ld.pinnedNum = nextLocalNum--;
+                                    localDids.add(ldid);
+                                    localNums.add(ld.pinnedNum);
+                                    changed = true;
+                                }
+                            }
+                            if (!localDids.isEmpty()) {
+                                getMessagesStorage().setDialogsPinned(localDids, localNums);
+                            }
+                        }
                     }
                     if (changed) {
                         if (added) {

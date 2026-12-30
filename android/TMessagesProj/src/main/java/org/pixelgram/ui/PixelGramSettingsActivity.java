@@ -69,6 +69,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
     private int proxyRow;
     private int ghostRow;
     private int spyRow;
+    private int autoReplyRow;
     private int mainSpacerRow;
 
     private int toolsHeaderRow;
@@ -97,6 +98,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
         proxyRow = rowCount++;
         ghostRow = rowCount++;
         spyRow = rowCount++;
+        autoReplyRow = rowCount++;
         mainSpacerRow = rowCount++;
 
         toolsHeaderRow = rowCount++;
@@ -163,6 +165,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
         } else if (position == spyRow) {
             title = ru ? "Шпион" : "Spy";
             desc = ru ? "Сохраняет удалённые сообщения, историю редактирования и таймерные медиа." : "Saves deleted messages, edit history, and TTL media.";
+        } else if (position == autoReplyRow) {
+            title = ru ? "Автоответчик" : "Auto-Reply";
+            desc = ru ? "Автоматические ответы в личных чатах по расписанию, выбранным пользователям и ключевым словам." : "Automatic replies in private chats by time schedule, target users, and message keywords.";
         } else if (position == pluginsRow) {
             title = ru ? "Плагины" : "Plugins";
             desc = ru ? "Установка и управление .plugin скриптами, безопасный режим и конструктор команд." : "Install and manage .plugin scripts, safe mode and builder.";
@@ -242,6 +247,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
         } else if (position == spyRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramSpyActivity());
+        } else if (position == autoReplyRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            presentFragment(new PixelGramAutoReplyActivity());
         } else if (position == pluginsRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new com.exteragram.messenger.plugins.ui.PluginsActivity());
@@ -272,7 +280,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
     }
 
     private boolean isLastInCard(int position) {
-        return position == spyRow || position == configsRow;
+        return position == autoReplyRow || position == configsRow;
     }
 
     private String notificationStatus(boolean ru) {
@@ -723,6 +731,12 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     int[] st = GhostStore.getStatsSync();
                     cell.setTextAndValue(ru ? "Шпион" : "Spy Mode",
                             st[0] + " / " + st[2], div);
+                } else if (position == autoReplyRow) {
+                    int active = org.pixelgram.PixelGramAutoReplyManager.getActiveRuleCount();
+                    String val = org.pixelgram.PixelGramAutoReplyManager.isEnabled()
+                            ? (ru ? "Вкл (" + active + ")" : "On (" + active + ")")
+                            : (ru ? "Выкл" : "Off");
+                    cell.setTextAndValue(ru ? "Автоответчик" : "Auto-Reply", val, div);
                 } else if (position == pluginsRow) {
                     int pl = PixelGramPluginEngine.getEnabledCount();
                     cell.setTextAndValue(ru ? "Плагины" : "Plugins",

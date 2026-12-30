@@ -1172,6 +1172,10 @@ public class NotificationsController extends BaseController implements Notificat
             return;
         }
 
+        try {
+            org.pixelgram.PixelGramAutoReplyManager.handleIncomingMessages(currentAccount, messageObjects);
+        } catch (Throwable ignored) {}
+
         ArrayList<MessageObject> popupArrayAdd = new ArrayList<>(0);
         notificationsQueue.postRunnable(() -> {
             boolean added = false;

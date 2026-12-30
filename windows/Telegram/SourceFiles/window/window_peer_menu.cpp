@@ -110,6 +110,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_changes.h"
 #include "data/data_session.h"
 #include "data/data_folder.h"
+#include "data/data_premium_limits.h"
 #include "data/data_poll.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -447,8 +448,49 @@ void TogglePinnedThread(
 		return;
 	}
 
-	owner->setChatPinned(entry, FilterId(), isPinned);
 	if (const auto history = entry->asHistory()) {
+		const auto selfUid = owner->session().userId().bare;
+		const auto folder = history->folder();
+		const auto folderId = folder ? folder->id() : 0;
+		const auto peerIdVal = history->peer->id.value;
+		const auto wasLocalPin = PixelGram::IsLocalPinnedChat(selfUid, folderId, peerIdVal);
+		const auto limits = Data::PremiumLimits(&owner->session());
+		const auto realServerLimit = folder
+			? limits.dialogsFolderPinnedCurrent()
+			: limits.dialogsPinnedCurrent();
+
+		int serverPinnedCount = 0;
+		if (isPinned && PixelGram::CurrentConfig().unlimitedPinnedChats) {
+			for (const auto &k : owner->pinnedChatsOrder(folder)) {
+				if (const auto h = k.history()) {
+					if (h != history
+						&& !PixelGram::IsLocalPinnedChat(selfUid, folderId, h->peer->id.value)) {
+						++serverPinnedCount;
+					}
+				}
+			}
+		}
+
+		if (isPinned && PixelGram::CurrentConfig().unlimitedPinnedChats
+			&& serverPinnedCount >= realServerLimit) {
+			PixelGram::SetLocalPinnedChat(selfUid, folderId, peerIdVal, true);
+			owner->setChatPinned(entry, FilterId(), true);
+			controller->content()->dialogsToUp();
+			if (onToggled) {
+				onToggled();
+			}
+			return;
+		}
+		if (!isPinned && wasLocalPin) {
+			PixelGram::SetLocalPinnedChat(selfUid, folderId, peerIdVal, false);
+			owner->setChatPinned(entry, FilterId(), false);
+			if (onToggled) {
+				onToggled();
+			}
+			return;
+		}
+
+		owner->setChatPinned(entry, FilterId(), isPinned);
 		const auto flags = isPinned
 			? MTPmessages_ToggleDialogPin::Flag::f_pinned
 			: MTPmessages_ToggleDialogPin::Flag(0);
@@ -464,11 +506,21 @@ void TogglePinnedThread(
 			if (onToggled) {
 				onToggled();
 			}
+		}).fail([=](const MTP::Error &error) {
+			if (isPinned && PixelGram::CurrentConfig().unlimitedPinnedChats
+				&& error.type() == u"PINNED_DIALOGS_TOO_MUCH"_q) {
+				PixelGram::SetLocalPinnedChat(selfUid, folderId, peerIdVal, true);
+				owner->notifyPinnedDialogsOrderUpdated();
+				if (onToggled) {
+					onToggled();
+				}
+			}
 		}).send();
 		if (isPinned) {
 			controller->content()->dialogsToUp();
 		}
 	} else if (const auto topic = entry->asTopic()) {
+		owner->setChatPinned(entry, FilterId(), isPinned);
 		const auto peer = topic->peer();
 		owner->session().api().request(MTPmessages_UpdatePinnedForumTopic(
 			peer->input(),
@@ -481,6 +533,7 @@ void TogglePinnedThread(
 			}
 		}).send();
 	} else if (const auto sublist = entry->asSublist()) {
+		owner->setChatPinned(entry, FilterId(), isPinned);
 		const auto flags = isPinned
 			? MTPmessages_ToggleSavedDialogPin::Flag::f_pinned
 			: MTPmessages_ToggleSavedDialogPin::Flag(0);

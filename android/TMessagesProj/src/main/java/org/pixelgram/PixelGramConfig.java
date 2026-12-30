@@ -177,6 +177,7 @@ public final class PixelGramConfig {
     public static int ctxForwardAction = 1;
     public static boolean alwaysSendHdPhotos = false;
     public static boolean autoRevealSpoilers = false;
+    public static boolean unlimitedPinnedChats = true;
     public static boolean pixelgramBadgeEnabled = true;
     public static String pixelgramBadgeStyle = "cherry";
     public static String profileBannerType = "none";
@@ -1092,6 +1093,8 @@ public final class PixelGramConfig {
         ctxForwardAction = Math.max(0, Math.min(3, p.getInt("ctxForwardAction", 1)));
         alwaysSendHdPhotos = p.getBoolean("alwaysSendHdPhotos", false);
         autoRevealSpoilers = p.getBoolean("autoRevealSpoilers", false);
+        unlimitedPinnedChats = p.getBoolean("unlimitedPinnedChats", true);
+        loadLocalPinnedDialogsFromPrefs(p);
         pixelgramBadgeEnabled = p.getBoolean("pixelgramBadgeEnabled", true);
         pixelgramBadgeStyle = p.getString("pixelgramBadgeStyle", "cherry");
         profileBannerType = p.getString("profileBannerType", "none");
@@ -1281,6 +1284,7 @@ public final class PixelGramConfig {
                 .putInt("ctxForwardAction", ctxForwardAction)
                 .putBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos)
                 .putBoolean("autoRevealSpoilers", autoRevealSpoilers)
+                .putBoolean("unlimitedPinnedChats", unlimitedPinnedChats)
                 .putBoolean("pixelgramBadgeEnabled", pixelgramBadgeEnabled)
                 .putString("pixelgramBadgeStyle", pixelgramBadgeStyle)
                 .putString("profileBannerType", profileBannerType)
@@ -1500,6 +1504,7 @@ public final class PixelGramConfig {
         ctxForwardAction = 1;
         alwaysSendHdPhotos = false;
         autoRevealSpoilers = false;
+        unlimitedPinnedChats = true;
         boostNetworkSpeed = false;
         cameraAdvanced = false;
         cameraSeamlessSwitch = true;
@@ -1713,6 +1718,7 @@ public final class PixelGramConfig {
             visual.put("ctxForwardAction", ctxForwardAction);
             visual.put("alwaysSendHdPhotos", alwaysSendHdPhotos);
             visual.put("autoRevealSpoilers", autoRevealSpoilers);
+            visual.put("unlimitedPinnedChats", unlimitedPinnedChats);
             visual.put("boostNetworkSpeed", boostNetworkSpeed);
             visual.put("cameraAdvanced", cameraAdvanced);
             visual.put("cameraSeamlessSwitch", cameraSeamlessSwitch);
@@ -1986,6 +1992,7 @@ public final class PixelGramConfig {
                 ctxForwardAction = Math.max(0, Math.min(3, visual.optInt("ctxForwardAction", ctxForwardAction)));
                 alwaysSendHdPhotos = visual.optBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos);
                 autoRevealSpoilers = visual.optBoolean("autoRevealSpoilers", autoRevealSpoilers);
+                unlimitedPinnedChats = visual.optBoolean("unlimitedPinnedChats", unlimitedPinnedChats);
                 boostNetworkSpeed = visual.optBoolean("boostNetworkSpeed", boostNetworkSpeed);
                 cameraAdvanced = visual.optBoolean("cameraAdvanced", cameraAdvanced);
                 cameraSeamlessSwitch = visual.optBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch);
@@ -2017,5 +2024,88 @@ public final class PixelGramConfig {
         } catch (Throwable e) {
             return false;
         }
+    }
+
+    // =========================================================================
+    // Local Unlimited Pinned Chats (beyond Telegram's server pin limit)
+    // =========================================================================
+    private static final java.util.Map<String, java.util.ArrayList<Long>> localPinnedDialogsMap = new java.util.HashMap<>();
+
+    private static synchronized void loadLocalPinnedDialogsFromPrefs(SharedPreferences p) {
+        localPinnedDialogsMap.clear();
+        if (p == null) return;
+        String raw = p.getString("localPinnedDialogsJson", "");
+        if (raw == null || raw.isEmpty()) return;
+        try {
+            JSONObject obj = new JSONObject(raw);
+            java.util.Iterator<String> keys = obj.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                JSONArray arr = obj.optJSONArray(k);
+                if (arr == null) continue;
+                java.util.ArrayList<Long> list = new java.util.ArrayList<>(arr.length());
+                for (int i = 0; i < arr.length(); i++) {
+                    long did = arr.optLong(i, 0L);
+                    if (did != 0L && !list.contains(did)) {
+                        list.add(did);
+                    }
+                }
+                if (!list.isEmpty()) {
+                    localPinnedDialogsMap.put(k, list);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static synchronized void saveLocalPinnedDialogsToPrefs() {
+        Context ctx = ApplicationLoader.applicationContext;
+        if (ctx == null) return;
+        try {
+            JSONObject obj = new JSONObject();
+            for (java.util.Map.Entry<String, java.util.ArrayList<Long>> e : localPinnedDialogsMap.entrySet()) {
+                JSONArray arr = new JSONArray();
+                for (Long did : e.getValue()) {
+                    if (did != null && did != 0L) arr.put(did.longValue());
+                }
+                if (arr.length() > 0) {
+                    obj.put(e.getKey(), arr);
+                }
+            }
+            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("localPinnedDialogsJson", obj.toString())
+                    .apply();
+        } catch (Throwable ignored) {}
+    }
+
+    public static synchronized boolean isLocallyPinnedDialog(int account, int folderId, long dialogId) {
+        java.util.ArrayList<Long> list = localPinnedDialogsMap.get(account + ":" + folderId);
+        return list != null && list.contains(dialogId);
+    }
+
+    public static synchronized void setLocallyPinnedDialog(int account, int folderId, long dialogId, boolean pinned) {
+        String key = account + ":" + folderId;
+        java.util.ArrayList<Long> list = localPinnedDialogsMap.get(key);
+        if (pinned) {
+            if (list == null) {
+                list = new java.util.ArrayList<>();
+                localPinnedDialogsMap.put(key, list);
+            }
+            list.remove(Long.valueOf(dialogId));
+            list.add(0, dialogId);
+        } else {
+            if (list != null) {
+                list.remove(Long.valueOf(dialogId));
+                if (list.isEmpty()) {
+                    localPinnedDialogsMap.remove(key);
+                }
+            }
+        }
+        saveLocalPinnedDialogsToPrefs();
+    }
+
+    public static synchronized java.util.ArrayList<Long> getLocallyPinnedDialogs(int account, int folderId) {
+        java.util.ArrayList<Long> list = localPinnedDialogsMap.get(account + ":" + folderId);
+        return list != null ? new java.util.ArrayList<>(list) : new java.util.ArrayList<>();
     }
 }

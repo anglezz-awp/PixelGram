@@ -52,6 +52,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     private int ctxForwardRow;
     private int alwaysHdRow;
     private int autoRevealSpoilersRow;
+    private int unlimitedPinsRow;
     private int disableAdsRow;
     private int localPremiumRow;
     private int chatsSpacerRow;
@@ -96,6 +97,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         ctxForwardRow = rowCount++;
         alwaysHdRow = rowCount++;
         autoRevealSpoilersRow = rowCount++;
+        unlimitedPinsRow = rowCount++;
         disableAdsRow = rowCount++;
         localPremiumRow = rowCount++;
         chatsSpacerRow = rowCount++;
@@ -193,6 +195,9 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         } else if (position == autoRevealSpoilersRow) {
             title = ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages";
             desc = ru ? "Автоматически раскрывает скрытый текст (спойлеры) и скрытые фото/видео в чатах без нажатия." : "Automatically reveals spoiler text and hidden media in chats without tapping.";
+        } else if (position == unlimitedPinsRow) {
+            title = ru ? "Бесконечные закрепы" : "Unlimited pinned chats";
+            desc = ru ? "Снимает лимит Telegram на количество закреплённых чатов. Закрепы сверх лимита сохраняются локально на устройстве." : "Removes Telegram's pinned chat limit. Pins beyond the server limit are stored locally on device.";
         } else if (position == disableAdsRow) {
             title = ru ? "Отключить рекламу" : "Disable ads";
             desc = ru ? "Скрывает рекламные сообщения Telegram в каналах и поиске." : "Hides sponsored ads in channels and search.";
@@ -605,6 +610,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.autoRevealSpoilers = !PixelGramConfig.autoRevealSpoilers;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.autoRevealSpoilers);
+        } else if (position == unlimitedPinsRow) {
+            PixelGramConfig.unlimitedPinnedChats = !PixelGramConfig.unlimitedPinnedChats;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.unlimitedPinnedChats);
         } else if (position == disableAdsRow) {
             PixelGramConfig.disableAds = !PixelGramConfig.disableAds;
             PixelGramConfig.save();
@@ -863,6 +872,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     tc.setTextAndCheck(ru ? "Отправлять фото всегда в HD" : "Always send photos in HD", PixelGramConfig.alwaysSendHdPhotos, div);
                 } else if (position == autoRevealSpoilersRow) {
                     tc.setTextAndCheck(ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages", PixelGramConfig.autoRevealSpoilers, div);
+                } else if (position == unlimitedPinsRow) {
+                    tc.setTextAndCheck(ru ? "Бесконечные закрепы" : "Unlimited pinned chats", PixelGramConfig.unlimitedPinnedChats, div);
                 } else if (position == disableAdsRow) {
                     tc.setTextAndCheck(ru ? "Отключить рекламу" : "Disable ads", PixelGramConfig.disableAds, div);
                 } else if (position == localPremiumRow) {

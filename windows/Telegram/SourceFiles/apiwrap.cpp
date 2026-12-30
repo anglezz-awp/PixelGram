@@ -458,12 +458,21 @@ void ApiWrap::savePinnedOrder(Data::Folder *folder) {
 		}
 		Unexpected("Key type in pinnedDialogsOrder().");
 	};
+	const auto selfUid = _session->userId().bare;
+	const auto folderId = folder ? folder->id() : 0;
 	auto peers = QVector<MTPInputDialogPeer>();
 	peers.reserve(order.size());
-	ranges::transform(
-		order,
-		ranges::back_inserter(peers),
-		input);
+	for (const auto &key : order) {
+		if (const auto history = key.history()) {
+			if (PixelGram::IsLocalPinnedChat(selfUid, folderId, history->peer->id.value)) {
+				continue;
+			}
+		}
+		peers.push_back(input(key));
+	}
+	if (peers.isEmpty()) {
+		return;
+	}
 	request(MTPmessages_ReorderPinnedDialogs(
 		MTP_flags(MTPmessages_ReorderPinnedDialogs::Flag::f_force),
 		MTP_int(folder ? folder->id() : 0),

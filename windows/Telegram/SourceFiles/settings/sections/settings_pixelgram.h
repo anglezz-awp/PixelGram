@@ -25,6 +25,7 @@ namespace Settings {
 [[nodiscard]] Type PixelGramChatsId();
 [[nodiscard]] Type PixelGramOtherId();
 [[nodiscard]] Type PixelGramLinkGuardId();
+[[nodiscard]] Type PixelGramAutoReplyId();
 
 void ShowPeerSpyArchive(
 	not_null<Window::SessionController*> controller,

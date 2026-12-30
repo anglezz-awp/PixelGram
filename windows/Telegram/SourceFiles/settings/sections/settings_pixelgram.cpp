@@ -1769,6 +1769,24 @@ private:
 			[=] { controller()->showSettings(PixelGramChatsId()); },
 			12);
 
+		{
+			int activeRules = 0;
+			for (const auto &r : cfg.autoReplyRules) {
+				if (r.enabled && !r.replyText.trimmed().isEmpty()) {
+					++activeRules;
+				}
+			}
+			coreGroup->addRow(
+				st::menuIconForward,
+				Tr(u"Автоответчик"_q, u"Auto-Reply"_q),
+				Tr(u"По времени, пользователям и ключевым словам"_q, u"By schedule, users & message content"_q),
+				cfg.autoReplyEnabled
+					? Tr(u"Вкл (%1)"_q, u"On (%1)"_q).arg(activeRules)
+					: Tr(u"Выкл"_q, u"Off"_q),
+				[=] { controller()->showSettings(PixelGramAutoReplyId()); },
+				4);
+		}
+
 		coreGroup->finish();
 
 		// Tools & Security
@@ -2722,6 +2740,11 @@ private:
 			for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 		});
 
+		AddToggle(content, rpl::single(Tr(u"Бесконечные закрепы чатов"_q, u"Unlimited pinned chats"_q)), cfg.unlimitedPinnedChats, [=](bool val) {
+			CurrentConfig().unlimitedPinnedChats = val;
+			SaveConfig();
+		});
+
 		Ui::AddSkip(content, 8);
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
@@ -3362,6 +3385,430 @@ const auto kLinkGuardMeta = BuildHelper({
 	.icon = &st::menuIconManage,
 }, [](SectionBuilder &builder) {});
 
+// ============================================================================
+// 8. Subpage: Auto-Reply (Автоответчик)
+// ============================================================================
+void ShowAutoReplyRuleEditorBox(
+		not_null<Window::SessionController*> controller,
+		int editIndex,
+		Fn<void()> onChanged) {
+	const auto isNew = (editIndex < 0
+		|| editIndex >= int(CurrentConfig().autoReplyRules.size()));
+	const auto draft = std::make_shared<Config::AutoReplyRule>(
+		isNew ? Config::AutoReplyRule{} : CurrentConfig().autoReplyRules[editIndex]);
+	if (isNew) {
+		draft->id = QString::number(QDateTime::currentMSecsSinceEpoch())
+			+ u"_"_q
+			+ QString::number(CurrentConfig().autoReplyRules.size());
+		draft->enabled = true;
+		draft->daysMask = 127;
+	}
+
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(460);
+		box->setTitle(rpl::single(isNew
+			? Tr(u"Новое правило автоответа"_q, u"New Auto-Reply Rule"_q)
+			: Tr(u"Редактировать правило"_q, u"Edit Auto-Reply Rule"_q)));
+
+		const auto enabledCheck = box->addRow(
+			object_ptr<Ui::Checkbox>(
+				box,
+				Tr(u"Правило активно"_q, u"Rule enabled"_q),
+				draft->enabled,
+				st::defaultBoxCheckbox),
+			style::margins(20, 6, 20, 6));
+		enabledCheck->checkedChanges() | rpl::on_next([=](bool v) {
+			draft->enabled = v;
+		}, box->lifetime());
+
+		const auto nameField = box->addRow(
+			object_ptr<Ui::InputField>(
+				box,
+				st::defaultInputField,
+				rpl::single(Tr(u"Название правила (необязательно)"_q, u"Rule name (optional)"_q)),
+				draft->name),
+			style::margins(20, 4, 20, 6));
+
+		const auto replyField = box->addRow(
+			object_ptr<Ui::InputField>(
+				box,
+				st::defaultInputField,
+				Ui::InputField::Mode::MultiLine,
+				rpl::single(Tr(u"Текст автоответа (поддерживает {name}, {time})"_q, u"Reply text (supports {name}, {time})"_q)),
+				draft->replyText),
+			style::margins(20, 4, 20, 10));
+
+		// --- Time filter ---
+		Ui::AddDivider(box->verticalLayout());
+		Ui::AddSkip(box->verticalLayout(), 6);
+
+		const auto scheduleCheck = box->addRow(
+			object_ptr<Ui::Checkbox>(
+				box,
+				Tr(u"По времени (расписание)"_q, u"By time schedule"_q),
+				draft->scheduleEnabled,
+				st::defaultBoxCheckbox),
+			style::margins(20, 4, 20, 4));
+
+		const auto scheduleWrap = box->addRow(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				box,
+				object_ptr<Ui::VerticalLayout>(box)),
+			style::margins(0, 0, 0, 4));
+		const auto schedBody = scheduleWrap->entity();
+
+		const auto startField = schedBody->add(
+			object_ptr<Ui::InputField>(
+				schedBody,
+				st::defaultInputField,
+				rpl::single(Tr(u"Начало (ЧЧ:ММ, напр. 23:00)"_q, u"Start (HH:MM, e.g. 23:00)"_q)),
+				FormatAutoReplyTime(draft->startMinute)),
+			style::margins(20, 2, 20, 4));
+		const auto endField = schedBody->add(
+			object_ptr<Ui::InputField>(
+				schedBody,
+				st::defaultInputField,
+				rpl::single(Tr(u"Конец (ЧЧ:ММ, напр. 08:00)"_q, u"End (HH:MM, e.g. 08:00)"_q)),
+				FormatAutoReplyTime(draft->endMinute)),
+			style::margins(20, 2, 20, 4));
+
+		const auto daysLabel = std::make_shared<rpl::variable<QString>>(
+			FormatAutoReplyDays(draft->daysMask));
+		const auto daysBtn = AddButtonWithLabel(
+			schedBody,
+			rpl::single(Tr(u"Дни недели"_q, u"Days of week"_q)),
+			daysLabel->value(),
+			st::settingsButtonNoIcon);
+		const auto daysMenu = box->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+		daysBtn->setClickedCallback([=] {
+			*daysMenu = base::make_unique_q<Ui::PopupMenu>(daysBtn, st::popupMenuWithIcons);
+			auto setPreset = [=](int mask) {
+				draft->daysMask = mask;
+				*daysLabel = FormatAutoReplyDays(mask);
+			};
+			(*daysMenu)->addAction(Tr(u"Каждый день"_q, u"Every day"_q), [=] { setPreset(127); });
+			(*daysMenu)->addAction(Tr(u"Будни (Пн–Пт)"_q, u"Weekdays (Mon–Fri)"_q), [=] { setPreset(31); });
+			(*daysMenu)->addAction(Tr(u"Выходные (Сб–Вс)"_q, u"Weekends (Sat–Sun)"_q), [=] { setPreset(96); });
+			static const char *kRu[] = { "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье" };
+			static const char *kEn[] = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };
+			const auto ru = IsRussian();
+			for (int i = 0; i < 7; ++i) {
+				const auto bit = 1 << i;
+				const auto active = (draft->daysMask & bit) != 0;
+				const auto prefix = active ? u"✓ "_q : u"   "_q;
+				(*daysMenu)->addAction(
+					prefix + QString::fromUtf8(ru ? kRu[i] : kEn[i]),
+					[=] {
+						int next = draft->daysMask ^ bit;
+						if ((next & 127) == 0) next = 127;
+						setPreset(next);
+					});
+			}
+			(*daysMenu)->popup(QCursor::pos());
+		});
+
+		scheduleWrap->toggle(draft->scheduleEnabled, anim::type::instant);
+		scheduleCheck->checkedChanges() | rpl::on_next([=](bool v) {
+			draft->scheduleEnabled = v;
+			scheduleWrap->toggle(v, anim::type::normal);
+		}, box->lifetime());
+
+		// --- User filter ---
+		Ui::AddDivider(box->verticalLayout());
+		Ui::AddSkip(box->verticalLayout(), 6);
+
+		const auto userModeName = [](int mode) {
+			if (mode == 1) return Tr(u"Только указанные"_q, u"Only listed users"_q);
+			if (mode == 2) return Tr(u"Кроме указанных"_q, u"Except listed users"_q);
+			return Tr(u"Все личные чаты"_q, u"All private chats"_q);
+		};
+		const auto userModeVal = std::make_shared<rpl::variable<QString>>(
+			userModeName(draft->userMode));
+		const auto userModeBtn = AddButtonWithLabel(
+			box->verticalLayout(),
+			rpl::single(Tr(u"Кому отвечать"_q, u"Target users"_q)),
+			userModeVal->value(),
+			st::settingsButtonNoIcon);
+
+		const auto usersWrap = box->addRow(
+			object_ptr<Ui::SlideWrap<Ui::InputField>>(
+				box,
+				object_ptr<Ui::InputField>(
+					box,
+					st::defaultInputField,
+					Ui::InputField::Mode::MultiLine,
+					rpl::single(Tr(u"@username или ID через запятую"_q, u"@username or user ID, comma-separated"_q)),
+					draft->users)),
+			style::margins(20, 2, 20, 6));
+		usersWrap->toggle(draft->userMode != 0, anim::type::instant);
+
+		const auto userMenu = box->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+		userModeBtn->setClickedCallback([=] {
+			*userMenu = base::make_unique_q<Ui::PopupMenu>(userModeBtn, st::popupMenuWithIcons);
+			for (int m = 0; m <= 2; ++m) {
+				(*userMenu)->addAction(userModeName(m), [=] {
+					draft->userMode = m;
+					*userModeVal = userModeName(m);
+					usersWrap->toggle(m != 0, anim::type::normal);
+				});
+			}
+			(*userMenu)->popup(QCursor::pos());
+		});
+
+		// --- Content filter ---
+		Ui::AddDivider(box->verticalLayout());
+		Ui::AddSkip(box->verticalLayout(), 6);
+
+		const auto matchModeName = [](int mode) {
+			if (mode == 1) return Tr(u"Содержит слова"_q, u"Contains keywords"_q);
+			if (mode == 2) return Tr(u"Точное совпадение"_q, u"Exact match"_q);
+			return Tr(u"Любое сообщение"_q, u"Any message"_q);
+		};
+		const auto matchModeVal = std::make_shared<rpl::variable<QString>>(
+			matchModeName(draft->matchMode));
+		const auto matchModeBtn = AddButtonWithLabel(
+			box->verticalLayout(),
+			rpl::single(Tr(u"По содержанию"_q, u"By content"_q)),
+			matchModeVal->value(),
+			st::settingsButtonNoIcon);
+
+		const auto kwWrap = box->addRow(
+			object_ptr<Ui::SlideWrap<Ui::InputField>>(
+				box,
+				object_ptr<Ui::InputField>(
+					box,
+					st::defaultInputField,
+					Ui::InputField::Mode::MultiLine,
+					rpl::single(Tr(u"Ключевые слова через запятую (напр. привет, прайс)"_q, u"Keywords, comma-separated (e.g. hi, price)"_q)),
+					draft->keywords)),
+			style::margins(20, 2, 20, 8));
+		kwWrap->toggle(draft->matchMode != 0, anim::type::instant);
+
+		const auto matchMenu = box->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+		matchModeBtn->setClickedCallback([=] {
+			*matchMenu = base::make_unique_q<Ui::PopupMenu>(matchModeBtn, st::popupMenuWithIcons);
+			for (int m = 0; m <= 2; ++m) {
+				(*matchMenu)->addAction(matchModeName(m), [=] {
+					draft->matchMode = m;
+					*matchModeVal = matchModeName(m);
+					kwWrap->toggle(m != 0, anim::type::normal);
+				});
+			}
+			(*matchMenu)->popup(QCursor::pos());
+		});
+
+		if (!isNew) {
+			box->addLeftButton(rpl::single(Tr(u"Удалить"_q, u"Delete"_q)), [=] {
+				auto &rules = CurrentConfig().autoReplyRules;
+				if (editIndex >= 0 && editIndex < int(rules.size())) {
+					rules.erase(rules.begin() + editIndex);
+					SaveConfig();
+					if (onChanged) onChanged();
+				}
+				box->closeBox();
+			});
+		}
+
+		box->addButton(rpl::single(Tr(u"Сохранить"_q, u"Save"_q)), [=] {
+			const auto replyText = replyField->getLastText().trimmed();
+			if (replyText.isEmpty()) {
+				controller->showToast(Tr(u"Введите текст автоответа"_q, u"Enter auto-reply text"_q));
+				return;
+			}
+			draft->name = nameField->getLastText().trimmed();
+			draft->replyText = replyText;
+			draft->startMinute = ParseAutoReplyTime(startField->getLastText(), draft->startMinute);
+			draft->endMinute = ParseAutoReplyTime(endField->getLastText(), draft->endMinute);
+			draft->users = usersWrap->entity()->getLastText().trimmed();
+			draft->keywords = kwWrap->entity()->getLastText().trimmed();
+
+			auto &rules = CurrentConfig().autoReplyRules;
+			if (isNew) {
+				rules.push_back(*draft);
+			} else if (editIndex >= 0 && editIndex < int(rules.size())) {
+				rules[editIndex] = *draft;
+			}
+			SaveConfig();
+			if (onChanged) onChanged();
+			box->closeBox();
+		});
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
+	}));
+}
+
+class PixelGramAutoReplySection final : public Section<PixelGramAutoReplySection> {
+public:
+	PixelGramAutoReplySection(QWidget *parent, not_null<Window::SessionController*> controller)
+	: Section(parent, controller) {
+		setupContent();
+	}
+
+	[[nodiscard]] rpl::producer<QString> title() override {
+		return rpl::single(Tr(u"Автоответчик"_q, u"Auto-Reply"_q));
+	}
+
+private:
+	void setupContent() {
+		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
+		auto &cfg = CurrentConfig();
+
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Основные настройки"_q, u"General"_q)));
+
+		AddToggle(content, rpl::single(Tr(u"Включить автоответчик"_q, u"Enable Auto-Reply"_q)), cfg.autoReplyEnabled, [](bool val) {
+			CurrentConfig().autoReplyEnabled = val;
+			SaveConfig();
+		});
+
+		const auto cooldownText = [](int mins) {
+			if (mins <= 0) return Tr(u"Без паузы"_q, u"No cooldown"_q);
+			if (mins < 60) return Tr(u"%1 мин"_q, u"%1 min"_q).arg(mins);
+			return Tr(u"%1 ч"_q, u"%1 h"_q).arg(mins / 60);
+		};
+		const auto cooldownVal = std::make_shared<rpl::variable<QString>>(cooldownText(cfg.autoReplyCooldownMinutes));
+		const auto cooldownBtn = AddButtonWithLabel(
+			content,
+			rpl::single(Tr(u"Пауза между ответами (на чат)"_q, u"Cooldown per chat"_q)),
+			cooldownVal->value(),
+			st::settingsButtonNoIcon);
+		const auto cooldownMenu = content->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+		cooldownBtn->setClickedCallback([=] {
+			*cooldownMenu = base::make_unique_q<Ui::PopupMenu>(cooldownBtn, st::popupMenuWithIcons);
+			for (const int mins : { 0, 1, 5, 10, 30, 60, 180, 720, 1440 }) {
+				(*cooldownMenu)->addAction(cooldownText(mins), [=] {
+					CurrentConfig().autoReplyCooldownMinutes = mins;
+					SaveConfig();
+					*cooldownVal = cooldownText(mins);
+				});
+			}
+			(*cooldownMenu)->popup(QCursor::pos());
+		});
+
+		const auto delayText = [](int sec) {
+			if (sec <= 0) return Tr(u"Мгновенно"_q, u"Instant"_q);
+			return Tr(u"%1 сек"_q, u"%1 sec"_q).arg(sec);
+		};
+		const auto delayVal = std::make_shared<rpl::variable<QString>>(delayText(cfg.autoReplyDelaySeconds));
+		const auto delayBtn = AddButtonWithLabel(
+			content,
+			rpl::single(Tr(u"Задержка перед отправкой"_q, u"Reply delay"_q)),
+			delayVal->value(),
+			st::settingsButtonNoIcon);
+		const auto delayMenu = content->lifetime().make_state<base::unique_qptr<Ui::PopupMenu>>();
+		delayBtn->setClickedCallback([=] {
+			*delayMenu = base::make_unique_q<Ui::PopupMenu>(delayBtn, st::popupMenuWithIcons);
+			for (const int sec : { 0, 1, 2, 3, 5, 10, 15 }) {
+				(*delayMenu)->addAction(delayText(sec), [=] {
+					CurrentConfig().autoReplyDelaySeconds = sec;
+					SaveConfig();
+					*delayVal = delayText(sec);
+				});
+			}
+			(*delayMenu)->popup(QCursor::pos());
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Отвечать цитатой на сообщение"_q, u"Quote triggering message"_q)), cfg.autoReplyQuoteMessage, [](bool val) {
+			CurrentConfig().autoReplyQuoteMessage = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Игнорировать ботов"_q, u"Ignore bots"_q)), cfg.autoReplyIgnoreBots, [](bool val) {
+			CurrentConfig().autoReplyIgnoreBots = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Игнорировать чаты без звука"_q, u"Ignore muted chats"_q)), cfg.autoReplyIgnoreMuted, [](bool val) {
+			CurrentConfig().autoReplyIgnoreMuted = val;
+			SaveConfig();
+		});
+
+		Ui::AddSkip(content, 8);
+		Ui::AddDivider(content);
+		Ui::AddSkip(content, 8);
+
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Правила автоответа"_q, u"Auto-Reply Rules"_q)));
+
+		const auto rulesHost = content->add(object_ptr<Ui::VerticalLayout>(content));
+		const auto rebuildRules = std::make_shared<Fn<void()>>();
+		*rebuildRules = [=] {
+			while (rulesHost->count() > 0) {
+				delete rulesHost->widgetAt(0);
+			}
+			const auto &rules = CurrentConfig().autoReplyRules;
+			if (rules.empty()) {
+				rulesHost->add(
+					object_ptr<Ui::FlatLabel>(
+						rulesHost,
+						rpl::single(Tr(
+							u"Правил пока нет. Нажмите «Добавить правило», чтобы настроить автоответ по времени, пользователям или ключевым словам."_q,
+							u"No rules yet. Click \"Add rule\" to set up auto-replies by schedule, users, or keywords."_q)),
+						st::boxDividerLabel),
+					style::margins(22, 6, 22, 10));
+			} else {
+				const auto cardMargin = style::margins(16, 4, 16, 4);
+				const auto group = rulesHost->add(
+					object_ptr<PgCardGroup>(rulesHost, QString()),
+					cardMargin);
+				for (int i = 0; i < int(rules.size()); ++i) {
+					const auto &r = rules[i];
+					const auto title = !r.name.trimmed().isEmpty()
+						? r.name.trimmed()
+						: r.replyText.trimmed().left(36);
+					const auto subtitle = FormatAutoReplyRuleSummary(r)
+						+ u" • "_q
+						+ r.replyText.trimmed().left(42);
+					const auto badge = r.enabled
+						? Tr(u"Вкл"_q, u"On"_q)
+						: Tr(u"Выкл"_q, u"Off"_q);
+					group->addRow(
+						st::menuIconForward,
+						title,
+						subtitle,
+						badge,
+						[=] {
+							ShowAutoReplyRuleEditorBox(controller(), i, [=] {
+								(*rebuildRules)();
+							});
+						},
+						r.enabled ? 4 : 12);
+				}
+				group->finish();
+			}
+			rulesHost->resizeToWidth(content->width());
+			content->resizeToWidth(width());
+		};
+
+		const auto addRuleBtn = AddButtonWithIcon(
+			content,
+			rpl::single(Tr(u"+ Добавить правило"_q, u"+ Add rule"_q)),
+			st::settingsButton,
+			{ &st::menuIconForward });
+		addRuleBtn->setClickedCallback([=] {
+			ShowAutoReplyRuleEditorBox(controller(), -1, [=] {
+				(*rebuildRules)();
+			});
+		});
+
+		(*rebuildRules)();
+
+		Ui::AddSkip(content, 8);
+		Ui::AddDividerText(
+			content,
+			rpl::single(Tr(
+				u"Автоответчик работает в личных чатах (ЛС), пока PixelGram запущен. Правила проверяются сверху вниз — срабатывает первое подходящее. Поддерживаются переменные {name} (имя собеседника) и {time} (текущее время)."_q,
+				u"Auto-Reply works in private chats while PixelGram is running. Rules are checked top-to-bottom and the first match replies. Supports {name} (sender name) and {time} (current time) placeholders."_q)));
+
+		Ui::AddSkip(content, 16);
+		Ui::ResizeFitChild(this, content);
+	}
+};
+
+const auto kAutoReplyMeta = BuildHelper({
+	.id = PixelGramAutoReplySection::Id(),
+	.parentId = PixelGramSection::Id(),
+	.title = &tr::lng_settings_advanced,
+	.icon = &st::menuIconForward,
+}, [](SectionBuilder &builder) {});
+
 } // namespace
 
 Type PixelGramId() {
@@ -3394,6 +3841,10 @@ Type PixelGramOtherId() {
 
 Type PixelGramLinkGuardId() {
 	return PixelGramLinkGuardSection::Id();
+}
+
+Type PixelGramAutoReplyId() {
+	return PixelGramAutoReplySection::Id();
 }
 
 void ShowPeerSpyArchive(

@@ -12,6 +12,7 @@
 
 class QPainter;
 class UserData;
+class HistoryItem;
 
 namespace Window {
 class SessionController;
@@ -133,6 +134,7 @@ struct Config {
 	bool disableColorfulReplies = false;
 	bool translucentDeletedMessages = true;
 	bool autoRevealSpoilers = false;
+	bool unlimitedPinnedChats = true;
 	int messageBubbleRadius = 16;
 	ContextMenuDisplay menuReactions = ContextMenuDisplay::Shown;
 	ContextMenuDisplay menuViews = ContextMenuDisplay::Shown;
@@ -236,6 +238,29 @@ struct Config {
 	bool wsProxyDisableTls = false;
 	QString wsProxyCustomDomain;
 	int wsProxyConnectTimeoutMs = 6000;
+
+	// Auto-Reply (Автоответчик)
+	struct AutoReplyRule {
+		QString id;
+		bool enabled = true;
+		QString name;
+		QString replyText;
+		bool scheduleEnabled = false;
+		int startMinute = 23 * 60; // 23:00
+		int endMinute = 8 * 60;    // 08:00
+		int daysMask = 127;        // bit 0 = Mon .. bit 6 = Sun
+		int userMode = 0;          // 0 = all private, 1 = only listed, 2 = except listed
+		QString users;             // comma/newline separated @username or user ID
+		int matchMode = 0;         // 0 = any, 1 = contains keywords, 2 = exact match
+		QString keywords;          // comma/newline separated keywords
+	};
+	bool autoReplyEnabled = false;
+	int autoReplyCooldownMinutes = 10;
+	int autoReplyDelaySeconds = 2;
+	bool autoReplyIgnoreBots = true;
+	bool autoReplyIgnoreMuted = false;
+	bool autoReplyQuoteMessage = true;
+	std::vector<AutoReplyRule> autoReplyRules;
 
 	[[nodiscard]] int activeGhostCount() const {
 		return (dontReadMessages ? 1 : 0)
@@ -392,5 +417,17 @@ void ShowProfileBannerBox(
 	not_null<Window::SessionController*> controller,
 	uint64 selfUserId,
 	Fn<void()> onSaved = nullptr);
+
+// Auto-Reply engine
+void HandleIncomingAutoReply(HistoryItem *item);
+[[nodiscard]] QString FormatAutoReplyTime(int minuteOfDay);
+[[nodiscard]] int ParseAutoReplyTime(const QString &text, int fallbackMinute);
+[[nodiscard]] QString FormatAutoReplyDays(int daysMask);
+[[nodiscard]] QString FormatAutoReplyRuleSummary(const Config::AutoReplyRule &rule);
+
+// Local unlimited pinned chats
+[[nodiscard]] bool IsLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId);
+void SetLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId, bool pinned);
+[[nodiscard]] QVector<uint64> GetLocalPinnedChats(uint64 selfUid, int folderId);
 
 } // namespace PixelGram

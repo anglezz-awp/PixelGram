@@ -7,12 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/pixelgram_settings.h"
 #include "base/random.h"
+#include "api/api_common.h"
 #include "apiwrap.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "data/data_chat_filters.h"
+#include "data/notify/data_notify_settings.h"
 #include "storage/localimageloader.h"
 #include "core/application.h"
 #include "core/launcher.h"
@@ -60,7 +62,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QHash>
 #include <QtCore/QSaveFile>
+#include <QtCore/QSet>
 #include <QtCore/QTimer>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QJsonDocument>
@@ -627,6 +631,7 @@ void SaveConfig() {
 	root["disableColorfulReplies"] = cfg.disableColorfulReplies;
 	root["translucentDeletedMessages"] = cfg.translucentDeletedMessages;
 	root["autoRevealSpoilers"] = cfg.autoRevealSpoilers;
+	root["unlimitedPinnedChats"] = cfg.unlimitedPinnedChats;
 	root["messageBubbleRadius"] = cfg.messageBubbleRadius;
 	root["menuReactions"] = static_cast<int>(cfg.menuReactions);
 	root["menuViews"] = static_cast<int>(cfg.menuViews);
@@ -725,6 +730,34 @@ void SaveConfig() {
 	root["wsProxyDisableTls"] = cfg.wsProxyDisableTls;
 	root["wsProxyCustomDomain"] = cfg.wsProxyCustomDomain;
 	root["wsProxyConnectTimeoutMs"] = cfg.wsProxyConnectTimeoutMs;
+
+	// Auto-Reply
+	root["autoReplyEnabled"] = cfg.autoReplyEnabled;
+	root["autoReplyCooldownMinutes"] = cfg.autoReplyCooldownMinutes;
+	root["autoReplyDelaySeconds"] = cfg.autoReplyDelaySeconds;
+	root["autoReplyIgnoreBots"] = cfg.autoReplyIgnoreBots;
+	root["autoReplyIgnoreMuted"] = cfg.autoReplyIgnoreMuted;
+	root["autoReplyQuoteMessage"] = cfg.autoReplyQuoteMessage;
+	{
+		QJsonArray rulesArr;
+		for (const auto &rule : cfg.autoReplyRules) {
+			QJsonObject o;
+			o["id"] = rule.id;
+			o["enabled"] = rule.enabled;
+			o["name"] = rule.name;
+			o["replyText"] = rule.replyText;
+			o["scheduleEnabled"] = rule.scheduleEnabled;
+			o["startMinute"] = rule.startMinute;
+			o["endMinute"] = rule.endMinute;
+			o["daysMask"] = rule.daysMask;
+			o["userMode"] = rule.userMode;
+			o["users"] = rule.users;
+			o["matchMode"] = rule.matchMode;
+			o["keywords"] = rule.keywords;
+			rulesArr.append(o);
+		}
+		root["autoReplyRules"] = rulesArr;
+	}
 
 	QSaveFile file(ConfigFilePath());
 	if (file.open(QIODevice::WriteOnly)) {
@@ -955,6 +988,7 @@ void LoadConfig() {
 	if (root.contains("disableColorfulReplies")) cfg.disableColorfulReplies = root["disableColorfulReplies"].toBool();
 	if (root.contains("translucentDeletedMessages")) cfg.translucentDeletedMessages = root["translucentDeletedMessages"].toBool();
 	if (root.contains("autoRevealSpoilers")) cfg.autoRevealSpoilers = root["autoRevealSpoilers"].toBool();
+	if (root.contains("unlimitedPinnedChats")) cfg.unlimitedPinnedChats = root["unlimitedPinnedChats"].toBool(true);
 	if (root.contains("messageBubbleRadius")) cfg.messageBubbleRadius = root["messageBubbleRadius"].toInt();
 	if (root.contains("menuReactions")) cfg.menuReactions = static_cast<ContextMenuDisplay>(root["menuReactions"].toInt());
 	if (root.contains("menuViews")) cfg.menuViews = static_cast<ContextMenuDisplay>(root["menuViews"].toInt());
@@ -1104,6 +1138,52 @@ void LoadConfig() {
 	}
 	if (root.contains("wsProxySecret")) {
 		cfg.wsProxySecret = root["wsProxySecret"].toString().trimmed().toLower();
+	}
+	if (root.contains("autoReplyEnabled")) {
+		cfg.autoReplyEnabled = root["autoReplyEnabled"].toBool(false);
+	}
+	if (root.contains("autoReplyCooldownMinutes")) {
+		cfg.autoReplyCooldownMinutes = std::clamp(root["autoReplyCooldownMinutes"].toInt(10), 0, 1440);
+	}
+	if (root.contains("autoReplyDelaySeconds")) {
+		cfg.autoReplyDelaySeconds = std::clamp(root["autoReplyDelaySeconds"].toInt(2), 0, 60);
+	}
+	if (root.contains("autoReplyIgnoreBots")) {
+		cfg.autoReplyIgnoreBots = root["autoReplyIgnoreBots"].toBool(true);
+	}
+	if (root.contains("autoReplyIgnoreMuted")) {
+		cfg.autoReplyIgnoreMuted = root["autoReplyIgnoreMuted"].toBool(false);
+	}
+	if (root.contains("autoReplyQuoteMessage")) {
+		cfg.autoReplyQuoteMessage = root["autoReplyQuoteMessage"].toBool(true);
+	}
+	if (root.contains("autoReplyRules") && root["autoReplyRules"].isArray()) {
+		cfg.autoReplyRules.clear();
+		const auto arr = root["autoReplyRules"].toArray();
+		for (const auto &v : arr) {
+			if (!v.isObject()) continue;
+			const auto o = v.toObject();
+			Config::AutoReplyRule r;
+			r.id = o["id"].toString().trimmed();
+			if (r.id.isEmpty()) {
+				r.id = QString::number(QDateTime::currentMSecsSinceEpoch())
+					+ u"_"_q
+					+ QString::number(cfg.autoReplyRules.size());
+			}
+			r.enabled = o["enabled"].toBool(true);
+			r.name = o["name"].toString();
+			r.replyText = o["replyText"].toString();
+			r.scheduleEnabled = o["scheduleEnabled"].toBool(false);
+			r.startMinute = std::clamp(o["startMinute"].toInt(23 * 60), 0, 1439);
+			r.endMinute = std::clamp(o["endMinute"].toInt(8 * 60), 0, 1439);
+			r.daysMask = o["daysMask"].toInt(127) & 127;
+			if (r.daysMask == 0) r.daysMask = 127;
+			r.userMode = std::clamp(o["userMode"].toInt(0), 0, 2);
+			r.users = o["users"].toString();
+			r.matchMode = std::clamp(o["matchMode"].toInt(0), 0, 2);
+			r.keywords = o["keywords"].toString();
+			cfg.autoReplyRules.push_back(std::move(r));
+		}
 	}
 	if (!IsValidHexSecret(cfg.wsProxySecret)) {
 		cfg.wsProxySecret = GenerateRandomSecret();
@@ -2146,7 +2226,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.17"_q;
+	return u"13.5.18"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -3651,6 +3731,453 @@ void ShowProfileBannerBox(
 		});
 		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 	}));
+}
+
+// ============================================================================
+// Auto-Reply (Автоответчик) Engine
+// ============================================================================
+namespace {
+
+QStringList SplitAutoReplyTokens(const QString &raw) {
+	QStringList out;
+	const auto parts = raw.split(QRegularExpression(u"[,;\r\n]+"_q), Qt::SkipEmptyParts);
+	for (const auto &p : parts) {
+		const auto t = p.trimmed();
+		if (!t.isEmpty()) {
+			out.push_back(t);
+		}
+	}
+	return out;
+}
+
+bool MatchesSchedule(const Config::AutoReplyRule &rule, const QDateTime &now) {
+	if (!rule.scheduleEnabled) {
+		return true;
+	}
+	const auto mask = (rule.daysMask & 127) ? (rule.daysMask & 127) : 127;
+	const auto dow = now.date().dayOfWeek(); // 1=Mon .. 7=Sun
+	const auto todayBit = 1 << (dow - 1);
+	const auto yesterdayBit = 1 << ((dow + 5) % 7);
+	const auto curMin = now.time().hour() * 60 + now.time().minute();
+	const auto start = std::clamp(rule.startMinute, 0, 1439);
+	const auto end = std::clamp(rule.endMinute, 0, 1439);
+
+	if (start == end) {
+		return (mask & todayBit) != 0;
+	}
+	if (start < end) {
+		return ((mask & todayBit) != 0) && (curMin >= start && curMin < end);
+	}
+	// Overnight range (e.g., 23:00 -> 08:00)
+	if (curMin >= start) {
+		return (mask & todayBit) != 0;
+	}
+	if (curMin < end) {
+		return (mask & yesterdayBit) != 0;
+	}
+	return false;
+}
+
+bool MatchesUserList(const UserData *user, const QString &usersSpec) {
+	if (!user) {
+		return false;
+	}
+	const auto uidStr = QString::number(peerToUser(user->id).bare);
+	QStringList handles;
+	if (const auto u = user->username().trimmed().toLower(); !u.isEmpty()) {
+		handles.push_back(u);
+	}
+	for (const auto &extra : user->usernames()) {
+		const auto e = extra.trimmed().toLower();
+		if (!e.isEmpty() && !handles.contains(e)) {
+			handles.push_back(e);
+		}
+	}
+	const auto tokens = SplitAutoReplyTokens(usersSpec);
+	for (auto token : tokens) {
+		// Also support whitespace-separated tokens inside a line
+		const auto subTokens = token.split(QRegularExpression(u"\\s+"_q), Qt::SkipEmptyParts);
+		for (auto sub : subTokens) {
+			while (sub.startsWith(u'@')) {
+				sub.remove(0, 1);
+			}
+			const auto norm = sub.trimmed().toLower();
+			if (norm.isEmpty()) {
+				continue;
+			}
+			if (norm == uidStr) {
+				return true;
+			}
+			if (handles.contains(norm)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool MatchesUser(const Config::AutoReplyRule &rule, const UserData *user) {
+	if (rule.userMode == 0) {
+		return true;
+	}
+	const auto listed = MatchesUserList(user, rule.users);
+	return (rule.userMode == 1) ? listed : !listed;
+}
+
+bool MatchesContent(const Config::AutoReplyRule &rule, const QString &incomingText) {
+	if (rule.matchMode == 0) {
+		return true;
+	}
+	const auto text = incomingText.trimmed();
+	if (text.isEmpty()) {
+		return false;
+	}
+	const auto keywords = SplitAutoReplyTokens(rule.keywords);
+	if (keywords.isEmpty()) {
+		return true;
+	}
+	for (const auto &kw : keywords) {
+		if (rule.matchMode == 1) {
+			if (text.contains(kw, Qt::CaseInsensitive)) {
+				return true;
+			}
+		} else if (rule.matchMode == 2) {
+			if (text.compare(kw, Qt::CaseInsensitive) == 0) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+QString ExpandAutoReplyPlaceholders(
+		const QString &templ,
+		const UserData *user,
+		const QDateTime &now) {
+	QString out = templ;
+	QString name = user ? user->firstName.trimmed() : QString();
+	if (name.isEmpty() && user) {
+		name = user->name().trimmed();
+	}
+	out.replace(u"{name}"_q, name, Qt::CaseInsensitive);
+	out.replace(u"{time}"_q, now.time().toString(u"HH:mm"_q), Qt::CaseInsensitive);
+	return out.trimmed();
+}
+
+} // namespace
+
+QString FormatAutoReplyTime(int minuteOfDay) {
+	const auto m = std::clamp(minuteOfDay, 0, 1439);
+	return u"%1:%2"_q
+		.arg(m / 60, 2, 10, QLatin1Char('0'))
+		.arg(m % 60, 2, 10, QLatin1Char('0'));
+}
+
+int ParseAutoReplyTime(const QString &text, int fallbackMinute) {
+	const auto t = text.trimmed();
+	const auto m = QRegularExpression(u"^(\\d{1,2})\\s*[:.,\\-]\\s*(\\d{1,2})$"_q).match(t);
+	if (!m.hasMatch()) {
+		return std::clamp(fallbackMinute, 0, 1439);
+	}
+	const auto hh = m.captured(1).toInt();
+	const auto mm = m.captured(2).toInt();
+	if (hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+		return std::clamp(fallbackMinute, 0, 1439);
+	}
+	return hh * 60 + mm;
+}
+
+QString FormatAutoReplyDays(int daysMask) {
+	const auto mask = (daysMask & 127) ? (daysMask & 127) : 127;
+	if (mask == 127) {
+		return Tr(u"Каждый день"_q, u"Every day"_q);
+	}
+	if (mask == 31) {
+		return Tr(u"Будни (Пн–Пт)"_q, u"Weekdays (Mon–Fri)"_q);
+	}
+	if (mask == 96) {
+		return Tr(u"Выходные (Сб–Вс)"_q, u"Weekends (Sat–Sun)"_q);
+	}
+	static const char *kRu[] = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" };
+	static const char *kEn[] = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
+	const auto ru = IsRussian();
+	QStringList list;
+	for (int i = 0; i < 7; ++i) {
+		if (mask & (1 << i)) {
+			list.push_back(QString::fromUtf8(ru ? kRu[i] : kEn[i]));
+		}
+	}
+	return list.join(u", "_q);
+}
+
+QString FormatAutoReplyRuleSummary(const Config::AutoReplyRule &rule) {
+	QStringList parts;
+	if (rule.scheduleEnabled) {
+		parts.push_back(
+			FormatAutoReplyTime(rule.startMinute)
+			+ u"–"_q
+			+ FormatAutoReplyTime(rule.endMinute)
+			+ ((rule.daysMask & 127) != 127
+				? (u" ("_q + FormatAutoReplyDays(rule.daysMask) + u")"_q)
+				: QString()));
+	} else {
+		parts.push_back(Tr(u"Всегда"_q, u"Always"_q));
+	}
+	if (rule.userMode == 1) {
+		const auto cnt = SplitAutoReplyTokens(rule.users).size();
+		parts.push_back(Tr(u"Только: %1"_q, u"Only: %1"_q).arg(cnt));
+	} else if (rule.userMode == 2) {
+		const auto cnt = SplitAutoReplyTokens(rule.users).size();
+		parts.push_back(Tr(u"Кроме: %1"_q, u"Except: %1"_q).arg(cnt));
+	} else {
+		parts.push_back(Tr(u"Все ЛС"_q, u"All DMs"_q));
+	}
+	if (rule.matchMode == 1) {
+		parts.push_back(Tr(u"Слова: "_q, u"Contains: "_q) + rule.keywords.left(24));
+	} else if (rule.matchMode == 2) {
+		parts.push_back(Tr(u"Точно: "_q, u"Exact: "_q) + rule.keywords.left(24));
+	} else {
+		parts.push_back(Tr(u"Любой текст"_q, u"Any text"_q));
+	}
+	return parts.join(u" • "_q);
+}
+
+void HandleIncomingAutoReply(HistoryItem *item) {
+	const auto &cfg = CurrentConfig();
+	if (!cfg.autoReplyEnabled || !item || item->out() || cfg.autoReplyRules.empty()) {
+		return;
+	}
+	const auto history = item->history();
+	if (!history) {
+		return;
+	}
+	const auto peer = history->peer;
+	if (!peer || !peer->isUser()) {
+		return;
+	}
+	const auto user = peer->asUser();
+	if (!user || user->isSelf() || user->isServiceUser() || user->isNotificationsUser()) {
+		return;
+	}
+	if (cfg.autoReplyIgnoreBots && user->isBot()) {
+		return;
+	}
+	if (cfg.autoReplyIgnoreMuted && peer->owner().notifySettings().isMuted(peer)) {
+		return;
+	}
+
+	// Only react to fresh real-time messages (<= 90 seconds old) so reconnect/backfill never triggers auto-replies.
+	const auto nowUtc = QDateTime::currentSecsSinceEpoch();
+	const auto msgDate = int64(item->date());
+	if (msgDate <= 0 || std::abs(nowUtc - msgDate) > 90) {
+		return;
+	}
+
+	const auto selfUid = peer->session().userId().bare;
+	const auto peerIdVal = peer->id.value;
+	const auto msgIdVal = item->id.bare;
+
+	// Deduplicate same message
+	static QSet<QString> gProcessedMsgs;
+	const auto msgKey = u"%1:%2:%3"_q.arg(selfUid).arg(peerIdVal).arg(msgIdVal);
+	if (gProcessedMsgs.contains(msgKey)) {
+		return;
+	}
+	if (gProcessedMsgs.size() > 2048) {
+		gProcessedMsgs.clear();
+	}
+	gProcessedMsgs.insert(msgKey);
+
+	// Hard 3-second per-peer anti-loop throttle
+	static QHash<QString, int64> gLastPeerReplyMs;
+	static QHash<QString, int64> gLastRuleReplyMs;
+	const auto nowMs = QDateTime::currentMSecsSinceEpoch();
+	const auto peerKey = u"%1:%2"_q.arg(selfUid).arg(peerIdVal);
+	if (const auto it = gLastPeerReplyMs.constFind(peerKey);
+		it != gLastPeerReplyMs.constEnd() && (nowMs - it.value()) < 3000) {
+		return;
+	}
+
+	const auto nowLocal = QDateTime::currentDateTime();
+	const auto incomingText = item->originalText().text;
+	const auto cooldownMs = int64(std::clamp(cfg.autoReplyCooldownMinutes, 0, 1440)) * 60LL * 1000LL;
+
+	const Config::AutoReplyRule *matchedRule = nullptr;
+	QString resolvedReply;
+	for (const auto &rule : cfg.autoReplyRules) {
+		if (!rule.enabled) {
+			continue;
+		}
+		const auto trimmedReply = rule.replyText.trimmed();
+		if (trimmedReply.isEmpty()) {
+			continue;
+		}
+		if (!MatchesSchedule(rule, nowLocal)) {
+			continue;
+		}
+		if (!MatchesUser(rule, user)) {
+			continue;
+		}
+		if (!MatchesContent(rule, incomingText)) {
+			continue;
+		}
+		const auto ruleKey = u"%1:%2:%3"_q.arg(selfUid).arg(peerIdVal).arg(rule.id);
+		if (cooldownMs > 0) {
+			if (const auto it = gLastRuleReplyMs.constFind(ruleKey);
+				it != gLastRuleReplyMs.constEnd() && (nowMs - it.value()) < cooldownMs) {
+				continue;
+			}
+		}
+		const auto expanded = ExpandAutoReplyPlaceholders(trimmedReply, user, nowLocal);
+		if (expanded.isEmpty()) {
+			continue;
+		}
+		// Anti-loop: don't echo back if incoming message equals our own auto-reply text
+		if (incomingText.trimmed().compare(expanded, Qt::CaseInsensitive) == 0) {
+			continue;
+		}
+		matchedRule = &rule;
+		resolvedReply = expanded;
+		break;
+	}
+
+	if (!matchedRule || resolvedReply.isEmpty()) {
+		return;
+	}
+
+	gLastPeerReplyMs[peerKey] = nowMs;
+	gLastRuleReplyMs[u"%1:%2:%3"_q.arg(selfUid).arg(peerIdVal).arg(matchedRule->id)] = nowMs;
+
+	const auto delayMs = std::clamp(cfg.autoReplyDelaySeconds, 0, 60) * 1000;
+	const auto quoteMsg = cfg.autoReplyQuoteMessage;
+	const auto targetPeerId = peer->id;
+	const auto targetMsgId = item->fullId();
+
+	auto doSend = [=] {
+		if (!Core::IsAppLaunched()) {
+			return;
+		}
+		Main::Session *targetSession = nullptr;
+		for (const auto &account : Core::App().domain().orderedAccounts()) {
+			if (account->sessionExists() && account->session().userId().bare == selfUid) {
+				targetSession = &account->session();
+				break;
+			}
+		}
+		if (!targetSession) {
+			return;
+		}
+		const auto h = targetSession->data().history(targetPeerId);
+		if (!h) {
+			return;
+		}
+		auto action = Api::SendAction(h);
+		action.clearDraft = false;
+		if (quoteMsg && targetMsgId) {
+			action.replyTo.messageId = targetMsgId;
+		}
+		auto message = Api::MessageToSend(std::move(action));
+		message.textWithTags = { resolvedReply, {} };
+		targetSession->api().sendMessage(std::move(message));
+	};
+
+	if (delayMs <= 0) {
+		QTimer::singleShot(100, qApp, std::move(doSend));
+	} else {
+		QTimer::singleShot(delayMs, qApp, std::move(doSend));
+	}
+}
+
+// ============================================================================
+// Local Unlimited Pinned Chats (beyond Telegram's server pin limit)
+// ============================================================================
+namespace {
+
+QString LocalPinnedFilePath() {
+	return QFileInfo(ConfigFilePath()).absolutePath() + u"/local_pinned_chats.json"_q;
+}
+
+QHash<QString, QVector<uint64>> gLocalPinnedMap;
+bool gLocalPinnedLoaded = false;
+
+void EnsureLocalPinnedLoaded() {
+	if (gLocalPinnedLoaded) {
+		return;
+	}
+	gLocalPinnedLoaded = true;
+	QFile f(LocalPinnedFilePath());
+	if (!f.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto doc = QJsonDocument::fromJson(f.readAll());
+	f.close();
+	if (!doc.isObject()) {
+		return;
+	}
+	const auto obj = doc.object();
+	for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+		if (!it.value().isArray()) continue;
+		QVector<uint64> list;
+		for (const auto &v : it.value().toArray()) {
+			bool ok = false;
+			const auto pid = v.toString().toULongLong(&ok);
+			if (ok && pid != 0 && !list.contains(pid)) {
+				list.push_back(pid);
+			}
+		}
+		if (!list.isEmpty()) {
+			gLocalPinnedMap.insert(it.key(), std::move(list));
+		}
+	}
+}
+
+void SaveLocalPinnedFile() {
+	QJsonObject obj;
+	for (auto it = gLocalPinnedMap.constBegin(); it != gLocalPinnedMap.constEnd(); ++it) {
+		if (it.value().isEmpty()) continue;
+		QJsonArray arr;
+		for (const auto pid : it.value()) {
+			arr.append(QString::number(pid));
+		}
+		obj.insert(it.key(), arr);
+	}
+	QSaveFile f(LocalPinnedFilePath());
+	if (f.open(QIODevice::WriteOnly)) {
+		const auto data = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+		if (f.write(data) == data.size()) {
+			f.commit();
+		}
+	}
+}
+
+QString LocalPinnedKey(uint64 selfUid, int folderId) {
+	return u"%1:%2"_q.arg(selfUid).arg(folderId);
+}
+
+} // namespace
+
+bool IsLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId) {
+	EnsureLocalPinnedLoaded();
+	const auto it = gLocalPinnedMap.constFind(LocalPinnedKey(selfUid, folderId));
+	return (it != gLocalPinnedMap.constEnd()) && it.value().contains(peerId);
+}
+
+void SetLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId, bool pinned) {
+	EnsureLocalPinnedLoaded();
+	const auto key = LocalPinnedKey(selfUid, folderId);
+	auto &list = gLocalPinnedMap[key];
+	list.removeAll(peerId);
+	if (pinned) {
+		list.prepend(peerId);
+	} else if (list.isEmpty()) {
+		gLocalPinnedMap.remove(key);
+	}
+	SaveLocalPinnedFile();
+}
+
+QVector<uint64> GetLocalPinnedChats(uint64 selfUid, int folderId) {
+	EnsureLocalPinnedLoaded();
+	return gLocalPinnedMap.value(LocalPinnedKey(selfUid, folderId));
 }
 
 } // namespace PixelGram
