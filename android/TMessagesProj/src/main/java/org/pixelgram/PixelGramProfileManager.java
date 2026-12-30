@@ -38,6 +38,9 @@ import org.json.JSONObject;
 import org.pixelgram.ui.PixelGramUiHelper;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.UserObject;
@@ -469,7 +472,7 @@ public final class PixelGramProfileManager {
                 if (remoteUpdatedAt > PixelGramConfig.profileBannerUpdatedAt) {
                     PixelGramConfig.pixelgramBadgeEnabled = readFsBool(f, "badgeEnabled", true);
                     String st = readFsString(f, "badgeStyle", "cherry");
-                    if ("cherry".equals(st) || "accent".equals(st) || "mono".equals(st) || "dev".equals(st)) {
+                    if ("cherry".equals(st) || "accent".equals(st) || "mono".equals(st) || "dev".equals(st) || "donor".equals(st)) {
                         PixelGramConfig.pixelgramBadgeStyle = st;
                     }
                     String bt = readFsString(f, "bannerType", "none");
@@ -479,7 +482,7 @@ public final class PixelGramProfileManager {
                     PixelGramConfig.profileBannerColor = (int) readFsLong(f, "bannerColor", 0xFF98264EL);
                     PixelGramConfig.profileBannerColor2 = (int) readFsLong(f, "bannerColor2", 0xFF3E0019L);
                     String pat = readFsString(f, "bannerPattern", "grid");
-                    if ("none".equals(pat) || "grid".equals(pat) || "dots".equals(pat) || "diagonal".equals(pat) || "waves".equals(pat) || "circles".equals(pat) || "gradient".equals(pat) || "dev_aurora".equals(pat) || "dev_blueprint".equals(pat)) {
+                    if ("none".equals(pat) || "grid".equals(pat) || "dots".equals(pat) || "diagonal".equals(pat) || "waves".equals(pat) || "circles".equals(pat) || "gradient".equals(pat) || isDevBannerPattern(pat) || isDonorBannerPattern(pat)) {
                         PixelGramConfig.profileBannerPattern = pat;
                     }
                     String b64 = readFsString(f, "bannerData", "");
@@ -892,83 +895,106 @@ public final class PixelGramProfileManager {
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDevExclusive && "dev_prism".equals(info.bannerPattern)) {
-            double t = (SystemClock.uptimeMillis() % 600000L) * 0.001;
-            float d = AndroidUtilities.density;
+            // Vivid flowing iridescent plasma orbs — unmistakably alive & smooth!
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0020;
             p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF07070F, 0xFF141126, 0xFF0A1624},
+                    new int[]{0xFF0A0618, 0xFF1A0F33, 0xFF081426},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
-            p.setShader(null);
-            // Carbon prism diamond lattice
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1f, d));
-            p.setColor(Color.argb(46, 165, 195, 255));
-            int step = Math.max(16, Math.round(26 * d));
-            for (int x = -height; x < width + height; x += step) {
-                canvas.drawLine(x, 0, x - height * 0.7f, height, p);
-                canvas.drawLine(x, 0, x + height * 0.7f, height, p);
+            float[] rx = {0.28f, 0.72f, 0.50f, 0.22f};
+            float[] ry = {0.26f, 0.34f, 0.52f, 0.58f};
+            int[] cols = {
+                    Color.argb(175, 56, 189, 248),
+                    Color.argb(170, 168, 85, 247),
+                    Color.argb(160, 236, 72, 153),
+                    Color.argb(135, 99, 102, 241)
+            };
+            float baseRad = Math.max(width, height) * 0.44f;
+            for (int i = 0; i < 4; i++) {
+                float ox = width * (rx[i] + 0.18f * (float) Math.sin(t * (0.9 + i * 0.22) + i * 1.7));
+                float oy = height * (ry[i] + 0.14f * (float) Math.cos(t * (0.75 + i * 0.19) + i * 2.1));
+                float r = baseRad * (0.85f + 0.18f * (float) Math.sin(t * 1.3 + i));
+                int rc = cols[i];
+                int soft = Color.argb(0, Color.red(rc), Color.green(rc), Color.blue(rc));
+                p.setShader(new RadialGradient(ox, oy, Math.max(r, 1f), rc, soft, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, width, height, p);
             }
-            p.setStyle(Paint.Style.FILL);
-            float sx = (float) (((t * 0.28) % 1.8) * width - width * 0.4);
-            p.setShader(new LinearGradient(sx - 90f * d, 0, sx + 90f * d, height,
-                    new int[]{Color.TRANSPARENT, Color.argb(85, 56, 189, 248), Color.argb(95, 168, 85, 247), Color.argb(72, 236, 72, 153), Color.TRANSPARENT},
-                    new float[]{0f, 0.30f, 0.52f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            p.setShader(null);
+            // Crisp chromatic shimmer band sweeping across
+            float sx = (float) (((t * 0.26) % 1.8) * width - width * 0.4);
+            float sw = Math.max(60f, width * 0.22f);
+            p.setShader(new LinearGradient(sx - sw, 0, sx + sw, height,
+                    new int[]{Color.TRANSPARENT, Color.argb(72, 255, 255, 255), Color.TRANSPARENT},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDevExclusive && "dev_matrix".equals(info.bannerPattern)) {
-            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0012;
+            // Neon Pulse — fits Cyber Grid & PixelGram cherry-violet-gold aesthetic!
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0018;
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, 0, height,
-                    new int[]{0xFF030A09, 0xFF071B17, 0xFF050D12},
-                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                    new int[]{0xFF0E0512, 0xFF260922, 0xFF100719},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
-            int cols = 14;
-            float cw = width / (float) cols;
-            for (int c = 0; c < cols; c++) {
-                float cx = cw * (c + 0.5f);
-                double spd = 0.25 + (c % 5) * 0.09;
-                double head = ((t * spd + c * 0.37) % 1.35) - 0.15;
-                float hy = (float) (head * height);
-                float tail = height * 0.42f;
-                int mainCol = (c % 3 == 0) ? Color.argb(165, 52, 211, 153) : Color.argb(120, 34, 211, 238);
-                p.setShader(new LinearGradient(cx, hy - tail, cx, hy,
-                        new int[]{Color.TRANSPARENT, mainCol}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                p.setStrokeWidth(Math.max(1.5f, 2f * d));
-                canvas.drawLine(cx, hy - tail, cx, hy, p);
-                p.setShader(null);
-                p.setColor(Color.argb(225, 220, 255, 245));
-                canvas.drawCircle(cx, hy, 2.2f * d, p);
+
+            float cx = width * 0.5f;
+            float cy = height * 0.36f;
+            float maxR = Math.max(width, height) * 0.72f;
+            // Warm cherry-gold pulsing core glow
+            float coreR = maxR * (0.28f + 0.06f * (float) Math.sin(t * 2.1));
+            p.setShader(new RadialGradient(cx, cy, Math.max(coreR, 1f),
+                    new int[]{Color.argb(145, 244, 63, 126), Color.argb(72, 245, 158, 11), Color.TRANSPARENT},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+
+            // Expanding neon concentric radar rings
+            p.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < 4; i++) {
+                double prog = ((t * 0.28) + i * 0.25) % 1.0;
+                float r = (float) (maxR * (0.08 + prog * 0.88));
+                int a = (int) ((1.0 - prog) * 185);
+                p.setStrokeWidth(Math.max(1.5f, (float) (2.6 - prog * 1.4) * d));
+                p.setColor(i % 2 == 0 ? Color.argb(a, 255, 88, 148) : Color.argb(a, 251, 191, 36));
+                canvas.drawCircle(cx, cy, r, p);
             }
+            p.setStyle(Paint.Style.FILL);
+            // Floating horizontal synthwave horizon beam
+            float by = height * (0.34f + 0.04f * (float) Math.sin(t * 1.4));
+            p.setShader(new LinearGradient(0, by - 2f * d, width, by + 2f * d,
+                    new int[]{Color.TRANSPARENT, Color.argb(195, 255, 130, 178), Color.argb(235, 255, 224, 150), Color.argb(195, 168, 85, 247), Color.TRANSPARENT},
+                    new float[]{0f, 0.30f, 0.5f, 0.70f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, by - 1.5f * d, width, by + 1.5f * d, p);
+            p.setShader(null);
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_gold".equals(info.bannerPattern)) {
-            double t = (SystemClock.uptimeMillis() % 600000L) * 0.001;
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0017;
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF1A0B12, 0xFF2D121D, 0xFF160B10},
+                    new int[]{0xFF1A0B12, 0xFF331420, 0xFF160B10},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
-            // Liquid rose-gold silk waves
             Path silk = new Path();
-            int[] cols = {Color.argb(105, 245, 194, 122), Color.argb(88, 232, 130, 155), Color.argb(72, 255, 220, 150)};
+            int[] cols = {Color.argb(138, 245, 194, 122), Color.argb(115, 236, 110, 150), Color.argb(95, 255, 225, 150)};
             for (int rIdx = 0; rIdx < 3; rIdx++) {
-                float baseY = height * (0.24f + rIdx * 0.16f);
-                float amp = height * (0.08f + rIdx * 0.02f);
+                float baseY = height * (0.20f + rIdx * 0.16f);
+                float amp = height * (0.09f + rIdx * 0.02f);
                 float bh = height * 0.24f;
-                double ph = t * (0.8 + rIdx * 0.25) + rIdx * 1.9;
+                double ph = t * (0.95 + rIdx * 0.25) + rIdx * 1.9;
                 silk.rewind();
                 silk.moveTo(0, (float) (baseY + Math.sin(ph) * amp));
                 for (int i = 1; i <= 20; i++) {
                     double u = i / 20.0;
-                    silk.lineTo((float) (width * u), (float) (baseY + Math.sin(u * Math.PI * 2.2 + ph) * amp));
+                    silk.lineTo((float) (width * u), (float) (baseY + Math.sin(u * Math.PI * 2.4 + ph) * amp));
                 }
                 for (int i = 20; i >= 0; i--) {
                     double u = i / 20.0;
-                    silk.lineTo((float) (width * u), (float) (baseY + bh + Math.cos(u * Math.PI * 1.8 + ph) * (amp * 0.6)));
+                    silk.lineTo((float) (width * u), (float) (baseY + bh + Math.cos(u * Math.PI * 1.9 + ph) * (amp * 0.65)));
                 }
                 silk.close();
                 int rc = cols[rIdx];
@@ -978,43 +1004,49 @@ public final class PixelGramProfileManager {
                 canvas.drawPath(silk, p);
             }
             p.setShader(null);
-            for (int i = 0; i < 16; i++) {
+            for (int i = 0; i < 18; i++) {
                 float gx = ((i * 61 + 23) % 97) / 97f * width;
                 float gy = ((i * 37 + 13) % 66) / 100f * height;
-                double tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.0 + i * 1.5));
-                p.setColor(Color.argb((int) (200 * tw), 255, 232, 168));
-                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 1.9f : 1.1f) * d, p);
+                double tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 2.4 + i * 1.5));
+                p.setColor(Color.argb((int) (220 * tw), 255, 232, 168));
+                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 2.1f : 1.2f) * d, p);
             }
             drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(145, 245, 194, 122));
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_velvet".equals(info.bannerPattern)) {
-            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0009;
+            // Royal Velvet — deep wine velvet spotlight + rising golden champagne bokeh (NO grid!)
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0014;
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF230616, 0xFF420E24, 0xFF19070F},
-                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+                    new int[]{0xFF280518, 0xFF560E2A, 0xFF1D0410},
+                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
-            p.setShader(new RadialGradient(width * 0.5f, height * 0.25f, Math.max(width * 0.72f, 1f),
-                    new int[]{Color.argb(92, 245, 194, 122), Color.argb(54, 217, 75, 119), Color.TRANSPARENT},
-                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            float lx = width * (0.5f + 0.22f * (float) Math.sin(t * 0.7));
+            float ly = height * 0.22f;
+            p.setShader(new RadialGradient(lx, ly, Math.max(width * 0.75f, 1f),
+                    new int[]{Color.argb(135, 255, 196, 118), Color.argb(72, 217, 75, 119), Color.TRANSPARENT},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
-            // Subtle gold diamond filigree
-            p.setStyle(Paint.Style.STROKE);
-            p.setStrokeWidth(Math.max(1f, d));
-            p.setColor(Color.argb(46, 255, 215, 140));
-            int step = Math.max(20, Math.round(32 * d));
-            for (int x = -height; x < width + height; x += step) {
-                canvas.drawLine(x, 0, x - height, height, p);
-                canvas.drawLine(x, 0, x + height, height, p);
+            // Floating champagne bokeh orbs rising gracefully
+            for (int i = 0; i < 20; i++) {
+                float speed = 0.07f + (i % 5) * 0.028f;
+                float u = (float) ((t * speed + (i * 0.173)) % 1.0);
+                float bx = ((i * 53 + 17) % 97) / 97f * width + (float) Math.sin(t * 1.1 + i) * 14f * d;
+                float by = height * (0.85f - u * 0.90f);
+                float br = (2.8f + (i % 4) * 2.4f) * d;
+                int alpha = (int) (Math.sin(u * Math.PI) * 135);
+                if (i % 3 == 0) {
+                    p.setColor(Color.argb(alpha, 255, 218, 130));
+                    canvas.drawCircle(bx, by, br, p);
+                } else {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(1f, 1.3f * d));
+                    p.setColor(Color.argb(alpha, 255, 224, 158));
+                    canvas.drawCircle(bx, by, br * 1.25f, p);
+                    p.setStyle(Paint.Style.FILL);
+                }
             }
-            p.setStyle(Paint.Style.FILL);
-            float sx = (float) (((t * 0.18) % 1.5) * width - width * 0.25);
-            p.setShader(new LinearGradient(sx - 75f * d, 0, sx + 75f * d, height,
-                    new int[]{Color.TRANSPARENT, Color.argb(48, 255, 224, 150), Color.TRANSPARENT},
-                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, width, height, p);
-            p.setShader(null);
             drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(145, 245, 194, 122));
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("solid".equals(info.bannerType)) {
@@ -1410,18 +1442,26 @@ public final class PixelGramProfileManager {
         TextView typeBtn = makeRowButton(ctx, (ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
         root.addView(typeBtn);
         typeBtn.setOnClickListener(v -> {
-            String[] keys = {"none", "solid", "pattern", "image", "gif"};
+            String[] keys = {"none", "solid", "pattern", "image", "gif_file", "gif_tg"};
             String[] labels = {
                     ru ? "Нет (стандартный)" : "None (default)",
                     ru ? "Однотонный цвет" : "Solid color",
                     ru ? "Узор / Градиент" : "Pattern / Gradient",
                     ru ? "Картинка (PNG/JPG/WebP)" : "Image (PNG/JPG/WebP)",
-                    ru ? "Анимированный GIF (до 650 КБ)" : "Animated GIF (max 650 KB)"
+                    ru ? "GIF из файла (до 650 КБ)" : "GIF from file (max 650 KB)",
+                    ru ? "GIF из сохранённых в Telegram" : "Saved GIF from Telegram"
             };
             new AlertDialog.Builder(ctx)
                     .setTitle(ru ? "Тип баннера" : "Banner type")
                     .setItems(labels, (d, idx) -> {
-                        if ("image".equals(keys[idx]) || "gif".equals(keys[idx])) {
+                        if ("gif_tg".equals(keys[idx])) {
+                            showSavedGifPicker(fragment, () -> {
+                                draftType[0] = PixelGramConfig.profileBannerType;
+                                typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
+                                preview.invalidate();
+                                if (onSaved != null) onSaved.run();
+                            });
+                        } else if ("image".equals(keys[idx]) || "gif_file".equals(keys[idx])) {
                             sPendingMediaPickedCallback = () -> {
                                 draftType[0] = PixelGramConfig.profileBannerType;
                                 typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
@@ -1429,7 +1469,7 @@ public final class PixelGramProfileManager {
                                 if (onSaved != null) onSaved.run();
                             };
                             Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-                            pick.setType("gif".equals(keys[idx]) ? "image/gif" : "image/*");
+                            pick.setType("gif_file".equals(keys[idx]) ? "image/gif" : "image/*");
                             pick.addCategory(Intent.CATEGORY_OPENABLE);
                             try {
                                 fragment.startActivityForResult(pick, REQUEST_PICK_BANNER);
@@ -1626,6 +1666,149 @@ public final class PixelGramProfileManager {
         fragment.showDialog(b.create());
     }
 
+    private static void showSavedGifPicker(BaseFragment fragment, @Nullable Runnable onPicked) {
+        if (fragment == null || fragment.getParentActivity() == null) return;
+        Context ctx = fragment.getParentActivity();
+        boolean ru = PixelGramUiHelper.isRu();
+        int account = UserConfig.selectedAccount;
+        MediaDataController mdc = MediaDataController.getInstance(account);
+        java.util.ArrayList<TLRPC.Document> gifs = mdc.getRecentGifs();
+        if (gifs == null || gifs.isEmpty()) {
+            mdc.loadRecents(MediaDataController.TYPE_IMAGE, true, true, false);
+            Toast.makeText(ctx, ru ? "Загружаю сохранённые GIF… откройте снова через секунду" : "Loading saved GIFs… try again in a second", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int cap = Math.min(20, gifs.size());
+        String[] labels = new String[cap];
+        for (int i = 0; i < cap; i++) {
+            TLRPC.Document doc = gifs.get(i);
+            String kb = AndroidUtilities.formatFileSize(doc.size);
+            boolean isRealGif = doc.mime_type != null && doc.mime_type.toLowerCase(Locale.US).contains("gif");
+            labels[i] = (isRealGif ? "GIF #" : "MP4-GIF #") + (i + 1) + " · " + kb
+                    + (doc.size > MAX_BANNER_BYTES && isRealGif ? (ru ? " (большой)" : " (large)") : "");
+        }
+        new AlertDialog.Builder(ctx)
+                .setTitle(ru ? "Сохранённые GIF из Telegram" : "Saved Telegram GIFs")
+                .setItems(labels, (d, idx) -> applyTelegramGifDoc(ctx, account, gifs.get(idx), ru, onPicked))
+                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .show();
+    }
+
+    private static void applyTelegramGifDoc(Context ctx, int account, TLRPC.Document doc, boolean ru, @Nullable Runnable onPicked) {
+        if (doc == null) return;
+        Toast.makeText(ctx, ru ? "Подготовка баннера…" : "Preparing banner…", Toast.LENGTH_SHORT).show();
+        IO_EXEC.execute(() -> {
+            try {
+                FileLoader fl = FileLoader.getInstance(account);
+                File src = fl.getPathToAttach(doc, true);
+                if (src == null || !src.isFile() || src.length() == 0) {
+                    final Object lock = new Object();
+                    final boolean[] done = {false};
+                    NotificationCenter.NotificationCenterDelegate del = (id, acc, args) -> {
+                        if (id == NotificationCenter.fileLoaded || id == NotificationCenter.fileLoadFailed) {
+                            synchronized (lock) {
+                                File cur = fl.getPathToAttach(doc, true);
+                                if (id == NotificationCenter.fileLoadFailed || (cur != null && cur.isFile() && cur.length() > 0)) {
+                                    done[0] = true;
+                                    lock.notifyAll();
+                                }
+                            }
+                        }
+                    };
+                    AndroidUtilities.runOnUIThread(() -> {
+                        NotificationCenter.getInstance(account).addObserver(del, NotificationCenter.fileLoaded);
+                        NotificationCenter.getInstance(account).addObserver(del, NotificationCenter.fileLoadFailed);
+                        fl.loadFile(doc, doc, FileLoader.PRIORITY_HIGH, 1);
+                    });
+                    long end = System.currentTimeMillis() + 10000L;
+                    synchronized (lock) {
+                        while (!done[0] && System.currentTimeMillis() < end) {
+                            try { lock.wait(300L); } catch (InterruptedException ignored) { break; }
+                        }
+                    }
+                    AndroidUtilities.runOnUIThread(() -> {
+                        NotificationCenter.getInstance(account).removeObserver(del, NotificationCenter.fileLoaded);
+                        NotificationCenter.getInstance(account).removeObserver(del, NotificationCenter.fileLoadFailed);
+                    });
+                    src = fl.getPathToAttach(doc, true);
+                }
+                if (src == null || !src.isFile() || src.length() == 0) {
+                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Не удалось скачать GIF" : "Failed to download GIF", Toast.LENGTH_SHORT).show());
+                    return;
+                }
+                boolean isRealGif = doc.mime_type != null && doc.mime_type.toLowerCase(Locale.US).contains("gif");
+                File outFile;
+                String newType;
+                if (isRealGif) {
+                    if (src.length() > MAX_BANNER_BYTES) {
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "GIF больше 650 КБ — выберите поменьше" : "GIF exceeds 650 KB", Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                    outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
+                    try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(outFile)) {
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = fis.read(buf)) > 0) fos.write(buf, 0, n);
+                    }
+                    MOVIE_CACHE.remove(outFile.getAbsolutePath());
+                    newType = "gif";
+                } else {
+                    // Telegram stores most saved GIFs as MP4 — extract a crisp high-res frame so both Android & Windows display it cleanly!
+                    android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                    Bitmap frame = null;
+                    try {
+                        mmr.setDataSource(src.getAbsolutePath());
+                        frame = mmr.getFrameAtTime(0);
+                    } finally {
+                        try { mmr.release(); } catch (Throwable ignored) {}
+                    }
+                    if (frame == null) {
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Не удалось прочитать MP4-GIF" : "Failed to decode MP4 GIF", Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                    int maxW = 900;
+                    if (frame.getWidth() > maxW) {
+                        int nh = Math.round(frame.getHeight() * (maxW / (float) frame.getWidth()));
+                        Bitmap scaled = Bitmap.createScaledBitmap(frame, maxW, Math.max(1, nh), true);
+                        if (scaled != frame) frame.recycle();
+                        frame = scaled;
+                    }
+                    byte[] encoded = null;
+                    for (int q : new int[]{86, 76, 66, 54}) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        frame.compress(Bitmap.CompressFormat.JPEG, q, out);
+                        encoded = out.toByteArray();
+                        if (encoded.length <= MAX_BANNER_BYTES) break;
+                    }
+                    frame.recycle();
+                    if (encoded == null || encoded.length > MAX_BANNER_BYTES) {
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Не удалось сжать кадр до 650 КБ" : "Could not compress frame under 650 KB", Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                    outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
+                    try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                        fos.write(encoded);
+                    }
+                    BITMAP_CACHE.remove(outFile.getAbsolutePath());
+                    newType = "image";
+                }
+                PixelGramConfig.profileBannerType = newType;
+                PixelGramConfig.profileBannerLocalPath = outFile.getAbsolutePath();
+                PixelGramConfig.save();
+                syncSelfProfileAsync(account);
+                final boolean wasMp4 = !isRealGif;
+                AndroidUtilities.runOnUIThread(() -> {
+                    Toast.makeText(ctx, wasMp4
+                            ? (ru ? "Telegram хранит эту GIF как MP4 — кадр установлен как баннер" : "Saved GIF is MP4 — frame set as banner")
+                            : (ru ? "GIF-баннер установлен!" : "GIF banner applied!"), Toast.LENGTH_SHORT).show();
+                    if (onPicked != null) onPicked.run();
+                });
+            } catch (Throwable t) {
+                AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Ошибка выбора GIF" : "Failed to pick GIF", Toast.LENGTH_SHORT).show());
+            }
+        });
+    }
+
     private static String patternLabel(String pat, boolean ru) {
         if ("grid".equals(pat)) return ru ? "Сетка" : "Grid";
         if ("dots".equals(pat)) return ru ? "Точки" : "Dots";
@@ -1638,7 +1821,7 @@ public final class PixelGramProfileManager {
         if ("dev_aurora".equals(pat)) return ru ? "★ Dev: Северная призма" : "★ Dev: Aurora Prism";
         if ("dev_blueprint".equals(pat)) return ru ? "★ Dev: Кибер-сетка" : "★ Dev: Cyber Grid";
         if ("dev_prism".equals(pat)) return ru ? "★ Dev: Голограмма" : "★ Dev: Holo Prism";
-        if ("dev_matrix".equals(pat)) return ru ? "★ Dev: Кибер-дождь" : "★ Dev: Cyber Rain";
+        if ("dev_matrix".equals(pat)) return ru ? "★ Dev: Неон-пульс" : "★ Dev: Neon Pulse";
         return ru ? "Нет" : "None";
     }
 

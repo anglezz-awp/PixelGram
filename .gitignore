@@ -11,3 +11,6 @@
 **/cmake-build-*/
 **/.env
 **/.env.*
+
+firebase/firestore.rules
+
