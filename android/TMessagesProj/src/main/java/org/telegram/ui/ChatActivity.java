@@ -37810,6 +37810,27 @@ public class ChatActivity extends BaseFragment implements
         return chatMode == MODE_SCHEDULED;
     }
 
+    @Override
+    public int getRoundVideoSendTtl() {
+        return chatActivityEnterView != null && chatActivityEnterView.voiceOnce ? 0x7FFFFFFF : 0;
+    }
+
+    @Override
+    public boolean isRoundVideoLocked() {
+        return chatActivityEnterView != null && chatActivityEnterView.isRecordLocked();
+    }
+
+    @Override
+    public void onRoundVideoGcamFullModeChanged(boolean active) {
+        if (chatInputViewsContainer != null) {
+            chatInputViewsContainer.animate().cancel();
+            chatInputViewsContainer.animate().alpha(active ? 0f : 1f).setDuration(active ? 150 : 180).start();
+        }
+        if (chatActivityEnterView != null) {
+            chatActivityEnterView.setRoundGcamOverlayHidden(active);
+        }
+    }
+
     public int getChatMode() {
         return chatMode;
     }
@@ -38045,6 +38066,7 @@ public class ChatActivity extends BaseFragment implements
                 ObjectAnimator.ofInt(instantCameraView.getPaint(), AnimationProperties.PAINT_ALPHA, 0),
                 ObjectAnimator.ofFloat(instantCameraView.getMuteImageView(), View.ALPHA, 0.0f)
         );
+        instantCameraView.fadeOutControlsForTransition(allAnimators);
         allAnimators.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -40235,6 +40257,7 @@ public class ChatActivity extends BaseFragment implements
                                             ObjectAnimator.ofInt(instantCameraView.getPaint(), AnimationProperties.PAINT_ALPHA, 0),
                                             ObjectAnimator.ofFloat(instantCameraView.getMuteImageView(), View.ALPHA, 0.0f)
                                     );
+                                    instantCameraView.fadeOutControlsForTransition(animatorSet);
                                     animatorSet.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
                                     ObjectAnimator o = ObjectAnimator.ofFloat(cameraContainer, View.TRANSLATION_X, position[0] - rect.left);
                                     o.setInterpolator(CubicBezierInterpolator.DEFAULT);
@@ -48842,6 +48865,15 @@ public class ChatActivity extends BaseFragment implements
             if (roundVideoRecordBackground != null) {
                 roundVideoRecordBackground.setAlpha(factor);
                 roundVideoRecordBackground.setVisibility(factor > 0 ? View.VISIBLE : View.INVISIBLE);
+            }
+            if (factor <= 0.001f) {
+                if (chatInputViewsContainer != null && chatInputViewsContainer.getAlpha() < 0.999f) {
+                    chatInputViewsContainer.animate().cancel();
+                    chatInputViewsContainer.setAlpha(1f);
+                }
+                if (chatActivityEnterView != null) {
+                    chatActivityEnterView.setRoundGcamOverlayHidden(false);
+                }
             }
             // checkUi_BlurHeight();
         } else if (id == ANIMATOR_ID_POLL_ADD_ANSWER_VISIBILITY) {

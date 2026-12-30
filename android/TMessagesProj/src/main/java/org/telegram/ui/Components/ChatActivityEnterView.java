@@ -2788,6 +2788,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         @Override
         public boolean onTouchEvent(MotionEvent event) {
+            if (roundGcamOverlayHidden) {
+                return false;
+            }
             final int x = (int) event.getX();
             final int y = (int) event.getY();
 
@@ -7197,6 +7200,33 @@ public class ChatActivityEnterView extends FrameLayout implements
         return view != null && (view == controlsView || view == recordCircle);
     }
 
+    private boolean roundGcamOverlayHidden;
+
+    public void setRoundGcamOverlayHidden(boolean hidden) {
+        if (roundGcamOverlayHidden == hidden) {
+            return;
+        }
+        roundGcamOverlayHidden = hidden;
+        if (recordCircle != null) {
+            recordCircle.animate().cancel();
+            recordCircle.setEnabled(!hidden);
+            if (hidden) {
+                recordCircle.animate().alpha(0f).setDuration(140).start();
+            } else {
+                recordCircle.setAlpha(1f);
+            }
+        }
+        if (controlsView != null) {
+            controlsView.animate().cancel();
+            controlsView.setEnabled(!hidden);
+            if (hidden) {
+                controlsView.animate().alpha(0f).setDuration(140).start();
+            } else {
+                controlsView.setAlpha(1f);
+            }
+        }
+    }
+
     private void showRestrictedHint() {
         if (delegate != null && delegate.checkCanRemoveRestrictionsByBoosts()) {
             return;
@@ -11544,6 +11574,150 @@ public class ChatActivityEnterView extends FrameLayout implements
         return messageWebPageSearch;
     }
 
+    private void clearRoundVideoUi(boolean wasSent) {
+        if (wakeLock != null) {
+            try {
+                wakeLock.release();
+                wakeLock = null;
+            } catch (Exception e) {
+                FileLog.e(e);
+            }
+        }
+        AndroidUtilities.unlockOrientation(parentActivity);
+        wasSendTyping = false;
+        recordInterfaceState = 0;
+        recordIsCanceled = false;
+        lastRecordState = RECORD_STATE_CANCEL;
+        sendButtonVisible = false;
+        if (runningAnimationAudio != null) {
+            runningAnimationAudio.removeAllListeners();
+            runningAnimationAudio.cancel();
+            runningAnimationAudio = null;
+        }
+        if (recordPannelAnimation != null) {
+            recordPannelAnimation.removeAllListeners();
+            recordPannelAnimation.cancel();
+            recordPannelAnimation = null;
+        }
+        if (audioTimelineView != null) {
+            audioTimelineView.setPlaying(false);
+            audioTimelineView.setVisibility(GONE);
+            audioTimelineView.setAlpha(1f);
+            audioTimelineView.setTranslationX(0f);
+        }
+        if (videoTimelineView != null) {
+            videoTimelineView.destroy();
+            videoTimelineView.setVisibility(GONE);
+            videoTimelineView.setAlpha(1f);
+            videoTimelineView.setTranslationX(0f);
+        }
+        if (recordDeleteImageView != null) {
+            recordDeleteImageView.stopAnimation();
+            recordDeleteImageView.setProgress(0);
+            recordDeleteImageView.setAlpha(0f);
+            recordDeleteImageView.setScaleX(0f);
+            recordDeleteImageView.setScaleY(0f);
+        }
+        if (recordedAudioPanel != null) {
+            recordedAudioPanel.setVisibility(GONE);
+            recordedAudioPanel.setAlpha(1f);
+        }
+        if (recordPanel != null) {
+            recordPanel.setVisibility(GONE);
+        }
+        if (recordTimerView != null) {
+            recordTimerView.stop();
+            recordTimerView.setAlpha(0f);
+            recordTimerView.setTranslationX(0f);
+        }
+        if (recordDot != null) {
+            recordDot.setScaleX(0f);
+            recordDot.setScaleY(0f);
+        }
+        if (slideText != null) {
+            slideText.setAlpha(0f);
+            slideText.setTranslationX(0f);
+            slideText.setCancelToProgress(0f);
+            slideText.setEnabled(false);
+        }
+        if (recordCircle != null) {
+            recordCircle.resetLockTranslation(false);
+            recordCircle.setSendButtonInvisible();
+            recordCircle.setVisibility(GONE);
+            recordCircle.setAlpha(1f);
+            recordCircleScale.set(recordCircle, 0f);
+            recordControlsCircleScale.set(recordCircle, 0f);
+        }
+        if (controlsView != null) {
+            controlsView.hideHintView();
+            controlsView.setVisibility(GONE);
+            controlsView.setAlpha(0f);
+        }
+        if (emojiView != null) {
+            emojiView.setEnabled(true);
+        }
+        emojiButtonAlpha = emojiButtonRestricted ? 0.5f : 1.0f;
+        emojiButtonScale = 1.0f;
+        updateEmojiButtonParams();
+        if (messageEditText != null) {
+            messageEditText.setVisibility(VISIBLE);
+            messageEditText.setAlpha(1f);
+            messageTextTranslationX = 0;
+            updateMessageTextParams();
+        }
+        if (attachLayout != null) {
+            if (attachButtonAnimator != null) {
+                attachButtonAnimator.cancel();
+                attachButtonAnimator = null;
+            }
+            attachLayoutTranslationX = 0;
+            attachLayoutAlpha = 1f;
+            attachLayout.setScaleX(1f);
+            updateAttachLayoutParams();
+        }
+        if (attachButton != null) {
+            attachButton.setAlpha(attachButtonAlpha = 1.0f);
+            attachButton.setScaleX(1.0f);
+            attachButton.setScaleY(1.0f);
+        }
+        if (sideButtons != null) {
+            sideButtons.showButton(ChatActivitySideControlsButtonsLayout.BUTTON_ATTACH, false, true);
+        }
+        if (scheduledButton != null && scheduledButton.getTag() != null) {
+            scheduledButton.setAlpha(1f);
+            scheduledButton.setTranslationX(0f);
+        }
+        if (botCommandsMenuButton != null) {
+            botCommandsMenuButton.setAlpha(1f);
+            botCommandsMenuButton.setScaleX(1f);
+            botCommandsMenuButton.setScaleY(1f);
+        }
+        if (audioVideoButtonContainer != null) {
+            audioVideoButtonContainer.setAlpha(1f);
+            audioVideoButtonContainer.setScaleX(1f);
+            audioVideoButtonContainer.setScaleY(1f);
+        }
+        if (audioVideoSendButton != null) {
+            audioVideoSendButton.setVisibility(VISIBLE);
+            audioVideoSendButton.setScaleX(1f);
+            audioVideoSendButton.setScaleY(1f);
+            audioVideoSendButton.setState(isInVideoMode() ? ChatActivityEnterViewAnimatedIconView.State.VIDEO : ChatActivityEnterViewAnimatedIconView.State.VOICE, false);
+        }
+        videoToSendMessageObject = null;
+        audioToSendPath = null;
+        millisecondsRecorded = 0;
+        if (sendButton != null && wasSent) {
+            sendButton.setEffect(effectId = 0);
+        }
+        resetNewVoice();
+        isRecordingStateChanged();
+        if (delegate != null) {
+            delegate.onAudioVideoInterfaceUpdated();
+        }
+        updateSendAsButton();
+        checkSendButton(false);
+    }
+
     private void hideRecordedAudioPanel(boolean wasSent) {
         if (recordPannelAnimation != null && recordPannelAnimation.isRunning()) {
             return;
@@ -11618,6 +11792,9 @@ public class ChatActivityEnterView extends FrameLayout implements
                 public void onAnimationEnd(Animator animation) {
                     if (recordedAudioPanel != null) {
                         recordedAudioPanel.setVisibility(GONE);
+                    }
+                    if (videoTimelineView != null) {
+                        videoTimelineView.setVisibility(GONE);
                     }
                     resetNewVoice();
                     if (messageEditText != null) {
@@ -11929,7 +12106,9 @@ public class ChatActivityEnterView extends FrameLayout implements
             if (videoToSendMessageObject != null) {
                 delegate.needStartRecordVideo(4, notify, scheduleDate, 0, voiceOnce ? 0x7FFFFFFF : 0, effectId, payStars);
                 sendButton.setEffect(effectId = 0);
-                hideRecordedAudioPanel(true);
+                if (videoToSendMessageObject != null) {
+                    hideRecordedAudioPanel(true);
+                }
                 checkSendButton(true);
                 AndroidUtilities.runOnUIThread(() -> {
                     if (recordCircle != null) {
@@ -13586,7 +13765,7 @@ public class ChatActivityEnterView extends FrameLayout implements
             );
             iconChanges.playTogether(ObjectAnimator.ofFloat(slideText, View.TRANSLATION_X, 0));
             iconChanges.playTogether(ObjectAnimator.ofFloat(slideText, View.ALPHA, 1));
-            if (controlsView != null) {
+            if (controlsView != null && !roundGcamOverlayHidden) {
                 iconChanges.playTogether(ObjectAnimator.ofFloat(controlsView, View.ALPHA, 1));
             }
             if (audioVideoSendButton != null) {
@@ -18351,6 +18530,18 @@ public class ChatActivityEnterView extends FrameLayout implements
                     }
                 } else {
                     updateRecordInterface(RECORD_STATE_CANCEL, true);
+                }
+            } else if (id == NotificationCenter.recordStopped && isInVideoMode()) {
+                Integer reason = (Integer) args[1];
+                if (reason == 5 || reason == 6) {
+                    boolean hasRoundUi = videoToSendMessageObject != null
+                            || recordInterfaceState == 1
+                            || (recordPanel != null && recordPanel.getVisibility() == VISIBLE)
+                            || (recordedAudioPanel != null && recordedAudioPanel.getVisibility() == VISIBLE)
+                            || (videoTimelineView != null && videoTimelineView.getVisibility() == VISIBLE);
+                    if (hasRoundUi) {
+                        clearRoundVideoUi(reason == 5);
+                    }
                 }
             }
         } else if (id == NotificationCenter.recordStarted) {

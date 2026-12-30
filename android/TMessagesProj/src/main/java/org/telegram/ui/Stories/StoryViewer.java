@@ -405,54 +405,116 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                 final boolean[] choseAction = {false};
                 storyGhostPromptShowing = true;
                 try {
-                    new org.telegram.ui.ActionBar.AlertDialog.Builder(act)
+                    final org.pixelgram.ui.M3SchemeGenerator.Roles pgRoles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(
+                            org.telegram.ui.ActionBar.Theme.isCurrentThemeDark());
+                    final org.telegram.ui.ActionBar.AlertDialog[] promptRef = new org.telegram.ui.ActionBar.AlertDialog[1];
+
+                    android.widget.LinearLayout content = new android.widget.LinearLayout(act);
+                    content.setOrientation(android.widget.LinearLayout.VERTICAL);
+                    content.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(6), AndroidUtilities.dp(22), AndroidUtilities.dp(14));
+
+                    android.widget.TextView descTv = new android.widget.TextView(act);
+                    descTv.setText(ru
+                            ? "Режим «Не читать истории» сейчас выключен. Как открыть историю?"
+                            : "Story stealth is off. How do you want to open this story?");
+                    descTv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+                    descTv.setTextColor(pgRoles.onSurfaceVariant);
+                    descTv.setLineSpacing(AndroidUtilities.dp(2), 1f);
+                    content.addView(descTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 18));
+
+                    // Primary accented pill button: Hide once
+                    android.widget.TextView hideOnceBtn = new android.widget.TextView(act);
+                    hideOnceBtn.setText(ru ? "Скрыть на 1 раз" : "Hide once");
+                    hideOnceBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 15.5f);
+                    hideOnceBtn.setTypeface(AndroidUtilities.bold());
+                    hideOnceBtn.setGravity(android.view.Gravity.CENTER);
+                    hideOnceBtn.setTextColor(pgRoles.onPrimary);
+                    android.graphics.drawable.GradientDrawable primaryBg = new android.graphics.drawable.GradientDrawable();
+                    primaryBg.setCornerRadius(AndroidUtilities.dp(25));
+                    primaryBg.setColor(pgRoles.primary);
+                    hideOnceBtn.setBackground(new android.graphics.drawable.RippleDrawable(
+                            android.content.res.ColorStateList.valueOf(org.pixelgram.ui.M3Tokens.withAlpha(pgRoles.onPrimary, 46)),
+                            primaryBg, null));
+                    hideOnceBtn.setOnClickListener(v -> {
+                        org.pixelgram.pixel.PixelHaptics.tick(v);
+                        choseAction[0] = true;
+                        storyGhostPromptShowing = false;
+                        if (promptRef[0] != null) promptRef[0].dismiss();
+                        boolean prevSessionHide = org.pixelgram.ghost.GhostHelper.isSessionHideStoryRead();
+                        org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(true);
+                        storyGhostBypassOnce = true;
+                        try {
+                            open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+                        } finally {
+                            storyGhostBypassOnce = false;
+                            if (!isShowing && ALL_OPEN_VIEWERS.isEmpty() && !prevSessionHide) {
+                                org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
+                            }
+                        }
+                    });
+                    content.addView(hideOnceBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 0, 0, 0, 10));
+
+                    // Secondary tonal button: Enable always
+                    android.widget.TextView alwaysBtn = new android.widget.TextView(act);
+                    alwaysBtn.setText(ru ? "Включить навсегда" : "Enable always");
+                    alwaysBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+                    alwaysBtn.setTypeface(AndroidUtilities.bold());
+                    alwaysBtn.setGravity(android.view.Gravity.CENTER);
+                    alwaysBtn.setTextColor(pgRoles.onSurface);
+                    android.graphics.drawable.GradientDrawable tonalBg = new android.graphics.drawable.GradientDrawable();
+                    tonalBg.setCornerRadius(AndroidUtilities.dp(22));
+                    tonalBg.setColor(pgRoles.surfaceContainerHighest);
+                    tonalBg.setStroke(AndroidUtilities.dp(1), org.pixelgram.ui.M3Tokens.withAlpha(pgRoles.outlineVariant, 96));
+                    alwaysBtn.setBackground(new android.graphics.drawable.RippleDrawable(
+                            android.content.res.ColorStateList.valueOf(org.pixelgram.ui.M3Tokens.withAlpha(pgRoles.onSurface, 28)),
+                            tonalBg, null));
+                    alwaysBtn.setOnClickListener(v -> {
+                        org.pixelgram.pixel.PixelHaptics.tick(v);
+                        choseAction[0] = true;
+                        storyGhostPromptShowing = false;
+                        if (promptRef[0] != null) promptRef[0].dismiss();
+                        org.pixelgram.PixelGramConfig.dontReadStories = true;
+                        org.pixelgram.PixelGramConfig.ghostMode = true;
+                        org.pixelgram.PixelGramConfig.save();
+                        NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.updateInterfaces, 0);
+                        NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, 0);
+                        storyGhostBypassOnce = true;
+                        try {
+                            open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+                        } finally {
+                            storyGhostBypassOnce = false;
+                        }
+                    });
+                    content.addView(alwaysBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, 0, 0, 0, 6));
+
+                    // Subtle text action: View normally
+                    android.widget.TextView normalBtn = new android.widget.TextView(act);
+                    normalBtn.setText(ru ? "Обычный просмотр" : "View normally");
+                    normalBtn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f);
+                    normalBtn.setGravity(android.view.Gravity.CENTER);
+                    normalBtn.setTextColor(pgRoles.onSurfaceVariant);
+                    normalBtn.setBackground(org.telegram.ui.ActionBar.Theme.createSelectorDrawable(
+                            org.pixelgram.ui.M3Tokens.withAlpha(pgRoles.onSurface, 24), 2));
+                    normalBtn.setOnClickListener(v -> {
+                        org.pixelgram.pixel.PixelHaptics.tick(v);
+                        choseAction[0] = true;
+                        storyGhostPromptShowing = false;
+                        if (promptRef[0] != null) promptRef[0].dismiss();
+                        if (ALL_OPEN_VIEWERS.isEmpty()) {
+                            org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
+                        }
+                        storyGhostBypassOnce = true;
+                        try {
+                            open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
+                        } finally {
+                            storyGhostBypassOnce = false;
+                        }
+                    });
+                    content.addView(normalBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40));
+
+                    org.telegram.ui.ActionBar.AlertDialog promptDlg = new org.telegram.ui.ActionBar.AlertDialog.Builder(act)
                             .setTitle(ru ? "Скрытый просмотр истории" : "Stealth Story View")
-                            .setMessage(ru
-                                    ? "Режим «Не читать истории» сейчас выключен. Включить его, чтобы не показывать просмотр?"
-                                    : "Story stealth is off. Hide your view before opening?")
-                            .setPositiveButton(ru ? "Скрыть сейчас" : "Hide once", (d, w) -> {
-                                choseAction[0] = true;
-                                storyGhostPromptShowing = false;
-                                boolean prevSessionHide = org.pixelgram.ghost.GhostHelper.isSessionHideStoryRead();
-                                org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(true);
-                                storyGhostBypassOnce = true;
-                                try {
-                                    open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
-                                } finally {
-                                    storyGhostBypassOnce = false;
-                                    if (!isShowing && ALL_OPEN_VIEWERS.isEmpty() && !prevSessionHide) {
-                                        org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
-                                    }
-                                }
-                            })
-                            .setNeutralButton(ru ? "Включить навсегда" : "Enable always", (d, w) -> {
-                                choseAction[0] = true;
-                                storyGhostPromptShowing = false;
-                                org.pixelgram.PixelGramConfig.dontReadStories = true;
-                                org.pixelgram.PixelGramConfig.ghostMode = true;
-                                org.pixelgram.PixelGramConfig.save();
-                                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.updateInterfaces, 0);
-                                NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.updateInterfaces, 0);
-                                storyGhostBypassOnce = true;
-                                try {
-                                    open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
-                                } finally {
-                                    storyGhostBypassOnce = false;
-                                }
-                            })
-                            .setNegativeButton(ru ? "Обычный просмотр" : "View normally", (d, w) -> {
-                                choseAction[0] = true;
-                                storyGhostPromptShowing = false;
-                                if (ALL_OPEN_VIEWERS.isEmpty()) {
-                                    org.pixelgram.ghost.GhostHelper.setSessionHideStoryRead(false);
-                                }
-                                storyGhostBypassOnce = true;
-                                try {
-                                    open(account, context, storyItem, peerIds, position, storiesList, userStories, placeProvider, reversed);
-                                } finally {
-                                    storyGhostBypassOnce = false;
-                                }
-                            })
+                            .setView(content)
                             .setOnDismissListener(d -> {
                                 storyGhostPromptShowing = false;
                                 if (!choseAction[0]) {
@@ -463,7 +525,9 @@ public class StoryViewer implements NotificationCenter.NotificationCenterDelegat
                                     }
                                 }
                             })
-                            .show();
+                            .create();
+                    promptRef[0] = promptDlg;
+                    promptDlg.show();
                     return;
                 } catch (Throwable ignored) {
                     storyGhostPromptShowing = false;

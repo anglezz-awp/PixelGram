@@ -14,7 +14,9 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.view.View;
 
 import androidx.core.content.FileProvider;
 
@@ -32,26 +34,30 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
-import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.BufferedWriter;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -93,41 +99,63 @@ public final class PixelGramChatExporter {
                 : "Creates a self-contained HTML chat with photos, voice notes, videos, links, replies, search and theme toggle.");
         box.addView(desc, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
 
-        final int[] limits = {200, 500, 1000, 5000};
+        final int[] limits = {200, 500, 1000, 5000, 0};
         final String[] limitLabels = ru
-                ? new String[]{"Последние 200 сообщений", "Последние 500 сообщений", "Последние 1000 сообщений", "Максимум (до 5000)"}
-                : new String[]{"Last 200 messages", "Last 500 messages", "Last 1000 messages", "Maximum (up to 5000)"};
+                ? new String[]{
+                        "Последние 200 сообщений",
+                        "Последние 500 сообщений",
+                        "Последние 1000 сообщений",
+                        "Последние 5000 сообщений",
+                        "Весь чат (без лимита)"}
+                : new String[]{
+                        "Last 200 messages",
+                        "Last 500 messages",
+                        "Last 1000 messages",
+                        "Last 5000 messages",
+                        "Entire chat (no limit)"};
         final int[] selectedIdx = {1};
 
         RadioGroup rg = new RadioGroup(act);
+        final int[] radioIds = new int[limits.length];
         for (int i = 0; i < limits.length; i++) {
-            final int idx = i;
             RadioButton rb = new RadioButton(act);
+            int id = View.generateViewId();
+            radioIds[i] = id;
+            rb.setId(id);
             rb.setText(limitLabels[i]);
             rb.setTextColor(PixelGramUiHelper.getRoles().onSurface);
-            rb.setChecked(i == selectedIdx[0]);
-            rb.setOnClickListener(v -> selectedIdx[0] = idx);
-            rg.addView(rb);
+            rb.setTextSize(14.5f);
+            rb.setPadding(AndroidUtilities.dp(6), AndroidUtilities.dp(4), AndroidUtilities.dp(4), AndroidUtilities.dp(4));
+            rg.addView(rb, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
+        rg.check(radioIds[selectedIdx[0]]);
+        rg.setOnCheckedChangeListener((group, checkedId) -> {
+            for (int i = 0; i < radioIds.length; i++) {
+                if (radioIds[i] == checkedId) {
+                    selectedIdx[0] = i;
+                    break;
+                }
+            }
+        });
         box.addView(rg, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 8));
 
         final boolean[] downloadMissing = {true};
-        TextCheckCell dlCell = new TextCheckCell(act);
-        dlCell.setTextAndCheck(ru ? "Скачивать недостающие фото и ГС" : "Download missing photos & voice", true, true);
-        dlCell.setOnClickListener(v -> {
-            downloadMissing[0] = !downloadMissing[0];
-            dlCell.setChecked(downloadMissing[0]);
-        });
-        box.addView(dlCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        box.addView(makeSwitchRow(
+                act,
+                ru ? "Скачивать фото и ГС" : "Download missing media",
+                ru ? "Докачать отсутствующие в кэше" : "Fetch photos & voice not in cache",
+                true,
+                checked -> downloadMissing[0] = checked
+        ), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 4));
 
         final boolean[] includeVideo = {true};
-        TextCheckCell vidCell = new TextCheckCell(act);
-        vidCell.setTextAndCheck(ru ? "Включать видео и кружки (до 25 МБ)" : "Include videos & circles (up to 25 MB)", true, false);
-        vidCell.setOnClickListener(v -> {
-            includeVideo[0] = !includeVideo[0];
-            vidCell.setChecked(includeVideo[0]);
-        });
-        box.addView(vidCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        box.addView(makeSwitchRow(
+                act,
+                ru ? "Видео и кружки" : "Videos & round messages",
+                ru ? "Включать файлы до 25 МБ" : "Include files up to 25 MB",
+                true,
+                checked -> includeVideo[0] = checked
+        ), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
 
         new AlertDialog.Builder(act)
                 .setTitle(ru ? "Экспорт чата (HTML + ZIP)" : "Export Chat (HTML + ZIP)")
@@ -136,6 +164,58 @@ public final class PixelGramChatExporter {
                         startExport(fragment, account, dialogId, chatTitle, limits[selectedIdx[0]], downloadMissing[0], includeVideo[0]))
                 .setNegativeButton(ru ? "Отмена" : "Cancel", null)
                 .show();
+    }
+
+    private interface BoolCallback {
+        void call(boolean value);
+    }
+
+    private static LinearLayout makeSwitchRow(Activity act, String title, String subtitle, boolean initial, BoolCallback onChange) {
+        LinearLayout row = new LinearLayout(act);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(AndroidUtilities.dp(4), AndroidUtilities.dp(8), AndroidUtilities.dp(2), AndroidUtilities.dp(8));
+        row.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector), 2));
+
+        LinearLayout texts = new LinearLayout(act);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView tv = new TextView(act);
+        tv.setText(title);
+        tv.setTextSize(14.5f);
+        tv.setTextColor(PixelGramUiHelper.getRoles().onSurface);
+        texts.addView(tv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        TextView sub = new TextView(act);
+        sub.setText(subtitle);
+        sub.setTextSize(12f);
+        sub.setTextColor(PixelGramUiHelper.getRoles().onSurfaceVariant);
+        texts.addView(sub, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 1, 0, 0));
+        row.addView(texts, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 10, 0));
+
+        Switch sw = new Switch(act);
+        sw.setChecked(initial);
+        sw.setClickable(false);
+        sw.setFocusable(false);
+        org.pixelgram.ui.M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
+        int[][] states = new int[][]{
+                new int[]{android.R.attr.state_checked},
+                new int[]{}
+        };
+        sw.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{
+                roles.primary,
+                roles.onSurfaceVariant
+        }));
+        sw.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{
+                org.pixelgram.ui.M3Tokens.withAlpha(roles.primary, 115),
+                org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, 120)
+        }));
+        row.addView(sw, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+        row.setOnClickListener(v -> {
+            boolean next = !sw.isChecked();
+            sw.setChecked(next);
+            onChange.call(next);
+        });
+        return row;
     }
 
     private static void startExport(BaseFragment fragment, int account, long dialogId, String chatTitle,
@@ -173,11 +253,27 @@ public final class PixelGramChatExporter {
         }
 
         List<TLRPC.Message> collected = new ArrayList<>();
+        Set<Integer> seenIds = new HashSet<>();
         Map<Long, String> senderNames = new HashMap<>();
-        fetchHistoryPage(account, inputPeer, 0, maxMessages, collected, senderNames, cancelled,
-                count -> AndroidUtilities.runOnUIThread(() ->
-                        statusTv.setText(ru ? ("Загружено сообщений: " + count + " / " + maxMessages)
-                                : ("Loaded messages: " + count + " / " + maxMessages))),
+        int[] totalKnown = {0};
+        fetchHistoryPage(account, inputPeer, 0, maxMessages, collected, seenIds, senderNames, totalKnown, cancelled,
+                count -> AndroidUtilities.runOnUIThread(() -> {
+                    String txt;
+                    if (maxMessages > 0) {
+                        txt = ru ? ("Загружено сообщений: " + count + " / " + maxMessages)
+                                : ("Loaded messages: " + count + " / " + maxMessages);
+                    } else if (totalKnown[0] > 0) {
+                        txt = ru ? ("Загружено сообщений: " + count + " / ~" + totalKnown[0])
+                                : ("Loaded messages: " + count + " / ~" + totalKnown[0]);
+                    } else {
+                        txt = ru ? ("Загружено сообщений: " + count)
+                                : ("Loaded messages: " + count);
+                    }
+                    statusTv.setText(txt);
+                }),
+                waitSec -> AndroidUtilities.runOnUIThread(() ->
+                        statusTv.setText(ru ? ("Пауза Telegram (" + waitSec + " сек) — продолжаю...")
+                                : ("Telegram rate limit (" + waitSec + "s) — resuming..."))),
                 () -> {
                     if (cancelled.get()) {
                         AndroidUtilities.runOnUIThread(progressDialog::dismiss);
@@ -189,23 +285,53 @@ public final class PixelGramChatExporter {
     }
 
     private static void fetchHistoryPage(int account, TLRPC.InputPeer peer, int offsetId, int maxMessages,
-                                         List<TLRPC.Message> collected, Map<Long, String> senderNames,
-                                         AtomicBoolean cancelled, IntCallback onProgress, Runnable onDone) {
-        if (cancelled.get() || collected.size() >= maxMessages) {
+                                         List<TLRPC.Message> collected, Set<Integer> seenIds,
+                                         Map<Long, String> senderNames, int[] totalKnown,
+                                         AtomicBoolean cancelled, IntCallback onProgress, IntCallback onFloodWait,
+                                         Runnable onDone) {
+        boolean unlimited = maxMessages <= 0;
+        if (cancelled.get() || (!unlimited && collected.size() >= maxMessages)) {
             onDone.run();
             return;
         }
-        int remaining = Math.min(100, maxMessages - collected.size());
+        int remaining = unlimited ? 100 : Math.min(100, maxMessages - collected.size());
         TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
         req.peer = peer;
         req.offset_id = offsetId;
         req.limit = remaining;
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (cancelled.get() || error != null || !(response instanceof TLRPC.messages_Messages)) {
+            if (cancelled.get()) {
+                onDone.run();
+                return;
+            }
+            if (error != null) {
+                if (error.text != null && error.text.startsWith("FLOOD_WAIT_")) {
+                    int waitSec = 5;
+                    try {
+                        waitSec = Math.max(1, Integer.parseInt(error.text.substring("FLOOD_WAIT_".length())));
+                    } catch (Throwable ignored) {
+                    }
+                    if (waitSec <= 120) {
+                        onFloodWait.call(waitSec);
+                        long delayMs = (waitSec + 1L) * 1000L;
+                        AndroidUtilities.runOnUIThread(
+                                () -> fetchHistoryPage(account, peer, offsetId, maxMessages, collected, seenIds, senderNames, totalKnown, cancelled, onProgress, onFloodWait, onDone),
+                                delayMs
+                        );
+                        return;
+                    }
+                }
+                onDone.run();
+                return;
+            }
+            if (!(response instanceof TLRPC.messages_Messages)) {
                 onDone.run();
                 return;
             }
             TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            if (res.count > totalKnown[0]) {
+                totalKnown[0] = res.count;
+            }
             if (res.users != null) {
                 for (TLRPC.User u : res.users) {
                     if (u != null) senderNames.put(u.id, UserObject.getUserName(u));
@@ -220,19 +346,27 @@ public final class PixelGramChatExporter {
                 onDone.run();
                 return;
             }
-            int minId = 0;
+            int minId = offsetId;
+            int added = 0;
             for (TLRPC.Message m : res.messages) {
                 if (m == null) continue;
-                collected.add(m);
                 if (m.id > 0 && (minId == 0 || m.id < minId)) {
                     minId = m.id;
                 }
+                if (m.id > 0 && !seenIds.add(m.id)) {
+                    continue;
+                }
+                collected.add(m);
+                added++;
             }
             onProgress.call(collected.size());
-            if (minId > 0 && res.messages.size() >= remaining && collected.size() < maxMessages) {
+            boolean hasMore = added > 0 && minId > 0 && (minId != offsetId || offsetId == 0)
+                    && (unlimited || collected.size() < maxMessages)
+                    && (res.messages.size() >= remaining || (res.count > 0 && collected.size() < res.count));
+            if (hasMore) {
                 final int nextOff = minId;
                 AndroidUtilities.runOnUIThread(
-                        () -> fetchHistoryPage(account, peer, nextOff, maxMessages, collected, senderNames, cancelled, onProgress, onDone),
+                        () -> fetchHistoryPage(account, peer, nextOff, maxMessages, collected, seenIds, senderNames, totalKnown, cancelled, onProgress, onFloodWait, onDone),
                         240L
                 );
             } else {
@@ -266,9 +400,13 @@ public final class PixelGramChatExporter {
             if (!mediaDir.exists()) mediaDir.mkdirs();
 
             long selfId = UserConfig.getInstance(account).getClientUserId();
-            Map<Integer, TLRPC.Message> byId = new HashMap<>(messages.size() * 2);
+            Map<Integer, String> replySnippets = new HashMap<>(messages.size());
             for (TLRPC.Message m : messages) {
-                if (m != null && m.id > 0) byId.put(m.id, m);
+                if (m != null && m.id > 0 && !TextUtils.isEmpty(m.message)) {
+                    String sn = m.message.replace('\n', ' ');
+                    if (sn.length() > 80) sn = sn.substring(0, 77) + "...";
+                    replySnippets.put(m.id, sn);
+                }
             }
 
             AndroidUtilities.runOnUIThread(() -> {
@@ -281,135 +419,140 @@ public final class PixelGramChatExporter {
             int voiceCount = 0;
             int videoCount = 0;
             int fileCount = 0;
-            StringBuilder body = new StringBuilder(messages.size() * 320);
+            int uiStep = messages.size() > 5000 ? 25 : 8;
+            File bodyTmpFile = new File(exportDir, ".body.tmp");
+            StringBuilder rowBuf = new StringBuilder(1024);
             SimpleDateFormat dayFmt = new SimpleDateFormat("d MMMM yyyy", ru ? new Locale("ru") : Locale.US);
             SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
             String lastDay = "";
 
-            for (int idx = 0; idx < messages.size(); idx++) {
-                if (cancelled.get()) break;
-                TLRPC.Message m = messages.get(idx);
-                if (m == null) continue;
-                final int curIdx = idx + 1;
-                if (curIdx % 8 == 0 || curIdx == messages.size()) {
-                    AndroidUtilities.runOnUIThread(() -> {
-                        pb.setProgress(curIdx);
-                        statusTv.setText(ru ? ("Экспорт: " + curIdx + " / " + messages.size())
-                                : ("Exporting: " + curIdx + " / " + messages.size()));
-                    });
-                }
-
-                String dayStr = dayFmt.format(new Date(m.date * 1000L));
-                if (!dayStr.equals(lastDay)) {
-                    lastDay = dayStr;
-                    body.append("<div class=\"day\"><span>").append(esc(dayStr)).append("</span></div>\n");
-                }
-
-                long senderId = getSenderId(m, dialogId);
-                boolean out = m.out || (senderId == selfId && dialogId != selfId);
-                String sender = resolveSender(account, senderId, senderNames, out, ru);
-                String timeStr = timeFmt.format(new Date(m.date * 1000L));
-
-                String kindTag = "text";
-                StringBuilder mediaHtml = new StringBuilder();
-
-                MessageObject mo = null;
-                if (m.media != null && !(m.media instanceof TLRPC.TL_messageMediaEmpty)
-                        && !(m.media instanceof TLRPC.TL_messageMediaWebPage)) {
-                    try {
-                        mo = new MessageObject(account, m, false, false);
-                    } catch (Throwable ignored) {
+            try (BufferedWriter bw = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(bodyTmpFile), StandardCharsets.UTF_8), 65536)) {
+                for (int idx = 0; idx < messages.size(); idx++) {
+                    if (cancelled.get()) break;
+                    TLRPC.Message m = messages.get(idx);
+                    if (m == null) continue;
+                    final int curIdx = idx + 1;
+                    if (curIdx % uiStep == 0 || curIdx == messages.size()) {
+                        AndroidUtilities.runOnUIThread(() -> {
+                            pb.setProgress(curIdx);
+                            statusTv.setText(ru ? ("Экспорт: " + curIdx + " / " + messages.size())
+                                    : ("Exporting: " + curIdx + " / " + messages.size()));
+                        });
                     }
-                }
 
-                if (mo != null && (mo.isPhoto() || mo.isVoice() || (includeVideo && (mo.isVideo() || mo.isRoundVideo())) || mo.isMusic() || mo.isDocument())) {
-                    boolean wantDownload = downloadMissing && (mo.isPhoto() || mo.isVoice() || (includeVideo && mo.isRoundVideo()));
-                    File src = resolveMediaFile(account, mo, wantDownload, cancelled);
-                    if (src != null && src.isFile() && src.length() > 0 && src.length() <= MAX_MEDIA_BYTES) {
-                        String ext = guessExt(src.getName(), mo);
-                        String outName = (mo.isPhoto() ? "photo_" : mo.isVoice() ? "voice_" : mo.isRoundVideo() ? "circle_" : mo.isVideo() ? "video_" : "file_") + m.id + ext;
-                        File dst = new File(mediaDir, outName);
-                        copyFile(src, dst);
-                        String rel = "media/" + outName;
-                        if (mo.isPhoto()) {
-                            photoCount++;
-                            kindTag = "photo";
-                            mediaHtml.append("<img class=\"photo\" loading=\"lazy\" src=\"").append(rel).append("\" onclick=\"openBox(this.src)\" alt=\"photo\">");
+                    rowBuf.setLength(0);
+                    String dayStr = dayFmt.format(new Date(m.date * 1000L));
+                    if (!dayStr.equals(lastDay)) {
+                        lastDay = dayStr;
+                        rowBuf.append("<div class=\"day\"><span>").append(esc(dayStr)).append("</span></div>\n");
+                    }
+
+                    long senderId = getSenderId(m, dialogId);
+                    boolean out = m.out || (senderId == selfId && dialogId != selfId);
+                    String sender = resolveSender(account, senderId, senderNames, out, ru);
+                    String timeStr = timeFmt.format(new Date(m.date * 1000L));
+
+                    String kindTag = "text";
+                    StringBuilder mediaHtml = new StringBuilder();
+
+                    MessageObject mo = null;
+                    if (m.media != null && !(m.media instanceof TLRPC.TL_messageMediaEmpty)
+                            && !(m.media instanceof TLRPC.TL_messageMediaWebPage)) {
+                        try {
+                            mo = new MessageObject(account, m, false, false);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+
+                    if (mo != null && (mo.isPhoto() || mo.isVoice() || (includeVideo && (mo.isVideo() || mo.isRoundVideo())) || mo.isMusic() || mo.isDocument())) {
+                        boolean wantDownload = downloadMissing && (mo.isPhoto() || mo.isVoice() || (includeVideo && mo.isRoundVideo()));
+                        File src = resolveMediaFile(account, mo, wantDownload, cancelled);
+                        if (src != null && src.isFile() && src.length() > 0 && src.length() <= MAX_MEDIA_BYTES) {
+                            String ext = guessExt(src.getName(), mo);
+                            String outName = (mo.isPhoto() ? "photo_" : mo.isVoice() ? "voice_" : mo.isRoundVideo() ? "circle_" : mo.isVideo() ? "video_" : "file_") + m.id + ext;
+                            File dst = new File(mediaDir, outName);
+                            copyFile(src, dst);
+                            String rel = "media/" + outName;
+                            if (mo.isPhoto()) {
+                                photoCount++;
+                                kindTag = "photo";
+                                mediaHtml.append("<img class=\"photo\" loading=\"lazy\" src=\"").append(rel).append("\" onclick=\"openBox(this.src)\" alt=\"photo\">");
+                            } else if (mo.isVoice()) {
+                                voiceCount++;
+                                kindTag = "voice";
+                                int durSec = Math.max(0, (int) Math.round(mo.getDuration()));
+                                mediaHtml.append("<div class=\"voice-wrap\"><span class=\"vtag\">&#127908; ")
+                                        .append(formatDur(durSec)).append("</span><audio controls preload=\"none\" src=\"").append(rel).append("\"></audio></div>");
+                            } else if (mo.isRoundVideo()) {
+                                videoCount++;
+                                kindTag = "video";
+                                mediaHtml.append("<video class=\"circle\" controls preload=\"none\" src=\"").append(rel).append("\"></video>");
+                            } else if (mo.isVideo()) {
+                                videoCount++;
+                                kindTag = "video";
+                                mediaHtml.append("<video class=\"vid\" controls preload=\"none\" src=\"").append(rel).append("\"></video>");
+                            } else {
+                                fileCount++;
+                                String docName = mo.getDocumentName();
+                                if (TextUtils.isEmpty(docName)) docName = outName;
+                                mediaHtml.append("<a class=\"file\" href=\"").append(rel).append("\" download>&#128206; ")
+                                        .append(esc(docName)).append(" (").append(AndroidUtilities.formatFileSize(src.length())).append(")</a>");
+                            }
+                        } else if (mo.isPhoto()) {
+                            mediaHtml.append("<div class=\"miss\">[Фото не скачано]</div>");
                         } else if (mo.isVoice()) {
-                            voiceCount++;
-                            kindTag = "voice";
-                            int durSec = Math.max(0, (int) Math.round(mo.getDuration()));
-                            mediaHtml.append("<div class=\"voice-wrap\"><span class=\"vtag\">&#127908; ")
-                                    .append(formatDur(durSec)).append("</span><audio controls preload=\"none\" src=\"").append(rel).append("\"></audio></div>");
-                        } else if (mo.isRoundVideo()) {
-                            videoCount++;
-                            kindTag = "video";
-                            mediaHtml.append("<video class=\"circle\" controls preload=\"none\" src=\"").append(rel).append("\"></video>");
-                        } else if (mo.isVideo()) {
-                            videoCount++;
-                            kindTag = "video";
-                            mediaHtml.append("<video class=\"vid\" controls preload=\"none\" src=\"").append(rel).append("\"></video>");
-                        } else {
-                            fileCount++;
-                            String docName = mo.getDocumentName();
-                            if (TextUtils.isEmpty(docName)) docName = outName;
-                            mediaHtml.append("<a class=\"file\" href=\"").append(rel).append("\" download>&#128206; ")
-                                    .append(esc(docName)).append(" (").append(AndroidUtilities.formatFileSize(src.length())).append(")</a>");
-                        }
-                    } else if (mo.isPhoto()) {
-                        mediaHtml.append("<div class=\"miss\">[Фото не скачано]</div>");
-                    } else if (mo.isVoice()) {
-                        mediaHtml.append("<div class=\"miss\">[Голосовое не скачано]</div>");
-                    } else if (mo.isVideo() || mo.isRoundVideo()) {
-                        mediaHtml.append("<div class=\"miss\">[Видео не включено / &gt;25 МБ]</div>");
-                    }
-                }
-
-                String textRaw = m.message != null ? m.message : "";
-                boolean hasLink = URL_PATTERN.matcher(textRaw).find();
-                if (hasLink && "text".equals(kindTag)) kindTag = "link";
-
-                body.append("<div id=\"msg-").append(m.id).append("\" class=\"msg ").append(out ? "out" : "in")
-                        .append("\" data-kind=\"").append(kindTag).append(hasLink ? " link" : "").append("\">");
-                if (!out) {
-                    body.append("<div class=\"sender\">").append(esc(sender)).append("</div>");
-                }
-                if (m.fwd_from != null) {
-                    String fwd = !TextUtils.isEmpty(m.fwd_from.from_name) ? m.fwd_from.from_name : (ru ? "Переслано" : "Forwarded");
-                    body.append("<div class=\"fwd\">&#8618; ").append(esc(fwd)).append("</div>");
-                }
-                if (m.reply_to != null && m.reply_to.reply_to_msg_id > 0) {
-                    TLRPC.Message rep = byId.get(m.reply_to.reply_to_msg_id);
-                    String rSnippet = rep != null && !TextUtils.isEmpty(rep.message)
-                            ? rep.message.replace('\n', ' ')
-                            : (ru ? "Сообщение #" + m.reply_to.reply_to_msg_id : "Message #" + m.reply_to.reply_to_msg_id);
-                    if (rSnippet.length() > 80) rSnippet = rSnippet.substring(0, 77) + "...";
-                    body.append("<a class=\"reply\" href=\"#msg-").append(m.reply_to.reply_to_msg_id).append("\">")
-                            .append(esc(rSnippet)).append("</a>");
-                }
-                body.append(mediaHtml);
-                if (!textRaw.isEmpty()) {
-                    body.append("<div class=\"txt\">").append(linkifyEscaped(textRaw)).append("</div>");
-                }
-                if (m.media instanceof TLRPC.TL_messageMediaWebPage) {
-                    TLRPC.WebPage wp = ((TLRPC.TL_messageMediaWebPage) m.media).webpage;
-                    if (wp != null && !TextUtils.isEmpty(wp.url) && !textRaw.contains(wp.url)) {
-                        body.append("<a class=\"wp\" href=\"").append(esc(wp.url)).append("\" target=\"_blank\" rel=\"noopener\">")
-                                .append(esc(!TextUtils.isEmpty(wp.title) ? wp.title : wp.url)).append("</a>");
-                    }
-                }
-                if (m.reactions != null && m.reactions.results != null && !m.reactions.results.isEmpty()) {
-                    body.append("<div class=\"reacts\">");
-                    for (TLRPC.ReactionCount rc : m.reactions.results) {
-                        if (rc != null && rc.reaction instanceof TLRPC.TL_reactionEmoji) {
-                            String em = ((TLRPC.TL_reactionEmoji) rc.reaction).emoticon;
-                            body.append("<span>").append(esc(em)).append(" ").append(rc.count).append("</span>");
+                            mediaHtml.append("<div class=\"miss\">[Голосовое не скачано]</div>");
+                        } else if (mo.isVideo() || mo.isRoundVideo()) {
+                            mediaHtml.append("<div class=\"miss\">[Видео не включено / &gt;25 МБ]</div>");
                         }
                     }
-                    body.append("</div>");
+
+                    String textRaw = m.message != null ? m.message : "";
+                    boolean hasLink = URL_PATTERN.matcher(textRaw).find();
+                    if (hasLink && "text".equals(kindTag)) kindTag = "link";
+
+                    rowBuf.append("<div id=\"msg-").append(m.id).append("\" class=\"msg ").append(out ? "out" : "in")
+                            .append("\" data-kind=\"").append(kindTag).append(hasLink ? " link" : "").append("\">");
+                    if (!out) {
+                        rowBuf.append("<div class=\"sender\">").append(esc(sender)).append("</div>");
+                    }
+                    if (m.fwd_from != null) {
+                        String fwd = !TextUtils.isEmpty(m.fwd_from.from_name) ? m.fwd_from.from_name : (ru ? "Переслано" : "Forwarded");
+                        rowBuf.append("<div class=\"fwd\">&#8618; ").append(esc(fwd)).append("</div>");
+                    }
+                    if (m.reply_to != null && m.reply_to.reply_to_msg_id > 0) {
+                        String rSnippet = replySnippets.get(m.reply_to.reply_to_msg_id);
+                        if (TextUtils.isEmpty(rSnippet)) {
+                            rSnippet = ru ? ("Сообщение #" + m.reply_to.reply_to_msg_id) : ("Message #" + m.reply_to.reply_to_msg_id);
+                        }
+                        rowBuf.append("<a class=\"reply\" href=\"#msg-").append(m.reply_to.reply_to_msg_id).append("\">")
+                                .append(esc(rSnippet)).append("</a>");
+                    }
+                    rowBuf.append(mediaHtml);
+                    if (!textRaw.isEmpty()) {
+                        rowBuf.append("<div class=\"txt\">").append(linkifyEscaped(textRaw)).append("</div>");
+                    }
+                    if (m.media instanceof TLRPC.TL_messageMediaWebPage) {
+                        TLRPC.WebPage wp = ((TLRPC.TL_messageMediaWebPage) m.media).webpage;
+                        if (wp != null && !TextUtils.isEmpty(wp.url) && !textRaw.contains(wp.url)) {
+                            rowBuf.append("<a class=\"wp\" href=\"").append(esc(wp.url)).append("\" target=\"_blank\" rel=\"noopener\">")
+                                    .append(esc(!TextUtils.isEmpty(wp.title) ? wp.title : wp.url)).append("</a>");
+                        }
+                    }
+                    if (m.reactions != null && m.reactions.results != null && !m.reactions.results.isEmpty()) {
+                        rowBuf.append("<div class=\"reacts\">");
+                        for (TLRPC.ReactionCount rc : m.reactions.results) {
+                            if (rc != null && rc.reaction instanceof TLRPC.TL_reactionEmoji) {
+                                String em = ((TLRPC.TL_reactionEmoji) rc.reaction).emoticon;
+                                rowBuf.append("<span>").append(esc(em)).append(" ").append(rc.count).append("</span>");
+                            }
+                        }
+                        rowBuf.append("</div>");
+                    }
+                    rowBuf.append("<div class=\"meta\">").append(m.edit_date > 0 ? (ru ? "изм. " : "edited ") : "")
+                            .append(esc(timeStr)).append("</div></div>\n");
+                    bw.write(rowBuf.toString());
                 }
-                body.append("<div class=\"meta\">").append(m.edit_date > 0 ? (ru ? "изм. " : "edited ") : "")
-                        .append(esc(timeStr)).append("</div></div>\n");
             }
 
             if (cancelled.get()) {
@@ -419,11 +562,21 @@ public final class PixelGramChatExporter {
             }
 
             String titleSafe = TextUtils.isEmpty(chatTitle) ? ("Chat " + dialogId) : chatTitle;
-            String html = buildHtmlDocument(titleSafe, messages.size(), photoCount, voiceCount, videoCount, fileCount, body.toString(), ru);
             File htmlFile = new File(exportDir, "index.html");
-            try (FileOutputStream fos = new FileOutputStream(htmlFile)) {
-                fos.write(html.getBytes(StandardCharsets.UTF_8));
-                fos.flush();
+            try (OutputStream outStream = new BufferedOutputStream(new FileOutputStream(htmlFile), 65536)) {
+                outStream.write(buildHtmlHeader(titleSafe, messages.size(), photoCount, voiceCount, videoCount, fileCount, ru).getBytes(StandardCharsets.UTF_8));
+                try (InputStream bodyIn = new BufferedInputStream(new FileInputStream(bodyTmpFile), 65536)) {
+                    byte[] copyBuf = new byte[32768];
+                    int n;
+                    while ((n = bodyIn.read(copyBuf)) > 0) {
+                        outStream.write(copyBuf, 0, n);
+                    }
+                }
+                outStream.write(buildHtmlFooter().getBytes(StandardCharsets.UTF_8));
+                outStream.flush();
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                bodyTmpFile.delete();
             }
 
             AndroidUtilities.runOnUIThread(() -> {
@@ -579,7 +732,7 @@ public final class PixelGramChatExporter {
         return out.toString();
     }
 
-    private static String buildHtmlDocument(String title, int count, int photos, int voices, int videos, int files, String body, boolean ru) {
+    private static String buildHtmlHeader(String title, int count, int photos, int voices, int videos, int files, boolean ru) {
         String exportedAt = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(new Date());
         return "<!DOCTYPE html><html lang=\"" + (ru ? "ru" : "en") + "\"><head><meta charset=\"UTF-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
@@ -627,7 +780,11 @@ public final class PixelGramChatExporter {
                 + "<button class=\"chip\" onclick=\"setK('voice',this)\">" + (ru ? "ГС" : "Voice") + "</button>"
                 + "<button class=\"chip\" onclick=\"setK('video',this)\">" + (ru ? "Видео" : "Video") + "</button>"
                 + "<button class=\"chip\" onclick=\"setK('link',this)\">" + (ru ? "Ссылки" : "Links") + "</button>"
-                + "</div></header><main>" + body + "</main>"
+                + "</div></header><main>";
+    }
+
+    private static String buildHtmlFooter() {
+        return "</main>"
                 + "<div id=\"box\" onclick=\"this.style.display='none'\"><img id=\"bimg\"></div>"
                 + "<script>let curK='all';function openBox(s){document.getElementById('bimg').src=s;document.getElementById('box').style.display='flex'}"
                 + "function setK(k,b){curK=k;document.querySelectorAll('.chip').forEach(c=>c.classList.remove('act'));b.classList.add('act');flt()}"

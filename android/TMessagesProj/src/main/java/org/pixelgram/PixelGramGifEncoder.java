@@ -31,6 +31,150 @@ public final class PixelGramGifEncoder {
     private PixelGramGifEncoder() {
     }
 
+    public static final class GifTrimResult {
+        public final byte[] data;
+        public final boolean isGif;
+        public final boolean trimmed;
+        public final long usedDurMs;
+        public final long origDurMs;
+
+        GifTrimResult(byte[] data, boolean isGif, boolean trimmed, long usedDurMs, long origDurMs) {
+            this.data = data;
+            this.isGif = isGif;
+            this.trimmed = trimmed;
+            this.usedDurMs = usedDurMs;
+            this.origDurMs = origDurMs;
+        }
+    }
+
+    /**
+     * Re-encodes an oversized animated GIF to fit within {@code maxBytes}, preserving full length
+     * when possible and progressively trimming trailing frames/duration only when needed.
+     */
+    @Nullable
+    public static GifTrimResult compressOrTrimGif(byte[] raw, int maxBytes) {
+        if (raw == null || raw.length == 0) return null;
+        if (raw.length <= maxBytes) {
+            return new GifTrimResult(raw, true, false, 0L, 0L);
+        }
+        android.graphics.Movie movie = null;
+        long origDurMs = 0L;
+        try {
+            movie = android.graphics.Movie.decodeByteArray(raw, 0, raw.length);
+            if (movie != null) {
+                int mw = movie.width();
+                int mh = movie.height();
+                origDurMs = movie.duration();
+                if (origDurMs <= 0L) origDurMs = 1500L;
+                if (mw > 0 && mh > 0) {
+                    long[] durTargets = origDurMs <= 4000L
+                            ? new long[]{origDurMs, Math.min(origDurMs, 2800L), Math.min(origDurMs, 2000L), Math.min(origDurMs, 1300L), Math.min(origDurMs, 800L)}
+                            : new long[]{4000L, 3000L, 2200L, 1600L, 1100L, 750L};
+                    int[][] profiles = {
+                            {320, 16},
+                            {256, 14},
+                            {224, 12},
+                            {192, 10},
+                            {160, 8},
+                            {144, 6}
+                    };
+                    long prevTarget = -1L;
+                    for (long sampleDurMs : durTargets) {
+                        if (sampleDurMs <= 0L || sampleDurMs == prevTarget) continue;
+                        prevTarget = sampleDurMs;
+                        for (int[] prof : profiles) {
+                            byte[] encoded = encodeMovieRange(movie, mw, mh, sampleDurMs, prof[0], prof[1], maxBytes);
+                            if (encoded != null && encoded.length > 0 && encoded.length <= maxBytes) {
+                                boolean trimmed = sampleDurMs + 250L < origDurMs;
+                                return new GifTrimResult(encoded, true, trimmed, sampleDurMs, origDurMs);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+
+        // Last-resort fallback: first frame as compact JPEG so user still gets a banner (marked partial).
+        try {
+            android.graphics.Bitmap bmp = null;
+            if (movie != null && movie.width() > 0 && movie.height() > 0) {
+                bmp = android.graphics.Bitmap.createBitmap(movie.width(), movie.height(), android.graphics.Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas c = new android.graphics.Canvas(bmp);
+                c.drawColor(android.graphics.Color.BLACK);
+                movie.setTime(0);
+                movie.draw(c, 0f, 0f);
+            } else {
+                bmp = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
+            }
+            if (bmp != null) {
+                int w = bmp.getWidth();
+                int h = bmp.getHeight();
+                if (w > 640 || h > 360) {
+                    float scale = Math.min(640f / w, 360f / h);
+                    android.graphics.Bitmap scaled = android.graphics.Bitmap.createScaledBitmap(
+                            bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                    if (scaled != bmp) bmp.recycle();
+                    bmp = scaled;
+                }
+                for (int q : new int[]{82, 70, 56, 42}) {
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out);
+                    byte[] jpg = out.toByteArray();
+                    if (jpg.length <= maxBytes) {
+                        bmp.recycle();
+                        return new GifTrimResult(jpg, false, true, 0L, origDurMs);
+                    }
+                }
+                bmp.recycle();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    @Nullable
+    private static byte[] encodeMovieRange(
+            android.graphics.Movie movie,
+            int mw, int mh,
+            long sampleDurMs, int maxDim, int framesCount, int maxBytes
+    ) throws IOException {
+        int outW, outH;
+        if (mw >= mh) {
+            outW = Math.min(mw, maxDim);
+            outH = Math.max(2, Math.round(mh * (outW / (float) mw)));
+        } else {
+            outH = Math.min(mh, maxDim);
+            outW = Math.max(2, Math.round(mw * (outH / (float) mh)));
+        }
+        if ((outW & 1) == 1 && outW > 2) outW--;
+        if ((outH & 1) == 1 && outH > 2) outH--;
+
+        int nPx = outW * outH;
+        int[][] framePixels = new int[framesCount][nPx];
+        Bitmap bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+        float sx = outW / (float) mw;
+        float sy = outH / (float) mh;
+        try {
+            for (int i = 0; i < framesCount; i++) {
+                int tMs = (int) Math.max(0L, Math.min(sampleDurMs, (sampleDurMs * i) / Math.max(1, framesCount)));
+                canvas.drawColor(android.graphics.Color.BLACK);
+                canvas.save();
+                canvas.scale(sx, sy);
+                movie.setTime(tMs);
+                movie.draw(canvas, 0f, 0f);
+                canvas.restore();
+                bmp.getPixels(framePixels[i], 0, outW, 0, 0, outW, outH);
+            }
+        } finally {
+            if (!bmp.isRecycled()) bmp.recycle();
+        }
+        int delayCs = Math.max(5, Math.min(20, Math.round((sampleDurMs / (float) framesCount) / 10f)));
+        byte[] gif = encodeFramesArgb(framePixels, outW, outH, delayCs);
+        return (gif != null && gif.length <= maxBytes) ? gif : null;
+    }
+
     @Nullable
     public static byte[] encodeMp4ToAnimatedGif(File mp4File) {
         if (mp4File == null || !mp4File.isFile() || mp4File.length() == 0) return null;

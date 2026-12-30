@@ -34,6 +34,21 @@ public abstract class InstantCameraViewBase extends FrameLayout {
         default boolean isInScheduleMode() {
             return false;
         }
+
+        default int getRoundVideoSendTtl() {
+            return 0;
+        }
+
+        default boolean isRoundVideoLocked() {
+            return false;
+        }
+
+        default void onRoundVideoGcamFullModeChanged(boolean active) {
+        }
+    }
+
+    /** Adds fade-out animations for overlay controls during send/close transitions. */
+    public void fadeOutControlsForTransition(android.animation.AnimatorSet animatorSet) {
     }
 
     /** Receives camera visibility changes used by ChatActivity animations. */

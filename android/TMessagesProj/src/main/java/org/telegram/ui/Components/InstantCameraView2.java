@@ -63,9 +63,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private static final long MINIMUM_DURATION_MS = 800L;
     private static final float ZOOM_GESTURE_EFFORT = 1.5f;
-    private static final int SWITCH_PREVIEW_BITMAP_SIZE = 180;
+    private static final int SWITCH_PREVIEW_BITMAP_SIZE = 120;
     private static final long UI_FRAME_FALLBACK_DELAY_NS = 70_000_000L;
-    private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 580L;
+    private static final long CAMERA_FLIP_MINIMUM_DURATION_MS = 280L;
 
     private final Delegate delegate;
     private final Theme.ResourcesProvider resourcesProvider;
@@ -81,9 +81,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final LinearLayout buttonsLayout;
     private final CameraZoomBar zoomBar;
     private final LinearLayout gcamContainer;
+    private final LinearLayout gcamPillRow;
+    private View gcamRecDot;
     private final View gcamShutterButton;
     private final android.widget.TextView gcamTimerView;
     private final android.widget.TextView gcamModeChip;
+    private boolean gcamFullModeActive;
+    private boolean gcamFullModeLatched;
     private final FlashViews.ImageViewInvertable switchCameraButton;
     private final FlashViews.ImageViewInvertable flashButton;
     private final ImageView muteImageView;
@@ -265,224 +269,248 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         flashButton.setScaleType(ImageView.ScaleType.CENTER);
         flashButton.setOnClickListener(view -> toggleFlash());
 
-        if (PixelGramConfig.fullMaterialDesign) {
-            buttonsLayout.setVisibility(GONE);
-            org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(true);
-            int squircleBgCol = org.pixelgram.ui.M3Tokens.withAlpha(roles.surfaceContainerHigh, 232);
-            int strokeCol = org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, 56);
+        buttonsLayout.setVisibility(GONE);
+        org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(true);
+        int squircleBgCol = org.pixelgram.ui.M3Tokens.withAlpha(roles.surfaceContainerHigh, 232);
+        int strokeCol = org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, 56);
 
-            gcamContainer = new LinearLayout(context);
-            gcamContainer.setOrientation(LinearLayout.VERTICAL);
-            gcamContainer.setGravity(Gravity.CENTER_HORIZONTAL);
-            gcamContainer.setAlpha(0f);
+        gcamContainer = new LinearLayout(context);
+        gcamContainer.setOrientation(LinearLayout.VERTICAL);
+        gcamContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+        gcamContainer.setAlpha(0f);
+        gcamContainer.setVisibility(GONE);
 
-            // Row 1: GCam Shutter Deck — [Left Squircle: Flash] [Center Shutter Ring] [Right Squircle: Flip]
-            LinearLayout deckRow = new LinearLayout(context);
-            deckRow.setOrientation(LinearLayout.HORIZONTAL);
-            deckRow.setGravity(Gravity.CENTER);
+        // Row 1: GCam Shutter Deck — [Left Squircle: Flash] [Center Shutter Ring] [Right Squircle: Flip]
+        LinearLayout deckRow = new LinearLayout(context);
+        deckRow.setOrientation(LinearLayout.HORIZONTAL);
+        deckRow.setGravity(Gravity.CENTER);
 
-            android.graphics.drawable.GradientDrawable leftBg = new android.graphics.drawable.GradientDrawable();
-            leftBg.setCornerRadius(dp(org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_RADIUS));
-            leftBg.setColor(squircleBgCol);
-            leftBg.setStroke(dp(1), strokeCol);
-            flashButton.setBackground(leftBg);
-            deckRow.addView(flashButton, LayoutHelper.createLinear(
-                    org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
-                    org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
-                    0, 0, 24, 0));
+        android.graphics.drawable.GradientDrawable leftBg = new android.graphics.drawable.GradientDrawable();
+        leftBg.setCornerRadius(dp(org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_RADIUS));
+        leftBg.setColor(squircleBgCol);
+        leftBg.setStroke(dp(1), strokeCol);
+        flashButton.setBackground(leftBg);
+        deckRow.addView(flashButton, LayoutHelper.createLinear(
+                org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
+                org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
+                0, 0, 24, 0));
 
-            gcamShutterButton = new View(context) {
-                private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final Paint innerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final android.graphics.Path playPath = new android.graphics.Path();
-                private final RectF stopRect = new RectF();
+        gcamShutterButton = new View(context) {
+            private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint innerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path playPath = new android.graphics.Path();
+            private final RectF barRect = new RectF();
 
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float cx = getWidth() * 0.5f;
-                    float cy = getHeight() * 0.5f;
-                    float outerR = Math.min(cx, cy) - dp(2);
-                    org.pixelgram.ui.M3SchemeGenerator.Roles r = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(true);
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float cx = getWidth() * 0.5f;
+                float cy = getHeight() * 0.5f;
+                float outerR = Math.min(cx, cy) - dp(2);
+                org.pixelgram.ui.M3SchemeGenerator.Roles r = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(true);
 
-                    // GCam outer translucent ring
-                    ringPaint.setStyle(Paint.Style.FILL);
-                    ringPaint.setColor(org.pixelgram.ui.M3Tokens.withAlpha(r.surfaceContainerHighest, 224));
-                    canvas.drawCircle(cx, cy, outerR, ringPaint);
+                // GCam outer translucent ring
+                ringPaint.setStyle(Paint.Style.FILL);
+                ringPaint.setColor(org.pixelgram.ui.M3Tokens.withAlpha(r.surfaceContainerHighest, 224));
+                canvas.drawCircle(cx, cy, outerR, ringPaint);
 
-                    borderPaint.setStyle(Paint.Style.STROKE);
-                    borderPaint.setStrokeWidth(dp(2.5f));
-                    borderPaint.setColor(Color.WHITE);
-                    canvas.drawCircle(cx, cy, outerR - dp(1.5f), borderPaint);
+                borderPaint.setStyle(Paint.Style.STROKE);
+                borderPaint.setStrokeWidth(dp(2.5f));
+                borderPaint.setColor(Color.WHITE);
+                canvas.drawCircle(cx, cy, outerR - dp(1.5f), borderPaint);
 
-                    boolean paused = isPaused();
-                    if (paused) {
-                        innerPaint.setStyle(Paint.Style.FILL);
-                        innerPaint.setColor(r.primaryContainer != 0 ? r.primaryContainer : Color.WHITE);
-                        canvas.drawCircle(cx, cy, outerR - dp(6), innerPaint);
-                        // Resume play glyph
-                        innerPaint.setColor(r.onPrimaryContainer != 0 ? r.onPrimaryContainer : Color.BLACK);
-                        float tri = dp(9);
-                        playPath.rewind();
-                        playPath.moveTo(cx - tri * 0.45f, cy - tri * 0.72f);
-                        playPath.lineTo(cx + tri * 0.78f, cy);
-                        playPath.lineTo(cx - tri * 0.45f, cy + tri * 0.72f);
-                        playPath.close();
-                        canvas.drawPath(playPath, innerPaint);
-                    } else {
-                        // Active recording: white inner disc + GCam rounded red stop/pause square (8dp corner)
-                        innerPaint.setStyle(Paint.Style.FILL);
-                        innerPaint.setColor(Color.argb(32, 255, 255, 255));
-                        canvas.drawCircle(cx, cy, outerR - dp(6), innerPaint);
-                        float half = dp(org.pixelgram.ui.M3Tokens.GCAM_STOP_SQUARE) * 0.5f;
-                        stopRect.set(cx - half, cy - half, cx + half, cy + half);
-                        innerPaint.setColor(0xFFEF4444);
-                        float sr = dp(org.pixelgram.ui.M3Tokens.GCAM_STOP_RADIUS);
-                        canvas.drawRoundRect(stopRect, sr, sr, innerPaint);
-                    }
+                boolean showPlay = shouldShowGcamPlayGlyph();
+                if (showPlay) {
+                    boolean canResume = stateInfo == null
+                            || stateInfo.getState() != RoundVideoSession.State.PREVIEWING
+                            || stateInfo.canResumeRecording();
+                    innerPaint.setStyle(Paint.Style.FILL);
+                    innerPaint.setColor(r.primaryContainer != 0 ? r.primaryContainer : Color.WHITE);
+                    innerPaint.setAlpha(canResume ? 255 : 110);
+                    canvas.drawCircle(cx, cy, outerR - dp(6), innerPaint);
+                    // Crisp Resume Play glyph (optically centered)
+                    innerPaint.setColor(r.onPrimaryContainer != 0 ? r.onPrimaryContainer : Color.BLACK);
+                    innerPaint.setAlpha(canResume ? 255 : 110);
+                    float tri = dp(9.5f);
+                    float shift = dp(1.5f);
+                    playPath.rewind();
+                    playPath.moveTo(cx - tri * 0.5f + shift, cy - tri * 0.78f);
+                    playPath.lineTo(cx + tri * 0.85f + shift, cy);
+                    playPath.lineTo(cx - tri * 0.5f + shift, cy + tri * 0.78f);
+                    playPath.close();
+                    canvas.drawPath(playPath, innerPaint);
+                } else {
+                    // Active recording: vibrant red disc + two crisp white rounded Pause bars (||)
+                    innerPaint.setStyle(Paint.Style.FILL);
+                    innerPaint.setColor(0xFFEF4444);
+                    canvas.drawCircle(cx, cy, outerR - dp(6), innerPaint);
+                    innerPaint.setColor(Color.WHITE);
+                    float barW = dp(6.2f);
+                    float barH = dp(20f);
+                    float gap = dp(5.8f);
+                    float br = barW * 0.5f;
+                    float top = cy - barH * 0.5f;
+                    float bottom = cy + barH * 0.5f;
+                    barRect.set(cx - gap * 0.5f - barW, top, cx - gap * 0.5f, bottom);
+                    canvas.drawRoundRect(barRect, br, br, innerPaint);
+                    barRect.set(cx + gap * 0.5f, top, cx + gap * 0.5f + barW, bottom);
+                    canvas.drawRoundRect(barRect, br, br, innerPaint);
                 }
-            };
-            gcamShutterButton.setOnClickListener(v -> {
-                org.pixelgram.pixel.PixelHaptics.tick(v);
-                togglePause();
-                v.invalidate();
-            });
-            deckRow.addView(gcamShutterButton, LayoutHelper.createLinear(
-                    org.pixelgram.ui.M3Tokens.GCAM_SHUTTER_OUTER,
-                    org.pixelgram.ui.M3Tokens.GCAM_SHUTTER_OUTER));
+            }
+        };
+        gcamShutterButton.setOnClickListener(v -> {
+            if (isGcamTransitioning()) return;
+            if (stateInfo != null
+                    && stateInfo.getState() == RoundVideoSession.State.PREVIEWING
+                    && !stateInfo.canResumeRecording()) {
+                org.pixelgram.pixel.PixelHaptics.warning();
+                AndroidUtilities.shakeView(v);
+                return;
+            }
+            org.pixelgram.pixel.PixelHaptics.tick(v);
+            togglePause();
+            updateGcamControlsState();
+        });
+        deckRow.addView(gcamShutterButton, LayoutHelper.createLinear(
+                org.pixelgram.ui.M3Tokens.GCAM_SHUTTER_OUTER,
+                org.pixelgram.ui.M3Tokens.GCAM_SHUTTER_OUTER));
 
-            android.graphics.drawable.GradientDrawable rightBg = new android.graphics.drawable.GradientDrawable();
-            rightBg.setCornerRadius(dp(org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_RADIUS));
-            rightBg.setColor(squircleBgCol);
-            rightBg.setStroke(dp(1), strokeCol);
-            switchCameraButton.setBackground(rightBg);
-            deckRow.addView(switchCameraButton, LayoutHelper.createLinear(
-                    org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
-                    org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
-                    24, 0, 0, 0));
+        android.graphics.drawable.GradientDrawable rightBg = new android.graphics.drawable.GradientDrawable();
+        rightBg.setCornerRadius(dp(org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_RADIUS));
+        rightBg.setColor(squircleBgCol);
+        rightBg.setStroke(dp(1), strokeCol);
+        switchCameraButton.setBackground(rightBg);
+        deckRow.addView(switchCameraButton, LayoutHelper.createLinear(
+                org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
+                org.pixelgram.ui.M3Tokens.GCAM_SIDE_BTN_SIZE,
+                24, 0, 0, 0));
 
-            gcamContainer.addView(deckRow, LayoutHelper.createLinear(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        gcamContainer.addView(deckRow, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
-            // Row 2: GCam Bottom Segmented Pill — [Cancel circle] [REC timer + Video chip pill] [Send circle]
-            LinearLayout pillRow = new LinearLayout(context);
-            pillRow.setOrientation(LinearLayout.HORIZONTAL);
-            pillRow.setGravity(Gravity.CENTER);
+        // Row 2: GCam Bottom Segmented Pill — shown only when locked/paused (replaces Telegram's bottom bar cleanly)
+        gcamPillRow = new LinearLayout(context);
+        gcamPillRow.setOrientation(LinearLayout.HORIZONTAL);
+        gcamPillRow.setGravity(Gravity.CENTER);
+        gcamPillRow.setClickable(true);
+        gcamPillRow.setVisibility(GONE);
 
-            View cancelBtn = new View(context) {
-                private final Paint bgP = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final Paint icP = new Paint(Paint.ANTI_ALIAS_FLAG);
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f;
-                    bgP.setColor(squircleBgCol);
-                    canvas.drawCircle(cx, cy, Math.min(cx, cy) - dp(1), bgP);
-                    icP.setColor(Color.WHITE);
-                    icP.setStyle(Paint.Style.STROKE);
-                    icP.setStrokeWidth(dp(2));
-                    icP.setStrokeCap(Paint.Cap.ROUND);
-                    float d = dp(6.5f);
-                    canvas.drawLine(cx - d, cy - d, cx + d, cy + d, icP);
-                    canvas.drawLine(cx + d, cy - d, cx - d, cy + d, icP);
+        View cancelBtn = new View(context) {
+            private final Paint bgP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint icP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f;
+                bgP.setColor(squircleBgCol);
+                canvas.drawCircle(cx, cy, Math.min(cx, cy) - dp(1), bgP);
+                icP.setColor(Color.WHITE);
+                icP.setStyle(Paint.Style.STROKE);
+                icP.setStrokeWidth(dp(2));
+                icP.setStrokeCap(Paint.Cap.ROUND);
+                float d = dp(6.5f);
+                canvas.drawLine(cx - d, cy - d, cx + d, cy + d, icP);
+                canvas.drawLine(cx + d, cy - d, cx - d, cy + d, icP);
+            }
+        };
+        cancelBtn.setOnClickListener(v -> {
+            org.pixelgram.pixel.PixelHaptics.tick(v);
+            cancel(false);
+        });
+        gcamPillRow.addView(cancelBtn, LayoutHelper.createLinear(44, 44, 0, 0, 12, 0));
+
+        LinearLayout centerPill = new LinearLayout(context);
+        centerPill.setOrientation(LinearLayout.HORIZONTAL);
+        centerPill.setGravity(Gravity.CENTER_VERTICAL);
+        centerPill.setPadding(dp(12), dp(4), dp(6), dp(4));
+        android.graphics.drawable.GradientDrawable pillBg = new android.graphics.drawable.GradientDrawable();
+        pillBg.setCornerRadius(dp(22));
+        pillBg.setColor(squircleBgCol);
+        pillBg.setStroke(dp(1), strokeCol);
+        centerPill.setBackground(pillBg);
+
+        gcamRecDot = new View(context) {
+            private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override
+            protected void onDraw(Canvas c) {
+                if (isRecordingState()) {
+                    float pulse = 0.55f + 0.45f * (0.5f + 0.5f * (float) Math.sin(SystemClock.elapsedRealtime() * 0.0065));
+                    p.setColor(0xFFEF4444);
+                    p.setAlpha(Math.round(255f * pulse));
+                } else {
+                    p.setColor(Color.argb(150, 255, 255, 255));
                 }
-            };
-            cancelBtn.setOnClickListener(v -> {
-                org.pixelgram.pixel.PixelHaptics.tick(v);
-                cancel(false);
-            });
-            pillRow.addView(cancelBtn, LayoutHelper.createLinear(40, 40, 0, 0, 12, 0));
+                c.drawCircle(getWidth() * 0.5f, getHeight() * 0.5f, dp(4), p);
+            }
+        };
+        centerPill.addView(gcamRecDot, LayoutHelper.createLinear(10, 10, 0, 0, 6, 0));
 
-            LinearLayout centerPill = new LinearLayout(context);
-            centerPill.setOrientation(LinearLayout.HORIZONTAL);
-            centerPill.setGravity(Gravity.CENTER_VERTICAL);
-            centerPill.setPadding(dp(12), dp(4), dp(6), dp(4));
-            android.graphics.drawable.GradientDrawable pillBg = new android.graphics.drawable.GradientDrawable();
-            pillBg.setCornerRadius(dp(21));
-            pillBg.setColor(squircleBgCol);
-            pillBg.setStroke(dp(1), strokeCol);
-            centerPill.setBackground(pillBg);
+        gcamTimerView = new android.widget.TextView(context);
+        gcamTimerView.setTextColor(Color.WHITE);
+        gcamTimerView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
+        gcamTimerView.setTypeface(AndroidUtilities.bold());
+        gcamTimerView.setMinWidth(dp(34));
+        gcamTimerView.setGravity(Gravity.CENTER);
+        gcamTimerView.setText("0:00");
+        centerPill.addView(gcamTimerView, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
 
-            View recDot = new View(context) {
-                private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                @Override
-                protected void onDraw(Canvas c) {
-                    p.setColor(isPaused() ? Color.argb(140, 255, 255, 255) : 0xFFEF4444);
-                    c.drawCircle(getWidth() * 0.5f, getHeight() * 0.5f, dp(4), p);
-                }
-            };
-            centerPill.addView(recDot, LayoutHelper.createLinear(10, 10, 0, 0, 6, 0));
+        gcamModeChip = new android.widget.TextView(context);
+        gcamModeChip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
+        gcamModeChip.setTypeface(AndroidUtilities.bold());
+        gcamModeChip.setMinWidth(dp(76));
+        gcamModeChip.setGravity(Gravity.CENTER);
+        gcamModeChip.setPadding(dp(10), dp(4), dp(10), dp(4));
+        android.graphics.drawable.GradientDrawable chipBg = new android.graphics.drawable.GradientDrawable();
+        chipBg.setCornerRadius(dp(15));
+        chipBg.setColor(roles.primaryContainer != 0 ? roles.primaryContainer : 0xFFE8EAF0);
+        gcamModeChip.setBackground(chipBg);
+        gcamModeChip.setTextColor(roles.onPrimaryContainer != 0 ? roles.onPrimaryContainer : 0xFF141418);
+        gcamModeChip.setText(org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кружок" : "Video");
+        centerPill.addView(gcamModeChip, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
-            gcamTimerView = new android.widget.TextView(context);
-            gcamTimerView.setTextColor(Color.WHITE);
-            gcamTimerView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 13);
-            gcamTimerView.setTypeface(AndroidUtilities.bold());
-            gcamTimerView.setText("0:00");
-            centerPill.addView(gcamTimerView, LayoutHelper.createLinear(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 0, 8, 0));
+        gcamPillRow.addView(centerPill, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, 44));
 
-            gcamModeChip = new android.widget.TextView(context);
-            gcamModeChip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 12);
-            gcamModeChip.setTypeface(AndroidUtilities.bold());
-            gcamModeChip.setPadding(dp(10), dp(4), dp(10), dp(4));
-            android.graphics.drawable.GradientDrawable chipBg = new android.graphics.drawable.GradientDrawable();
-            chipBg.setCornerRadius(dp(15));
-            chipBg.setColor(roles.primaryContainer != 0 ? roles.primaryContainer : 0xFFE8EAF0);
-            gcamModeChip.setBackground(chipBg);
-            gcamModeChip.setTextColor(roles.onPrimaryContainer != 0 ? roles.onPrimaryContainer : 0xFF141418);
-            gcamModeChip.setText(org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кружок" : "Video");
-            centerPill.addView(gcamModeChip, LayoutHelper.createLinear(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        View sendBtn = new View(context) {
+            private final Paint bgP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint icP = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final android.graphics.Path arrowPath = new android.graphics.Path();
+            @Override
+            protected void onDraw(Canvas canvas) {
+                float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f;
+                org.pixelgram.ui.M3SchemeGenerator.Roles r = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(true);
+                bgP.setColor(r.primary != 0 ? r.primary : 0xFF917BBD);
+                canvas.drawCircle(cx, cy, Math.min(cx, cy) - dp(1), bgP);
+                icP.setColor(r.onPrimary != 0 ? r.onPrimary : Color.WHITE);
+                icP.setStyle(Paint.Style.STROKE);
+                icP.setStrokeWidth(dp(2.2f));
+                icP.setStrokeCap(Paint.Cap.ROUND);
+                icP.setStrokeJoin(Paint.Join.ROUND);
+                float d = dp(6.5f);
+                arrowPath.rewind();
+                arrowPath.moveTo(cx, cy + d);
+                arrowPath.lineTo(cx, cy - d);
+                arrowPath.moveTo(cx - d * 0.78f, cy - d * 0.22f);
+                arrowPath.lineTo(cx, cy - d);
+                arrowPath.lineTo(cx + d * 0.78f, cy - d * 0.22f);
+                canvas.drawPath(arrowPath, icP);
+            }
+        };
+        sendBtn.setOnClickListener(v -> {
+            org.pixelgram.pixel.PixelHaptics.tick(v);
+            send(1, true, 0, 0, delegate.getRoundVideoSendTtl(), 0, 0);
+        });
+        gcamPillRow.addView(sendBtn, LayoutHelper.createLinear(44, 44, 12, 0, 0, 0));
 
-            pillRow.addView(centerPill, LayoutHelper.createLinear(
-                    LayoutHelper.WRAP_CONTENT, 40));
+        gcamContainer.addView(gcamPillRow, LayoutHelper.createLinear(
+                LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
 
-            View sendBtn = new View(context) {
-                private final Paint bgP = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final Paint icP = new Paint(Paint.ANTI_ALIAS_FLAG);
-                private final android.graphics.Path arrowPath = new android.graphics.Path();
-                @Override
-                protected void onDraw(Canvas canvas) {
-                    float cx = getWidth() * 0.5f, cy = getHeight() * 0.5f;
-                    org.pixelgram.ui.M3SchemeGenerator.Roles r = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(true);
-                    bgP.setColor(r.primary != 0 ? r.primary : 0xFF917BBD);
-                    canvas.drawCircle(cx, cy, Math.min(cx, cy) - dp(1), bgP);
-                    icP.setColor(r.onPrimary != 0 ? r.onPrimary : Color.WHITE);
-                    icP.setStyle(Paint.Style.STROKE);
-                    icP.setStrokeWidth(dp(2.2f));
-                    icP.setStrokeCap(Paint.Cap.ROUND);
-                    icP.setStrokeJoin(Paint.Join.ROUND);
-                    float d = dp(6.5f);
-                    arrowPath.rewind();
-                    arrowPath.moveTo(cx, cy + d);
-                    arrowPath.lineTo(cx, cy - d);
-                    arrowPath.moveTo(cx - d * 0.78f, cy - d * 0.22f);
-                    arrowPath.lineTo(cx, cy - d);
-                    arrowPath.lineTo(cx + d * 0.78f, cy - d * 0.22f);
-                    canvas.drawPath(arrowPath, icP);
-                }
-            };
-            sendBtn.setOnClickListener(v -> {
-                org.pixelgram.pixel.PixelHaptics.tick(v);
-                send(1, true, 0, 0, 0, 0, 0);
-            });
-            pillRow.addView(sendBtn, LayoutHelper.createLinear(40, 40, 12, 0, 0, 0));
-
-            gcamContainer.addView(pillRow, LayoutHelper.createLinear(
-                    LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 0));
-
-            addView(gcamContainer, LayoutHelper.createFrame(
-                    LayoutHelper.WRAP_CONTENT,
-                    LayoutHelper.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.CENTER_HORIZONTAL
-            ));
-        } else {
-            gcamContainer = null;
-            gcamShutterButton = null;
-            gcamTimerView = null;
-            gcamModeChip = null;
-            buttonsLayout.addView(switchCameraButton, LayoutHelper.createLinear(44, 44));
-            buttonsLayout.addView(flashButton, LayoutHelper.createLinear(44, 44));
-        }
+        addView(gcamContainer, LayoutHelper.createFrame(
+                LayoutHelper.WRAP_CONTENT,
+                LayoutHelper.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL
+        ));
 
         buttonIconSize = dp(isNewDesign ? 24 : 28);
         switchCameraDrawable = new RLottieDrawable(
@@ -513,7 +541,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (!isNewDesign) {
             flashViews.add(switchCameraButton);
             flashViews.add(flashButton);
-        } else if (resourcesProvider != null && !resourcesProvider.isDark()) {
+        } else if (gcamContainer == null && resourcesProvider != null && !resourcesProvider.isDark()) {
             switchCameraButton.setInvert(0.6f);
             flashButton.setInvert(0.6f);
         }
@@ -553,6 +581,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         }
         if (gcamContainer != null) {
             gcamContainer.setAlpha(0f);
+            if (visibility != VISIBLE) {
+                gcamContainer.setVisibility(GONE);
+                gcamFullModeLatched = false;
+                setGcamFullMode(false);
+            }
         }
         cameraContainer.setAlpha(0f);
         cameraContainer.setScaleX(setVisibilityFromPause ? 1f : 0.1f);
@@ -576,6 +609,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     @Override
     public void destroy(boolean async) {
+        gcamFullModeLatched = false;
+        setGcamFullMode(false);
         setRecordingUiFrameClockActive(false);
         cancelCameraFlipAnimation();
         if (zoomResetAnimator != null) zoomResetAnimator.cancel();
@@ -639,6 +674,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         stopNotificationSent = false;
         lastVisibleDurationMs = 0L;
         progressView.setProgress(0f);
+        gcamFullModeLatched = false;
+        updateGcamTimer(0L);
+        updateGcamControlsState();
         showInitialPlaceholder();
         upload = new TelegramRoundVideoUpload(currentAccount, secretChat);
         activeOutputResolution = SharedSettings.roundVideoOutputResolution.get();
@@ -707,6 +745,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         anims.add(ObjectAnimator.ofFloat(buttonsLayout, View.ALPHA, open ? 1f : 0f));
         anims.add(ObjectAnimator.ofFloat(zoomBar, View.ALPHA, open && shouldShowZoomBar() ? 1f : 0f));
         if (gcamContainer != null) {
+            if (open) {
+                gcamContainer.setVisibility(VISIBLE);
+                updateGcamMode();
+            } else {
+                gcamFullModeLatched = false;
+            }
             anims.add(ObjectAnimator.ofFloat(gcamContainer, View.ALPHA, open ? 1f : 0f));
         }
         anims.add(ObjectAnimator.ofFloat(cameraContainer, View.ALPHA, open ? 1f : 0f));
@@ -723,6 +767,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     if (animation == visibilityAnimator) {
+                        if (gcamContainer != null) {
+                            gcamContainer.setVisibility(GONE);
+                        }
+                        setGcamFullMode(false);
                         hideCamera(true);
                         setVisibilityFromPause = false;
                         setVisibility(INVISIBLE);
@@ -789,7 +837,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             cancel(false);
             return;
         }
-        if (stateInfo.getState() == RoundVideoSession.State.RECORDING) {
+        if (stateInfo.getState() == RoundVideoSession.State.RECORDING
+                || stateInfo.getState() == RoundVideoSession.State.PREVIEWING
+                || stateInfo.getState() == RoundVideoSession.State.PAUSING
+                || stateInfo.getState() == RoundVideoSession.State.RESUMING
+                || stateInfo.getState() == RoundVideoSession.State.STARTING) {
             postRecordStopped(5);
         }
         // A resume in progress must not bring the host back into the recording state.
@@ -841,6 +893,16 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     @Override
     public View getButtonsLayout() {
         return buttonsLayout;
+    }
+
+    @Override
+    public void fadeOutControlsForTransition(AnimatorSet animatorSet) {
+        if (gcamContainer != null) {
+            animatorSet.playTogether(ObjectAnimator.ofFloat(gcamContainer, View.ALPHA, 0.0f));
+        }
+        if (zoomBar != null) {
+            animatorSet.playTogether(ObjectAnimator.ofFloat(zoomBar, View.ALPHA, 0.0f));
+        }
     }
 
     @Override
@@ -978,10 +1040,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         );
         lastVisibleDurationMs = duration;
         progressView.setProgress(duration / (float) info.getMaximumDurationMs());
-        if (gcamTimerView != null) {
-            long sec = Math.max(0L, duration / 1000L);
-            gcamTimerView.setText(String.format(java.util.Locale.US, "%d:%02d", sec / 60L, sec % 60L));
+        updateGcamTimer(duration);
+        if (gcamRecDot != null) {
+            gcamRecDot.invalidate();
         }
+        updateGcamMode();
         dispatchRecordingUiFrame(duration);
     }
 
@@ -1018,6 +1081,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 progressView.setProgress(
                         info.getRecordedDurationMs() / (float) info.getMaximumDurationMs()
                 );
+                updateGcamTimer(info.getRecordedDurationMs());
             }
             if (info.getState() == RoundVideoSession.State.COMPLETED
                     || info.getState() == RoundVideoSession.State.ERROR
@@ -1080,6 +1144,8 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         @Override
         public void onPreviewReady(long durationMs, long trimStartMs, long trimEndMs) {
             progressView.setProgress(durationMs / 60_000f);
+            updateGcamTimer(durationMs);
+            updateGcamControlsState();
             muted = false;
             muteImageView.setAlpha(0f);
             // A send deferred while pausing finishes right away; the host already left the
@@ -1319,21 +1385,20 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private void updateButtons() {
+        boolean recordingControls = stateInfo != null
+                && stateInfo.getState() == RoundVideoSession.State.RECORDING;
         boolean cameraControls = stateInfo != null
                 && stateInfo.canControlCamera()
                 && !cameraFlipInProgress;
         switchCameraButton.setEnabled(cameraControls);
-        flashButton.setEnabled(cameraControls
-                && capabilities != null
-                && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE);
+        switchCameraButton.setAlpha(recordingControls ? 1f : 0.38f);
+        boolean flashAvailable = capabilities != null
+                && capabilities.getFlashType() != RoundVideoSession.FlashType.NONE;
+        flashButton.setEnabled(cameraControls && flashAvailable);
+        flashButton.setAlpha(recordingControls && flashAvailable ? 1f : 0.38f);
         updateFlashIcon();
-        if (gcamShutterButton != null) {
-            gcamShutterButton.invalidate();
-        }
-        if (gcamModeChip != null) {
-            boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
-            gcamModeChip.setText(isPaused() ? (ru ? "Пауза" : "Paused") : (ru ? "Кружок" : "Video"));
-        }
+        updateGcamControlsState();
+        updateGcamMode();
         if (zoomBar != null) {
             boolean showBar = shouldShowZoomBar();
             zoomBar.setVisibility(showBar ? VISIBLE : GONE);
@@ -1485,6 +1550,77 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         activity.getWindow().setAttributes(attributes);
     }
 
+    private boolean isGcamTransitioning() {
+        if (stateInfo == null) return false;
+        RoundVideoSession.State s = stateInfo.getState();
+        return s == RoundVideoSession.State.PAUSING
+                || s == RoundVideoSession.State.RESUMING
+                || (s == RoundVideoSession.State.STARTING && gcamFullModeLatched);
+    }
+
+    private boolean shouldShowGcamPlayGlyph() {
+        if (stateInfo == null) return false;
+        RoundVideoSession.State s = stateInfo.getState();
+        return s == RoundVideoSession.State.PAUSING || s == RoundVideoSession.State.PREVIEWING;
+    }
+
+    private void updateGcamTimer(long durationMs) {
+        if (gcamTimerView == null) return;
+        long sec = Math.max(0L, durationMs / 1000L);
+        gcamTimerView.setText(String.format(java.util.Locale.US, "%d:%02d", sec / 60L, sec % 60L));
+    }
+
+    private void updateGcamControlsState() {
+        boolean transitioning = isGcamTransitioning();
+        if (gcamShutterButton != null) {
+            gcamShutterButton.setEnabled(!transitioning);
+            gcamShutterButton.setAlpha(transitioning ? 0.65f : 1f);
+            gcamShutterButton.invalidate();
+        }
+        if (gcamRecDot != null) {
+            gcamRecDot.invalidate();
+        }
+        if (gcamModeChip != null) {
+            boolean ru = org.pixelgram.ui.PixelGramUiHelper.isRu();
+            if (stateInfo != null && stateInfo.getState() == RoundVideoSession.State.PREVIEWING && !stateInfo.canResumeRecording()) {
+                gcamModeChip.setText(ru ? "Макс." : "Max");
+            } else if (stateInfo != null && stateInfo.getState() == RoundVideoSession.State.PAUSING) {
+                gcamModeChip.setText(ru ? "Пауза…" : "Pausing");
+            } else if (stateInfo != null && (stateInfo.getState() == RoundVideoSession.State.RESUMING
+                    || (stateInfo.getState() == RoundVideoSession.State.STARTING && gcamFullModeLatched))) {
+                gcamModeChip.setText(ru ? "Запуск…" : "Resuming");
+            } else {
+                gcamModeChip.setText(isPaused() ? (ru ? "Пауза" : "Paused") : (ru ? "Кружок" : "Video"));
+            }
+        }
+    }
+
+    private void setGcamFullMode(boolean active) {
+        if (gcamFullModeActive == active) return;
+        gcamFullModeActive = active;
+        if (gcamPillRow != null) {
+            gcamPillRow.setVisibility(active ? VISIBLE : GONE);
+        }
+        delegate.onRoundVideoGcamFullModeChanged(active);
+        updateTranslationY();
+        if (gcamContainer != null) {
+            gcamContainer.post(this::updateTranslationY);
+        }
+    }
+
+    private void updateGcamMode() {
+        if (gcamContainer == null) return;
+        if (!opened) {
+            gcamFullModeLatched = false;
+            setGcamFullMode(false);
+            return;
+        }
+        if (delegate.isRoundVideoLocked() || isPaused()) {
+            gcamFullModeLatched = true;
+        }
+        setGcamFullMode(gcamFullModeLatched);
+    }
+
     private void updateTranslationY() {
         float gcamLift = gcamContainer != null ? -dp(44) : 0f;
         float ty = animationTranslationY + panTranslationY + gcamLift;
@@ -1493,33 +1629,32 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 : (cameraContainer.getLayoutParams().height > 0 ? cameraContainer.getLayoutParams().height : textureViewSize + dp(28));
         float cTop = cameraContainer.getTop() > 0 ? cameraContainer.getY() : ((getMeasuredHeight() - cH) * 0.5f + ty);
         int viewH = getMeasuredHeight();
-        float afterZoomY = cTop + cH + dp(10);
-        if (zoomBar != null) {
-            int barH = zoomBar.getMeasuredHeight() > 0 ? zoomBar.getMeasuredHeight() : dp(58);
-            float targetY = cTop + cH + dp(10);
-            int reserveBottom = gcamContainer != null ? dp(200) : dp(76);
-            if (viewH > 0) {
-                float maxTop = viewH - getPaddingBottom() - reserveBottom - barH;
-                if (targetY > maxTop) {
-                    targetY = maxTop;
-                }
-            }
-            float clampedY = Math.max(0f, targetY);
-            zoomBar.setTranslationY(clampedY);
-            if (zoomBar.getVisibility() == VISIBLE) {
-                afterZoomY = clampedY + barH + dp(10);
-            }
-        }
+        int fullDeckH = dp(124); // 68dp shutter row + 12dp gap + 44dp bottom pill row
+        int deckBottomMargin = dp(26);
+        int barH = zoomBar != null && zoomBar.getMeasuredHeight() > 0 ? zoomBar.getMeasuredHeight() : dp(68);
+        boolean reserveZoom = capabilities != null && capabilities.isZoomSupported();
+
+        float deckY;
         if (gcamContainer != null) {
-            int deckH = gcamContainer.getMeasuredHeight() > 0 ? gcamContainer.getMeasuredHeight() : dp(122);
-            float deckY = afterZoomY;
-            if (viewH > 0) {
-                float maxDeckY = viewH - getPaddingBottom() - dp(72) - deckH;
-                if (deckY > maxDeckY) {
-                    deckY = maxDeckY;
-                }
+            float bottomAnchoredDeckY = viewH > 0
+                    ? (viewH - getPaddingBottom() - deckBottomMargin - fullDeckH)
+                    : (cTop + cH + dp(12) + (reserveZoom ? barH + dp(12) : 0));
+            float minDeckY = cTop + cH + dp(12) + (reserveZoom ? barH + dp(12) : 0);
+            deckY = Math.max(0f, Math.max(bottomAnchoredDeckY, minDeckY));
+            gcamContainer.setTranslationY(deckY);
+        } else {
+            deckY = viewH > 0 ? (viewH - getPaddingBottom() - dp(76)) : (cTop + cH + dp(10));
+        }
+
+        if (zoomBar != null) {
+            float targetY = gcamContainer != null
+                    ? (deckY - dp(12) - barH)
+                    : (cTop + cH + dp(10));
+            float minZoomY = cTop + cH + dp(8);
+            if (targetY < minZoomY) {
+                targetY = minZoomY;
             }
-            gcamContainer.setTranslationY(Math.max(0f, deckY));
+            zoomBar.setTranslationY(Math.max(0f, targetY));
         }
     }
 
@@ -1585,7 +1720,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         int generation = cameraFlipGeneration;
         cameraFlipAnimator = ValueAnimator.ofFloat(0f, 1f);
         cameraFlipAnimator.setDuration(CAMERA_FLIP_MINIMUM_DURATION_MS);
-        cameraFlipAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
+        cameraFlipAnimator.setInterpolator(new DecelerateInterpolator(1.25f));
         cameraFlipAnimator.addUpdateListener(animation -> {
             if (generation != cameraFlipGeneration) return;
             float progress = (float) animation.getAnimatedValue();
@@ -1676,7 +1811,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 return;
             }
             bitmap = applyPreviewBitmapTransform(bitmap);
-            Utilities.stackBlurBitmap(bitmap, 15);
+            Utilities.stackBlurBitmap(bitmap, 10);
             Bitmap previous = lastBitmap;
             lastBitmap = bitmap;
             if (previous != null && previous != bitmap && !previous.isRecycled()) {

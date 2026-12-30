@@ -889,7 +889,6 @@ final class RoundVideoCameraController {
         currentZoomRatio = 1f;
         wantBackTele = false;
         activeUsingTele = false;
-        backSelection = null;
         callback.onCameraSwitchStarted(facing);
         cameraSwitchStartedNs = SystemClock.elapsedRealtimeNanos();
         diagnostics.log("camera device switch started: from=" + activeFacing + ", to=" + facing);
@@ -938,6 +937,9 @@ final class RoundVideoCameraController {
         secondaryRecordingSurface = previousSurface;
 
         CameraSelection previousSelection = selectionForFacing(activeFacing);
+        if (previousSelection == null) {
+            previousSelection = captureSelection();
+        }
         CameraSelection targetSelection = warmCameraSelection;
         warmCameraSelection = previousSelection;
         applySelection(targetSelection);
@@ -1020,8 +1022,7 @@ final class RoundVideoCameraController {
         }
         pendingWarmSwitchFacing = null;
         if (!switchDualActiveCamera(pending)) {
-            switchingCamera = false;
-            switchCameraIfNeeded(pending);
+            fallbackFromDualMode("pending switch standby selection unavailable", null, true);
         }
     }
 

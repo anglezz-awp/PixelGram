@@ -52,7 +52,7 @@ public class CameraZoomBar extends LinearLayout {
         super(context);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
-        boolean gcam = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        boolean gcam = true;
         if (gcam) {
             setPadding(dp(8), dp(5), dp(8), dp(6));
             GradientDrawable bg = new GradientDrawable();
@@ -161,7 +161,7 @@ public class CameraZoomBar extends LinearLayout {
             }
         }
 
-        boolean gcam = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        boolean gcam = true;
         for (int i = 0; i < presetValues.size(); i++) {
             final float targetRatio = presetValues.get(i);
             TextView btn = new TextView(getContext());
@@ -240,7 +240,7 @@ public class CameraZoomBar extends LinearLayout {
                 activeIndex = i;
             }
         }
-        boolean gcam = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        boolean gcam = true;
         M3SchemeGenerator.Roles roles = gcam ? M3SchemeGenerator.getCurrentRoles(true) : null;
         for (int i = 0; i < presetButtons.size(); i++) {
             TextView btn = presetButtons.get(i);

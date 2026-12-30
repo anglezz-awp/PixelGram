@@ -42,6 +42,7 @@ import org.json.JSONObject;
 import org.pixelgram.pixel.PixelHaptics;
 import org.pixelgram.ui.PixelGramUiHelper;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.ImageLocation;
@@ -955,85 +956,145 @@ public final class PixelGramProfileManager {
 
     public static boolean handlePickedBannerUri(Context context, Uri uri) {
         if (context == null || uri == null) return false;
-        boolean ru = PixelGramUiHelper.isRu();
-        try {
-            String mime = context.getContentResolver().getType(uri);
-            boolean isGif = mime != null && mime.toLowerCase(Locale.ROOT).contains("gif");
-            byte[] raw;
-            try (InputStream is = context.getContentResolver().openInputStream(uri)) {
-                if (is == null) return false;
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                byte[] buf = new byte[16384];
-                int n;
-                int total = 0;
-                while ((n = is.read(buf)) > 0) {
-                    total += n;
-                    if (total > 8 * 1024 * 1024) break;
-                    baos.write(buf, 0, n);
+        final Context appCtx = context.getApplicationContext();
+        final boolean ru = PixelGramUiHelper.isRu();
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                String mime = appCtx.getContentResolver().getType(uri);
+                boolean isGif = mime != null && mime.toLowerCase(Locale.ROOT).contains("gif");
+                byte[] raw;
+                boolean tooHuge = false;
+                try (InputStream is = appCtx.getContentResolver().openInputStream(uri)) {
+                    if (is == null) return;
+                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                    byte[] buf = new byte[16384];
+                    int n;
+                    int total = 0;
+                    while ((n = is.read(buf)) > 0) {
+                        total += n;
+                        if (total > 24 * 1024 * 1024) {
+                            tooHuge = true;
+                            break;
+                        }
+                        baos.write(buf, 0, n);
+                    }
+                    raw = baos.toByteArray();
                 }
-                raw = baos.toByteArray();
+                if (tooHuge || raw.length == 0) {
+                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
+                            ? "Файл слишком большой (> 24 МБ) — выберите поменьше"
+                            : "File is too large (> 24 MB) — pick a smaller one", Toast.LENGTH_LONG).show());
+                    return;
+                }
+                if (raw.length >= 6 && raw[0] == 'G' && raw[1] == 'I' && raw[2] == 'F') {
+                    isGif = true;
+                }
+                File dst;
+                String type;
+                String statusMsg = null;
+                if (isGif) {
+                    if (raw.length > MAX_BANNER_BYTES) {
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
+                                ? "Гифка слишком тяжёлая — сжимаю и обрезаю под 650 КБ…"
+                                : "GIF is too large — compressing and trimming under 650 KB…", Toast.LENGTH_SHORT).show());
+                        PixelGramGifEncoder.GifTrimResult trimRes = PixelGramGifEncoder.compressOrTrimGif(raw, MAX_BANNER_BYTES);
+                        if (trimRes == null || trimRes.data == null || trimRes.data.length == 0 || trimRes.data.length > MAX_BANNER_BYTES) {
+                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
+                                    ? "Не удалось ужать GIF под лимит 650 КБ"
+                                    : "Could not fit GIF under 650 KB", Toast.LENGTH_LONG).show());
+                            return;
+                        }
+                        String ext = trimRes.isGif ? ".gif" : ".jpg";
+                        dst = new File(appCtx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ext);
+                        try (FileOutputStream fos = new FileOutputStream(dst)) {
+                            fos.write(trimRes.data);
+                        }
+                        type = trimRes.isGif ? "gif" : "image";
+                        statusMsg = formatPartialGifMessage(trimRes.isGif, trimRes.trimmed, trimRes.usedDurMs, trimRes.origDurMs, ru);
+                    } else {
+                        dst = new File(appCtx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
+                        try (FileOutputStream fos = new FileOutputStream(dst)) {
+                            fos.write(raw);
+                        }
+                        type = "gif";
+                        statusMsg = ru ? "GIF-баннер установлен!" : "GIF banner applied!";
+                    }
+                } else {
+                    Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                    if (bmp == null) return;
+                    int w = bmp.getWidth();
+                    int h = bmp.getHeight();
+                    if (w > 960 || h > 540) {
+                        float scale = Math.min(960f / w, 540f / h);
+                        Bitmap scaled = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
+                        if (scaled != bmp) bmp.recycle();
+                        bmp = scaled;
+                    }
+                    byte[] encoded = null;
+                    for (int q : new int[]{86, 76, 66, 54}) {
+                        ByteArrayOutputStream out = new ByteArrayOutputStream();
+                        bmp.compress(Bitmap.CompressFormat.JPEG, q, out);
+                        encoded = out.toByteArray();
+                        if (encoded.length <= MAX_BANNER_BYTES) break;
+                    }
+                    bmp.recycle();
+                    if (encoded == null || encoded.length > MAX_BANNER_BYTES) {
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
+                                ? "Не удалось сжать изображение до 650 КБ"
+                                : "Could not compress image under 650 KB", Toast.LENGTH_SHORT).show());
+                        return;
+                    }
+                    dst = new File(appCtx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
+                    try (FileOutputStream fos = new FileOutputStream(dst)) {
+                        fos.write(encoded);
+                    }
+                    type = "image";
+                }
+                evictMediaCache(dst.getAbsolutePath());
+                PixelGramConfig.profileBannerType = type;
+                PixelGramConfig.profileBannerLocalPath = dst.getAbsolutePath();
+                PixelGramConfig.save();
+                syncSelfProfileAsync(UserConfig.selectedAccount);
+                final String finalMsg = statusMsg;
+                final boolean isPartial = finalMsg != null && (finalMsg.contains("частично") || finalMsg.contains("partially"));
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (finalMsg != null) {
+                        Toast.makeText(appCtx, finalMsg, isPartial ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
+                    }
+                    if (sPendingMediaPickedCallback != null) {
+                        sPendingMediaPickedCallback.run();
+                    }
+                });
+            } catch (Throwable t) {
+                AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
+                        ? "Ошибка обработки файла баннера"
+                        : "Failed to process banner file", Toast.LENGTH_SHORT).show());
             }
-            if (raw.length >= 6 && raw[0] == 'G' && raw[1] == 'I' && raw[2] == 'F') {
-                isGif = true;
-            }
-            File dst;
-            String type;
-            if (isGif) {
-                if (raw.length > MAX_BANNER_BYTES) {
-                    Toast.makeText(context, ru
-                            ? "GIF превышает лимит 650 КБ для синхронизации"
-                            : "GIF exceeds the 650 KB sync limit", Toast.LENGTH_LONG).show();
-                    return false;
-                }
-                dst = new File(context.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
-                try (FileOutputStream fos = new FileOutputStream(dst)) {
-                    fos.write(raw);
-                }
-                type = "gif";
-            } else {
-                Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
-                if (bmp == null) return false;
-                int w = bmp.getWidth();
-                int h = bmp.getHeight();
-                if (w > 960 || h > 540) {
-                    float scale = Math.min(960f / w, 540f / h);
-                    Bitmap scaled = Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale)), true);
-                    if (scaled != bmp) bmp.recycle();
-                    bmp = scaled;
-                }
-                byte[] encoded = null;
-                for (int q : new int[]{86, 76, 66, 54}) {
-                    ByteArrayOutputStream out = new ByteArrayOutputStream();
-                    bmp.compress(Bitmap.CompressFormat.JPEG, q, out);
-                    encoded = out.toByteArray();
-                    if (encoded.length <= MAX_BANNER_BYTES) break;
-                }
-                bmp.recycle();
-                if (encoded == null || encoded.length > MAX_BANNER_BYTES) {
-                    Toast.makeText(context, ru
-                            ? "Не удалось сжать изображение до 650 КБ"
-                            : "Could not compress image under 650 KB", Toast.LENGTH_SHORT).show();
-                    return false;
-                }
-                dst = new File(context.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
-                try (FileOutputStream fos = new FileOutputStream(dst)) {
-                    fos.write(encoded);
-                }
-                type = "image";
-            }
-            evictMediaCache(dst.getAbsolutePath());
-            PixelGramConfig.profileBannerType = type;
-            PixelGramConfig.profileBannerLocalPath = dst.getAbsolutePath();
-            PixelGramConfig.save();
-            syncSelfProfileAsync(UserConfig.selectedAccount);
-            if (sPendingMediaPickedCallback != null) {
-                Runnable cb = sPendingMediaPickedCallback;
-                AndroidUtilities.runOnUIThread(cb);
-            }
-            return true;
-        } catch (Throwable t) {
-            return false;
+        });
+        return true;
+    }
+
+    private static String formatPartialGifMessage(boolean isAnimated, boolean trimmed, long usedDurMs, long origDurMs, boolean ru) {
+        if (!isAnimated) {
+            return ru
+                    ? "Гифка слишком тяжёлая — загружен только первый кадр (частично)"
+                    : "GIF is too large — loaded first frame only (partially)";
         }
+        if (trimmed && usedDurMs > 0L && origDurMs > 0L) {
+            String usedStr = String.format(Locale.US, "%.1f", usedDurMs / 1000.0);
+            String origStr = String.format(Locale.US, "%.1f", origDurMs / 1000.0);
+            return ru
+                    ? ("Гифка слишком тяжёлая — загружена частично (первые " + usedStr + " с из " + origStr + " с)")
+                    : ("GIF is too large — loaded partially (first " + usedStr + "s of " + origStr + "s)");
+        }
+        if (trimmed) {
+            return ru
+                    ? "Гифка слишком тяжёлая — загружена частично"
+                    : "GIF is too large — loaded partially";
+        }
+        return ru
+                ? "Гифка сжата под 650 КБ и установлена"
+                : "GIF compressed under 650 KB and applied";
     }
 
     private static final long BANNER_APPEAR_MS = 220L;
@@ -3090,19 +3151,52 @@ public final class PixelGramProfileManager {
                 boolean isRealGif = doc.mime_type != null && doc.mime_type.toLowerCase(Locale.US).contains("gif");
                 File outFile;
                 String newType;
+                String resultMsg;
+                boolean partialResult = false;
                 if (isRealGif) {
                     if (src.length() > MAX_BANNER_BYTES) {
-                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "GIF больше 650 КБ — выберите поменьше" : "GIF exceeds 650 KB", Toast.LENGTH_SHORT).show());
-                        return;
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
+                                ru ? "Гифка слишком тяжёлая — сжимаю и обрезаю под 650 КБ…"
+                                   : "GIF is too large — compressing and trimming under 650 KB…",
+                                Toast.LENGTH_SHORT).show());
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        try (FileInputStream fis = new FileInputStream(src)) {
+                            byte[] buf = new byte[16384];
+                            int n;
+                            int total = 0;
+                            while ((n = fis.read(buf)) > 0) {
+                                total += n;
+                                if (total > 24 * 1024 * 1024) break;
+                                baos.write(buf, 0, n);
+                            }
+                        }
+                        PixelGramGifEncoder.GifTrimResult trimRes = PixelGramGifEncoder.compressOrTrimGif(baos.toByteArray(), MAX_BANNER_BYTES);
+                        if (trimRes == null || trimRes.data == null || trimRes.data.length == 0 || trimRes.data.length > MAX_BANNER_BYTES) {
+                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
+                                    ru ? "Не удалось ужать GIF под лимит 650 КБ"
+                                       : "Could not fit GIF under 650 KB", Toast.LENGTH_LONG).show());
+                            return;
+                        }
+                        String ext = trimRes.isGif ? ".gif" : ".jpg";
+                        outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ext);
+                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                            fos.write(trimRes.data);
+                        }
+                        evictMediaCache(outFile.getAbsolutePath());
+                        newType = trimRes.isGif ? "gif" : "image";
+                        partialResult = trimRes.trimmed || !trimRes.isGif;
+                        resultMsg = formatPartialGifMessage(trimRes.isGif, trimRes.trimmed, trimRes.usedDurMs, trimRes.origDurMs, ru);
+                    } else {
+                        outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
+                        try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(outFile)) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = fis.read(buf)) > 0) fos.write(buf, 0, n);
+                        }
+                        MOVIE_CACHE.remove(outFile.getAbsolutePath());
+                        newType = "gif";
+                        resultMsg = ru ? "GIF-баннер установлен!" : "GIF banner applied!";
                     }
-                    outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
-                    try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(outFile)) {
-                        byte[] buf = new byte[8192];
-                        int n;
-                        while ((n = fis.read(buf)) > 0) fos.write(buf, 0, n);
-                    }
-                    MOVIE_CACHE.remove(outFile.getAbsolutePath());
-                    newType = "gif";
                 } else {
                     // Native Telegram-smooth H.264 MP4 banner (30 fps, full length, zero GIF banding!)
                     if (src.length() <= MAX_BANNER_BYTES) {
@@ -3114,37 +3208,97 @@ public final class PixelGramProfileManager {
                         }
                         evictMediaCache(outFile.getAbsolutePath());
                         newType = "mp4";
+                        resultMsg = ru ? "Живая MP4-GIF установлена в полном качестве!" : "Smooth MP4 GIF banner applied!";
                     } else {
                         AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                ru ? "Сжимаю MP4 до 650 КБ (без потери плавности)…" : "Compressing MP4 under 650 KB…",
+                                ru ? "Гифка слишком тяжёлая — сжимаю и при необходимости обрежу до 650 КБ…"
+                                   : "GIF is too large — compressing/trimming under 650 KB…",
                                 Toast.LENGTH_SHORT).show());
                         outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".mp4");
-                        boolean compressed = PixelGramMp4Compressor.compressToBannerMp4(src, outFile);
-                        if (!compressed || !outFile.isFile() || outFile.length() == 0 || outFile.length() > MAX_BANNER_BYTES) {
+                        PixelGramMp4Compressor.CompressResult compRes = PixelGramMp4Compressor.compressToBannerMp4WithInfo(src, outFile);
+                        if (compRes.ok && outFile.isFile() && outFile.length() > 0 && outFile.length() <= MAX_BANNER_BYTES) {
+                            evictMediaCache(outFile.getAbsolutePath());
+                            newType = "mp4";
+                            partialResult = compRes.trimmed;
+                            resultMsg = compRes.trimmed
+                                    ? formatPartialGifMessage(true, true, compRes.usedDurMs, compRes.origDurMs, ru)
+                                    : (ru ? "Живая MP4-GIF сжата под 650 КБ и установлена!" : "Smooth MP4 GIF compressed under 650 KB!");
+                        } else {
                             if (outFile.exists()) {
                                 //noinspection ResultOfMethodCallIgnored
                                 outFile.delete();
                             }
-                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                    ru ? "Гифка слишком тяжёлая (> 650 КБ даже после сжатия) — выберите покороче"
-                                       : "GIF is too large (> 650 KB after compression) — pick a shorter one",
-                                    Toast.LENGTH_LONG).show());
-                            return;
+                            byte[] fallbackGif = PixelGramGifEncoder.encodeMp4ToAnimatedGif(src);
+                            if (fallbackGif != null && fallbackGif.length > 0 && fallbackGif.length <= MAX_BANNER_BYTES) {
+                                outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
+                                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                                    fos.write(fallbackGif);
+                                }
+                                evictMediaCache(outFile.getAbsolutePath());
+                                newType = "gif";
+                                partialResult = true;
+                                resultMsg = ru
+                                        ? "Гифка слишком тяжёлая — загружена частично (фрагмент GIF)"
+                                        : "GIF is too large — loaded partially (GIF fragment)";
+                            } else {
+                                // Last-resort single frame so user isn't blocked completely
+                                android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
+                                Bitmap firstBmp = null;
+                                try {
+                                    mmr.setDataSource(src.getAbsolutePath());
+                                    firstBmp = mmr.getFrameAtTime(0L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                                } catch (Throwable ignored) {
+                                } finally {
+                                    try { mmr.release(); } catch (Throwable ignored) {}
+                                }
+                                if (firstBmp == null) {
+                                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
+                                            ru ? "Не удалось сжать гифку под 650 КБ"
+                                               : "Could not compress GIF under 650 KB", Toast.LENGTH_LONG).show());
+                                    return;
+                                }
+                                int fw = firstBmp.getWidth(), fh = firstBmp.getHeight();
+                                if (fw > 640 || fh > 360) {
+                                    float sc = Math.min(640f / fw, 360f / fh);
+                                    Bitmap scBmp = Bitmap.createScaledBitmap(firstBmp, Math.max(1, Math.round(fw * sc)), Math.max(1, Math.round(fh * sc)), true);
+                                    if (scBmp != firstBmp) firstBmp.recycle();
+                                    firstBmp = scBmp;
+                                }
+                                byte[] jpg = null;
+                                for (int q : new int[]{82, 70, 56, 42}) {
+                                    ByteArrayOutputStream jb = new ByteArrayOutputStream();
+                                    firstBmp.compress(Bitmap.CompressFormat.JPEG, q, jb);
+                                    byte[] cand = jb.toByteArray();
+                                    if (cand.length <= MAX_BANNER_BYTES) { jpg = cand; break; }
+                                }
+                                firstBmp.recycle();
+                                if (jpg == null) {
+                                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
+                                            ru ? "Не удалось сжать гифку под 650 КБ"
+                                               : "Could not compress GIF under 650 KB", Toast.LENGTH_LONG).show());
+                                    return;
+                                }
+                                outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
+                                try (FileOutputStream fos = new FileOutputStream(outFile)) {
+                                    fos.write(jpg);
+                                }
+                                evictMediaCache(outFile.getAbsolutePath());
+                                newType = "image";
+                                partialResult = true;
+                                resultMsg = formatPartialGifMessage(false, true, 0L, 0L, ru);
+                            }
                         }
-                        evictMediaCache(outFile.getAbsolutePath());
-                        newType = "mp4";
                     }
                 }
                 PixelGramConfig.profileBannerType = newType;
                 PixelGramConfig.profileBannerLocalPath = outFile.getAbsolutePath();
                 PixelGramConfig.save();
                 syncSelfProfileAsync(account);
-                final boolean isMp4 = "mp4".equals(newType);
+                final String finalMsg = resultMsg;
+                final boolean isPartial = partialResult;
                 AndroidUtilities.runOnUIThread(() -> {
                     PixelHaptics.success();
-                    Toast.makeText(ctx, isMp4
-                            ? (ru ? "Живая MP4-GIF установлена в полном качестве!" : "Smooth MP4 GIF banner applied!")
-                            : (ru ? "GIF-баннер установлен!" : "GIF banner applied!"), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx, finalMsg, isPartial ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show();
                     if (onPicked != null) onPicked.run();
                 });
             } catch (Throwable t) {
