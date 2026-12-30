@@ -878,7 +878,11 @@ public final class PixelGramProfileManager {
                         info.bannerMediaPath = out.getAbsolutePath();
                     }
                 }
+                String prevBannerType = entry.info != null ? entry.info.bannerType : "none";
                 entry.info = info;
+                if (!"none".equals(info.bannerType) && "none".equals(prevBannerType)) {
+                    BANNER_APPEAR_START_MS.put(userId, SystemClock.uptimeMillis());
+                }
                 persistBadgeToDisk(userId, info);
                 notifyListeners(userId);
             } catch (Throwable ignored) {
@@ -995,10 +999,32 @@ public final class PixelGramProfileManager {
         }
     }
 
+    private static final long BANNER_APPEAR_MS = 220L;
+    private static final ConcurrentHashMap<Long, Long> BANNER_APPEAR_START_MS = new ConcurrentHashMap<>();
+
     public static boolean drawProfileBanner(Canvas canvas, View host, int width, int height, long userId, boolean isSelf, int fadeBgColor, boolean allowDevExclusive, boolean allowDonorExclusive) {
         if (width <= 0 || height <= 0) return false;
         ProfileInfo info = getCachedProfile(userId, isSelf);
         if (info == null || "none".equals(info.bannerType)) return false;
+        if (!isSelf) {
+            Long startMs = BANNER_APPEAR_START_MS.get(userId);
+            if (startMs != null) {
+                long elapsed = SystemClock.uptimeMillis() - startMs;
+                if (elapsed >= 0L && elapsed < BANNER_APPEAR_MS) {
+                    float t = elapsed / (float) BANNER_APPEAR_MS;
+                    float eased = 1f - (1f - t) * (1f - t) * (1f - t);
+                    int layer = canvas.saveLayerAlpha(0, 0, width, height, Math.round(255 * eased), Canvas.ALL_SAVE_FLAG);
+                    boolean drew = drawProfileBannerInfo(canvas, host, width, height, info, fadeBgColor, allowDevExclusive, allowDonorExclusive);
+                    canvas.restoreToCount(layer);
+                    if (drew && host != null) {
+                        host.postInvalidateOnAnimation();
+                    }
+                    return drew;
+                } else {
+                    BANNER_APPEAR_START_MS.remove(userId);
+                }
+            }
+        }
         return drawProfileBannerInfo(canvas, host, width, height, info, fadeBgColor, allowDevExclusive, allowDonorExclusive);
     }
 
@@ -2261,18 +2287,23 @@ public final class PixelGramProfileManager {
         bp.bottomMargin = AndroidUtilities.dp(14);
         root.addView(badgeView, bp);
 
+        boolean showAsDonor = "donor".equals(effectiveStyle) || (!isDev && isDonor);
+        boolean showAsDev = "dev".equals(effectiveStyle) || (isDev && !showAsDonor);
+
         TextView msg = new TextView(ctx);
         msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         msg.setGravity(Gravity.CENTER);
         msg.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        if (isDev) {
+        if (showAsDonor) {
+            msg.setText(ru
+                    ? ("Поддержал(а) разработку PixelGram (" + platformText + ")\n\nСпасибо за вклад в развитие открытого проекта!"
+                    + (isDev ? "\n\nТакже является разработчиком клиента PixelGram." : ""))
+                    : ("Supported PixelGram development (" + platformText + ")\n\nThank you for helping this open-source project!"
+                    + (isDev ? "\n\nAlso a developer of the PixelGram client." : "")));
+        } else if (showAsDev) {
             msg.setText(ru
                     ? ("Создатель и разработчик PixelGram (" + platformText + ")\n\nЭксклюзивный статус разработчика клиента PixelGram.")
                     : ("Creator & developer of PixelGram (" + platformText + ")\n\nExclusive developer badge for the makers of PixelGram."));
-        } else if (isDonor || "donor".equals(effectiveStyle)) {
-            msg.setText(ru
-                    ? ("Поддержал(а) разработку PixelGram (" + platformText + ")\n\nСпасибо за вклад в развитие открытого проекта!")
-                    : ("Supported PixelGram development (" + platformText + ")\n\nThank you for helping this open-source project!"));
         } else {
             msg.setText(ru
                     ? ("Этот крутой чел юзает PixelGram (" + platformText + ")\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram.")
@@ -2281,10 +2312,10 @@ public final class PixelGramProfileManager {
         root.addView(msg);
 
         AlertDialog.Builder b = new AlertDialog.Builder(ctx);
-        b.setTitle(isDev
-                ? (ru ? "Разработчик PixelGram" : "PixelGram Developer")
-                : (isDonor || "donor".equals(effectiveStyle)
+        b.setTitle(showAsDonor
                 ? (ru ? "Саппортер PixelGram" : "PixelGram Supporter")
+                : (showAsDev
+                ? (ru ? "Разработчик PixelGram" : "PixelGram Developer")
                 : (ru ? "Значок PixelGram" : "PixelGram Badge")));
         b.setView(root);
         b.setPositiveButton(ru ? "Канал @pixelgram4a" : "Channel @pixelgram4a", (d, w) -> {

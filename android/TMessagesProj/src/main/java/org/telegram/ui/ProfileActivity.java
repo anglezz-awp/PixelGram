@@ -1849,28 +1849,38 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
                 if (userId != 0) {
-                    canvas.save();
-                    canvas.clipRect(0, 0, getMeasuredWidth(), y1);
-                    final int fadeBg = getThemedColor(Theme.key_windowBackgroundGray);
-                    final TLRPC.User pgUser = getMessagesController().getUser(userId);
-                    final boolean drewCustomBanner = org.pixelgram.PixelGramProfileManager.drawProfileBanner(
-                            canvas,
-                            this,
-                            getMeasuredWidth(),
-                            y1,
-                            userId,
-                            myProfile || userId == getUserConfig().getClientUserId(),
-                            fadeBg,
-                            org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(pgUser),
-                            org.pixelgram.PixelGramProfileManager.canUseDonorExclusive(pgUser));
-                    if (!drewCustomBanner && !hasColorById && progressToGradient < 0.05f && org.pixelgram.PixelGramConfig.usesMaterialColors()) {
-                        org.pixelgram.PixelGramProfileManager.drawFallbackProfileBackdrop(
+                    final float bannerTransition = playProfileAnimation == 0 ? 1f : Utilities.clamp01(avatarAnimationProgress);
+                    if (bannerTransition > 0.001f) {
+                        canvas.save();
+                        canvas.clipRect(0, 0, getMeasuredWidth(), y1);
+                        int bannerLayer = -1;
+                        if (bannerTransition < 0.999f) {
+                            bannerLayer = canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), y1, Math.round(255 * bannerTransition), Canvas.ALL_SAVE_FLAG);
+                        }
+                        final int fadeBg = getThemedColor(Theme.key_windowBackgroundGray);
+                        final TLRPC.User pgUser = getMessagesController().getUser(userId);
+                        final boolean drewCustomBanner = org.pixelgram.PixelGramProfileManager.drawProfileBanner(
                                 canvas,
+                                this,
                                 getMeasuredWidth(),
                                 y1,
-                                fadeBg);
+                                userId,
+                                myProfile || userId == getUserConfig().getClientUserId(),
+                                fadeBg,
+                                org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(pgUser),
+                                org.pixelgram.PixelGramProfileManager.canUseDonorExclusive(pgUser));
+                        if (!drewCustomBanner && !hasColorById && progressToGradient < 0.05f && org.pixelgram.PixelGramConfig.usesMaterialColors()) {
+                            org.pixelgram.PixelGramProfileManager.drawFallbackProfileBackdrop(
+                                    canvas,
+                                    getMeasuredWidth(),
+                                    y1,
+                                    fadeBg);
+                        }
+                        if (bannerLayer != -1) {
+                            canvas.restoreToCount(bannerLayer);
+                        }
+                        canvas.restore();
                     }
-                    canvas.restore();
                 }
                 if (hasEmoji && !capturing) {
                     final float loadedScale = emojiLoadedT.set(isEmojiLoaded());
@@ -17039,6 +17049,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, unofficialSecurityRiskDividerRow, sparseIntArray);
             put(++pointer, linkedCommunityRow, sparseIntArray);
             put(++pointer, linkedCommunityDividerRow, sparseIntArray);
+            put(++pointer, pixelgramSettingsRow, sparseIntArray);
+            put(++pointer, pixelgramScamRow, sparseIntArray);
+            put(++pointer, pixelgramIdRow, sparseIntArray);
         }
 
         private void put(int id, int position, SparseIntArray sparseIntArray) {
