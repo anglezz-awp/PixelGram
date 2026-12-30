@@ -1007,7 +1007,51 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             titleTextView.setRightDrawable(null);
             rightDrawableContentDescription = null;
         }
+        if (titleTextView.getRightDrawable() instanceof org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable) {
+            titleTextView.setRightDrawable(null);
+        }
+        if (titleTextView.getRightDrawable2() instanceof org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable) {
+            titleTextView.setRightDrawable2(null);
+        }
+        applyPixelGramBadge();
         checkActionBar(animated);
+    }
+
+    private long pgBadgeUserId;
+    private final org.pixelgram.PixelGramProfileManager.ProfileUpdateListener pgBadgeListener = uid -> {
+        if (uid != 0 && uid == pgBadgeUserId) {
+            applyPixelGramBadge();
+        }
+    };
+
+    private void applyPixelGramBadge() {
+        if (titleTextView == null || parentFragment == null) return;
+        TLRPC.User u = parentFragment.getCurrentUser();
+        if (u == null || u.bot || MessagesController.isSupportUser(u) || UserObject.isReplyUser(u) || UserObject.isAnonymous(u)) {
+            pgBadgeUserId = 0;
+            return;
+        }
+        pgBadgeUserId = u.id;
+        final org.pixelgram.PixelGramProfileManager.ProfileInfo pgInfo =
+                org.pixelgram.PixelGramProfileManager.getCachedBadge(u.id, UserObject.isUserSelf(u));
+        if (pgInfo != null && pgInfo.badgeEnabled) {
+            final String effStyle = org.pixelgram.PixelGramProfileManager.resolveEffectiveBadgeStyle(u, pgInfo.badgeStyle);
+            final org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable pgBadge =
+                    new org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable(effStyle, 16);
+            if (titleTextView.getRightDrawable() == null || titleTextView.getRightDrawable() instanceof org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable) {
+                titleTextView.setRightDrawable(pgBadge);
+            } else if (!rightDrawableIsScamOrVerified && (titleTextView.getRightDrawable2() == null || titleTextView.getRightDrawable2() instanceof org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable)) {
+                titleTextView.setRightDrawable2(pgBadge);
+            }
+        } else {
+            if (titleTextView.getRightDrawable() instanceof org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable) {
+                titleTextView.setRightDrawable(null);
+            }
+            if (titleTextView.getRightDrawable2() instanceof org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable) {
+                titleTextView.setRightDrawable2(null);
+            }
+        }
+        titleTextView.invalidate();
     }
 
     private Drawable emojiStatusDefaultDrawable;
@@ -1557,11 +1601,13 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
         if (botVerificationDrawable != null) {
             botVerificationDrawable.attach();
         }
+        org.pixelgram.PixelGramProfileManager.addListener(pgBadgeListener);
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        org.pixelgram.PixelGramProfileManager.removeListener(pgBadgeListener);
         if (parentFragment != null) {
             NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.didUpdateConnectionState);
             NotificationCenter.getGlobalInstance().removeObserver(this, NotificationCenter.emojiLoaded);

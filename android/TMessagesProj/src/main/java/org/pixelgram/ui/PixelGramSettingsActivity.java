@@ -187,7 +187,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
             desc = ru ? "Экспорт и импорт всех настроек PixelGram в файл." : "Export and import PixelGram settings.";
         } else if (position == supportRow) {
             title = ru ? "Поддержать проект" : "Support PixelGram";
-            desc = ru ? "Ненавязчивый добровольный донат: все функции бесплатны, а в знак благодарности выдаётся метка саппортера и 2 эксклюзивных баннера." : "Completely optional donation: all features stay free; thank-you perks include a supporter badge and 2 exclusive banners.";
+            desc = ru ? "Ненавязчивый добровольный донат: все функции бесплатны, а в знак благодарности выдаётся отдельный изумрудный значок саппортера и 4 эксклюзивных баннера." : "Completely optional donation: all features stay free; thank-you perks include a distinct emerald supporter badge and 4 exclusive banners.";
         }
         if (title == null) return;
         if (position == pluginsRow) {

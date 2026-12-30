@@ -525,6 +525,134 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 canvas.drawText(after ? "2.5x 🔒" : "2.5x → 1x", midX, bodyBtm - AndroidUtilities.dp(10), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            } else if (pos == selBarLeftRow || pos == selBarRightRow) {
+                // Bottom selection action bar: Reply/Forward vs custom action (e.g. Forward without author)
+                paint.setColor(roles.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(34));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                paint.setColor(roles.primaryContainer);
+                rect.set(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(14), bodyR - AndroidUtilities.dp(18), bodyTop + AndroidUtilities.dp(40));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                textPaint.setColor(roles.onPrimaryContainer);
+                textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+                canvas.drawText(ru ? "✓ Выбрано 1" : "✓ Selected 1", rect.left + AndroidUtilities.dp(8), rect.centerY() + AndroidUtilities.dp(3), textPaint);
+                // Two bottom buttons
+                float btnTop = bodyBtm - AndroidUtilities.dp(28);
+                float btnBtm = bodyBtm - AndroidUtilities.dp(4);
+                float midGap = AndroidUtilities.dp(4);
+                paint.setColor((!after || pos == selBarRightRow) ? roles.surfaceContainerLowest : roles.primary);
+                rect.set(bodyL, btnTop, midX - midGap / 2f, btnBtm);
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                paint.setColor((!after || pos == selBarLeftRow) ? roles.surfaceContainerLowest : roles.primary);
+                rect.set(midX + midGap / 2f, btnTop, bodyR, btnBtm);
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                textPaint.setTextSize(AndroidUtilities.dp(7.8f));
+                textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                textPaint.setColor((after && pos == selBarLeftRow) ? roles.onPrimary : roles.onSurface);
+                canvas.drawText(after && pos == selBarLeftRow ? (ru ? "Без авт." : "No auth.") : (ru ? "Ответить" : "Reply"), (bodyL + midX - midGap / 2f) / 2f, (btnTop + btnBtm) / 2f + AndroidUtilities.dp(2.8f), textPaint);
+                textPaint.setColor((after && pos == selBarRightRow) ? roles.onPrimary : roles.onSurface);
+                canvas.drawText(after && pos == selBarRightRow ? (ru ? "Без авт." : "No auth.") : (ru ? "Пересл." : "Forward"), (midX + midGap / 2f + bodyR) / 2f, (btnTop + btnBtm) / 2f + AndroidUtilities.dp(2.8f), textPaint);
+                textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            } else if (pos == ctxReplyRow || pos == ctxForwardRow) {
+                // Message context menu rows
+                paint.setColor(roles.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                String[] rows = after
+                        ? (pos == ctxReplyRow
+                        ? (ru ? new String[]{"Без автора", "Переслать", "Копировать"} : new String[]{"No author", "Forward", "Copy"})
+                        : (ru ? new String[]{"Ответить", "Без автора", "Копировать"} : new String[]{"Reply", "No author", "Copy"}))
+                        : (ru ? new String[]{"Ответить", "Переслать", "Копировать"} : new String[]{"Reply", "Forward", "Copy"});
+                for (int i = 0; i < 3; i++) {
+                    float ry = bodyTop + AndroidUtilities.dp(14 + i * 28);
+                    boolean hl = after && ((pos == ctxReplyRow && i == 0) || (pos == ctxForwardRow && i == 1));
+                    if (hl) {
+                        paint.setColor(roles.primaryContainer);
+                        rect.set(bodyL + AndroidUtilities.dp(6), ry - AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(6), ry + AndroidUtilities.dp(20));
+                        canvas.drawRoundRect(rect, AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                    }
+                    textPaint.setColor(hl ? roles.primary : roles.onSurface);
+                    textPaint.setTextSize(AndroidUtilities.dp(9.5f));
+                    canvas.drawText(rows[i], bodyL + AndroidUtilities.dp(14), ry + AndroidUtilities.dp(11), textPaint);
+                }
+            } else if (pos == autoRevealSpoilersRow) {
+                // Hidden spoiler text & blurred photo vs auto-revealed
+                paint.setColor(roles.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                android.graphics.RectF media = new android.graphics.RectF(bodyL + AndroidUtilities.dp(10), bodyTop + AndroidUtilities.dp(12), bodyR - AndroidUtilities.dp(10), bodyTop + AndroidUtilities.dp(56));
+                if (!after) {
+                    paint.setColor(0xFF4F4B57);
+                    canvas.drawRoundRect(media, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                    paint.setColor(0x55FFFFFF);
+                    for (int k = 0; k < 18; k++) {
+                        float sx = media.left + AndroidUtilities.dp(8 + (k * 17) % 86);
+                        float sy = media.top + AndroidUtilities.dp(8 + (k * 13) % 30);
+                        canvas.drawCircle(sx, sy, AndroidUtilities.dp(1.4f), paint);
+                    }
+                    textPaint.setColor(Color.WHITE);
+                    textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                    textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                    canvas.drawText(ru ? "Скрыто" : "Spoiler", media.centerX(), media.centerY() + AndroidUtilities.dp(3), textPaint);
+                    paint.setColor(0xFF5A5663);
+                    canvas.drawRoundRect(new android.graphics.RectF(bodyL + AndroidUtilities.dp(10), bodyTop + AndroidUtilities.dp(66), bodyR - AndroidUtilities.dp(18), bodyTop + AndroidUtilities.dp(84)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+                } else {
+                    paint.setColor(roles.primaryContainer);
+                    canvas.drawRoundRect(media, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                    textPaint.setColor(roles.primary);
+                    textPaint.setTextSize(AndroidUtilities.dp(11));
+                    textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                    canvas.drawText("🖼", media.centerX(), media.centerY() + AndroidUtilities.dp(4), textPaint);
+                    textPaint.setColor(roles.onSurface);
+                    textPaint.setTextSize(AndroidUtilities.dp(9f));
+                    canvas.drawText(ru ? "Секрет раскрыт ✓" : "Spoiler shown ✓", midX, bodyTop + AndroidUtilities.dp(79), textPaint);
+                }
+                textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            } else if (pos == unlimitedPinsRow) {
+                // Pinned chats limit (5/5) vs unlimited local pins (∞)
+                paint.setColor(roles.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                int cnt = after ? 4 : 3;
+                for (int i = 0; i < cnt; i++) {
+                    float ry = bodyTop + AndroidUtilities.dp(12 + i * 21);
+                    paint.setColor(i == 3 ? roles.primaryContainer : roles.surfaceContainerHigh);
+                    canvas.drawRoundRect(new android.graphics.RectF(bodyL + AndroidUtilities.dp(8), ry, bodyR - AndroidUtilities.dp(8), ry + AndroidUtilities.dp(16)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+                    textPaint.setColor(i == 3 ? roles.primary : roles.onSurface);
+                    textPaint.setTextSize(AndroidUtilities.dp(8f));
+                    canvas.drawText(ru ? ("📌 Чат " + (i + 1)) : ("📌 Chat " + (i + 1)), bodyL + AndroidUtilities.dp(14), ry + AndroidUtilities.dp(11), textPaint);
+                }
+                textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                textPaint.setColor(after ? roles.primary : 0xFFFF6B6B);
+                canvas.drawText(after ? (ru ? "∞ локально" : "∞ local pins") : (ru ? "Лимит 5/5" : "Limit 5/5"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
+                textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            } else if (pos == dmStreaksRow) {
+                // DM chat list row: plain time vs 🔥 12 / ⏳ 12 streak badge
+                paint.setColor(roles.surfaceContainerLowest);
+                rect.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                for (int i = 0; i < 2; i++) {
+                    float ry = bodyTop + AndroidUtilities.dp(24 + i * 44);
+                    paint.setColor(i == 0 ? roles.primaryContainer : roles.secondaryContainer);
+                    canvas.drawCircle(bodyL + AndroidUtilities.dp(18), ry + AndroidUtilities.dp(4), AndroidUtilities.dp(11), paint);
+                    textPaint.setColor(roles.onSurface);
+                    textPaint.setTextSize(AndroidUtilities.dp(9.5f));
+                    canvas.drawText(i == 0 ? (ru ? "Аня" : "Anna") : (ru ? "Макс" : "Max"), bodyL + AndroidUtilities.dp(34), ry + AndroidUtilities.dp(2), textPaint);
+                    textPaint.setTextAlign(android.graphics.Paint.Align.RIGHT);
+                    textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                    if (after) {
+                        textPaint.setColor(i == 0 ? 0xFFFF7A18 : roles.onSurfaceVariant);
+                        canvas.drawText(i == 0 ? "🔥12  14:25" : "⏳5  12:10", bodyR - AndroidUtilities.dp(8), ry + AndroidUtilities.dp(2), textPaint);
+                    } else {
+                        textPaint.setColor(roles.onSurfaceVariant);
+                        canvas.drawText(i == 0 ? "14:25" : "12:10", bodyR - AndroidUtilities.dp(8), ry + AndroidUtilities.dp(2), textPaint);
+                    }
+                    textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+                    paint.setColor(roles.outlineVariant);
+                    canvas.drawRoundRect(new android.graphics.RectF(bodyL + AndroidUtilities.dp(34), ry + AndroidUtilities.dp(8), bodyR - AndroidUtilities.dp(24), ry + AndroidUtilities.dp(12)), AndroidUtilities.dp(2), AndroidUtilities.dp(2), paint);
+                }
             } else if (pos == downloadPathRow || pos == mapProviderRow || pos == boostSpeedRow) {
                 paint.setColor(roles.surfaceContainerLowest);
                 rect.set(bodyL, midY - AndroidUtilities.dp(18), bodyR, midY + AndroidUtilities.dp(18));

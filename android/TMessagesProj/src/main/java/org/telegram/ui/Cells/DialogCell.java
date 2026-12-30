@@ -4226,6 +4226,22 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 nameLayout.draw(canvas);
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, nameLayout, animatedEmojiStackName, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(0, nameLayout.getPaint().getColor()));
                 canvas.restore();
+                if (user != null && !user.bot && !MessagesController.isSupportUser(user) && currentDialogFolderId == 0 && !UserObject.isUserSelf(user)) {
+                    final org.pixelgram.PixelGramProfileManager.ProfileInfo pgInfo = org.pixelgram.PixelGramProfileManager.getCachedBadge(user.id, false);
+                    if (pgInfo != null && pgInfo.badgeEnabled) {
+                        final String pgStyle = org.pixelgram.PixelGramProfileManager.resolveEffectiveBadgeStyle(user, pgInfo.badgeStyle);
+                        final Drawable pgD = org.pixelgram.PixelGramProfileManager.getSharedBadgeDrawable(pgStyle, 14);
+                        final float pgNameW = nameLayout.getLineCount() > 0 ? nameLayout.getLineWidth(0) : 0f;
+                        final float pgX = nameLeft + nameLayoutTranslateX + pgNameW + dp(4);
+                        final float pgY = nameTop + (nameLayout.getHeight() - pgD.getIntrinsicHeight()) / 2f;
+                        if (pgX + pgD.getIntrinsicWidth() <= nameLeft + nameWidth) {
+                            canvas.save();
+                            canvas.translate(pgX, pgY);
+                            pgD.draw(canvas);
+                            canvas.restore();
+                        }
+                    }
+                }
                 if (nameLayoutEllipsizeByGradient && !nameLayoutFits) {
                     canvas.save();
                     if (nameLayoutEllipsizeLeft) {
