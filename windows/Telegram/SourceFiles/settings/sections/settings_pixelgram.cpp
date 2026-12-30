@@ -2245,6 +2245,7 @@ private:
 			if (c.profileBannerType == u"pattern"_q) return Tr(u"Узор"_q, u"Pattern"_q);
 			if (c.profileBannerType == u"image"_q) return Tr(u"Картинка"_q, u"Image"_q);
 			if (c.profileBannerType == u"gif"_q) return u"GIF"_q;
+			if (c.profileBannerType == u"mp4"_q) return u"MP4"_q;
 			return Tr(u"Не задан"_q, u"None"_q);
 		};
 		const auto bannerVal = std::make_shared<rpl::variable<QString>>(bannerSummary(cfg));

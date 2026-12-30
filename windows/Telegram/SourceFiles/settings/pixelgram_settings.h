@@ -222,7 +222,7 @@ struct Config {
 	// PixelGram Profile Banner & Exclusive User Badge (local + Firebase sync)
 	bool pixelgramBadgeEnabled = true;
 	QString pixelgramBadgeStyle = u"cherry"_q; // "cherry" | "accent" | "mono" | "donor" | "dev"
-	QString profileBannerType = u"none"_q; // "none" | "solid" | "pattern" | "image" | "gif"
+	QString profileBannerType = u"none"_q; // "none" | "solid" | "pattern" | "image" | "gif" | "mp4"
 	uint32 profileBannerColor = 0xFF98264E;
 	uint32 profileBannerColor2 = 0xFF3E0019;
 	QString profileBannerPattern = u"grid"_q; // base + donor_* + dev_* patterns
@@ -382,6 +382,7 @@ struct RemoteProfileInfo {
 [[nodiscard]] bool CanUseDonorExclusive(const UserData *user);
 [[nodiscard]] bool IsDevBannerPattern(const QString &pattern);
 [[nodiscard]] bool IsDonorBannerPattern(const QString &pattern);
+[[nodiscard]] bool IsFreeAnimatedBannerPattern(const QString &pattern);
 [[nodiscard]] bool IsAnimatedExclusiveBannerPattern(const QString &pattern);
 [[nodiscard]] QString ResolveEffectiveBadgeStyle(
 	const UserData *user,

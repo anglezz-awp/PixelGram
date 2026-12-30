@@ -3066,15 +3066,29 @@ void TopBar::paintEvent(QPaintEvent *e) {
 			p.setClipPath(_cachedClipPath);
 		}
 		if (hasCustomBanner) {
-			const auto frame = (_pixelgramBannerMovie && _pixelgramBannerMovie->isValid())
-				? _pixelgramBannerMovie->currentImage()
-				: _pixelgramBannerImage;
+			QImage frame;
+			if (_pixelgramProfile->bannerType == u"mp4"_q
+				&& _pixelgramBannerClip
+				&& _pixelgramBannerClip->started()
+				&& !_pixelgramBannerClipSize.isEmpty()) {
+				const auto paused = _gifPausedChecker && _gifPausedChecker();
+				frame = _pixelgramBannerClip->current(
+					{ .frame = _pixelgramBannerClipSize },
+					paused ? 0 : crl::now());
+			} else if (_pixelgramBannerMovie && _pixelgramBannerMovie->isValid()) {
+				frame = _pixelgramBannerMovie->currentImage();
+			} else {
+				frame = _pixelgramBannerImage;
+			}
+			const auto appearAlpha = _pixelgramBannerAppearAnim.value(1.);
+			const auto finalOpacity = std::clamp(_progress.current(), 0.0, 1.0)
+				* std::clamp(appearAlpha, 0.0, 1.0);
 			PixelGram::PaintProfileBanner(
 				p,
 				rect(),
 				*_pixelgramProfile,
 				frame,
-				std::clamp(_progress.current(), 0.0, 1.0),
+				finalOpacity,
 				st::windowBg->c,
 				PixelGram::IsPixelGramDeveloper(_peer->asUser()),
 				PixelGram::CanUseDonorExclusive(_peer->asUser()));
@@ -3475,14 +3489,60 @@ void TopBar::refreshPixelGramProfile(
 		_pixelgramBadge->hide();
 	}
 
-	const auto mediaPath = (infoOpt && (infoOpt->bannerType == u"image"_q || infoOpt->bannerType == u"gif"_q))
+	const auto hasBannerNow = infoOpt.has_value()
+		&& infoOpt->bannerType != u"none"_q;
+	if (hasBannerNow && !_pixelgramHadBanner) {
+		_pixelgramBannerAppearAnim.start([=] { update(); }, 0., 1., 220);
+	} else if (!hasBannerNow) {
+		_pixelgramBannerAppearAnim.stop();
+	}
+	_pixelgramHadBanner = hasBannerNow;
+
+	const auto mediaPath = (infoOpt
+		&& (infoOpt->bannerType == u"image"_q
+			|| infoOpt->bannerType == u"gif"_q
+			|| infoOpt->bannerType == u"mp4"_q))
 		? infoOpt->bannerMediaPath
 		: QString();
 	if (mediaPath != _pixelgramBannerLoadedPath) {
 		_pixelgramBannerLoadedPath = mediaPath;
 		_pixelgramBannerMovie.reset();
+		_pixelgramBannerClip.reset();
+		_pixelgramBannerClipSize = QSize();
 		_pixelgramBannerImage = QImage();
-		if (infoOpt && infoOpt->bannerType == u"gif"_q && !mediaPath.isEmpty()) {
+		if (infoOpt && infoOpt->bannerType == u"mp4"_q && !mediaPath.isEmpty()) {
+			const auto weak = base::make_weak(this);
+			_pixelgramBannerClip = ::Media::Clip::MakeReader(
+				mediaPath,
+				[weak](::Media::Clip::Notification notification) {
+					const auto strong = weak.get();
+					if (!strong || !strong->_pixelgramBannerClip) {
+						return;
+					}
+					using namespace ::Media::Clip;
+					if (notification == Notification::Reinit) {
+						if (strong->_pixelgramBannerClip->state() == State::Error) {
+							strong->_pixelgramBannerClip.setBad();
+						} else if (strong->_pixelgramBannerClip->ready()
+							&& !strong->_pixelgramBannerClip->started()) {
+							const auto w = std::max(1, strong->_pixelgramBannerClip->width());
+							const auto h = std::max(1, strong->_pixelgramBannerClip->height());
+							const auto scale = (w > 640) ? (640.0 / w) : 1.0;
+							strong->_pixelgramBannerClipSize = QSize(
+								std::max(1, int(std::round(w * scale))),
+								std::max(1, int(std::round(h * scale))));
+							strong->_pixelgramBannerClip->start({
+								.frame = strong->_pixelgramBannerClipSize,
+							});
+						}
+						strong->update();
+					} else if (notification == Notification::Repaint) {
+						if (!strong->_pixelgramBannerClip->currentDisplayed()) {
+							strong->update();
+						}
+					}
+				});
+		} else if (infoOpt && infoOpt->bannerType == u"gif"_q && !mediaPath.isEmpty()) {
 			_pixelgramBannerMovie = std::make_unique<QMovie>(mediaPath);
 			if (_pixelgramBannerMovie->isValid()) {
 				QObject::connect(_pixelgramBannerMovie.get(), &QMovie::frameChanged, this, [=] {
@@ -3497,13 +3557,14 @@ void TopBar::refreshPixelGramProfile(
 		}
 	}
 
-	const auto wantExclusiveAnim = infoOpt
+	const auto wantAnimatedPattern = infoOpt
 		&& infoOpt->bannerType == u"pattern"_q
-		&& ((PixelGram::IsDevBannerPattern(infoOpt->bannerPattern)
+		&& (PixelGram::IsFreeAnimatedBannerPattern(infoOpt->bannerPattern)
+			|| (PixelGram::IsDevBannerPattern(infoOpt->bannerPattern)
 				&& PixelGram::IsPixelGramDeveloper(user))
 			|| (PixelGram::IsDonorBannerPattern(infoOpt->bannerPattern)
 				&& PixelGram::CanUseDonorExclusive(user)));
-	if (wantExclusiveAnim) {
+	if (wantAnimatedPattern) {
 		if (!_pixelgramDevAnimTimer) {
 			_pixelgramDevAnimTimer = std::make_unique<QTimer>();
 			_pixelgramDevAnimTimer->setInterval(33);

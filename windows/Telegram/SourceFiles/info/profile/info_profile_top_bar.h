@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/tabs/info_profile_tab_top_bar_bindings.h"
 #include "settings/pixelgram_settings.h"
+#include "media/clip/media_clip_reader.h"
 #include "ui/controls/swipe_handler_data.h"
 #include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
@@ -408,6 +409,10 @@ private:
 	base::unique_qptr<Ui::AbstractButton> _pixelgramBannerButton;
 	std::optional<PixelGram::RemoteProfileInfo> _pixelgramProfile;
 	std::unique_ptr<QMovie> _pixelgramBannerMovie;
+	::Media::Clip::ReaderPointer _pixelgramBannerClip;
+	QSize _pixelgramBannerClipSize;
+	Ui::Animations::Simple _pixelgramBannerAppearAnim;
+	bool _pixelgramHadBanner = false;
 	std::unique_ptr<QTimer> _pixelgramDevAnimTimer;
 	QImage _pixelgramBannerImage;
 	QString _pixelgramBannerLoadedPath;

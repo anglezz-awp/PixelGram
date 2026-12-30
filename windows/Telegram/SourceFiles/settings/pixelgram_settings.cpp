@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/pixelgram_avatar_shapes.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "ui/style/style_core_font.h"
+#include "media/clip/media_clip_reader.h"
 
 #include "ui/boxes/confirm_box.h"
 #include "ui/basic_click_handlers.h"
@@ -1101,7 +1102,7 @@ void LoadConfig() {
 	}
 	if (root.contains("profileBannerType")) {
 		const auto bt = root["profileBannerType"].toString().trimmed().toLower();
-		if (bt == u"none"_q || bt == u"solid"_q || bt == u"pattern"_q || bt == u"image"_q || bt == u"gif"_q) {
+		if (bt == u"none"_q || bt == u"solid"_q || bt == u"pattern"_q || bt == u"image"_q || bt == u"gif"_q || bt == u"mp4"_q) {
 			cfg.profileBannerType = bt;
 		}
 	}
@@ -1110,13 +1111,13 @@ void LoadConfig() {
 	if (root.contains("profileBannerPattern")) {
 		const auto pat = root["profileBannerPattern"].toString().trimmed().toLower();
 		if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q
-			|| IsDevBannerPattern(pat) || IsDonorBannerPattern(pat)) {
+			|| IsFreeAnimatedBannerPattern(pat) || IsDevBannerPattern(pat) || IsDonorBannerPattern(pat)) {
 			cfg.profileBannerPattern = pat;
 		}
 	}
 	if (root.contains("profileBannerLocalPath")) cfg.profileBannerLocalPath = root["profileBannerLocalPath"].toString();
 	if (root.contains("profileBannerUpdatedAt")) cfg.profileBannerUpdatedAt = static_cast<int64>(root["profileBannerUpdatedAt"].toDouble());
-	if ((cfg.profileBannerType == u"image"_q || cfg.profileBannerType == u"gif"_q)
+	if ((cfg.profileBannerType == u"image"_q || cfg.profileBannerType == u"gif"_q || cfg.profileBannerType == u"mp4"_q)
 		&& (cfg.profileBannerLocalPath.isEmpty() || !QFile::exists(cfg.profileBannerLocalPath))) {
 		cfg.profileBannerType = u"none"_q;
 	}
@@ -2224,7 +2225,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.22"_q;
+	return u"13.5.26"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -2631,6 +2632,7 @@ QString BannerTypeTitle(const QString &type) {
 	if (type == u"pattern"_q) return Tr(u"Узор / Градиент"_q, u"Pattern / Gradient"_q);
 	if (type == u"image"_q) return Tr(u"Картинка"_q, u"Image"_q);
 	if (type == u"gif"_q) return u"GIF"_q;
+	if (type == u"mp4"_q) return Tr(u"Видео (MP4)"_q, u"Video (MP4)"_q);
 	return Tr(u"Нет"_q, u"None"_q);
 }
 
@@ -2641,6 +2643,8 @@ QString BannerPatternTitle(const QString &pat) {
 	if (pat == u"waves"_q) return Tr(u"Волны"_q, u"Waves"_q);
 	if (pat == u"circles"_q) return Tr(u"Круги"_q, u"Circles"_q);
 	if (pat == u"gradient"_q) return Tr(u"Градиент"_q, u"Gradient"_q);
+	if (pat == u"free_sunset"_q) return Tr(u"Закат"_q, u"Sunset Drift"_q);
+	if (pat == u"free_ocean"_q) return Tr(u"Ночное море"_q, u"Midnight Wave"_q);
 	if (pat == u"donor_gold"_q) return Tr(u"✦ Донатер: Жидкое золото"_q, u"✦ Supporter: Liquid Gold"_q);
 	if (pat == u"donor_velvet"_q) return Tr(u"✦ Донатер: Королевский бархат"_q, u"✦ Supporter: Royal Velvet"_q);
 	if (pat == u"donor_emerald"_q) return Tr(u"✦ Донатер: Изумруд"_q, u"✦ Supporter: Emerald Silk"_q);
@@ -2754,6 +2758,10 @@ bool IsDonorBannerPattern(const QString &pattern) {
 		|| pattern == u"donor_velvet"_q
 		|| pattern == u"donor_emerald"_q
 		|| pattern == u"donor_pearl"_q);
+}
+
+bool IsFreeAnimatedBannerPattern(const QString &pattern) {
+	return (pattern == u"free_sunset"_q || pattern == u"free_ocean"_q);
 }
 
 bool IsAnimatedExclusiveBannerPattern(const QString &pattern) {
@@ -2876,7 +2884,8 @@ void PushSelfProfilePatch(uint64 selfUserId) {
 		}
 		QString bannerData;
 		QString bannerType = cfg.profileBannerType;
-		if ((bannerType == u"image"_q || bannerType == u"gif"_q) && !cfg.profileBannerLocalPath.isEmpty()) {
+		if ((bannerType == u"image"_q || bannerType == u"gif"_q || bannerType == u"mp4"_q)
+			&& !cfg.profileBannerLocalPath.isEmpty()) {
 			QFile f(cfg.profileBannerLocalPath);
 			if (f.open(QIODevice::ReadOnly)) {
 				const auto raw = f.readAll();
@@ -2907,7 +2916,7 @@ void PushSelfProfilePatch(uint64 selfUserId) {
 		fields["bannerPattern"] = FsString(
 			bannerType == u"pattern"_q ? cfg.profileBannerPattern : u"none"_q);
 		fields["bannerData"] = FsString(
-			(bannerType == u"image"_q || bannerType == u"gif"_q) ? bannerData : QString());
+			(bannerType == u"image"_q || bannerType == u"gif"_q || bannerType == u"mp4"_q) ? bannerData : QString());
 		fields["updatedAt"] = FsInt(cfg.profileBannerUpdatedAt);
 
 		QJsonObject body;
@@ -2997,30 +3006,32 @@ void PullOrSyncSelfProfile(uint64 selfUserId, bool force) {
 					cfg.pixelgramBadgeStyle = st;
 				}
 				const auto bt = ReadFsString(fields, u"bannerType"_q, u"none"_q);
-				if (bt == u"none"_q || bt == u"solid"_q || bt == u"pattern"_q || bt == u"image"_q || bt == u"gif"_q) {
+				if (bt == u"none"_q || bt == u"solid"_q || bt == u"pattern"_q || bt == u"image"_q || bt == u"gif"_q || bt == u"mp4"_q) {
 					cfg.profileBannerType = bt;
 				}
 				cfg.profileBannerColor = static_cast<uint32>(ReadFsInt(fields, u"bannerColor"_q, 0xFF98264E));
 				cfg.profileBannerColor2 = static_cast<uint32>(ReadFsInt(fields, u"bannerColor2"_q, 0xFF3E0019));
 				const auto pat = ReadFsString(fields, u"bannerPattern"_q, u"grid"_q);
 				if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q
-					|| IsDevBannerPattern(pat) || IsDonorBannerPattern(pat)) {
+					|| IsFreeAnimatedBannerPattern(pat) || IsDevBannerPattern(pat) || IsDonorBannerPattern(pat)) {
 					cfg.profileBannerPattern = pat;
 				}
 				const auto b64 = ReadFsString(fields, u"bannerData"_q);
-				if ((cfg.profileBannerType == u"image"_q || cfg.profileBannerType == u"gif"_q) && !b64.isEmpty()) {
+				if ((cfg.profileBannerType == u"image"_q || cfg.profileBannerType == u"gif"_q || cfg.profileBannerType == u"mp4"_q) && !b64.isEmpty()) {
 					const auto raw = QByteArray::fromBase64(b64.toLatin1());
 					if (raw.size() > 0 && raw.size() <= kMaxBannerMediaBytes) {
 						const auto dir = cWorkingDir() + u"tdata"_q;
 						QDir().mkpath(dir);
-						const auto ext = (cfg.profileBannerType == u"gif"_q) ? u"gif"_q : u"jpg"_q;
+						const auto ext = (cfg.profileBannerType == u"mp4"_q)
+							? u"mp4"_q
+							: (cfg.profileBannerType == u"gif"_q ? u"gif"_q : u"jpg"_q);
 						const auto dst = dir + u"/pixelgram_banner_%1.%2"_q.arg(QString::number(remoteUpdatedAt), ext);
 						QSaveFile sf(dst);
 						if (sf.open(QIODevice::WriteOnly) && sf.write(raw) == raw.size() && sf.commit()) {
 							cfg.profileBannerLocalPath = dst;
 						}
 					}
-				} else if (cfg.profileBannerType != u"image"_q && cfg.profileBannerType != u"gif"_q) {
+				} else if (cfg.profileBannerType != u"image"_q && cfg.profileBannerType != u"gif"_q && cfg.profileBannerType != u"mp4"_q) {
 					cfg.profileBannerLocalPath.clear();
 				}
 				cfg.profileBannerUpdatedAt = remoteUpdatedAt;
@@ -3114,10 +3125,12 @@ void RequestRemoteProfile(uint64 userId, bool force) {
 			}
 
 			const auto b64 = ReadFsString(fields, u"bannerData"_q);
-			if ((e.info.bannerType == u"image"_q || e.info.bannerType == u"gif"_q) && !b64.isEmpty()) {
+			if ((e.info.bannerType == u"image"_q || e.info.bannerType == u"gif"_q || e.info.bannerType == u"mp4"_q) && !b64.isEmpty()) {
 				const auto raw = QByteArray::fromBase64(b64.toLatin1());
 				if (raw.size() > 0 && raw.size() <= kMaxBannerMediaBytes) {
-					const auto ext = (e.info.bannerType == u"gif"_q) ? u"gif"_q : u"jpg"_q;
+					const auto ext = (e.info.bannerType == u"mp4"_q)
+						? u"mp4"_q
+						: (e.info.bannerType == u"gif"_q ? u"gif"_q : u"jpg"_q);
 					const auto dst = BannerCacheDir() + u"/%1_%2.%3"_q
 						.arg(QString::number(userId), QString::number(e.info.updatedAt), ext);
 					if (!QFile::exists(dst)) {
@@ -3294,6 +3307,38 @@ bool PrepareBannerMediaFile(
 	const auto dir = cWorkingDir() + u"tdata"_q;
 	QDir().mkpath(dir);
 
+	if (ext == u"mp4"_q || ext == u"m4v"_q) {
+		if (fi.size() <= 0 || fi.size() > kMaxBannerMediaBytes) {
+			outError = Tr(
+				u"MP4 превышает лимит 650 КБ для синхронизации (выберите более лёгкий ролик)"_q,
+				u"MP4 exceeds the 650 KB sync limit (please choose a smaller clip)"_q);
+			return false;
+		}
+		QFile f(sourcePath);
+		if (!f.open(QIODevice::ReadOnly)) {
+			outError = Tr(u"Не удалось открыть MP4-файл"_q, u"Could not open MP4 file"_q);
+			return false;
+		}
+		const auto head = f.read(16);
+		if (head.size() < 8 || !head.contains("ftyp")) {
+			outError = Tr(u"Некорректный MP4-файл"_q, u"Invalid MP4 file"_q);
+			return false;
+		}
+		f.close();
+		const auto ts = QString::number(QDateTime::currentMSecsSinceEpoch());
+		for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q, u"pixelgram_banner*.mp4"_q }, QDir::Files)) {
+			QFile::remove(old.absoluteFilePath());
+		}
+		const auto dst = dir + u"/pixelgram_banner_%1.mp4"_q.arg(ts);
+		if (!QFile::copy(sourcePath, dst)) {
+			outError = Tr(u"Не удалось сохранить MP4"_q, u"Failed to save MP4"_q);
+			return false;
+		}
+		outLocalPath = dst;
+		outType = u"mp4"_q;
+		return true;
+	}
+
 	if (ext == u"gif"_q) {
 		if (fi.size() > kMaxBannerMediaBytes) {
 			outError = Tr(
@@ -3307,7 +3352,7 @@ bool PrepareBannerMediaFile(
 			return false;
 		}
 		const auto ts = QString::number(QDateTime::currentMSecsSinceEpoch());
-		for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q }, QDir::Files)) {
+		for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q, u"pixelgram_banner*.mp4"_q }, QDir::Files)) {
 			QFile::remove(old.absoluteFilePath());
 		}
 		const auto dst = dir + u"/pixelgram_banner_%1.gif"_q.arg(ts);
@@ -3343,7 +3388,7 @@ bool PrepareBannerMediaFile(
 		return false;
 	}
 	const auto ts = QString::number(QDateTime::currentMSecsSinceEpoch());
-	for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q }, QDir::Files)) {
+	for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q, u"pixelgram_banner*.mp4"_q }, QDir::Files)) {
 		QFile::remove(old.absoluteFilePath());
 	}
 	const auto dst = dir + u"/pixelgram_banner_%1.jpg"_q.arg(ts);
@@ -4189,6 +4234,107 @@ void PaintProfileBanner(
 			p.drawEllipse(QPointF(spx, spy), dotR, dotR);
 		}
 		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(45, 212, 191, 155));
+	} else if (info.bannerType == u"pattern"_q && info.bannerPattern == u"free_sunset"_q) {
+		// Free animated banner #1: Sunset Drift — plum-terracotta-amber horizon, breathing sun & drifting cloud waves (seamless 14s)
+		const auto ph = SeamlessPhase(14000);
+		QLinearGradient bg(rect.topLeft(), rect.bottomLeft());
+		bg.setColorAt(0.0, QColor(0x23, 0x11, 0x30));
+		bg.setColorAt(0.36, QColor(0x6B, 0x24, 0x46));
+		bg.setColorAt(0.68, QColor(0xBF, 0x5A, 0x48));
+		bg.setColorAt(1.0, QColor(0xF2, 0xA6, 0x5A));
+		p.fillRect(rect, bg);
+
+		const auto sunX = rect.left() + rect.width() * (0.5 + 0.14 * std::sin(ph));
+		const auto sunY = rect.top() + rect.height() * (0.46 + 0.03 * std::cos(ph));
+		const auto sunR = std::max(1.0, std::min(rect.width(), rect.height()) * (0.42 + 0.04 * std::sin(ph * 2.0)));
+		QRadialGradient sun(sunX, sunY, sunR);
+		sun.setColorAt(0.0, QColor(255, 232, 168, 175));
+		sun.setColorAt(0.52, QColor(249, 115, 92, 95));
+		sun.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, sun);
+
+		const QColor cols[] = {
+			QColor(66, 20, 62, 92),
+			QColor(36, 14, 46, 118),
+		};
+		p.setPen(Qt::NoPen);
+		for (int rIdx = 0; rIdx < 2; ++rIdx) {
+			const auto baseY = rect.top() + rect.height() * (0.52 + rIdx * 0.15);
+			const auto amp = rect.height() * (0.06 + rIdx * 0.02);
+			const auto wph = (rIdx == 0 ? ph : -ph) + rIdx * 2.0;
+			QPainterPath cloud;
+			cloud.moveTo(rect.left(), rect.bottom());
+			for (int i = 0; i <= 20; ++i) {
+				const auto u = double(i) / 20.0;
+				cloud.lineTo(rect.left() + rect.width() * u, baseY + std::sin(u * kPiConst * 2.0 + wph) * amp);
+			}
+			cloud.lineTo(rect.right(), rect.bottom());
+			cloud.closeSubpath();
+			p.setBrush(cols[rIdx]);
+			p.drawPath(cloud);
+		}
+		for (int i = 0; i < 14; ++i) {
+			const auto sx = rect.left() + ((i * 73 + 11) % 97) / 97.0 * rect.width();
+			const auto sy = rect.top() + ((i * 31 + 7) % 42) / 100.0 * rect.height();
+			const auto tw = 0.25 + 0.75 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.4));
+			p.setBrush(QColor(255, 244, 224, int(180 * tw)));
+			const auto r = style::ConvertFloatScale((i % 4 == 0) ? 1.8 : 1.0);
+			p.drawEllipse(QPointF(sx, sy), r, r);
+		}
+	} else if (info.bannerType == u"pattern"_q && info.bannerPattern == u"free_ocean"_q) {
+		// Free animated banner #2: Midnight Wave — indigo-teal ocean waves with glowing crests & water glints (seamless 13s)
+		const auto ph = SeamlessPhase(13000);
+		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
+		bg.setColorAt(0.0, QColor(0x06, 0x11, 0x24));
+		bg.setColorAt(0.52, QColor(0x0C, 0x2A, 0x4B));
+		bg.setColorAt(1.0, QColor(0x09, 0x3E, 0x4F));
+		p.fillRect(rect, bg);
+
+		QRadialGradient moon(rect.left() + rect.width() * (0.5 + 0.16 * std::sin(ph)), rect.top() + rect.height() * 0.20, std::max(1.0, rect.width() * 0.65));
+		moon.setColorAt(0.0, QColor(56, 189, 248, 95));
+		moon.setColorAt(0.5, QColor(45, 212, 191, 38));
+		moon.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, moon);
+
+		const QColor cols[] = {
+			QColor(14, 116, 144, 120),
+			QColor(8, 145, 178, 135),
+			QColor(13, 148, 136, 148),
+		};
+		for (int rIdx = 0; rIdx < 3; ++rIdx) {
+			const auto baseY = rect.top() + rect.height() * (0.36 + rIdx * 0.15);
+			const auto amp = rect.height() * (0.06 + rIdx * 0.015);
+			const auto wph = (rIdx == 1 ? -ph : ph) + rIdx * 1.9;
+			QPainterPath wave, crest;
+			const auto y0 = baseY + std::sin(wph) * amp;
+			wave.moveTo(rect.left(), rect.bottom());
+			wave.lineTo(rect.left(), y0);
+			crest.moveTo(rect.left(), y0);
+			for (int i = 1; i <= 22; ++i) {
+				const auto u = double(i) / 22.0;
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = baseY + std::sin(u * kPiConst * 2.0 + wph) * amp;
+				wave.lineTo(x, y);
+				crest.lineTo(x, y);
+			}
+			wave.lineTo(rect.right(), rect.bottom());
+			wave.closeSubpath();
+			p.setPen(Qt::NoPen);
+			p.setBrush(cols[rIdx]);
+			p.drawPath(wave);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(QColor(186, 230, 253, 145), style::ConvertFloatScale(1.5)));
+			p.drawPath(crest);
+		}
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < 16; ++i) {
+			const auto gx = rect.left() + ((i * 61 + 19) % 97) / 97.0 * rect.width();
+			const auto gy = rect.top() + ((i * 37 + 13) % 72) / 100.0 * rect.height();
+			const auto tw = 0.2 + 0.8 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.6));
+			p.setBrush(QColor(224, 242, 254, int(175 * tw)));
+			const auto r = style::ConvertFloatScale((i % 3 == 0) ? 1.8 : 1.0);
+			p.drawEllipse(QPointF(gx, gy), r, r);
+		}
 	} else if (info.bannerType == u"solid"_q) {
 		p.fillRect(rect, c1);
 		QRadialGradient sheen(rect.center().x(), rect.top(), rect.width() * 0.85);
@@ -4249,9 +4395,9 @@ void PaintProfileBanner(
 				p.drawEllipse(QPoint(cx, cy), r, r);
 			}
 		}
-	} else if (info.bannerType == u"image"_q || info.bannerType == u"gif"_q) {
+	} else if (info.bannerType == u"image"_q || info.bannerType == u"gif"_q || info.bannerType == u"mp4"_q) {
 		QImage img = mediaFrame;
-		if (img.isNull() && !info.bannerMediaPath.isEmpty()) {
+		if (img.isNull() && info.bannerType != u"mp4"_q && !info.bannerMediaPath.isEmpty()) {
 			img.load(info.bannerMediaPath);
 		}
 		if (!img.isNull()) {
@@ -4377,14 +4523,15 @@ void ShowUserBadgeBox(
 		? u"Windows"_q
 		: u"Windows / Android"_q;
 	const auto badgeStyle = ResolveEffectiveBadgeStyle(user, info.badgeStyle);
-	const auto isSupporter = !isDev && (isDonor || badgeStyle == u"donor"_q);
+	const auto showAsDonor = (badgeStyle == u"donor"_q) || (!isDev && isDonor);
+	const auto showAsDev = (badgeStyle == u"dev"_q) || (isDev && !showAsDonor);
 
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setWidth(style::ConvertScale(340));
-		box->setTitle(rpl::single(isDev
-			? Tr(u"Разработчик PixelGram"_q, u"PixelGram Developer"_q)
-			: (isSupporter
-				? Tr(u"Саппортер PixelGram"_q, u"PixelGram Supporter"_q)
+		box->setTitle(rpl::single(showAsDonor
+			? Tr(u"Саппортер PixelGram"_q, u"PixelGram Supporter"_q)
+			: (showAsDev
+				? Tr(u"Разработчик PixelGram"_q, u"PixelGram Developer"_q)
 				: Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q))));
 
 		const auto emblem = box->addRow(
@@ -4401,14 +4548,19 @@ void ShowUserBadgeBox(
 				false);
 		}, emblem->lifetime());
 
-		const auto msg = isDev
-			? Tr(
-				u"Создатель и разработчик PixelGram (%1)\n\nЭксклюзивный статус разработчика клиента PixelGram."_q,
-				u"Creator & developer of PixelGram (%1)\n\nExclusive developer badge for the makers of PixelGram."_q).arg(platformText)
-			: (isSupporter
+		const auto msg = showAsDonor
+			? (Tr(
+				u"Поддержал(а) разработку PixelGram (%1)\n\nСпасибо за вклад в развитие открытого проекта!"_q,
+				u"Supported PixelGram development (%1)\n\nThank you for helping this open-source project!"_q).arg(platformText)
+				+ (isDev
+					? Tr(
+						u"\n\nТакже является разработчиком клиента PixelGram."_q,
+						u"\n\nAlso a developer of the PixelGram client."_q)
+					: QString()))
+			: (showAsDev
 				? Tr(
-					u"Поддержал(а) разработку PixelGram (%1)\n\nСпасибо за вклад в развитие открытого проекта!"_q,
-					u"Supported PixelGram development (%1)\n\nThank you for helping this open-source project!"_q).arg(platformText)
+					u"Создатель и разработчик PixelGram (%1)\n\nЭксклюзивный статус разработчика клиента PixelGram."_q,
+					u"Creator & developer of PixelGram (%1)\n\nExclusive developer badge for the makers of PixelGram."_q).arg(platformText)
 				: Tr(
 					u"Этот крутой чел юзает PixelGram (%1)\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram."_q,
 					u"This cool person uses PixelGram (%1)\n\nExclusive badge visible to PixelGram client users."_q).arg(platformText));
@@ -4512,6 +4664,8 @@ void ShowProfileBannerBox(
 		QString badgeStyle;
 		bool badgeEnabled = true;
 		std::unique_ptr<QMovie> movie;
+		Media::Clip::ReaderPointer mp4Clip;
+		QSize mp4FrameSize;
 	};
 	SyncDonorsIfNeeded(false);
 	const auto &cfg = CurrentConfig();
@@ -4542,9 +4696,47 @@ void ShowProfileBannerBox(
 			preview->update();
 		});
 
+		const auto previewWeak = base::make_weak(preview);
+		const auto draftWeak = std::weak_ptr<DraftState>(draft);
+		box->boxClosing() | rpl::on_next([draft] {
+			draft->movie.reset();
+			draft->mp4Clip.reset();
+		}, box->lifetime());
+
 		const auto reloadMovie = [=] {
 			draft->movie.reset();
-			if (draft->type == u"gif"_q && !draft->localPath.isEmpty() && QFile::exists(draft->localPath)) {
+			draft->mp4Clip.reset();
+			draft->mp4FrameSize = QSize();
+			if (draft->type == u"mp4"_q && !draft->localPath.isEmpty() && QFile::exists(draft->localPath)) {
+				draft->mp4Clip = Media::Clip::MakeReader(
+					draft->localPath,
+					[draftWeak, previewWeak](Media::Clip::Notification notification) {
+						const auto pWidget = previewWeak.get();
+						const auto d = draftWeak.lock();
+						if (!pWidget || !d || !d->mp4Clip) {
+							return;
+						}
+						using namespace Media::Clip;
+						if (notification == Notification::Reinit) {
+							if (d->mp4Clip->state() == State::Error) {
+								d->mp4Clip.setBad();
+							} else if (d->mp4Clip->ready() && !d->mp4Clip->started()) {
+								const auto w = std::max(1, d->mp4Clip->width());
+								const auto h = std::max(1, d->mp4Clip->height());
+								const auto scale = (w > 480) ? (480.0 / w) : 1.0;
+								d->mp4FrameSize = QSize(
+									std::max(1, int(std::round(w * scale))),
+									std::max(1, int(std::round(h * scale))));
+								d->mp4Clip->start({ .frame = d->mp4FrameSize });
+							}
+							pWidget->update();
+						} else if (notification == Notification::Repaint) {
+							if (!d->mp4Clip->currentDisplayed()) {
+								pWidget->update();
+							}
+						}
+					});
+			} else if (draft->type == u"gif"_q && !draft->localPath.isEmpty() && QFile::exists(draft->localPath)) {
 				draft->movie = std::make_unique<QMovie>(draft->localPath);
 				if (draft->movie->isValid()) {
 					QObject::connect(draft->movie.get(), &QMovie::frameChanged, preview, [preview] {
@@ -4554,7 +4746,8 @@ void ShowProfileBannerBox(
 				}
 			}
 			const auto wantAnim = draft->type == u"pattern"_q
-				&& ((isDev && IsDevBannerPattern(draft->pattern))
+				&& (IsFreeAnimatedBannerPattern(draft->pattern)
+					|| (isDev && IsDevBannerPattern(draft->pattern))
 					|| (isDonorOrDev && IsDonorBannerPattern(draft->pattern)));
 			if (wantAnim) {
 				if (!devTimer->isActive()) devTimer->start();
@@ -4581,9 +4774,12 @@ void ShowProfileBannerBox(
 			info.bannerColor2 = draft->color2;
 			info.bannerPattern = draft->pattern;
 			info.bannerMediaPath = draft->localPath;
-			const auto frame = (draft->movie && draft->movie->isValid())
-				? draft->movie->currentImage()
-				: QImage();
+			QImage frame;
+			if (draft->type == u"mp4"_q && draft->mp4Clip && draft->mp4Clip->started() && !draft->mp4FrameSize.isEmpty()) {
+				frame = draft->mp4Clip->current({ .frame = draft->mp4FrameSize }, crl::now());
+			} else if (draft->movie && draft->movie->isValid()) {
+				frame = draft->movie->currentImage();
+			}
 			PaintProfileBanner(p, r, info, frame, 1.0, st::windowBg->c, isDev, isDonorOrDev);
 
 			// Mini avatar + name + badge preview
@@ -4635,9 +4831,9 @@ void ShowProfileBannerBox(
 		const auto pickMedia = [=] {
 			const auto picked = QFileDialog::getOpenFileName(
 				box.get(),
-				Tr(u"Выберите картинку или GIF для баннера"_q, u"Choose banner image or GIF"_q),
+				Tr(u"Выберите картинку, GIF или MP4 для баннера"_q, u"Choose banner image, GIF, or MP4"_q),
 				QString(),
-				Tr(u"Изображения и GIF (*.png *.jpg *.jpeg *.webp *.gif)"_q, u"Images & GIF (*.png *.jpg *.jpeg *.webp *.gif)"_q));
+				Tr(u"Изображения, GIF и MP4 (*.png *.jpg *.jpeg *.webp *.gif *.mp4)"_q, u"Images, GIF & MP4 (*.png *.jpg *.jpeg *.webp *.gif *.mp4)"_q));
 			if (picked.isEmpty()) {
 				return;
 			}
@@ -4687,19 +4883,20 @@ void ShowProfileBannerBox(
 					{ u"pattern"_q, Tr(u"Узор / Градиент"_q, u"Pattern / Gradient"_q) },
 					{ u"image"_q, Tr(u"Картинка (PNG/JPG/WebP)"_q, u"Image (PNG/JPG/WebP)"_q) },
 					{ u"gif"_q, Tr(u"Анимированный GIF (до 650 КБ)"_q, u"Animated GIF (up to 650 KB)"_q) },
+					{ u"mp4"_q, Tr(u"Видео MP4 (до 650 КБ)"_q, u"Video MP4 (up to 650 KB)"_q) },
 				};
 				auto cur = 0;
-				for (int i = 0; i < 5; ++i) {
+				for (int i = 0; i < 6; ++i) {
 					if (opts[i].first == draft->type) cur = i;
 				}
 				const auto grp = std::make_shared<Ui::RadioenumGroup<int>>(cur);
-				for (int i = 0; i < 5; ++i) {
+				for (int i = 0; i < 6; ++i) {
 					b->addRow(object_ptr<Ui::Radioenum<int>>(b, grp, i, opts[i].second, st::defaultBoxCheckbox));
 				}
 				grp->setChangedCallback([=](int idx) {
 					b->closeBox();
 					const auto chosen = opts[idx].first;
-					if (chosen == u"image"_q || chosen == u"gif"_q) {
+					if (chosen == u"image"_q || chosen == u"gif"_q || chosen == u"mp4"_q) {
 						pickMedia();
 					} else {
 						draft->type = chosen;
@@ -4714,7 +4911,7 @@ void ShowProfileBannerBox(
 		addChoiceRow(Tr(u"Узор"_q, u"Pattern"_q), patternVal->value(), [=] {
 			controller->show(Box([=](not_null<Ui::GenericBox*> b) {
 				b->setTitle(rpl::single(Tr(u"Узор баннера"_q, u"Banner pattern"_q)));
-				std::vector<QString> pats = { u"grid"_q, u"dots"_q, u"diagonal"_q, u"waves"_q, u"circles"_q, u"gradient"_q };
+				std::vector<QString> pats = { u"grid"_q, u"dots"_q, u"diagonal"_q, u"waves"_q, u"circles"_q, u"gradient"_q, u"free_sunset"_q, u"free_ocean"_q };
 				if (isDonorOrDev) {
 					pats.push_back(u"donor_gold"_q);
 					pats.push_back(u"donor_velvet"_q);
@@ -4790,7 +4987,7 @@ void ShowProfileBannerBox(
 			const auto idx = std::clamp(me->pos().x() / std::max(sz + gap, 1), 0, kCount - 1);
 			draft->color1 = kBannerPalettes[idx].first;
 			draft->color2 = kBannerPalettes[idx].second;
-			if (draft->type == u"none"_q || draft->type == u"image"_q || draft->type == u"gif"_q) {
+			if (draft->type == u"none"_q || draft->type == u"image"_q || draft->type == u"gif"_q || draft->type == u"mp4"_q) {
 				draft->type = u"pattern"_q;
 				*typeVal = BannerTypeTitle(draft->type);
 			}
@@ -4799,7 +4996,7 @@ void ShowProfileBannerBox(
 		}, swatchBar->lifetime());
 
 		addChoiceRow(
-			Tr(u"Выбрать картинку / GIF…"_q, u"Pick image / GIF…"_q),
+			Tr(u"Выбрать картинку / GIF / MP4…"_q, u"Pick image / GIF / MP4…"_q),
 			rpl::single(Tr(u"до 650 КБ"_q, u"max 650 KB"_q)),
 			pickMedia);
 
