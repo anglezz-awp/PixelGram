@@ -191,10 +191,20 @@ public final class PixelGramProfileManager {
                 }
                 boolean changed = !fresh.keySet().equals(REMOTE_DONOR_IDS.keySet());
                 if (changed) {
+                    java.util.HashSet<Long> toNotify = new java.util.HashSet<>();
+                    for (Long oldId : REMOTE_DONOR_IDS.keySet()) {
+                        if (!fresh.containsKey(oldId)) toNotify.add(oldId);
+                    }
+                    for (Long newId : fresh.keySet()) {
+                        if (!REMOTE_DONOR_IDS.containsKey(newId)) toNotify.add(newId);
+                    }
                     REMOTE_DONOR_IDS.clear();
                     REMOTE_DONOR_IDS.putAll(fresh);
                     long selfId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
-                    if (selfId >= 10000L) notifyListeners(selfId);
+                    if (selfId >= 10000L) toNotify.add(selfId);
+                    for (Long uid : toNotify) {
+                        notifyListeners(uid);
+                    }
                 }
             } catch (Throwable ignored) {
             } finally {
@@ -799,6 +809,7 @@ public final class PixelGramProfileManager {
 
     @Nullable
     public static ProfileInfo getCachedBadge(long userId, boolean isSelf) {
+        syncDonorsIfNeededAsync(false);
         if (isPixelGramAuraUser(userId)) {
             ProfileInfo aura = isSelf ? buildSelfProfile(userId) : new ProfileInfo();
             aura.userId = userId;
@@ -888,6 +899,7 @@ public final class PixelGramProfileManager {
 
     @Nullable
     public static ProfileInfo getCachedProfile(long userId, boolean isSelf) {
+        syncDonorsIfNeededAsync(false);
         if (isSelf) {
             pullOrSyncSelfProfileAsync(UserConfig.selectedAccount, false);
             ProfileInfo self = buildSelfProfile(userId);
