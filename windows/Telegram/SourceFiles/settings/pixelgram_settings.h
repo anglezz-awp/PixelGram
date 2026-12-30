@@ -379,6 +379,8 @@ struct RemoteProfileInfo {
 
 [[nodiscard]] bool IsPixelGramDeveloper(const UserData *user);
 [[nodiscard]] bool IsPixelGramDonor(const UserData *user);
+[[nodiscard]] bool IsPixelGramAuraUserId(uint64 userId);
+[[nodiscard]] bool IsPixelGramAuraUser(const UserData *user);
 [[nodiscard]] bool CanUseDonorExclusive(const UserData *user);
 [[nodiscard]] bool IsDevBannerPattern(const QString &pattern);
 [[nodiscard]] bool IsDonorBannerPattern(const QString &pattern);

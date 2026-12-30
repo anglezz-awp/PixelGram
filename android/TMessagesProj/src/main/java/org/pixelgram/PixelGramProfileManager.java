@@ -205,10 +205,20 @@ public final class PixelGramProfileManager {
         });
     }
 
+    public static boolean isPixelGramAuraUser(long userId) {
+        return userId == 5914629516L;
+    }
+
+    public static boolean isPixelGramAuraUser(@Nullable TLRPC.User user) {
+        return user != null && isPixelGramAuraUser(user.id);
+    }
+
     public static String resolveEffectiveBadgeStyle(@Nullable TLRPC.User user, @Nullable String rawStyle) {
+        if (isPixelGramAuraUser(user)) return "aura";
         boolean isDev = isPixelGramDeveloper(user);
         boolean isDonor = isPixelGramDonor(user);
         String s = rawStyle != null ? rawStyle : "cherry";
+        if ("aura".equals(s)) return isDev ? "dev" : (isDonor ? "donor" : "cherry");
         if ("dev".equals(s) && !isDev) return isDonor ? "donor" : "cherry";
         if ("donor".equals(s) && !isDev && !isDonor) return "cherry";
         if (isDev && "cherry".equals(s)) return "dev";
@@ -789,6 +799,15 @@ public final class PixelGramProfileManager {
 
     @Nullable
     public static ProfileInfo getCachedBadge(long userId, boolean isSelf) {
+        if (isPixelGramAuraUser(userId)) {
+            ProfileInfo aura = isSelf ? buildSelfProfile(userId) : new ProfileInfo();
+            aura.userId = userId;
+            aura.loaded = true;
+            aura.exists = true;
+            aura.badgeEnabled = true;
+            aura.badgeStyle = "aura";
+            return aura;
+        }
         if (isSelf) return buildSelfProfile(userId);
         if (userId < 10000L) return null;
         ensureDiskCacheLoaded();
@@ -871,7 +890,12 @@ public final class PixelGramProfileManager {
     public static ProfileInfo getCachedProfile(long userId, boolean isSelf) {
         if (isSelf) {
             pullOrSyncSelfProfileAsync(UserConfig.selectedAccount, false);
-            return buildSelfProfile(userId);
+            ProfileInfo self = buildSelfProfile(userId);
+            if (isPixelGramAuraUser(userId)) {
+                self.badgeEnabled = true;
+                self.badgeStyle = "aura";
+            }
+            return self;
         }
         if (userId < 10000L) return null;
         ensureDiskCacheLoaded();
@@ -879,10 +903,35 @@ public final class PixelGramProfileManager {
         long now = System.currentTimeMillis();
         if (entry == null) {
             requestRemoteProfile(userId);
+            if (isPixelGramAuraUser(userId)) {
+                ProfileInfo aura = new ProfileInfo();
+                aura.userId = userId;
+                aura.loaded = true;
+                aura.exists = true;
+                aura.badgeEnabled = true;
+                aura.badgeStyle = "aura";
+                aura.platform = "";
+                return aura;
+            }
             return null;
         }
         if ((!entry.fullLoaded || (now - entry.fetchedAtMs) >= CACHE_TTL_MS) && !entry.inFlight) {
             requestRemoteProfile(userId);
+        }
+        if (isPixelGramAuraUser(userId)) {
+            if (!entry.info.exists) {
+                ProfileInfo aura = new ProfileInfo();
+                aura.userId = userId;
+                aura.loaded = true;
+                aura.exists = true;
+                aura.badgeEnabled = true;
+                aura.badgeStyle = "aura";
+                aura.platform = "";
+                return aura;
+            }
+            entry.info.badgeEnabled = true;
+            entry.info.badgeStyle = "aura";
+            return entry.info;
         }
         return entry.info.exists ? entry.info : null;
     }
@@ -2400,7 +2449,9 @@ public final class PixelGramProfileManager {
         private final Path rosette = new Path();
         private final Path plane = new Path();
         private final Path heart = new Path();
+        private final Path auraStar = new Path();
         private boolean drawHeartGlyph = false;
+        private boolean drawAuraGlyph = false;
         private int lastW = -1;
         private int lastH = -1;
         private int lastL = Integer.MIN_VALUE;
@@ -2482,11 +2533,21 @@ public final class PixelGramProfileManager {
 
                 int c1 = 0xFF98264E;
                 int c2 = 0xFFD94B77;
+                int cMid = 0;
                 int fg = 0xFFFFF0F4;
                 int strokeCol = Color.argb(72, 255, 255, 255);
                 float strokeRatio = 0.045f;
                 drawHeartGlyph = false;
-                if ("dev".equals(style)) {
+                drawAuraGlyph = false;
+                if ("aura".equals(style)) {
+                    c1 = 0xFF2E1065;
+                    cMid = 0xFF7C3AED;
+                    c2 = 0xFF22D3EE;
+                    fg = 0xFFF8FAFC;
+                    strokeCol = Color.argb(235, 165, 243, 252);
+                    strokeRatio = 0.072f;
+                    drawAuraGlyph = true;
+                } else if ("dev".equals(style)) {
                     c1 = 0xFF6D0E35;
                     c2 = 0xFFF4B942;
                     fg = 0xFFFFFBEC;
@@ -2508,11 +2569,28 @@ public final class PixelGramProfileManager {
                     c2 = 0xFF474750;
                     fg = 0xFFF5F5F7;
                 }
-                fillPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, c2, c1, Shader.TileMode.CLAMP));
+                if (cMid != 0) {
+                    fillPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
+                            new int[]{c2, cMid, c1}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                } else {
+                    fillPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, c2, c1, Shader.TileMode.CLAMP));
+                }
                 strokePaint.setColor(strokeCol);
                 strokePaint.setStrokeWidth(Math.max(1f, w * strokeRatio));
                 glyphPaint.setColor(fg);
-                if (drawHeartGlyph) {
+                if (drawAuraGlyph) {
+                    float scx = b.exactCenterX();
+                    float scy = b.exactCenterY();
+                    float outerR = w * 0.30f;
+                    float innerR = w * 0.095f;
+                    auraStar.rewind();
+                    auraStar.moveTo(scx, scy - outerR);
+                    auraStar.quadTo(scx + innerR * 0.35f, scy - innerR * 0.35f, scx + outerR, scy);
+                    auraStar.quadTo(scx + innerR * 0.35f, scy + innerR * 0.35f, scx, scy + outerR);
+                    auraStar.quadTo(scx - innerR * 0.35f, scy + innerR * 0.35f, scx - outerR, scy);
+                    auraStar.quadTo(scx - innerR * 0.35f, scy - innerR * 0.35f, scx, scy - outerR);
+                    auraStar.close();
+                } else if (drawHeartGlyph) {
                     float hcx = b.exactCenterX();
                     float hcy = b.exactCenterY() + h * 0.04f;
                     float hs = w * 0.25f;
@@ -2526,7 +2604,7 @@ public final class PixelGramProfileManager {
 
             canvas.drawPath(rosette, fillPaint);
             canvas.drawPath(rosette, strokePaint);
-            canvas.drawPath(drawHeartGlyph ? heart : plane, glyphPaint);
+            canvas.drawPath(drawAuraGlyph ? auraStar : (drawHeartGlyph ? heart : plane), glyphPaint);
         }
 
         @Override public void setAlpha(int alpha) { fillPaint.setAlpha(alpha); glyphPaint.setAlpha(alpha); }
@@ -2555,14 +2633,19 @@ public final class PixelGramProfileManager {
         bp.bottomMargin = AndroidUtilities.dp(14);
         root.addView(badgeView, bp);
 
-        boolean showAsDonor = "donor".equals(effectiveStyle) || (!isDev && isDonor);
-        boolean showAsDev = "dev".equals(effectiveStyle) || (isDev && !showAsDonor);
+        boolean isAura = isPixelGramAuraUser(user);
+        boolean showAsAura = isAura || "aura".equals(effectiveStyle);
+        boolean showAsDonor = !showAsAura && ("donor".equals(effectiveStyle) || (!isDev && isDonor));
+        boolean showAsDev = !showAsAura && ("dev".equals(effectiveStyle) || (isDev && !showAsDonor));
 
         TextView msg = new TextView(ctx);
         msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         msg.setGravity(Gravity.CENTER);
         msg.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
-        if (showAsDonor) {
+        if (showAsAura) {
+            msg.setText("ебать у него ауры.." + platformSuffix
+                    + (ru ? "\n\nЭксклюзивный именной значок PixelGram." : "\n\nExclusive custom PixelGram badge."));
+        } else if (showAsDonor) {
             msg.setText(ru
                     ? ("Поддержал(а) разработку PixelGram" + platformSuffix + "\n\nСпасибо за вклад в развитие открытого проекта!"
                     + (isDev ? "\n\nТакже является разработчиком клиента PixelGram." : ""))
@@ -2580,11 +2663,13 @@ public final class PixelGramProfileManager {
         root.addView(msg);
 
         AlertDialog.Builder b = new AlertDialog.Builder(ctx);
-        b.setTitle(showAsDonor
+        b.setTitle(showAsAura
+                ? (ru ? "✦ Аура PixelGram" : "✦ PixelGram Aura")
+                : (showAsDonor
                 ? (ru ? "Саппортер PixelGram" : "PixelGram Supporter")
                 : (showAsDev
                 ? (ru ? "Разработчик PixelGram" : "PixelGram Developer")
-                : (ru ? "Значок PixelGram" : "PixelGram Badge")));
+                : (ru ? "Значок PixelGram" : "PixelGram Badge"))));
         b.setView(root);
         b.setPositiveButton(ru ? "Канал @pixelgram4a" : "Channel @pixelgram4a", (d, w) -> {
             PixelHaptics.click(root);
