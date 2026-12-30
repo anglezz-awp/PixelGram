@@ -4470,6 +4470,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onScrollStateChanged(RecyclerView recyclerView, int newState) {
+                    org.pixelgram.PixelGramProfileManager.setUiScrolling(newState != RecyclerView.SCROLL_STATE_IDLE);
                     if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                         wasManualScroll = true;
                         scrollingManually = true;

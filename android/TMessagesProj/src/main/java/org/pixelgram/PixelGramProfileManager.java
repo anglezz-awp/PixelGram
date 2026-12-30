@@ -321,7 +321,7 @@ public final class PixelGramProfileManager {
                     ce.info.exists = "1".equals(parts[0]);
                     ce.info.badgeEnabled = "1".equals(parts[1]);
                     ce.info.badgeStyle = TextUtils.isEmpty(parts[2]) ? "cherry" : parts[2];
-                    ce.info.platform = TextUtils.isEmpty(parts[3]) ? "android" : parts[3];
+                    ce.info.platform = parts[3] != null ? parts[3] : "";
                     try { ce.info.updatedAt = Long.parseLong(parts[4]); } catch (Throwable ignored) {}
                     // Treat disk-loaded entries as ready for 0ms display, but refresh soon in background
                     ce.badgeFetchedAtMs = 0L;
@@ -342,7 +342,7 @@ public final class PixelGramProfileManager {
             String enc = (info.exists ? "1" : "0") + "|"
                     + (info.badgeEnabled ? "1" : "0") + "|"
                     + (info.badgeStyle != null ? info.badgeStyle : "cherry") + "|"
-                    + (info.platform != null ? info.platform : "android") + "|"
+                    + (info.platform != null ? info.platform : "") + "|"
                     + info.updatedAt;
             ctx.getSharedPreferences(BADGE_CACHE_PREFS, Context.MODE_PRIVATE)
                     .edit().putString(String.valueOf(userId), enc).apply();
@@ -387,6 +387,28 @@ public final class PixelGramProfileManager {
     }
 
     private static volatile long sLastUiNameRefreshMs = 0L;
+    private static volatile boolean sUiScrolling = false;
+    private static volatile boolean sPendingNameRefresh = false;
+    private static volatile String sSelfRemotePlatform = "";
+
+    public static void setUiScrolling(boolean scrolling) {
+        if (sUiScrolling == scrolling) return;
+        sUiScrolling = scrolling;
+        if (!scrolling && sPendingNameRefresh) {
+            long now = SystemClock.uptimeMillis();
+            if (now - sLastUiNameRefreshMs > 500L) {
+                sPendingNameRefresh = false;
+                sLastUiNameRefreshMs = now;
+                AndroidUtilities.runOnUIThread(() -> {
+                    try {
+                        int acc = UserConfig.selectedAccount;
+                        NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.updateInterfaces, org.telegram.messenger.MessagesController.UPDATE_MASK_NAME);
+                    } catch (Throwable ignored) {
+                    }
+                });
+            }
+        }
+    }
 
     private static void notifyListeners(long userId) {
         AndroidUtilities.runOnUIThread(() -> {
@@ -396,14 +418,21 @@ public final class PixelGramProfileManager {
                 } catch (Throwable ignored) {
                 }
             }
+            if (sUiScrolling) {
+                sPendingNameRefresh = true;
+                return;
+            }
             long now = SystemClock.uptimeMillis();
-            if (now - sLastUiNameRefreshMs > 450L) {
+            if (now - sLastUiNameRefreshMs > 600L) {
                 sLastUiNameRefreshMs = now;
+                sPendingNameRefresh = false;
                 try {
                     int acc = UserConfig.selectedAccount;
                     NotificationCenter.getInstance(acc).postNotificationName(NotificationCenter.updateInterfaces, org.telegram.messenger.MessagesController.UPDATE_MASK_NAME);
                 } catch (Throwable ignored) {
                 }
+            } else {
+                sPendingNameRefresh = true;
             }
         });
     }
@@ -533,7 +562,7 @@ public final class PixelGramProfileManager {
         info.exists = true;
         info.badgeEnabled = PixelGramConfig.pixelgramBadgeEnabled;
         info.badgeStyle = PixelGramConfig.pixelgramBadgeStyle;
-        info.platform = "android";
+        info.platform = !TextUtils.isEmpty(sSelfRemotePlatform) ? sSelfRemotePlatform : "";
         info.bannerType = PixelGramConfig.profileBannerType;
         info.bannerColor = PixelGramConfig.profileBannerColor;
         info.bannerColor2 = PixelGramConfig.profileBannerColor2;
@@ -605,6 +634,9 @@ public final class PixelGramProfileManager {
                 os.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
             int code = conn.getResponseCode();
+            if (code >= 200 && code < 300) {
+                sSelfRemotePlatform = "android";
+            }
             if (code < 200 || code >= 300) {
                 android.util.Log.w("PixelGramProfile", "pushSelfProfile failed HTTP " + code);
                 if (code == 403 || code == 400) {
@@ -667,7 +699,11 @@ public final class PixelGramProfileManager {
                 JSONObject f = doc.optJSONObject("fields");
                 if (f == null) return;
                 long remoteUpdatedAt = readFsLong(f, "updatedAt", 0L);
+                String remotePlatform = readFsString(f, "platform", "");
                 PixelGramConfig.load();
+                if (remoteUpdatedAt >= PixelGramConfig.profileBannerUpdatedAt && !TextUtils.isEmpty(remotePlatform)) {
+                    sSelfRemotePlatform = remotePlatform;
+                }
                 if (remoteUpdatedAt > PixelGramConfig.profileBannerUpdatedAt) {
                     PixelGramConfig.pixelgramBadgeEnabled = readFsBool(f, "badgeEnabled", true);
                     String st = readFsString(f, "badgeStyle", "cherry");
@@ -739,6 +775,7 @@ public final class PixelGramProfileManager {
         synchronized (entry) {
             if (entry.badgeInFlight || entry.inFlight) return;
             entry.badgeInFlight = true;
+            entry.badgeFetchedAtMs = System.currentTimeMillis();
         }
         IO_EXEC.execute(() -> {
             HttpURLConnection conn = null;
@@ -778,7 +815,7 @@ public final class PixelGramProfileManager {
                 entry.info.exists = true;
                 entry.info.badgeEnabled = readFsBool(f, "badgeEnabled", true);
                 entry.info.badgeStyle = readFsString(f, "badgeStyle", "cherry");
-                entry.info.platform = readFsString(f, "platform", "android");
+                entry.info.platform = readFsString(f, "platform", "");
                 entry.info.updatedAt = readFsLong(f, "updatedAt", entry.info.updatedAt);
                 persistBadgeToDisk(userId, entry.info);
                 if (!prevExists || prevEnabled != entry.info.badgeEnabled || !TextUtils.equals(prevStyle, entry.info.badgeStyle)) {
@@ -857,7 +894,7 @@ public final class PixelGramProfileManager {
                 info.exists = true;
                 info.badgeEnabled = readFsBool(f, "badgeEnabled", true);
                 info.badgeStyle = readFsString(f, "badgeStyle", "cherry");
-                info.platform = readFsString(f, "platform", "android");
+                info.platform = readFsString(f, "platform", "");
                 info.bannerType = readFsString(f, "bannerType", "none");
                 info.bannerColor = (int) readFsLong(f, "bannerColor", 0xFF98264EL);
                 info.bannerColor2 = (int) readFsLong(f, "bannerColor2", 0xFF3E0019L);
@@ -1211,71 +1248,116 @@ public final class PixelGramProfileManager {
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDevExclusive && "dev_prism".equals(info.bannerPattern)) {
-            // ★ Dev: Holo Prism (upgraded) — layered iridescent plasma, glass caustic arcs & haloed prism sparks (seamless 12s)
+            // ★ Dev: Holo Prism — optical glass triangular prism splitting an incident laser into a rainbow fan (seamless 12s)
             double ph = seamlessPhase(12000L);
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF070416, 0xFF1A0B3B, 0xFF05182C},
+                    new int[]{0xFF06030F, 0xFF120A2A, 0xFF050D1D},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+
+            float cx = width * 0.34f;
+            float cy = height * 0.38f;
+            float size = Math.min(width, height) * 0.25f;
+            float tilt = (float) Math.sin(ph) * 6f;
+
+            // Soft ambient aura around prism
+            p.setShader(new RadialGradient(cx, cy, Math.max(size * 2.6f, 1f),
+                    new int[]{Color.argb(90, 139, 92, 246), Color.argb(42, 56, 189, 248), Color.TRANSPARENT},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
-            float[] rx = {0.26f, 0.74f, 0.50f, 0.24f};
-            float[] ry = {0.26f, 0.34f, 0.50f, 0.56f};
-            int[] cols = {
-                    Color.argb(195, 56, 189, 248),
-                    Color.argb(190, 168, 85, 247),
-                    Color.argb(175, 236, 72, 153),
-                    Color.argb(150, 52, 211, 153)
-            };
-            double[] fx = {1.0, -1.0, 2.0, -2.0};
-            double[] fy = {2.0, 1.0, -1.0, 1.0};
-            float baseRad = Math.max(width, height) * 0.48f;
-            for (int i = 0; i < 4; i++) {
-                float ox = width * (rx[i] + 0.16f * (float) Math.sin(ph * fx[i] + i * 1.57));
-                float oy = height * (ry[i] + 0.13f * (float) Math.cos(ph * fy[i] + i * 1.9));
-                float r = baseRad * (0.86f + 0.14f * (float) Math.sin(ph * 2.0 + i * 1.4));
-                int rc = cols[i];
-                int soft = Color.argb(0, Color.red(rc), Color.green(rc), Color.blue(rc));
-                p.setShader(new RadialGradient(ox, oy, Math.max(r, 1f), rc, soft, Shader.TileMode.CLAMP));
-                canvas.drawRect(0, 0, width, height, p);
-            }
             p.setShader(null);
-            // Liquid glass caustic ribbons (chromatic offset glow)
+
+            // Incident white-cyan laser ray entering left face
+            float inY = cy + (float) Math.sin(ph) * size * 0.08f;
+            float hitX = cx - size * 0.34f;
             p.setStyle(Paint.Style.STROKE);
-            Path caustic = new Path();
-            int[] causticCols = {Color.argb(92, 125, 211, 252), Color.argb(85, 244, 114, 182), Color.argb(72, 255, 255, 255)};
-            for (int k = 0; k < 3; k++) {
-                caustic.rewind();
-                float cy = height * (0.28f + k * 0.15f);
-                float amp = height * 0.10f;
-                for (int s = 0; s <= 22; s++) {
-                    double u = s / 22.0;
-                    float x = (float) (width * u);
-                    float y = cy + (float) (Math.sin(u * Math.PI * 2.0 + ph + k * 0.9) * amp);
-                    if (s == 0) caustic.moveTo(x, y);
-                    else caustic.lineTo(x, y);
-                }
-                p.setStrokeWidth((k == 2 ? 1.4f : 3.2f) * d);
-                p.setColor(causticCols[k]);
-                canvas.drawPath(caustic, p);
-            }
+            p.setStrokeCap(Paint.Cap.ROUND);
+            p.setStrokeWidth(7.5f * d);
+            p.setColor(Color.argb(58, 186, 230, 253));
+            canvas.drawLine(0, inY + size * 0.22f, hitX, inY, p);
+            p.setStrokeWidth(2.2f * d);
+            p.setColor(Color.argb(235, 248, 252, 255));
+            canvas.drawLine(0, inY + size * 0.22f, hitX, inY, p);
             p.setStyle(Paint.Style.FILL);
-            // Smooth oscillating chromatic sheen — never teleports or resets!
-            float sx = (float) (width * (0.5 + 0.50 * Math.sin(ph - 0.6)));
-            float sw = Math.max(76f, width * 0.30f);
-            int sheenA = (int) (36 + 30 * (0.5 + 0.5 * Math.cos(ph * 2.0)));
-            p.setShader(new LinearGradient(sx - sw, 0, sx + sw, height,
-                    new int[]{Color.TRANSPARENT, Color.argb(sheenA, 224, 242, 254), Color.TRANSPARENT},
-                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, width, height, p);
+
+            // Dispersed rainbow spectral fan exiting right face
+            int[] specCols = {
+                    Color.rgb(244, 63, 94),
+                    Color.rgb(251, 146, 60),
+                    Color.rgb(250, 204, 21),
+                    Color.rgb(52, 211, 153),
+                    Color.rgb(56, 189, 248),
+                    Color.rgb(168, 85, 247)
+            };
+            Path ray = new Path();
+            float exitX = cx + size * 0.24f;
+            float baseSpread = (float) (0.28 + 0.06 * Math.sin(ph * 2.0));
+            for (int i = 0; i < specCols.length; i++) {
+                float u = i / (float) (specCols.length - 1);
+                float a0 = -baseSpread + u * (baseSpread * 1.95f) + (float) Math.sin(ph) * 0.05f;
+                float a1 = a0 + (baseSpread * 2.15f) / specCols.length;
+                float y0 = cy - size * 0.14f + u * size * 0.28f;
+                float reach = width * 0.85f;
+                ray.rewind();
+                ray.moveTo(exitX, y0);
+                ray.lineTo(exitX + (float) Math.cos(a0) * reach, y0 + (float) Math.sin(a0) * reach);
+                ray.lineTo(exitX + (float) Math.cos(a1) * reach, y0 + (float) Math.sin(a1) * reach + 8f * d);
+                ray.close();
+                int rc = specCols[i];
+                p.setShader(new LinearGradient(exitX, y0, width, y0 + (float) Math.sin((a0 + a1) * 0.5f) * reach * 0.7f,
+                        new int[]{Color.argb(128, Color.red(rc), Color.green(rc), Color.blue(rc)),
+                                  Color.argb(62, Color.red(rc), Color.green(rc), Color.blue(rc)),
+                                  Color.argb(0, Color.red(rc), Color.green(rc), Color.blue(rc))},
+                        new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawPath(ray, p);
+            }
             p.setShader(null);
-            for (int i = 0; i < 16; i++) {
-                float px = ((i * 71 + 17) % 97) / 97f * width;
-                float py = ((i * 43 + 9) % 68) / 100f * height;
-                double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.4));
-                p.setColor(Color.argb((int) (65 * tw), 192, 132, 252));
-                canvas.drawCircle(px, py, 5.2f * d, p);
-                p.setColor(Color.argb((int) (220 * tw), 255, 255, 255));
-                canvas.drawCircle(px, py, 1.4f * d, p);
+
+            // Rotating crystalline triangular glass prism
+            canvas.save();
+            canvas.translate(cx, cy);
+            canvas.rotate(tilt);
+            Path tri = new Path();
+            tri.moveTo(0f, -size);
+            tri.lineTo(size * 0.90f, size * 0.68f);
+            tri.lineTo(-size * 0.90f, size * 0.68f);
+            tri.close();
+            p.setShader(new LinearGradient(-size * 0.8f, -size, size * 0.8f, size * 0.7f,
+                    new int[]{Color.argb(115, 224, 242, 254), Color.argb(46, 139, 92, 246), Color.argb(95, 244, 114, 182)},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawPath(tri, p);
+            p.setShader(null);
+            // Internal refractive facet line
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.2f * d);
+            p.setColor(Color.argb(120, 255, 255, 255));
+            canvas.drawLine(0f, -size, size * 0.14f, size * 0.68f, p);
+            // Glowing crisp outer bevel
+            p.setStrokeWidth(4.5f * d);
+            p.setColor(Color.argb(48, 125, 211, 252));
+            canvas.drawPath(tri, p);
+            p.setStrokeWidth(1.8f * d);
+            p.setColor(Color.argb(230, 240, 249, 255));
+            canvas.drawPath(tri, p);
+            p.setStyle(Paint.Style.FILL);
+            canvas.restore();
+
+            // Tiny prism diamonds catching spectral light
+            for (int i = 0; i < 12; i++) {
+                float dx = width * (0.46f + ((i * 53 + 7) % 50) / 100f);
+                float dy = height * (0.14f + ((i * 37 + 13) % 54) / 100f);
+                double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.5));
+                float r = (i % 3 == 0 ? 4.2f : 2.6f) * d;
+                int sc = specCols[i % specCols.length];
+                p.setColor(Color.argb((int) (210 * tw), Color.red(sc), Color.green(sc), Color.blue(sc)));
+                Path dm = new Path();
+                dm.moveTo(dx, dy - r);
+                dm.lineTo(dx + r * 0.65f, dy);
+                dm.lineTo(dx, dy + r);
+                dm.lineTo(dx - r * 0.65f, dy);
+                dm.close();
+                canvas.drawPath(dm, p);
             }
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
@@ -1519,124 +1601,169 @@ public final class PixelGramProfileManager {
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDevExclusive && "dev_ember".equals(info.bannerPattern)) {
-            // ★ Dev: Plasma Flare (upgraded) — horizon furnace glow, crisp glowing wave rims & haloed embers (seamless 11s)
-            double uLoop = seamlessUnit(11000L);
+            // ★ Dev: Plasma Arc — dual-pole high-voltage magnetic plasma arcs with vertical corona plumes (seamless 10s)
+            double uLoop = seamlessUnit(10000L);
             double ph = uLoop * Math.PI * 2.0;
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, 0, height,
-                    new int[]{0xFF100208, 0xFF39091A, 0xFF1C040B},
-                    new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, width, height, p);
-            p.setShader(new RadialGradient(width * 0.5f, height * 0.72f, Math.max(width * 0.78f, 1f),
-                    new int[]{Color.argb(125, 249, 115, 22), Color.argb(65, 225, 29, 72), Color.TRANSPARENT},
+                    new int[]{0xFF0A0208, 0xFF23060F, 0xFF0F040C},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
+
+            float lx = width * 0.14f;
+            float rx = width * 0.86f;
+            float py = height * 0.36f;
+
+            // Vertical solar corona pillars behind the two poles
+            for (int pole = 0; pole < 2; pole++) {
+                float px = pole == 0 ? lx : rx;
+                float pulse = 0.85f + 0.15f * (float) Math.sin(ph * 2.0 + pole * Math.PI);
+                p.setShader(new RadialGradient(px, py, Math.max(height * 0.62f * pulse, 1f),
+                        new int[]{Color.argb(185, 255, 224, 150), Color.argb(120, 249, 115, 22), Color.argb(46, 225, 29, 72), Color.TRANSPARENT},
+                        new float[]{0f, 0.25f, 0.58f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(0, 0, width, height, p);
+                // Vertical ionization column
+                p.setShader(new LinearGradient(px - 28f * d, 0, px + 28f * d, 0,
+                        new int[]{Color.TRANSPARENT, Color.argb(45, 251, 146, 60), Color.TRANSPARENT},
+                        new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawRect(px - 28f * d, 0, px + 28f * d, height, p);
+            }
             p.setShader(null);
 
-            Path flare = new Path();
-            Path rim = new Path();
-            int[] cols = {Color.argb(155, 249, 115, 22), Color.argb(145, 244, 63, 94), Color.argb(120, 192, 38, 211)};
-            int[] rimCols = {Color.argb(185, 253, 224, 142), Color.argb(165, 251, 146, 60), Color.argb(140, 240, 171, 252)};
-            for (int rIdx = 0; rIdx < 3; rIdx++) {
-                float baseY = height * (0.28f + rIdx * 0.14f);
-                float amp = height * (0.08f + rIdx * 0.02f);
-                float bh = height * 0.22f;
-                double wph = (rIdx == 1 ? -ph : ph) + rIdx * 2.1;
-                flare.rewind();
-                rim.rewind();
-                float y0 = (float) (baseY + Math.sin(wph) * amp);
-                flare.moveTo(0, y0);
-                rim.moveTo(0, y0);
-                for (int i = 1; i <= 20; i++) {
-                    double u = i / 20.0;
-                    float x = (float) (width * u);
-                    float y = (float) (baseY + Math.sin(u * Math.PI * 2.0 + wph) * amp);
-                    flare.lineTo(x, y);
-                    rim.lineTo(x, y);
+            // 4 high-voltage multi-harmonic plasma discharge arcs spanning between the poles
+            Path arc = new Path();
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            int[] arcCols = {
+                    Color.rgb(249, 115, 22),
+                    Color.rgb(244, 63, 94),
+                    Color.rgb(192, 38, 211),
+                    Color.rgb(253, 224, 142)
+            };
+            int segs = 28;
+            for (int k = 0; k < 4; k++) {
+                arc.rewind();
+                double dir = (k % 2 == 0) ? 1.0 : -1.0;
+                float archSign = (k < 2) ? -1f : 1f;
+                float archH = height * (0.14f + (k % 2) * 0.12f);
+                for (int i = 0; i <= segs; i++) {
+                    double u = i / (double) segs;
+                    float env = (float) Math.sin(u * Math.PI);
+                    float x = lx + (rx - lx) * (float) u;
+                    float jitter = (float) (
+                            Math.sin(u * Math.PI * 5.0 + ph * 3.0 * dir + k * 1.4) * 10.0
+                            + Math.sin(u * Math.PI * 11.0 - ph * 5.0 + k * 2.1) * 4.5
+                    ) * d * env;
+                    float y = py + archSign * archH * env * (0.72f + 0.28f * (float) Math.sin(ph * 2.0 + k)) + jitter;
+                    if (i == 0) arc.moveTo(x, y);
+                    else arc.lineTo(x, y);
                 }
-                for (int i = 20; i >= 0; i--) {
-                    double u = i / 20.0;
-                    flare.lineTo((float) (width * u), (float) (baseY + bh + Math.cos(u * Math.PI * 2.0 + wph) * (amp * 0.65)));
-                }
-                flare.close();
-                int rc = cols[rIdx];
-                int soft = Color.argb(Color.alpha(rc) / 5, Color.red(rc), Color.green(rc), Color.blue(rc));
-                p.setShader(new LinearGradient(0, baseY - amp, width, baseY + bh,
-                        new int[]{soft, rc, soft}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawPath(flare, p);
-                p.setShader(null);
+                int rgb = arcCols[k];
+                p.setStrokeWidth(7.5f * d);
+                p.setColor(Color.argb(56, Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+                canvas.drawPath(arc, p);
+                p.setStrokeWidth(2.6f * d);
+                p.setColor(Color.argb(185, Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+                canvas.drawPath(arc, p);
+                p.setStrokeWidth(1.1f * d);
+                p.setColor(Color.argb(235, 255, 250, 235));
+                canvas.drawPath(arc, p);
+            }
+
+            // Pole rings + white-hot nuclei
+            p.setStyle(Paint.Style.FILL);
+            for (int pole = 0; pole < 2; pole++) {
+                float px = pole == 0 ? lx : rx;
+                float rCore = (7.5f + 1.8f * (float) Math.sin(ph * 3.0 + pole * 1.5)) * d;
+                p.setColor(Color.argb(255, 255, 250, 232));
+                canvas.drawCircle(px, py, rCore, p);
                 p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.5f * d);
-                p.setColor(rimCols[rIdx]);
-                canvas.drawPath(rim, p);
+                p.setStrokeWidth(1.3f * d);
+                p.setColor(Color.argb(165, 253, 186, 116));
+                canvas.drawCircle(px, py, rCore * 2.1f, p);
                 p.setStyle(Paint.Style.FILL);
             }
-            for (int i = 0; i < 22; i++) {
-                double u = (uLoop * (1 + (i % 3)) + i * 0.137) % 1.0;
-                float ex = ((i * 59 + 11) % 97) / 97f * width + (float) Math.sin(ph + i * 1.1) * 12f * d;
-                float ey = height * (0.86f - (float) u * 0.88f);
-                int ea = (int) (Math.sin(u * Math.PI) * 230);
-                p.setColor(Color.argb(ea / 3, 251, 146, 60));
-                canvas.drawCircle(ex, ey, (4.2f + (i % 3) * 1.5f) * d, p);
-                p.setColor(i % 2 == 0 ? Color.argb(ea, 255, 232, 168) : Color.argb(ea, 251, 113, 133));
-                canvas.drawCircle(ex, ey, (1.4f + (i % 3) * 0.7f) * d, p);
+
+            // Ionized sparks orbiting poles along magnetic loops
+            for (int i = 0; i < 16; i++) {
+                int pole = i % 2;
+                float cxp = pole == 0 ? lx : rx;
+                double ang = ph * (pole == 0 ? 2.0 : -2.0) + i * (Math.PI * 2.0 / 8.0);
+                float rxO = (22f + (i % 4) * 14f) * d;
+                float ryO = (14f + (i % 3) * 12f) * d;
+                float sx = cxp + (float) Math.cos(ang) * rxO;
+                float sy = py + (float) Math.sin(ang) * ryO;
+                p.setColor(Color.argb(210, 255, 232, 175));
+                canvas.drawCircle(sx, sy, (1.2f + (i % 2) * 0.7f) * d, p);
             }
             drawDevWatermark(canvas, width, height);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_gold".equals(info.bannerPattern)) {
-            // ✦ Supporter: Liquid Gold (upgraded) — rich velvet wine base + gold silk ribbons with luminous rims + haloed stardust
-            double ph = seamlessPhase(12000L);
+            // ✦ Supporter: Liquid Gold — sculpted 24K molten gold organic contour pools & kintsugi veins (seamless 14s)
+            double ph = seamlessPhase(14000L);
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF190A10, 0xFF3A1622, 0xFF14090E},
+                    new int[]{0xFF100B06, 0xFF24170B, 0xFF0B0805},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+
+            // Diagonal warm specular molten wash
+            float sx = width * (0.5f + 0.36f * (float) Math.sin(ph));
+            p.setShader(new RadialGradient(sx, height * 0.28f, Math.max(width * 0.7f, 1f),
+                    new int[]{Color.argb(95, 245, 185, 72), Color.argb(35, 180, 118, 30), Color.TRANSPARENT},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
-            Path silk = new Path();
-            Path rim = new Path();
-            int[] cols = {Color.argb(158, 245, 194, 122), Color.argb(128, 236, 110, 150), Color.argb(115, 255, 225, 150)};
-            for (int rIdx = 0; rIdx < 3; rIdx++) {
-                float baseY = height * (0.20f + rIdx * 0.16f);
-                float amp = height * (0.09f + rIdx * 0.02f);
-                float bh = height * 0.24f;
-                double wph = ph * (rIdx == 1 ? -1.0 : 1.0) + rIdx * 2.09;
-                silk.rewind();
-                rim.rewind();
-                float y0 = (float) (baseY + Math.sin(wph) * amp);
-                silk.moveTo(0, y0);
-                rim.moveTo(0, y0);
-                for (int i = 1; i <= 20; i++) {
-                    double u = i / 20.0;
-                    float x = (float) (width * u);
-                    float y = (float) (baseY + Math.sin(u * Math.PI * 2.0 + wph) * amp);
-                    silk.lineTo(x, y);
-                    rim.lineTo(x, y);
+
+            // 3 asymmetric concentric molten-gold organic blob pools (no horizontal sine ribbons!)
+            float[] bcx = {0.22f, 0.78f, 0.52f};
+            float[] bcy = {0.30f, 0.28f, 0.56f};
+            float[] brBase = {0.34f, 0.30f, 0.26f};
+            Path blob = new Path();
+            for (int m = 0; m < 3; m++) {
+                float cxm = width * (bcx[m] + 0.04f * (float) Math.sin(ph + m * 2.0));
+                float cym = height * (bcy[m] + 0.04f * (float) Math.cos(ph + m * 1.6));
+                float maxR = Math.min(width, height) * brBase[m] * 1.45f;
+                for (int ring = 3; ring >= 0; ring--) {
+                    float rr = maxR * (0.42f + ring * 0.22f);
+                    blob.rewind();
+                    int steps = 36;
+                    for (int i = 0; i <= steps; i++) {
+                        double theta = (Math.PI * 2.0 * i) / steps;
+                        double wobble = 1.0
+                                + 0.16 * Math.cos(3.0 * theta + ph * (m % 2 == 0 ? 1.0 : -1.0) + m + ring * 0.25)
+                                + 0.09 * Math.sin(2.0 * theta - ph + ring * 0.4);
+                        float x = (float) (cxm + Math.cos(theta) * rr * wobble * 1.32);
+                        float y = (float) (cym + Math.sin(theta) * rr * wobble * 0.88);
+                        if (i == 0) blob.moveTo(x, y);
+                        else blob.lineTo(x, y);
+                    }
+                    blob.close();
+                    if (ring == 3) {
+                        p.setStyle(Paint.Style.FILL);
+                        p.setShader(new RadialGradient(cxm - rr * 0.25f, cym - rr * 0.25f, Math.max(rr * 1.6f, 1f),
+                                new int[]{Color.argb(120, 198, 134, 42), Color.argb(60, 88, 52, 14), Color.TRANSPARENT},
+                                new float[]{0f, 0.65f, 1f}, Shader.TileMode.CLAMP));
+                        canvas.drawPath(blob, p);
+                        p.setShader(null);
+                    }
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth((ring == 0 ? 2.1f : 1.25f) * d);
+                    int alpha = 215 - ring * 44;
+                    p.setColor(ring % 2 == 0
+                            ? Color.argb(alpha, 255, 228, 148)
+                            : Color.argb(alpha, 217, 155, 52));
+                    canvas.drawPath(blob, p);
                 }
-                for (int i = 20; i >= 0; i--) {
-                    double u = i / 20.0;
-                    silk.lineTo((float) (width * u), (float) (baseY + bh + Math.cos(u * Math.PI * 2.0 + wph) * (amp * 0.65)));
-                }
-                silk.close();
-                int rc = cols[rIdx];
-                int soft = Color.argb(Color.alpha(rc) / 4, Color.red(rc), Color.green(rc), Color.blue(rc));
-                p.setShader(new LinearGradient(0, baseY - amp, width, baseY + bh,
-                        new int[]{soft, rc, soft}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawPath(silk, p);
-                p.setShader(null);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.4f * d);
-                p.setColor(Color.argb(155, 255, 236, 178));
-                canvas.drawPath(rim, p);
-                p.setStyle(Paint.Style.FILL);
             }
-            for (int i = 0; i < 18; i++) {
-                float gx = ((i * 61 + 23) % 97) / 97f * width;
-                float gy = ((i * 37 + 13) % 66) / 100f * height;
-                double tw = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.5));
-                p.setColor(Color.argb((int) (68 * tw), 245, 194, 122));
-                canvas.drawCircle(gx, gy, 4.8f * d, p);
-                p.setColor(Color.argb((int) (235 * tw), 255, 240, 188));
-                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 2.0f : 1.2f) * d, p);
+            p.setStyle(Paint.Style.FILL);
+            // Floating gold-leaf specks
+            for (int i = 0; i < 16; i++) {
+                float gx = ((i * 71 + 19) % 97) / 97f * width;
+                float gy = ((i * 41 + 7) % 68) / 100f * height;
+                double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.7));
+                p.setColor(Color.argb((int) (220 * tw), 255, 232, 160));
+                canvas.drawRect(gx - 1.5f * d, gy - 0.8f * d, gx + 1.5f * d, gy + 0.8f * d, p);
             }
             drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(155, 45, 212, 191));
             if (host != null) host.postInvalidateOnAnimation();
@@ -1695,64 +1822,62 @@ public final class PixelGramProfileManager {
             drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(155, 45, 212, 191));
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_emerald".equals(info.bannerPattern)) {
-            // ✦ Supporter: Emerald Silk (upgraded) — deep emerald-teal ribbons with luminous edge + gold dust halo (seamless 13s)
-            double ph = seamlessPhase(13000L);
+            // ✦ Supporter: Emerald Crystal — faceted cut emerald gemstone planes & shimmering light sweeps (seamless 14s)
+            double ph = seamlessPhase(14000L);
             float d = AndroidUtilities.density;
             p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF021914, 0xFF094235, 0xFF041C1B},
+                    new int[]{0xFF01130F, 0xFF053026, 0xFF021614},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+
+            // Overhead glint sweeping across the cut facets
+            float lx = width * (0.5f + 0.42f * (float) Math.sin(ph));
+            p.setShader(new RadialGradient(lx, height * 0.22f, Math.max(width * 0.72f, 1f),
+                    new int[]{Color.argb(115, 110, 231, 183), Color.argb(46, 16, 185, 129), Color.TRANSPARENT},
                     new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
-            p.setShader(new RadialGradient(width * (0.5f + 0.18f * (float) Math.sin(ph)), height * 0.25f, Math.max(width * 0.7f, 1f),
-                    new int[]{Color.argb(95, 45, 212, 191), Color.argb(40, 16, 185, 129), Color.TRANSPARENT},
+            p.setShader(null);
+
+            // Faceted geometric emerald crystal grid (triangles & diamond cuts, zero sine waves!)
+            Path facet = new Path();
+            float[] fxCenters = {0.14f, 0.38f, 0.64f, 0.86f, 0.27f, 0.52f, 0.76f};
+            float[] fyCenters = {0.26f, 0.34f, 0.28f, 0.38f, 0.56f, 0.52f, 0.58f};
+            float[] fRadii    = {0.20f, 0.26f, 0.24f, 0.21f, 0.22f, 0.27f, 0.20f};
+            for (int c = 0; c < fxCenters.length; c++) {
+                float cx = width * fxCenters[c];
+                float cy = height * fyCenters[c];
+                float rr = Math.min(width, height) * fRadii[c];
+                double rot = ph * (c % 2 == 0 ? 0.5 : -0.5) + c * 0.9;
+                int sides = 6;
+                for (int s = 0; s < sides; s++) {
+                    double a0 = rot + s * (Math.PI * 2.0 / sides);
+                    double a1 = rot + (s + 1) * (Math.PI * 2.0 / sides);
+                    facet.rewind();
+                    facet.moveTo(cx, cy);
+                    facet.lineTo(cx + (float) Math.cos(a0) * rr * 1.18f, cy + (float) Math.sin(a0) * rr * 0.92f);
+                    facet.lineTo(cx + (float) Math.cos(a1) * rr * 1.18f, cy + (float) Math.sin(a1) * rr * 0.92f);
+                    facet.close();
+                    double spec = 0.5 + 0.5 * Math.cos(a0 - ph * 2.0 + c * 0.8);
+                    int fillA = (int) (18 + spec * 78);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(s % 2 == 0
+                            ? Color.argb(fillA, 16, 185, 129)
+                            : Color.argb(fillA, 45, 212, 191));
+                    canvas.drawPath(facet, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(1f, 1.05f * d));
+                    p.setColor(Color.argb((int) (35 + spec * 110), 167, 243, 208));
+                    canvas.drawPath(facet, p);
+                }
+            }
+            p.setStyle(Paint.Style.FILL);
+            // Crisp diagonal facet highlight sweep
+            float swX = width * (0.5f + 0.58f * (float) Math.sin(ph - 0.5));
+            p.setShader(new LinearGradient(swX - 55f * d, 0, swX + 55f * d, height,
+                    new int[]{Color.TRANSPARENT, Color.argb(46, 209, 250, 229), Color.TRANSPARENT},
                     new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
-            Path silk = new Path();
-            Path rim = new Path();
-            int[] cols = {Color.argb(150, 16, 185, 129), Color.argb(128, 45, 212, 191), Color.argb(105, 245, 208, 125)};
-            for (int rIdx = 0; rIdx < 3; rIdx++) {
-                float baseY = height * (0.22f + rIdx * 0.15f);
-                float amp = height * (0.09f + rIdx * 0.015f);
-                float bh = height * 0.25f;
-                double wph = (rIdx == 1 ? -ph : ph) + rIdx * 1.9;
-                silk.rewind();
-                rim.rewind();
-                float y0 = (float) (baseY + Math.sin(wph) * amp);
-                silk.moveTo(0, y0);
-                rim.moveTo(0, y0);
-                for (int i = 1; i <= 20; i++) {
-                    double u = i / 20.0;
-                    float x = (float) (width * u);
-                    float y = (float) (baseY + Math.sin(u * Math.PI * 2.0 + wph) * amp);
-                    silk.lineTo(x, y);
-                    rim.lineTo(x, y);
-                }
-                for (int i = 20; i >= 0; i--) {
-                    double u = i / 20.0;
-                    silk.lineTo((float) (width * u), (float) (baseY + bh + Math.cos(u * Math.PI * 2.0 + wph) * (amp * 0.6)));
-                }
-                silk.close();
-                int rc = cols[rIdx];
-                int soft = Color.argb(Color.alpha(rc) / 5, Color.red(rc), Color.green(rc), Color.blue(rc));
-                p.setShader(new LinearGradient(0, baseY - amp, width, baseY + bh,
-                        new int[]{soft, rc, soft}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-                canvas.drawPath(silk, p);
-                p.setShader(null);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.4f * d);
-                p.setColor(rIdx == 2 ? Color.argb(165, 253, 224, 142) : Color.argb(150, 153, 246, 228));
-                canvas.drawPath(rim, p);
-                p.setStyle(Paint.Style.FILL);
-            }
-            for (int i = 0; i < 18; i++) {
-                float gx = ((i * 67 + 19) % 97) / 97f * width;
-                float gy = ((i * 43 + 9) % 68) / 100f * height;
-                double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.4));
-                p.setColor(Color.argb((int) (65 * tw), 45, 212, 191));
-                canvas.drawCircle(gx, gy, 4.6f * d, p);
-                p.setColor(i % 2 == 0 ? Color.argb((int) (230 * tw), 253, 224, 142) : Color.argb((int) (210 * tw), 204, 251, 241));
-                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 2.0f : 1.15f) * d, p);
-            }
             drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(155, 45, 212, 191));
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_pearl".equals(info.bannerPattern)) {
@@ -1845,55 +1970,78 @@ public final class PixelGramProfileManager {
             }
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("pattern".equals(info.bannerType) && "free_ocean".equals(info.bannerPattern)) {
-            // Free animated banner #2: Midnight Wave — deep indigo-teal ocean waves with glowing crests & water glints (seamless 13s)
-            double ph = seamlessPhase(13000L);
+            // Free animated banner #2: Moonlit Sea — twilight sky, glowing moon, coastal ridge & rippling moon-path reflection (seamless 14s)
+            double ph = seamlessPhase(14000L);
             float d = AndroidUtilities.density;
-            p.setShader(new LinearGradient(0, 0, width, height,
-                    new int[]{0xFF061124, 0xFF0C2A4B, 0xFF093E4F},
-                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, width, height, p);
-            p.setShader(new RadialGradient(width * (0.5f + 0.16f * (float) Math.sin(ph)), height * 0.20f, Math.max(width * 0.65f, 1f),
-                    new int[]{Color.argb(95, 56, 189, 248), Color.argb(38, 45, 212, 191), Color.TRANSPARENT},
-                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
-            canvas.drawRect(0, 0, width, height, p);
+            float horizonY = height * 0.46f;
+
+            // 1. Night sky gradient
+            p.setShader(new LinearGradient(0, 0, 0, Math.max(horizonY, 1f),
+                    new int[]{0xFF030816, 0xFF071B36, 0xFF103556},
+                    new float[]{0f, 0.58f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, horizonY, p);
+
+            // 2. Twinkling stars strictly in upper sky
             p.setShader(null);
-            Path wave = new Path();
-            Path crest = new Path();
-            int[] cols = {Color.argb(120, 14, 116, 144), Color.argb(135, 8, 145, 178), Color.argb(148, 13, 148, 136)};
-            for (int rIdx = 0; rIdx < 3; rIdx++) {
-                float baseY = height * (0.36f + rIdx * 0.15f);
-                float amp = height * (0.06f + rIdx * 0.015f);
-                double wph = (rIdx == 1 ? -ph : ph) + rIdx * 1.9;
-                wave.rewind();
-                crest.rewind();
-                float y0 = (float) (baseY + Math.sin(wph) * amp);
-                wave.moveTo(0, height);
-                wave.lineTo(0, y0);
-                crest.moveTo(0, y0);
-                for (int i = 1; i <= 22; i++) {
-                    double u = i / 22.0;
-                    float x = (float) (width * u);
-                    float y = (float) (baseY + Math.sin(u * Math.PI * 2.0 + wph) * amp);
-                    wave.lineTo(x, y);
-                    crest.lineTo(x, y);
-                }
-                wave.lineTo(width, height);
-                wave.close();
-                p.setColor(cols[rIdx]);
-                canvas.drawPath(wave, p);
-                p.setStyle(Paint.Style.STROKE);
-                p.setStrokeWidth(1.5f * d);
-                p.setColor(Color.argb(145, 186, 230, 253));
-                canvas.drawPath(crest, p);
-                p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < 20; i++) {
+                float sx = ((i * 73 + 11) % 97) / 97f * width;
+                float sy = ((i * 29 + 5) % 40) / 100f * height;
+                double tw = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.9));
+                p.setColor(Color.argb((int) (200 * tw), 224, 242, 254));
+                canvas.drawCircle(sx, sy, (i % 5 == 0 ? 1.7f : 0.95f) * d, p);
             }
-            for (int i = 0; i < 16; i++) {
-                float gx = ((i * 61 + 19) % 97) / 97f * width;
-                float gy = ((i * 37 + 13) % 72) / 100f * height;
-                double tw = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.6));
-                p.setColor(Color.argb((int) (175 * tw), 224, 242, 254));
-                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 1.8f : 1.0f) * d, p);
+
+            // 3. Glowing moon & atmospheric halo
+            float moonX = width * 0.72f;
+            float moonY = height * 0.21f;
+            float moonR = Math.max(8f * d, Math.min(width, height) * 0.095f);
+            p.setShader(new RadialGradient(moonX, moonY, moonR * 4.4f,
+                    new int[]{Color.argb(120, 186, 230, 253), Color.argb(42, 56, 189, 248), Color.TRANSPARENT},
+                    new float[]{0f, 0.46f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawCircle(moonX, moonY, moonR * 4.4f, p);
+            p.setShader(null);
+            p.setColor(0xFFF0F9FF);
+            canvas.drawCircle(moonX, moonY, moonR, p);
+
+            // 4. Deep moonlit water surface below horizon
+            p.setShader(new LinearGradient(0, horizonY, 0, height,
+                    new int[]{0xFF0A2C4A, 0xFF041729, 0xFF020B16},
+                    new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, horizonY, width, height, p);
+            p.setShader(null);
+
+            // 5. Distant dark coastal island silhouette on left & far right
+            Path ridge = new Path();
+            ridge.moveTo(0, horizonY);
+            ridge.lineTo(0, horizonY - height * 0.08f);
+            ridge.quadTo(width * 0.14f, horizonY - height * 0.13f, width * 0.30f, horizonY - height * 0.02f);
+            ridge.quadTo(width * 0.42f, horizonY - height * 0.04f, width * 0.50f, horizonY);
+            ridge.close();
+            p.setColor(0xFF040E1C);
+            canvas.drawPath(ridge, p);
+
+            // 6. Calm luminous horizon line
+            p.setShader(new LinearGradient(moonX - width * 0.35f, horizonY, moonX + width * 0.35f, horizonY,
+                    new int[]{Color.TRANSPARENT, Color.argb(115, 186, 230, 253), Color.TRANSPARENT},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, horizonY - 1f * d, width, horizonY + 1.5f * d, p);
+            p.setShader(null);
+
+            // 7. Vertical shimmering moon-path reflection bars on the water
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            int rows = 14;
+            for (int rIdx = 0; rIdx < rows; rIdx++) {
+                float u = rIdx / (float) (rows - 1);
+                float ry = horizonY + 4f * d + u * (height * 0.42f);
+                float sway = (float) Math.sin(ph * (rIdx % 2 == 0 ? 2.0 : -2.0) + rIdx * 0.85) * (5f + u * 16f) * d;
+                float halfW = (10f + u * 48f) * d * (0.76f + 0.24f * (float) Math.sin(ph * 3.0 + rIdx));
+                int a = (int) ((210 - u * 135) * (0.72 + 0.28 * Math.cos(ph * 2.0 + rIdx * 1.1)));
+                p.setStrokeWidth((1.5f + u * 2.1f) * d);
+                p.setColor(Color.argb(Math.max(16, a), 186, 230, 253));
+                canvas.drawLine(moonX + sway - halfW, ry, moonX + sway + halfW, ry, p);
             }
+            p.setStyle(Paint.Style.FILL);
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("solid".equals(info.bannerType)) {
             p.setColor(c1);
@@ -2141,7 +2289,13 @@ public final class PixelGramProfileManager {
         private final Paint glyphPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path rosette = new Path();
         private final Path plane = new Path();
+        private final Path heart = new Path();
+        private boolean drawHeartGlyph = false;
         private int lastW = -1;
+        private int lastH = -1;
+        private int lastL = Integer.MIN_VALUE;
+        private int lastT = Integer.MIN_VALUE;
+        private int lastSeed = Integer.MIN_VALUE;
 
         public PixelGramBadgeDrawable(String style, int sizeDp) {
             this.style = style != null ? style : "cherry";
@@ -2162,9 +2316,15 @@ public final class PixelGramProfileManager {
             int w = b.width();
             int h = b.height();
             if (w <= 0 || h <= 0) return;
+            int seed = "accent".equals(style) ? PixelGramConfig.m3SeedColor : 0;
 
-            if (w != lastW) {
+            if (w != lastW || h != lastH || b.left != lastL || b.top != lastT || seed != lastSeed) {
                 lastW = w;
+                lastH = h;
+                lastL = b.left;
+                lastT = b.top;
+                lastSeed = seed;
+
                 rosette.rewind();
                 float cx = b.exactCenterX();
                 float cy = b.exactCenterY();
@@ -2209,56 +2369,54 @@ public final class PixelGramProfileManager {
                     plane.quadTo(x0, y0, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
                 }
                 plane.close();
+
+                int c1 = 0xFF98264E;
+                int c2 = 0xFFD94B77;
+                int fg = 0xFFFFF0F4;
+                int strokeCol = Color.argb(72, 255, 255, 255);
+                float strokeRatio = 0.045f;
+                drawHeartGlyph = false;
+                if ("dev".equals(style)) {
+                    c1 = 0xFF6D0E35;
+                    c2 = 0xFFF4B942;
+                    fg = 0xFFFFFBEC;
+                    strokeCol = Color.argb(235, 255, 226, 138);
+                    strokeRatio = 0.072f;
+                } else if ("donor".equals(style)) {
+                    c1 = 0xFF0F766E;
+                    c2 = 0xFF2DD4BF;
+                    fg = 0xFFF0FDFA;
+                    strokeCol = Color.argb(225, 186, 230, 253);
+                    strokeRatio = 0.068f;
+                    drawHeartGlyph = true;
+                } else if ("accent".equals(style)) {
+                    c1 = seed != 0 ? seed : 0xFF917BBD;
+                    c2 = Color.rgb(Math.min(255, Color.red(c1) + 28), Math.min(255, Color.green(c1) + 28), Math.min(255, Color.blue(c1) + 28));
+                    fg = Color.WHITE;
+                } else if ("mono".equals(style)) {
+                    c1 = 0xFF2B2B30;
+                    c2 = 0xFF474750;
+                    fg = 0xFFF5F5F7;
+                }
+                fillPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, c2, c1, Shader.TileMode.CLAMP));
+                strokePaint.setColor(strokeCol);
+                strokePaint.setStrokeWidth(Math.max(1f, w * strokeRatio));
+                glyphPaint.setColor(fg);
+                if (drawHeartGlyph) {
+                    float hcx = b.exactCenterX();
+                    float hcy = b.exactCenterY() + h * 0.04f;
+                    float hs = w * 0.25f;
+                    heart.rewind();
+                    heart.moveTo(hcx, hcy + hs * 0.85f);
+                    heart.cubicTo(hcx - hs * 1.25f, hcy + hs * 0.05f, hcx - hs * 1.15f, hcy - hs * 0.98f, hcx, hcy - hs * 0.34f);
+                    heart.cubicTo(hcx + hs * 1.15f, hcy - hs * 0.98f, hcx + hs * 1.25f, hcy + hs * 0.05f, hcx, hcy + hs * 0.85f);
+                    heart.close();
+                }
             }
 
-            int c1 = 0xFF98264E;
-            int c2 = 0xFFD94B77;
-            int fg = 0xFFFFF0F4;
-            int strokeCol = Color.argb(72, 255, 255, 255);
-            float strokeRatio = 0.045f;
-            boolean drawHeartGlyph = false;
-            if ("dev".equals(style)) {
-                c1 = 0xFF6D0E35;
-                c2 = 0xFFF4B942;
-                fg = 0xFFFFFBEC;
-                strokeCol = Color.argb(235, 255, 226, 138);
-                strokeRatio = 0.072f;
-            } else if ("donor".equals(style)) {
-                // Distinct emerald-teal-sapphire rosette with a crisp white heart (never mistaken for dev!)
-                c1 = 0xFF0F766E;
-                c2 = 0xFF2DD4BF;
-                fg = 0xFFF0FDFA;
-                strokeCol = Color.argb(225, 186, 230, 253);
-                strokeRatio = 0.068f;
-                drawHeartGlyph = true;
-            } else if ("accent".equals(style)) {
-                c1 = PixelGramConfig.m3SeedColor != 0 ? PixelGramConfig.m3SeedColor : 0xFF917BBD;
-                c2 = Color.rgb(Math.min(255, Color.red(c1) + 28), Math.min(255, Color.green(c1) + 28), Math.min(255, Color.blue(c1) + 28));
-                fg = Color.WHITE;
-            } else if ("mono".equals(style)) {
-                c1 = 0xFF2B2B30;
-                c2 = 0xFF474750;
-                fg = 0xFFF5F5F7;
-            }
-            fillPaint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom, c2, c1, Shader.TileMode.CLAMP));
             canvas.drawPath(rosette, fillPaint);
-            strokePaint.setColor(strokeCol);
-            strokePaint.setStrokeWidth(Math.max(1f, w * strokeRatio));
             canvas.drawPath(rosette, strokePaint);
-            glyphPaint.setColor(fg);
-            if (drawHeartGlyph) {
-                float cx = b.exactCenterX();
-                float cy = b.exactCenterY() + h * 0.04f;
-                float s = w * 0.25f;
-                Path heart = new Path();
-                heart.moveTo(cx, cy + s * 0.85f);
-                heart.cubicTo(cx - s * 1.25f, cy + s * 0.05f, cx - s * 1.15f, cy - s * 0.98f, cx, cy - s * 0.34f);
-                heart.cubicTo(cx + s * 1.15f, cy - s * 0.98f, cx + s * 1.25f, cy + s * 0.05f, cx, cy + s * 0.85f);
-                heart.close();
-                canvas.drawPath(heart, glyphPaint);
-            } else {
-                canvas.drawPath(plane, glyphPaint);
-            }
+            canvas.drawPath(drawHeartGlyph ? heart : plane, glyphPaint);
         }
 
         @Override public void setAlpha(int alpha) { fillPaint.setAlpha(alpha); glyphPaint.setAlpha(alpha); }
@@ -2272,8 +2430,8 @@ public final class PixelGramProfileManager {
         boolean ru = PixelGramUiHelper.isRu();
         boolean isDev = isPixelGramDeveloper(user);
         boolean isDonor = isPixelGramDonor(user);
-        String platformText = "windows".equals(info.platform) ? "Windows"
-                : ("android".equals(info.platform) ? "Android" : "Windows / Android");
+        String platformSuffix = "windows".equals(info.platform) ? " (Windows)"
+                : ("android".equals(info.platform) ? " (Android)" : "");
         String effectiveStyle = resolveEffectiveBadgeStyle(user, info.badgeStyle);
 
         LinearLayout root = new LinearLayout(ctx);
@@ -2296,18 +2454,18 @@ public final class PixelGramProfileManager {
         msg.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         if (showAsDonor) {
             msg.setText(ru
-                    ? ("Поддержал(а) разработку PixelGram (" + platformText + ")\n\nСпасибо за вклад в развитие открытого проекта!"
+                    ? ("Поддержал(а) разработку PixelGram" + platformSuffix + "\n\nСпасибо за вклад в развитие открытого проекта!"
                     + (isDev ? "\n\nТакже является разработчиком клиента PixelGram." : ""))
-                    : ("Supported PixelGram development (" + platformText + ")\n\nThank you for helping this open-source project!"
+                    : ("Supported PixelGram development" + platformSuffix + "\n\nThank you for helping this open-source project!"
                     + (isDev ? "\n\nAlso a developer of the PixelGram client." : "")));
         } else if (showAsDev) {
             msg.setText(ru
-                    ? ("Создатель и разработчик PixelGram (" + platformText + ")\n\nЭксклюзивный статус разработчика клиента PixelGram.")
-                    : ("Creator & developer of PixelGram (" + platformText + ")\n\nExclusive developer badge for the makers of PixelGram."));
+                    ? ("Создатель и разработчик PixelGram" + platformSuffix + "\n\nЭксклюзивный статус разработчика клиента PixelGram.")
+                    : ("Creator & developer of PixelGram" + platformSuffix + "\n\nExclusive developer badge for the makers of PixelGram."));
         } else {
             msg.setText(ru
-                    ? ("Этот крутой чел юзает PixelGram (" + platformText + ")\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram.")
-                    : ("This cool person uses PixelGram (" + platformText + ")\n\nExclusive badge visible to PixelGram client users."));
+                    ? ("Этот крутой чел юзает PixelGram" + platformSuffix + "\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram.")
+                    : ("This cool person uses PixelGram" + platformSuffix + "\n\nExclusive badge visible to PixelGram client users."));
         }
         root.addView(msg);
 
@@ -3013,7 +3171,7 @@ public final class PixelGramProfileManager {
         if ("dev_prism".equals(pat)) return ru ? "★ Dev: Голограмма" : "★ Dev: Holo Prism";
         if ("dev_matrix".equals(pat)) return ru ? "★ Dev: Неон-пульс" : "★ Dev: Neon Pulse";
         if ("dev_galaxy".equals(pat)) return ru ? "★ Dev: Квазар" : "★ Dev: Quasar";
-        if ("dev_ember".equals(pat)) return ru ? "★ Dev: Плазма-волна" : "★ Dev: Plasma Flare";
+        if ("dev_ember".equals(pat)) return ru ? "★ Dev: Плазма-разряд" : "★ Dev: Plasma Arc";
         if ("dev_blackhole".equals(pat)) return ru ? "★ Dev: Чёрная дыра" : "★ Dev: Black Hole";
         return ru ? "Нет" : "None";
     }

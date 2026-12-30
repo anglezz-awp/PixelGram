@@ -84,15 +84,33 @@ public final class PixelGramStreakManager {
         }
     }
 
+    private static volatile long sCachedTzMinute = -1L;
+    private static volatile long sCachedTzOffsetMs = 0L;
+    private static volatile int sCachedTodayKey = 0;
+
     public static int dayKeyFromSec(long dateSec) {
         long ms = dateSec * 1000L;
-        long offset = TimeZone.getDefault().getOffset(ms);
-        long local = ms + offset;
-        return (int) Math.floor((double) local / 86_400_000.0);
+        long now = System.currentTimeMillis();
+        long minute = now / 60_000L;
+        long offset;
+        if (minute == sCachedTzMinute) {
+            offset = sCachedTzOffsetMs;
+        } else {
+            offset = TimeZone.getDefault().getOffset(now);
+            sCachedTzOffsetMs = offset;
+            sCachedTodayKey = (int) Math.floor((double) (now + offset) / 86_400_000.0);
+            sCachedTzMinute = minute;
+        }
+        return (int) Math.floor((double) (ms + offset) / 86_400_000.0);
     }
 
     public static int todayKey() {
-        return dayKeyFromSec(System.currentTimeMillis() / 1000L);
+        long now = System.currentTimeMillis();
+        long minute = now / 60_000L;
+        if (minute == sCachedTzMinute) {
+            return sCachedTodayKey;
+        }
+        return dayKeyFromSec(now / 1000L);
     }
 
     private static boolean isEligibleDm(int account, long dialogId) {
