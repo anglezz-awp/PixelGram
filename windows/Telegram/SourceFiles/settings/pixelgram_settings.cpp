@@ -2159,10 +2159,6 @@ void FetchLatestRelease(
 		}
 
 		const auto &cfgCheck = CurrentConfig();
-		if (cfgCheck.installedUpdateTag == tagName) {
-			alreadyUpToDate();
-			return;
-		}
 
 		const auto finalizeFound = [weak, found, interactive, showUpToDateToast, tagName](const QString &remoteSha) {
 			const auto st = weak.get();
@@ -2170,9 +2166,9 @@ void FetchLatestRelease(
 				return;
 			}
 			auto &cfg = CurrentConfig();
-			if (!remoteSha.isEmpty()
-				&& !cfg.installedAssetSha256.isEmpty()
-				&& remoteSha.compare(cfg.installedAssetSha256, Qt::CaseInsensitive) == 0) {
+			const auto hasBothSha = !remoteSha.isEmpty() && !cfg.installedAssetSha256.isEmpty();
+			if ((hasBothSha && remoteSha.compare(cfg.installedAssetSha256, Qt::CaseInsensitive) == 0)
+				|| (!hasBothSha && cfg.installedUpdateTag == tagName)) {
 				gAvailableUpdate.reset();
 				if (interactive && showUpToDateToast) {
 					st->showToast(Tr(
@@ -2228,7 +2224,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.21"_q;
+	return u"13.5.22"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -2342,12 +2338,92 @@ struct CachedRemoteEntry {
 	bool inFlight = false;
 };
 
+struct CachedBadgeEntry {
+	bool loaded = false;
+	bool exists = false;
+	bool badgeEnabled = false;
+	QString badgeStyle = u"cherry"_q;
+	QString platform;
+	int64 updatedAt = 0;
+	int64 fetchedAt = 0;
+	bool inFlight = false;
+};
+
 std::unordered_map<uint64, CachedRemoteEntry> gRemoteProfiles;
+std::unordered_map<uint64, CachedBadgeEntry> gRemoteBadges;
+bool gBadgeDiskCacheLoaded = false;
+bool gBadgeDiskSavePending = false;
+int gBadgeInFlightCount = 0;
 std::unordered_set<uint64> gRemoteDonorIds;
 int64 gLastDonorsFetchAt = 0;
 bool gDonorsInFlight = false;
 uint64 gLastKnownSelfUserId = 0;
 rpl::event_stream<uint64> gProfileUpdatedStream;
+
+QString BadgeDiskCachePath() {
+	const auto dir = cWorkingDir() + u"tdata"_q;
+	QDir().mkpath(dir);
+	return dir + u"/pg_badge_cache.json"_q;
+}
+
+void LoadBadgeDiskCacheOnce() {
+	if (gBadgeDiskCacheLoaded) {
+		return;
+	}
+	gBadgeDiskCacheLoaded = true;
+	QFile f(BadgeDiskCachePath());
+	if (!f.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto doc = QJsonDocument::fromJson(f.readAll());
+	if (!doc.isObject()) {
+		return;
+	}
+	const auto root = doc.object();
+	for (auto it = root.begin(); it != root.end(); ++it) {
+		bool okNum = false;
+		const auto uid = it.key().toULongLong(&okNum);
+		if (!okNum || uid < 10000ULL || !it.value().isObject()) continue;
+		const auto obj = it.value().toObject();
+		CachedBadgeEntry e;
+		e.loaded = true;
+		e.exists = obj["e"].toBool(false);
+		e.badgeEnabled = obj["b"].toBool(false);
+		e.badgeStyle = obj["s"].toString(u"cherry"_q);
+		e.platform = obj["p"].toString();
+		e.updatedAt = static_cast<int64>(obj["u"].toDouble(0));
+		e.fetchedAt = 0; // stale on disk -> displays instantly, refreshes lightly in background
+		gRemoteBadges[uid] = std::move(e);
+	}
+}
+
+void ScheduleSaveBadgeDiskCache() {
+	if (gBadgeDiskSavePending) {
+		return;
+	}
+	gBadgeDiskSavePending = true;
+	QTimer::singleShot(1500, [] {
+		gBadgeDiskSavePending = false;
+		QJsonObject root;
+		int count = 0;
+		for (const auto &[uid, e] : gRemoteBadges) {
+			if (!e.loaded) continue;
+			if (++count > 600) break;
+			QJsonObject obj;
+			obj["e"] = e.exists;
+			obj["b"] = e.badgeEnabled;
+			obj["s"] = e.badgeStyle;
+			if (!e.platform.isEmpty()) obj["p"] = e.platform;
+			obj["u"] = double(e.updatedAt);
+			root[QString::number(uid)] = obj;
+		}
+		QSaveFile sf(BadgeDiskCachePath());
+		if (sf.open(QIODevice::WriteOnly)) {
+			sf.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
+			sf.commit();
+		}
+	});
+}
 
 [[nodiscard]] double SeamlessUnit(int64 periodMs) {
 	if (periodMs <= 0) {
@@ -2575,14 +2651,15 @@ QString BannerPatternTitle(const QString &pat) {
 	if (pat == u"dev_matrix"_q) return Tr(u"★ Dev: Неон-пульс"_q, u"★ Dev: Neon Pulse"_q);
 	if (pat == u"dev_galaxy"_q) return Tr(u"★ Dev: Квазар"_q, u"★ Dev: Quasar"_q);
 	if (pat == u"dev_ember"_q) return Tr(u"★ Dev: Плазма-волна"_q, u"★ Dev: Plasma Flare"_q);
+	if (pat == u"dev_blackhole"_q) return Tr(u"★ Dev: Чёрная дыра"_q, u"★ Dev: Black Hole"_q);
 	return Tr(u"Нет"_q, u"None"_q);
 }
 
 QString BadgeStyleTitle(const QString &style) {
 	if (style == u"accent"_q) return Tr(u"Акцент темы"_q, u"Theme accent"_q);
 	if (style == u"mono"_q) return Tr(u"Монохром"_q, u"Monochrome"_q);
-	if (style == u"donor"_q) return Tr(u"✦ Саппортер (золото)"_q, u"✦ Supporter (Gold)"_q);
-	if (style == u"dev"_q) return Tr(u"★ Разработчик (золото)"_q, u"★ Developer (Gold)"_q);
+	if (style == u"donor"_q) return Tr(u"✦ Саппортер (изумруд ♥)"_q, u"✦ Supporter (Emerald ♥)"_q);
+	if (style == u"dev"_q) return Tr(u"★ Разработчик (гранат-золото)"_q, u"★ Developer (Crimson Gold)"_q);
 	return Tr(u"Вишнёвый (фирменный)"_q, u"Cherry (Signature)"_q);
 }
 
@@ -2668,7 +2745,8 @@ bool IsDevBannerPattern(const QString &pattern) {
 		|| pattern == u"dev_prism"_q
 		|| pattern == u"dev_matrix"_q
 		|| pattern == u"dev_galaxy"_q
-		|| pattern == u"dev_ember"_q);
+		|| pattern == u"dev_ember"_q
+		|| pattern == u"dev_blackhole"_q);
 }
 
 bool IsDonorBannerPattern(const QString &pattern) {
@@ -2770,6 +2848,7 @@ void SyncDonorsIfNeeded(bool force) {
 				for (const auto id : toNotify) {
 					gProfileUpdatedStream.fire_copy(id);
 				}
+				gProfileUpdatedStream.fire_copy(0);
 			}
 		});
 	});
@@ -2994,6 +3073,13 @@ void RequestRemoteProfile(uint64 userId, bool force) {
 				e.info.exists = false;
 				e.info.badgeEnabled = false;
 				e.info.bannerType = u"none"_q;
+				LoadBadgeDiskCacheOnce();
+				auto &be = gRemoteBadges[userId];
+				be.loaded = true;
+				be.exists = false;
+				be.badgeEnabled = false;
+				be.fetchedAt = e.fetchedAt;
+				ScheduleSaveBadgeDiskCache();
 				return;
 			}
 			if (status != 200) {
@@ -3013,6 +3099,19 @@ void RequestRemoteProfile(uint64 userId, bool force) {
 			e.info.bannerColor2 = static_cast<uint32>(ReadFsInt(fields, u"bannerColor2"_q, 0xFF3E0019));
 			e.info.bannerPattern = ReadFsString(fields, u"bannerPattern"_q, u"none"_q);
 			e.info.updatedAt = ReadFsInt(fields, u"updatedAt"_q, 0);
+
+			LoadBadgeDiskCacheOnce();
+			{
+				auto &be = gRemoteBadges[userId];
+				be.loaded = true;
+				be.exists = true;
+				be.badgeEnabled = e.info.badgeEnabled;
+				be.badgeStyle = e.info.badgeStyle;
+				be.platform = e.info.platform;
+				be.updatedAt = e.info.updatedAt;
+				be.fetchedAt = e.fetchedAt;
+				ScheduleSaveBadgeDiskCache();
+			}
 
 			const auto b64 = ReadFsString(fields, u"bannerData"_q);
 			if ((e.info.bannerType == u"image"_q || e.info.bannerType == u"gif"_q) && !b64.isEmpty()) {
@@ -3036,6 +3135,122 @@ void RequestRemoteProfile(uint64 userId, bool force) {
 			gProfileUpdatedStream.fire_copy(userId);
 		});
 	});
+}
+
+void RequestRemoteBadgeOnly(uint64 userId, bool force) {
+	if (userId < 10000 || FirebaseApiKey().isEmpty()) {
+		return;
+	}
+	LoadBadgeDiskCacheOnce();
+	SyncDonorsIfNeeded(false);
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	auto &entry = gRemoteBadges[userId];
+	if (entry.inFlight) {
+		return;
+	}
+	if (!force && entry.fetchedAt > 0 && (now - entry.fetchedAt) < kProfileCacheTtlSecs) {
+		return;
+	}
+	if (gBadgeInFlightCount >= 6) {
+		return;
+	}
+	entry.inFlight = true;
+	++gBadgeInFlightCount;
+	EnsureFirebaseAuth([userId](bool ok) {
+		if (!ok) {
+			gRemoteBadges[userId].inFlight = false;
+			if (gBadgeInFlightCount > 0) --gBadgeInFlightCount;
+			return;
+		}
+		const auto url = u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents/pg_profiles/%2?mask.fieldPaths=badgeEnabled&mask.fieldPaths=badgeStyle&mask.fieldPaths=platform&mask.fieldPaths=updatedAt"_q
+			.arg(FirebaseProjectId(), QString::number(userId));
+		QNetworkRequest req((QUrl(url)));
+		req.setRawHeader("Authorization", ("Bearer " + gFirebaseIdToken).toUtf8());
+		req.setRawHeader("User-Agent", "PixelGram-Desktop");
+		const auto reply = ProfileNam()->get(req);
+		QObject::connect(reply, &QNetworkReply::finished, [reply, userId] {
+			const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+			const auto body = reply->readAll();
+			reply->deleteLater();
+
+			auto &e = gRemoteBadges[userId];
+			e.inFlight = false;
+			if (gBadgeInFlightCount > 0) --gBadgeInFlightCount;
+			e.fetchedAt = QDateTime::currentSecsSinceEpoch();
+
+			const auto prevExists = e.exists;
+			const auto prevEnabled = e.badgeEnabled;
+			const auto prevStyle = e.badgeStyle;
+
+			if (status == 404) {
+				e.loaded = true;
+				e.exists = false;
+				e.badgeEnabled = false;
+				ScheduleSaveBadgeDiskCache();
+				if (prevExists != e.exists || prevEnabled != e.badgeEnabled) {
+					gProfileUpdatedStream.fire_copy(userId);
+				}
+				return;
+			}
+			if (status != 200) {
+				return;
+			}
+			const auto doc = QJsonDocument::fromJson(body);
+			if (!doc.isObject()) {
+				return;
+			}
+			const auto fields = doc.object()["fields"].toObject();
+			e.loaded = true;
+			e.exists = true;
+			e.badgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
+			e.badgeStyle = ReadFsString(fields, u"badgeStyle"_q, u"cherry"_q);
+			e.platform = ReadFsString(fields, u"platform"_q, u"windows"_q);
+			e.updatedAt = ReadFsInt(fields, u"updatedAt"_q, 0);
+			ScheduleSaveBadgeDiskCache();
+
+			if (prevExists != e.exists || prevEnabled != e.badgeEnabled || prevStyle != e.badgeStyle) {
+				gProfileUpdatedStream.fire_copy(userId);
+			}
+		});
+	});
+}
+
+std::optional<QString> CachedBadgeStyleForUser(const UserData *user) {
+	if (!user || user->isBot() || user->isSupport() || user->isServiceUser()) {
+		return std::nullopt;
+	}
+	const auto uid = peerToUser(user->id).bare;
+	if (uid < 10000ULL) {
+		return std::nullopt;
+	}
+	if (user->isSelf()) {
+		const auto &cfg = CurrentConfig();
+		if (!cfg.pixelgramBadgeEnabled) {
+			return std::nullopt;
+		}
+		return ResolveEffectiveBadgeStyle(user, cfg.pixelgramBadgeStyle);
+	}
+	if (const auto pit = gRemoteProfiles.find(uid); pit != gRemoteProfiles.end() && pit->second.info.loaded) {
+		if (!pit->second.info.exists || !pit->second.info.badgeEnabled) {
+			return std::nullopt;
+		}
+		return ResolveEffectiveBadgeStyle(user, pit->second.info.badgeStyle);
+	}
+	LoadBadgeDiskCacheOnce();
+	const auto bit = gRemoteBadges.find(uid);
+	if (bit == gRemoteBadges.end()) {
+		RequestRemoteBadgeOnly(uid, false);
+		return std::nullopt;
+	}
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	if ((bit->second.fetchedAt == 0 || (now - bit->second.fetchedAt) >= kProfileCacheTtlSecs)
+		&& !bit->second.inFlight) {
+		RequestRemoteBadgeOnly(uid, false);
+	}
+	if (!bit->second.exists || !bit->second.badgeEnabled) {
+		return std::nullopt;
+	}
+	return ResolveEffectiveBadgeStyle(user, bit->second.badgeStyle);
 }
 
 std::optional<RemoteProfileInfo> CachedProfileForUser(uint64 userId, bool isSelf) {
@@ -3174,16 +3389,22 @@ void PaintPixelGramBadge(
 	QColor c2(0xD9, 0x4B, 0x77);
 	QColor glyphFg(0xFF, 0xF0, 0xF4);
 	QColor strokeCol(255, 255, 255, hovered ? 110 : 65);
+	auto strokeRatio = 0.04;
+	auto drawHeart = false;
 	if (style == u"dev"_q) {
-		c1 = QColor(0x9E, 0x1F, 0x4E);
-		c2 = QColor(0xF6, 0xB8, 0x4C);
+		c1 = QColor(0x6D, 0x0E, 0x35);
+		c2 = QColor(0xF4, 0xB9, 0x42);
 		glyphFg = QColor(0xFF, 0xFB, 0xEC);
-		strokeCol = QColor(0xFF, 0xDF, 0x85, hovered ? 235 : 195);
+		strokeCol = QColor(0xFF, 0xE2, 0x8A, hovered ? 250 : 235);
+		strokeRatio = 0.072;
 	} else if (style == u"donor"_q) {
-		c1 = QColor(0xB8, 0x5C, 0x1E);
-		c2 = QColor(0xFF, 0xE0, 0x82);
-		glyphFg = QColor(0xFF, 0xFB, 0xF0);
-		strokeCol = QColor(0xFF, 0xE8, 0xA0, hovered ? 240 : 215);
+		// Distinct emerald-teal supporter rosette with crisp white heart ♥
+		c1 = QColor(0x0F, 0x76, 0x6E);
+		c2 = QColor(0x2D, 0xD4, 0xBF);
+		glyphFg = QColor(0xF0, 0xFD, 0xFA);
+		strokeCol = QColor(0xBA, 0xE6, 0xFD, hovered ? 245 : 225);
+		strokeRatio = 0.068;
+		drawHeart = true;
 	} else if (style == u"accent"_q && roles.primary.isValid()) {
 		c1 = roles.primary;
 		c2 = roles.tertiary.isValid() ? roles.tertiary : roles.primary.lighter(118);
@@ -3202,12 +3423,32 @@ void PaintPixelGramBadge(
 	QLinearGradient grad(rect.topLeft(), rect.bottomRight());
 	grad.setColorAt(0.0, c2);
 	grad.setColorAt(1.0, c1);
-	p.setPen(QPen(strokeCol, std::max(boldRim ? 1.2 : 0.8, rect.width() * (boldRim ? 0.065 : 0.04))));
+	p.setPen(QPen(strokeCol, std::max(boldRim ? 1.15 : 0.8, rect.width() * strokeRatio)));
 	p.setBrush(grad);
 	p.drawPath(rosette);
 
-	const auto inset = rect.width() * 0.14;
-	PaintWavyPlaneGlyph(p, rect.adjusted(inset, inset, -inset, -inset), glyphFg);
+	if (drawHeart) {
+		const auto hcx = rect.center().x();
+		const auto hcy = rect.center().y() + rect.height() * 0.04;
+		const auto hs = rect.width() * 0.25;
+		QPainterPath heart;
+		heart.moveTo(hcx, hcy + hs * 0.85);
+		heart.cubicTo(
+			hcx - hs * 1.25, hcy + hs * 0.05,
+			hcx - hs * 1.15, hcy - hs * 0.98,
+			hcx, hcy - hs * 0.34);
+		heart.cubicTo(
+			hcx + hs * 1.15, hcy - hs * 0.98,
+			hcx + hs * 1.25, hcy + hs * 0.05,
+			hcx, hcy + hs * 0.85);
+		heart.closeSubpath();
+		p.setPen(Qt::NoPen);
+		p.setBrush(glyphFg);
+		p.drawPath(heart);
+	} else {
+		const auto inset = rect.width() * 0.14;
+		PaintWavyPlaneGlyph(p, rect.adjusted(inset, inset, -inset, -inset), glyphFg);
+	}
 	p.restore();
 }
 
@@ -3324,25 +3565,25 @@ void PaintProfileBanner(
 		p.fillRect(rect, sweep);
 		PaintBannerWatermarkPill(p, rect, u"DEV"_q, QColor(255, 223, 133, 125));
 	} else if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_prism"_q) {
-		// ★ Dev: Holo Prism — seamless 12s Lissajous plasma orbs + oscillating sheen
+		// ★ Dev: Holo Prism (upgraded) — iridescent plasma, glass caustic arcs & haloed sparks (seamless 12s)
 		const auto ph = SeamlessPhase(12000);
 		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
-		bg.setColorAt(0.0, QColor(0x0A, 0x06, 0x18));
-		bg.setColorAt(0.5, QColor(0x1A, 0x0F, 0x33));
-		bg.setColorAt(1.0, QColor(0x08, 0x14, 0x26));
+		bg.setColorAt(0.0, QColor(0x07, 0x04, 0x16));
+		bg.setColorAt(0.5, QColor(0x1A, 0x0B, 0x3B));
+		bg.setColorAt(1.0, QColor(0x05, 0x18, 0x2C));
 		p.fillRect(rect, bg);
 
-		constexpr double rx[] = { 0.28, 0.72, 0.50, 0.24 };
-		constexpr double ry[] = { 0.28, 0.34, 0.50, 0.56 };
+		constexpr double rx[] = { 0.26, 0.74, 0.50, 0.24 };
+		constexpr double ry[] = { 0.26, 0.34, 0.50, 0.56 };
 		const QColor cols[] = {
-			QColor(56, 189, 248, 175),
-			QColor(168, 85, 247, 170),
-			QColor(236, 72, 153, 160),
-			QColor(99, 102, 241, 135),
+			QColor(56, 189, 248, 195),
+			QColor(168, 85, 247, 190),
+			QColor(236, 72, 153, 175),
+			QColor(52, 211, 153, 150),
 		};
 		constexpr double fx[] = { 1.0, -1.0, 2.0, -2.0 };
 		constexpr double fy[] = { 2.0, 1.0, -1.0, 1.0 };
-		const auto baseRad = std::max(rect.width(), rect.height()) * 0.46;
+		const auto baseRad = std::max(rect.width(), rect.height()) * 0.48;
 		for (int i = 0; i < 4; ++i) {
 			const auto ox = rect.left() + rect.width() * (rx[i] + 0.16 * std::sin(ph * fx[i] + i * 1.57));
 			const auto oy = rect.top() + rect.height() * (ry[i] + 0.13 * std::cos(ph * fy[i] + i * 1.9));
@@ -3353,32 +3594,66 @@ void PaintProfileBanner(
 			rg.setColorAt(1.0, soft);
 			p.fillRect(rect, rg);
 		}
-		const auto sx = rect.left() + rect.width() * (0.5 + 0.52 * std::sin(ph - 0.6));
-		const auto sw = std::max(style::ConvertFloatScale(70.), rect.width() * 0.28);
-		const auto sheenA = int(34 + 28 * (0.5 + 0.5 * std::cos(ph * 2.0)));
+		// Liquid glass caustic ribbons
+		p.setBrush(Qt::NoBrush);
+		const QColor causticCols[] = {
+			QColor(125, 211, 252, 92),
+			QColor(244, 114, 182, 85),
+			QColor(255, 255, 255, 72),
+		};
+		for (int k = 0; k < 3; ++k) {
+			QPainterPath caustic;
+			const auto cy = rect.top() + rect.height() * (0.28 + k * 0.15);
+			const auto amp = rect.height() * 0.10;
+			for (int s = 0; s <= 22; ++s) {
+				const auto u = double(s) / 22.0;
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = cy + std::sin(u * kPiConst * 2.0 + ph + k * 0.9) * amp;
+				if (s == 0) caustic.moveTo(x, y);
+				else caustic.lineTo(x, y);
+			}
+			p.setPen(QPen(causticCols[k], style::ConvertFloatScale(k == 2 ? 1.4 : 3.2)));
+			p.drawPath(caustic);
+		}
+		const auto sx = rect.left() + rect.width() * (0.5 + 0.50 * std::sin(ph - 0.6));
+		const auto sw = std::max(style::ConvertFloatScale(76.), rect.width() * 0.30);
+		const auto sheenA = int(36 + 30 * (0.5 + 0.5 * std::cos(ph * 2.0)));
 		QLinearGradient sheen(sx - sw, rect.top(), sx + sw, rect.bottom());
 		sheen.setColorAt(0.0, QColor(224, 242, 254, 0));
 		sheen.setColorAt(0.5, QColor(224, 242, 254, sheenA));
 		sheen.setColorAt(1.0, QColor(224, 242, 254, 0));
 		p.fillRect(rect, sheen);
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < 16; ++i) {
+			const auto px = rect.left() + ((i * 71 + 17) % 97) / 97.0 * rect.width();
+			const auto py = rect.top() + ((i * 43 + 9) % 68) / 100.0 * rect.height();
+			const auto tw = 0.25 + 0.75 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.4));
+			p.setBrush(QColor(192, 132, 252, int(65 * tw)));
+			const auto hr = style::ConvertFloatScale(5.2);
+			p.drawEllipse(QPointF(px, py), hr, hr);
+			p.setBrush(QColor(255, 255, 255, int(220 * tw)));
+			const auto sr = style::ConvertFloatScale(1.4);
+			p.drawEllipse(QPointF(px, py), sr, sr);
+		}
 		PaintBannerWatermarkPill(p, rect, u"DEV"_q, QColor(255, 223, 133, 125));
 	} else if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_matrix"_q) {
-		// ★ Dev: Neon Pulse — seamless 9s concentric radar rings + beam
+		// ★ Dev: Neon Pulse (upgraded) — double-glow concentric radar, outward sparks & horizon bloom (seamless 9s)
 		const auto uLoop = SeamlessUnit(9000);
 		const auto ph = uLoop * kPiConst * 2.0;
 		QLinearGradient bg(rect.topLeft(), rect.bottomLeft());
-		bg.setColorAt(0.0, QColor(0x0E, 0x05, 0x12));
-		bg.setColorAt(0.48, QColor(0x26, 0x09, 0x22));
-		bg.setColorAt(1.0, QColor(0x10, 0x07, 0x19));
+		bg.setColorAt(0.0, QColor(0x0A, 0x03, 0x0F));
+		bg.setColorAt(0.44, QColor(0x2B, 0x08, 0x24));
+		bg.setColorAt(1.0, QColor(0x0D, 0x05, 0x19));
 		p.fillRect(rect, bg);
 
 		const auto cx = rect.left() + rect.width() * 0.5;
 		const auto cy = rect.top() + rect.height() * 0.36;
-		const auto maxR = std::max(rect.width(), rect.height()) * 0.72;
-		const auto coreR = std::max(1.0, maxR * (0.28 + 0.06 * std::sin(ph * 2.0)));
+		const auto maxR = std::max(rect.width(), rect.height()) * 0.76;
+		const auto coreR = std::max(1.0, maxR * (0.30 + 0.07 * std::sin(ph * 2.0)));
 		QRadialGradient core(cx, cy, coreR);
-		core.setColorAt(0.0, QColor(244, 63, 126, 145));
-		core.setColorAt(0.55, QColor(245, 158, 11, 72));
+		core.setColorAt(0.0, QColor(244, 63, 126, 185));
+		core.setColorAt(0.45, QColor(245, 158, 11, 95));
+		core.setColorAt(0.78, QColor(168, 85, 247, 40));
 		core.setColorAt(1.0, QColor(0, 0, 0, 0));
 		p.fillRect(rect, core);
 
@@ -3386,71 +3661,211 @@ void PaintProfileBanner(
 		for (int i = 0; i < 4; ++i) {
 			const auto prog = std::fmod(uLoop * 2.0 + i * 0.25, 1.0);
 			const auto r = maxR * (0.08 + prog * 0.88);
-			const auto a = int(std::sin(prog * kPiConst) * 190);
-			const auto penW = std::max(1.5, style::ConvertFloatScale(2.6 - prog * 1.4));
-			p.setPen(QPen((i % 2 == 0) ? QColor(255, 88, 148, a) : QColor(251, 191, 36, a), penW));
+			const auto a = int(std::sin(prog * kPiConst) * 205);
+			const auto baseC = (i % 2 == 0) ? QColor(255, 88, 148) : QColor(251, 191, 36);
+			auto glowC = baseC; glowC.setAlpha(a / 4);
+			p.setPen(QPen(glowC, std::max(3.0, style::ConvertFloatScale(7.0 - prog * 3.5))));
+			p.drawEllipse(QPointF(cx, cy), r, r);
+			auto coreC = baseC; coreC.setAlpha(a);
+			p.setPen(QPen(coreC, std::max(1.4, style::ConvertFloatScale(2.4 - prog * 1.2))));
 			p.drawEllipse(QPointF(cx, cy), r, r);
 		}
-		const auto by = rect.top() + rect.height() * (0.34 + 0.04 * std::sin(ph));
-		const auto beamH = style::ConvertFloatScale(1.5);
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < 14; ++i) {
+			const auto ang = (i * 2.0 * kPiConst / 14.0) + ph * 0.5;
+			const auto sp = std::fmod(uLoop * (1 + (i % 2)) + i * 0.17, 1.0);
+			const auto sr = maxR * (0.08 + sp * 0.65);
+			const auto sx = cx + std::cos(ang) * sr;
+			const auto sy = cy + std::sin(ang) * sr * 0.56;
+			const auto sa = int(std::sin(sp * kPiConst) * 210);
+			p.setBrush((i % 2 == 0) ? QColor(255, 224, 150, sa) : QColor(255, 118, 168, sa));
+			const auto pr = style::ConvertFloatScale(1.4 + (1.0 - sp) * 1.2);
+			p.drawEllipse(QPointF(sx, sy), pr, pr);
+		}
+		const auto by = rect.top() + rect.height() * (0.35 + 0.03 * std::sin(ph));
+		const auto bloomH = style::ConvertFloatScale(12.0);
+		QLinearGradient bloom(rect.left(), by - bloomH, rect.right(), by + bloomH);
+		bloom.setColorAt(0.0, QColor(0, 0, 0, 0));
+		bloom.setColorAt(0.30, QColor(244, 63, 126, 55));
+		bloom.setColorAt(0.50, QColor(255, 224, 150, 90));
+		bloom.setColorAt(0.70, QColor(168, 85, 247, 55));
+		bloom.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(QRectF(rect.left(), by - bloomH, rect.width(), bloomH * 2.0), bloom);
+
+		const auto beamH = style::ConvertFloatScale(1.6);
 		QLinearGradient beam(rect.left(), by - beamH, rect.right(), by + beamH);
 		beam.setColorAt(0.0, QColor(0, 0, 0, 0));
-		beam.setColorAt(0.30, QColor(255, 130, 178, 195));
-		beam.setColorAt(0.50, QColor(255, 224, 150, 235));
-		beam.setColorAt(0.70, QColor(168, 85, 247, 195));
+		beam.setColorAt(0.30, QColor(255, 130, 178, 215));
+		beam.setColorAt(0.50, QColor(255, 244, 210, 250));
+		beam.setColorAt(0.70, QColor(168, 85, 247, 215));
 		beam.setColorAt(1.0, QColor(0, 0, 0, 0));
-		p.setPen(Qt::NoPen);
 		p.fillRect(QRectF(rect.left(), by - beamH, rect.width(), beamH * 2.0), beam);
 		PaintBannerWatermarkPill(p, rect, u"DEV"_q, QColor(255, 223, 133, 125));
+	} else if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_blackhole"_q) {
+		// ★ Dev: Black Hole (Interstellar Gargantua style) — lensing arches, photon ring & rotating plasma disk (seamless 16s)
+		const auto uLoop = SeamlessUnit(16000);
+		const auto ph = uLoop * kPiConst * 2.0;
+		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
+		bg.setColorAt(0.0, QColor(0x02, 0x01, 0x05));
+		bg.setColorAt(0.55, QColor(0x0B, 0x05, 0x0F));
+		bg.setColorAt(1.0, QColor(0x03, 0x03, 0x08));
+		p.fillRect(rect, bg);
+
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < 34; ++i) {
+			const auto sx = rect.left() + ((i * 83 + 17) % 97) / 97.0 * rect.width();
+			const auto sy = rect.top() + ((i * 53 + 11) % 78) / 100.0 * rect.height();
+			const auto tw = 0.25 + 0.75 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.37));
+			p.setBrush((i % 5 == 0) ? QColor(255, 228, 180, int(215 * tw)) : QColor(210, 228, 255, int(185 * tw)));
+			const auto r = style::ConvertFloatScale((i % 6 == 0) ? 1.8 : 1.0);
+			p.drawEllipse(QPointF(sx, sy), r, r);
+		}
+
+		const auto cx = rect.left() + rect.width() * 0.5;
+		const auto cy = rect.top() + rect.height() * 0.40;
+		const auto bhR = std::max(8.0, std::min(rect.width(), rect.height()) * 0.19);
+		const auto diskW = bhR * 3.8;
+		const auto diskH = bhR * 0.46;
+
+		QRadialGradient halo(cx, cy, std::max(1.0, bhR * 4.2));
+		halo.setColorAt(0.14, QColor(255, 168, 68, 145));
+		halo.setColorAt(0.36, QColor(234, 88, 12, 72));
+		halo.setColorAt(0.65, QColor(126, 34, 206, 32));
+		halo.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, halo);
+
+		p.save();
+		p.translate(cx, cy);
+		p.rotate(-10.0);
+
+		// 1. Gravitational lensing bent top & bottom arches (Qt angles are CCW, so negate Android CW angles!)
+		const auto lensOuter = QRectF(-bhR * 1.34, -bhR * 1.32, bhR * 2.68, bhR * 2.64);
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QColor(249, 115, 22, 105), bhR * 0.42, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(lensOuter, -188 * 16, -164 * 16);
+		p.setPen(QPen(QColor(255, 234, 178, 235), bhR * 0.14, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(lensOuter, -192 * 16, -156 * 16);
+
+		const auto lensBot = QRectF(-bhR * 1.24, -bhR * 1.22, bhR * 2.48, bhR * 2.44);
+		p.setPen(QPen(QColor(234, 88, 12, 85), bhR * 0.24, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(lensBot, -12 * 16, -156 * 16);
+		p.setPen(QPen(QColor(255, 210, 120, 190), bhR * 0.08, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(lensBot, -18 * 16, -144 * 16);
+
+		// 2. Event horizon pure black shadow
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor(0x01, 0x01, 0x03));
+		p.drawEllipse(QPointF(0, 0), bhR * 1.03, bhR * 1.03);
+
+		// 3. Razor-thin photon ring framing the shadow
+		p.setBrush(Qt::NoBrush);
+		p.setPen(QPen(QColor(255, 242, 200, 230), std::max(1.8, style::ConvertFloatScale(2.2))));
+		p.drawEllipse(QPointF(0, 0), bhR * 1.04, bhR * 1.04);
+		p.setPen(QPen(QColor(251, 146, 60, 82), std::max(3.0, style::ConvertFloatScale(5.5))));
+		p.drawEllipse(QPointF(0, 0), bhR * 1.08, bhR * 1.08);
+
+		// 4. Front accretion disk bands crossing in front of the shadow
+		const auto diskRect = QRectF(-diskW, -diskH, diskW * 2.0, diskH * 2.0);
+		QLinearGradient diskGrad1(-diskW, 0, diskW, 0);
+		diskGrad1.setColorAt(0.0, QColor(0, 0, 0, 0));
+		diskGrad1.setColorAt(0.16, QColor(217, 70, 39, 150));
+		diskGrad1.setColorAt(0.36, QColor(251, 191, 36, 230));
+		diskGrad1.setColorAt(0.50, QColor(255, 247, 214, 245));
+		diskGrad1.setColorAt(0.66, QColor(249, 115, 22, 225));
+		diskGrad1.setColorAt(0.85, QColor(168, 85, 247, 120));
+		diskGrad1.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.setPen(QPen(QBrush(diskGrad1), bhR * 0.44, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(diskRect, 0, -180 * 16);
+
+		QLinearGradient diskGrad2(-diskW * 0.88, 0, diskW * 0.88, 0);
+		diskGrad2.setColorAt(0.0, QColor(0, 0, 0, 0));
+		diskGrad2.setColorAt(0.25, QColor(255, 205, 110, 210));
+		diskGrad2.setColorAt(0.50, QColor(255, 252, 240, 255));
+		diskGrad2.setColorAt(0.75, QColor(255, 180, 80, 200));
+		diskGrad2.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.setPen(QPen(QBrush(diskGrad2), bhR * 0.13, Qt::SolidLine, Qt::RoundCap));
+		p.drawArc(diskRect, 0, -180 * 16);
+
+		// 5. Orbiting plasma streaks
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < 16; ++i) {
+			const auto ang = ph * (i % 2 == 0 ? 1.0 : 2.0) + i * (kPiConst * 2.0 / 16.0);
+			const auto px = std::cos(ang) * diskW * (0.45 + (i % 4) * 0.12);
+			const auto py = std::sin(ang) * diskH * (0.72 + (i % 3) * 0.16);
+			if (std::sin(ang) > -0.15) {
+				const auto a = int(130 + 115 * std::max(0.0, std::sin(ang)));
+				p.setBrush(QColor(255, 236, 178, a));
+				const auto r = style::ConvertFloatScale(1.5 + (i % 3) * 0.8);
+				p.drawEllipse(QPointF(px, py), r, r);
+			}
+		}
+		p.restore();
+		PaintBannerWatermarkPill(p, rect, u"DEV"_q, QColor(255, 223, 133, 125));
 	} else if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_galaxy"_q) {
-		// ★ Dev: Quasar — seamless 16s tilted spiral accretion disk + starfield
+		// ★ Dev: Quasar (upgraded) — double-glow spiral accretion arms + star clusters + glowing core (seamless 16s)
 		const auto ph = SeamlessPhase(16000);
 		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
-		bg.setColorAt(0.0, QColor(0x05, 0x03, 0x0D));
-		bg.setColorAt(0.5, QColor(0x14, 0x09, 0x2C));
-		bg.setColorAt(1.0, QColor(0x08, 0x0E, 0x20));
+		bg.setColorAt(0.0, QColor(0x04, 0x02, 0x0B));
+		bg.setColorAt(0.5, QColor(0x17, 0x08, 0x33));
+		bg.setColorAt(1.0, QColor(0x06, 0x11, 0x28));
 		p.fillRect(rect, bg);
 
 		const auto cx = rect.left() + rect.width() * 0.5;
 		const auto cy = rect.top() + rect.height() * 0.38;
-		const auto maxR = std::max(1.0, std::max(rect.width(), rect.height()) * 0.55);
+		const auto maxR = std::max(1.0, std::max(rect.width(), rect.height()) * 0.56);
 		QRadialGradient halo(cx, cy, maxR);
-		halo.setColorAt(0.0, QColor(251, 191, 36, 135));
-		halo.setColorAt(0.28, QColor(168, 85, 247, 120));
-		halo.setColorAt(0.62, QColor(56, 189, 248, 60));
+		halo.setColorAt(0.0, QColor(251, 191, 36, 175));
+		halo.setColorAt(0.28, QColor(168, 85, 247, 145));
+		halo.setColorAt(0.62, QColor(56, 189, 248, 72));
 		halo.setColorAt(1.0, QColor(0, 0, 0, 0));
 		p.fillRect(rect, halo);
 
 		p.save();
 		p.translate(cx, cy);
 		p.rotate(-14.0);
-		p.setBrush(Qt::NoBrush);
-		const QColor armCols[] = {
-			QColor(253, 224, 142, 135),
-			QColor(192, 132, 252, 125),
-			QColor(56, 189, 248, 115),
+		const QColor armBaseCols[] = {
+			QColor(253, 224, 142),
+			QColor(192, 132, 252),
+			QColor(56, 189, 248),
 		};
 		for (int arm = 0; arm < 3; ++arm) {
 			const auto baseA = ph + arm * (kPiConst * 2.0 / 3.0);
 			QPainterPath sp;
-			for (int s = 0; s <= 28; ++s) {
-				const auto u = double(s) / 28.0;
-				const auto ang = baseA + u * 2.75;
-				const auto rx = maxR * (0.14 + u * 0.82);
+			for (int s = 0; s <= 30; ++s) {
+				const auto u = double(s) / 30.0;
+				const auto ang = baseA + u * 2.95;
+				const auto rx = maxR * (0.14 + u * 0.84);
 				const auto ry = rx * 0.34;
 				const auto x = std::cos(ang) * rx;
 				const auto y = std::sin(ang) * ry;
 				if (s == 0) sp.moveTo(x, y);
 				else sp.lineTo(x, y);
 			}
-			p.setPen(QPen(armCols[arm], style::ConvertFloatScale(arm == 0 ? 3.2 : 2.2), Qt::SolidLine, Qt::RoundCap));
+			p.setBrush(Qt::NoBrush);
+			auto wideC = armBaseCols[arm]; wideC.setAlpha(46);
+			p.setPen(QPen(wideC, style::ConvertFloatScale(7.5), Qt::SolidLine, Qt::RoundCap));
 			p.drawPath(sp);
+			auto crispC = armBaseCols[arm]; crispC.setAlpha(175);
+			p.setPen(QPen(crispC, style::ConvertFloatScale(2.4), Qt::SolidLine, Qt::RoundCap));
+			p.drawPath(sp);
+			p.setPen(Qt::NoPen);
+			p.setBrush(QColor(255, 250, 240, 215));
+			for (int k = 1; k <= 4; ++k) {
+				const auto ku = double(k) / 5.0;
+				const auto ang = baseA + ku * 2.95;
+				const auto kr = maxR * (0.14 + ku * 0.84);
+				const auto kx = std::cos(ang) * kr;
+				const auto ky = std::sin(ang) * kr * 0.34;
+				const auto dotR = style::ConvertFloatScale(1.2 + (k % 2) * 0.7);
+				p.drawEllipse(QPointF(kx, ky), dotR, dotR);
+			}
 		}
-		const auto coreR = style::ConvertFloatScale(10.0 + 2.5 * std::sin(ph * 2.0));
-		const auto coreOuter = std::max(1.0, coreR * 2.4);
+		const auto coreR = style::ConvertFloatScale(11.0 + 2.8 * std::sin(ph * 2.0));
+		const auto coreOuter = std::max(1.0, coreR * 2.8);
 		QRadialGradient core(0, 0, coreOuter);
-		core.setColorAt(0.0, QColor(255, 250, 232, 240));
-		core.setColorAt(0.45, QColor(244, 114, 182, 180));
+		core.setColorAt(0.0, QColor(255, 252, 240, 255));
+		core.setColorAt(0.35, QColor(244, 114, 182, 200));
+		core.setColorAt(0.65, QColor(168, 85, 247, 75));
 		core.setColorAt(1.0, QColor(0, 0, 0, 0));
 		p.setPen(Qt::NoPen);
 		p.setBrush(core);
@@ -3458,7 +3873,7 @@ void PaintProfileBanner(
 		p.restore();
 
 		p.setPen(Qt::NoPen);
-		for (int i = 0; i < 32; ++i) {
+		for (int i = 0; i < 34; ++i) {
 			const auto sx = rect.left() + ((i * 79 + 13) % 97) / 97.0 * rect.width();
 			const auto sy = rect.top() + ((i * 47 + 7) % 72) / 100.0 * rect.height();
 			const auto tw = 0.25 + 0.75 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.3));
@@ -3468,30 +3883,46 @@ void PaintProfileBanner(
 		}
 		PaintBannerWatermarkPill(p, rect, u"DEV"_q, QColor(255, 223, 133, 125));
 	} else if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_ember"_q) {
-		// ★ Dev: Plasma Flare — seamless 11s energy waves + rising embers
+		// ★ Dev: Plasma Flare (upgraded) — horizon furnace glow, luminous wave rims & haloed embers (seamless 11s)
 		const auto uLoop = SeamlessUnit(11000);
 		const auto ph = uLoop * kPiConst * 2.0;
 		QLinearGradient bg(rect.topLeft(), rect.bottomLeft());
-		bg.setColorAt(0.0, QColor(0x14, 0x04, 0x0C));
-		bg.setColorAt(0.58, QColor(0x33, 0x0A, 0x18));
-		bg.setColorAt(1.0, QColor(0x1B, 0x06, 0x0D));
+		bg.setColorAt(0.0, QColor(0x10, 0x02, 0x08));
+		bg.setColorAt(0.58, QColor(0x39, 0x09, 0x1A));
+		bg.setColorAt(1.0, QColor(0x1C, 0x04, 0x0B));
 		p.fillRect(rect, bg);
 
+		QRadialGradient furnace(rect.left() + rect.width() * 0.5, rect.top() + rect.height() * 0.72, std::max(1.0, rect.width() * 0.78));
+		furnace.setColorAt(0.0, QColor(249, 115, 22, 125));
+		furnace.setColorAt(0.55, QColor(225, 29, 72, 65));
+		furnace.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, furnace);
+
 		const QColor cols[] = {
-			QColor(249, 115, 22, 145),
-			QColor(244, 63, 94, 135),
-			QColor(192, 38, 211, 115),
+			QColor(249, 115, 22, 155),
+			QColor(244, 63, 94, 145),
+			QColor(192, 38, 211, 120),
+		};
+		const QColor rimCols[] = {
+			QColor(253, 224, 142, 185),
+			QColor(251, 146, 60, 165),
+			QColor(240, 171, 252, 140),
 		};
 		for (int rIdx = 0; rIdx < 3; ++rIdx) {
 			const auto baseY = rect.top() + rect.height() * (0.28 + rIdx * 0.14);
 			const auto amp = rect.height() * (0.08 + rIdx * 0.02);
 			const auto bh = rect.height() * 0.22;
 			const auto wph = (rIdx == 1 ? -ph : ph) + rIdx * 2.1;
-			QPainterPath flare;
-			flare.moveTo(rect.left(), baseY + std::sin(wph) * amp);
+			QPainterPath flare, rim;
+			const auto y0 = baseY + std::sin(wph) * amp;
+			flare.moveTo(rect.left(), y0);
+			rim.moveTo(rect.left(), y0);
 			for (int i = 1; i <= 20; ++i) {
 				const auto u = double(i) / 20.0;
-				flare.lineTo(rect.left() + rect.width() * u, baseY + std::sin(u * kPiConst * 2.0 + wph) * amp);
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = baseY + std::sin(u * kPiConst * 2.0 + wph) * amp;
+				flare.lineTo(x, y);
+				rim.lineTo(x, y);
 			}
 			for (int i = 20; i >= 0; --i) {
 				const auto u = double(i) / 20.0;
@@ -3506,42 +3937,53 @@ void PaintProfileBanner(
 			p.setPen(Qt::NoPen);
 			p.setBrush(rg);
 			p.drawPath(flare);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(rimCols[rIdx], style::ConvertFloatScale(1.5)));
+			p.drawPath(rim);
 		}
 		p.setPen(Qt::NoPen);
 		for (int i = 0; i < 22; ++i) {
 			const auto u = std::fmod(uLoop * (1 + (i % 3)) + i * 0.137, 1.0);
 			const auto ex = rect.left() + ((i * 59 + 11) % 97) / 97.0 * rect.width() + std::sin(ph + i * 1.1) * style::ConvertFloatScale(12.);
 			const auto ey = rect.top() + rect.height() * (0.86 - u * 0.88);
-			const auto ea = int(std::sin(u * kPiConst) * 225);
-			p.setBrush((i % 2 == 0) ? QColor(253, 186, 116, ea) : QColor(251, 113, 133, ea));
-			const auto r = style::ConvertFloatScale(1.4 + (i % 3) * 0.8);
+			const auto ea = int(std::sin(u * kPiConst) * 230);
+			p.setBrush(QColor(251, 146, 60, ea / 3));
+			const auto hr = style::ConvertFloatScale(4.2 + (i % 3) * 1.5);
+			p.drawEllipse(QPointF(ex, ey), hr, hr);
+			p.setBrush((i % 2 == 0) ? QColor(255, 232, 168, ea) : QColor(251, 113, 133, ea));
+			const auto r = style::ConvertFloatScale(1.4 + (i % 3) * 0.7);
 			p.drawEllipse(QPointF(ex, ey), r, r);
 		}
 		PaintBannerWatermarkPill(p, rect, u"DEV"_q, QColor(255, 223, 133, 125));
 	} else if (info.bannerType == u"pattern"_q && allowDonorExclusive && info.bannerPattern == u"donor_gold"_q) {
-		// ✦ Supporter: Liquid Gold — seamless 12s gold/rose silk ribbons + sparkles
+		// ✦ Supporter: Liquid Gold (upgraded) — silk ribbons with luminous rims + haloed stardust (seamless 12s)
 		const auto ph = SeamlessPhase(12000);
 		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
-		bg.setColorAt(0.0, QColor(0x1A, 0x0B, 0x12));
-		bg.setColorAt(0.5, QColor(0x33, 0x14, 0x20));
-		bg.setColorAt(1.0, QColor(0x16, 0x0B, 0x10));
+		bg.setColorAt(0.0, QColor(0x19, 0x0A, 0x10));
+		bg.setColorAt(0.5, QColor(0x3A, 0x16, 0x22));
+		bg.setColorAt(1.0, QColor(0x14, 0x09, 0x0E));
 		p.fillRect(rect, bg);
 
 		const QColor cols[] = {
-			QColor(245, 194, 122, 145),
-			QColor(236, 110, 150, 118),
-			QColor(255, 225, 150, 102),
+			QColor(245, 194, 122, 158),
+			QColor(236, 110, 150, 128),
+			QColor(255, 225, 150, 115),
 		};
 		for (int rIdx = 0; rIdx < 3; ++rIdx) {
 			const auto baseY = rect.top() + rect.height() * (0.20 + rIdx * 0.16);
 			const auto amp = rect.height() * (0.09 + rIdx * 0.02);
 			const auto bh = rect.height() * 0.24;
 			const auto wph = ph * (rIdx == 1 ? -1.0 : 1.0) + rIdx * 2.09;
-			QPainterPath silk;
-			silk.moveTo(rect.left(), baseY + std::sin(wph) * amp);
+			QPainterPath silk, rim;
+			const auto y0 = baseY + std::sin(wph) * amp;
+			silk.moveTo(rect.left(), y0);
+			rim.moveTo(rect.left(), y0);
 			for (int i = 1; i <= 20; ++i) {
 				const auto u = double(i) / 20.0;
-				silk.lineTo(rect.left() + rect.width() * u, baseY + std::sin(u * kPiConst * 2.0 + wph) * amp);
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = baseY + std::sin(u * kPiConst * 2.0 + wph) * amp;
+				silk.lineTo(x, y);
+				rim.lineTo(x, y);
 			}
 			for (int i = 20; i >= 0; --i) {
 				const auto u = double(i) / 20.0;
@@ -3556,77 +3998,112 @@ void PaintProfileBanner(
 			p.setPen(Qt::NoPen);
 			p.setBrush(rg);
 			p.drawPath(silk);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(QColor(255, 236, 178, 155), style::ConvertFloatScale(1.4)));
+			p.drawPath(rim);
 		}
 		p.setPen(Qt::NoPen);
 		for (int i = 0; i < 18; ++i) {
 			const auto gx = rect.left() + ((i * 61 + 23) % 97) / 97.0 * rect.width();
 			const auto gy = rect.top() + ((i * 37 + 13) % 66) / 100.0 * rect.height();
 			const auto tw = 0.3 + 0.7 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.5));
-			p.setBrush(QColor(255, 232, 168, int(220 * tw)));
-			const auto r = style::ConvertFloatScale((i % 3 == 0) ? 2.1 : 1.2);
+			p.setBrush(QColor(245, 194, 122, int(68 * tw)));
+			const auto hr = style::ConvertFloatScale(4.8);
+			p.drawEllipse(QPointF(gx, gy), hr, hr);
+			p.setBrush(QColor(255, 240, 188, int(235 * tw)));
+			const auto r = style::ConvertFloatScale((i % 3 == 0) ? 2.0 : 1.2);
 			p.drawEllipse(QPointF(gx, gy), r, r);
 		}
-		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(245, 194, 122, 145));
+		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(45, 212, 191, 155));
 	} else if (info.bannerType == u"pattern"_q && allowDonorExclusive && info.bannerPattern == u"donor_velvet"_q) {
-		// ✦ Supporter: Royal Velvet — seamless 14s warm spotlight + rising golden bokeh
+		// ✦ Supporter: Royal Velvet (upgraded) — volumetric spotlight shafts + haloed champagne bokeh (seamless 14s)
 		const auto uLoop = SeamlessUnit(14000);
 		const auto ph = uLoop * kPiConst * 2.0;
 		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
 		bg.setColorAt(0.0, QColor(0x28, 0x05, 0x18));
-		bg.setColorAt(0.45, QColor(0x56, 0x0E, 0x2A));
-		bg.setColorAt(1.0, QColor(0x1D, 0x04, 0x10));
+		bg.setColorAt(0.45, QColor(0x5D, 0x0E, 0x2E));
+		bg.setColorAt(1.0, QColor(0x1A, 0x03, 0x0E));
 		p.fillRect(rect, bg);
 
-		const auto lx = rect.left() + rect.width() * (0.5 + 0.22 * std::sin(ph));
+		const auto lx = rect.left() + rect.width() * (0.5 + 0.24 * std::sin(ph));
 		const auto ly = rect.top() + rect.height() * 0.22;
-		QRadialGradient spot(lx, ly, std::max(rect.width() * 0.75, 1.0));
-		spot.setColorAt(0.0, QColor(255, 196, 118, 135));
-		spot.setColorAt(0.48, QColor(217, 75, 119, 72));
+		QRadialGradient spot(lx, ly, std::max(rect.width() * 0.78, 1.0));
+		spot.setColorAt(0.0, QColor(255, 196, 118, 155));
+		spot.setColorAt(0.48, QColor(217, 75, 119, 82));
 		spot.setColorAt(1.0, QColor(0, 0, 0, 0));
 		p.fillRect(rect, spot);
 
+		p.setPen(Qt::NoPen);
+		for (int bIdx = -1; bIdx <= 1; ++bIdx) {
+			const auto ox = lx + bIdx * rect.width() * 0.08;
+			const auto bx = rect.left() + rect.width() * 0.5 + bIdx * rect.width() * 0.34 + std::sin(ph + bIdx) * rect.width() * 0.08;
+			QPainterPath beam;
+			beam.moveTo(ox - style::ConvertFloatScale(10.), rect.top());
+			beam.lineTo(ox + style::ConvertFloatScale(10.), rect.top());
+			beam.lineTo(bx + style::ConvertFloatScale(42.), rect.bottom());
+			beam.lineTo(bx - style::ConvertFloatScale(42.), rect.bottom());
+			beam.closeSubpath();
+			QLinearGradient bgBeam(0, rect.top(), 0, rect.bottom());
+			bgBeam.setColorAt(0.0, QColor(255, 224, 160, 38));
+			bgBeam.setColorAt(0.9, QColor(0, 0, 0, 0));
+			p.setBrush(bgBeam);
+			p.drawPath(beam);
+		}
 		for (int i = 0; i < 20; ++i) {
 			const auto mult = 1 + (i % 2);
 			const auto u = std::fmod(uLoop * mult + i * 0.173, 1.0);
 			const auto bx = rect.left() + ((i * 53 + 17) % 97) / 97.0 * rect.width() + std::sin(ph + i) * style::ConvertFloatScale(14.);
 			const auto by = rect.top() + rect.height() * (0.85 - u * 0.90);
 			const auto br = style::ConvertFloatScale(2.8 + (i % 4) * 2.4);
-			const auto alpha = int(std::sin(u * kPiConst) * 135);
+			const auto alpha = int(std::sin(u * kPiConst) * 155);
 			if (i % 3 == 0) {
 				p.setPen(Qt::NoPen);
-				p.setBrush(QColor(255, 218, 130, alpha));
+				p.setBrush(QColor(255, 218, 130, alpha / 3));
+				p.drawEllipse(QPointF(bx, by), br * 1.8, br * 1.8);
+				p.setBrush(QColor(255, 232, 168, alpha));
 				p.drawEllipse(QPointF(bx, by), br, br);
 			} else {
 				p.setBrush(Qt::NoBrush);
-				p.setPen(QPen(QColor(255, 224, 158, alpha), std::max(1.0, style::ConvertFloatScale(1.3))));
+				p.setPen(QPen(QColor(255, 224, 158, alpha), std::max(1.0, style::ConvertFloatScale(1.4))));
 				p.drawEllipse(QPointF(bx, by), br * 1.25, br * 1.25);
 			}
 		}
-		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(245, 194, 122, 145));
+		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(45, 212, 191, 155));
 	} else if (info.bannerType == u"pattern"_q && allowDonorExclusive && info.bannerPattern == u"donor_emerald"_q) {
-		// ✦ Supporter: Emerald Silk — seamless 13s luxury emerald-teal ribbons + gold dust
+		// ✦ Supporter: Emerald Silk (upgraded) — drifting teal glow, silk rims & haloed gold dust (seamless 13s)
 		const auto ph = SeamlessPhase(13000);
 		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
-		bg.setColorAt(0.0, QColor(0x03, 0x1B, 0x16));
-		bg.setColorAt(0.52, QColor(0x08, 0x3A, 0x2F));
-		bg.setColorAt(1.0, QColor(0x04, 0x19, 0x18));
+		bg.setColorAt(0.0, QColor(0x02, 0x19, 0x14));
+		bg.setColorAt(0.52, QColor(0x09, 0x42, 0x35));
+		bg.setColorAt(1.0, QColor(0x04, 0x1C, 0x1B));
 		p.fillRect(rect, bg);
 
+		QRadialGradient topGlow(rect.left() + rect.width() * (0.5 + 0.18 * std::sin(ph)), rect.top() + rect.height() * 0.25, std::max(1.0, rect.width() * 0.7));
+		topGlow.setColorAt(0.0, QColor(45, 212, 191, 95));
+		topGlow.setColorAt(0.5, QColor(16, 185, 129, 40));
+		topGlow.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, topGlow);
+
 		const QColor cols[] = {
-			QColor(16, 185, 129, 135),
-			QColor(45, 212, 191, 115),
-			QColor(245, 208, 125, 95),
+			QColor(16, 185, 129, 150),
+			QColor(45, 212, 191, 128),
+			QColor(245, 208, 125, 105),
 		};
 		for (int rIdx = 0; rIdx < 3; ++rIdx) {
 			const auto baseY = rect.top() + rect.height() * (0.22 + rIdx * 0.15);
 			const auto amp = rect.height() * (0.09 + rIdx * 0.015);
 			const auto bh = rect.height() * 0.25;
 			const auto wph = (rIdx == 1 ? -ph : ph) + rIdx * 1.9;
-			QPainterPath silk;
-			silk.moveTo(rect.left(), baseY + std::sin(wph) * amp);
+			QPainterPath silk, rim;
+			const auto y0 = baseY + std::sin(wph) * amp;
+			silk.moveTo(rect.left(), y0);
+			rim.moveTo(rect.left(), y0);
 			for (int i = 1; i <= 20; ++i) {
 				const auto u = double(i) / 20.0;
-				silk.lineTo(rect.left() + rect.width() * u, baseY + std::sin(u * kPiConst * 2.0 + wph) * amp);
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = baseY + std::sin(u * kPiConst * 2.0 + wph) * amp;
+				silk.lineTo(x, y);
+				rim.lineTo(x, y);
 			}
 			for (int i = 20; i >= 0; --i) {
 				const auto u = double(i) / 20.0;
@@ -3641,38 +4118,44 @@ void PaintProfileBanner(
 			p.setPen(Qt::NoPen);
 			p.setBrush(rg);
 			p.drawPath(silk);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(rIdx == 2 ? QColor(253, 224, 142, 165) : QColor(153, 246, 228, 150), style::ConvertFloatScale(1.4)));
+			p.drawPath(rim);
 		}
 		p.setPen(Qt::NoPen);
 		for (int i = 0; i < 18; ++i) {
 			const auto gx = rect.left() + ((i * 67 + 19) % 97) / 97.0 * rect.width();
 			const auto gy = rect.top() + ((i * 43 + 9) % 68) / 100.0 * rect.height();
 			const auto tw = 0.25 + 0.75 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.4));
-			p.setBrush((i % 2 == 0) ? QColor(253, 224, 142, int(215 * tw)) : QColor(153, 246, 228, int(185 * tw)));
+			p.setBrush(QColor(45, 212, 191, int(65 * tw)));
+			const auto hr = style::ConvertFloatScale(4.6);
+			p.drawEllipse(QPointF(gx, gy), hr, hr);
+			p.setBrush((i % 2 == 0) ? QColor(253, 224, 142, int(230 * tw)) : QColor(204, 251, 241, int(210 * tw)));
 			const auto r = style::ConvertFloatScale((i % 3 == 0) ? 2.0 : 1.15);
 			p.drawEllipse(QPointF(gx, gy), r, r);
 		}
-		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(110, 231, 183, 150));
+		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(45, 212, 191, 155));
 	} else if (info.bannerType == u"pattern"_q && allowDonorExclusive && info.bannerPattern == u"donor_pearl"_q) {
-		// ✦ Supporter: Rose Pearl — seamless 14s iridescent pearl orbs + sparkles
+		// ✦ Supporter: Rose Pearl (upgraded) — mother-of-pearl orbs, satin sweep & diamond cross sparkles (seamless 14s)
 		const auto ph = SeamlessPhase(14000);
 		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
-		bg.setColorAt(0.0, QColor(0x28, 0x18, 0x2C));
-		bg.setColorAt(0.5, QColor(0x42, 0x22, 0x3C));
-		bg.setColorAt(1.0, QColor(0x24, 0x1B, 0x36));
+		bg.setColorAt(0.0, QColor(0x28, 0x16, 0x2D));
+		bg.setColorAt(0.5, QColor(0x47, 0x23, 0x42));
+		bg.setColorAt(1.0, QColor(0x23, 0x19, 0x38));
 		p.fillRect(rect, bg);
 
 		constexpr double px[] = { 0.22, 0.78, 0.50, 0.36, 0.66 };
 		constexpr double py[] = { 0.24, 0.28, 0.44, 0.58, 0.54 };
 		const QColor cols[] = {
-			QColor(251, 207, 232, 145),
-			QColor(221, 214, 254, 138),
-			QColor(253, 230, 138, 132),
-			QColor(186, 230, 253, 122),
-			QColor(249, 168, 212, 126),
+			QColor(251, 207, 232, 165),
+			QColor(221, 214, 254, 158),
+			QColor(253, 230, 138, 148),
+			QColor(186, 230, 253, 138),
+			QColor(249, 168, 212, 144),
 		};
 		constexpr double fx[] = { 1.0, -1.0, 2.0, -1.0, 1.0 };
 		constexpr double fy[] = { 1.0, 2.0, -1.0, 2.0, -2.0 };
-		const auto radBase = std::max(rect.width(), rect.height()) * 0.40;
+		const auto radBase = std::max(rect.width(), rect.height()) * 0.42;
 		for (int i = 0; i < 5; ++i) {
 			const auto ox = rect.left() + rect.width() * (px[i] + 0.14 * std::sin(ph * fx[i] + i * 1.25));
 			const auto oy = rect.top() + rect.height() * (py[i] + 0.11 * std::cos(ph * fy[i] + i * 1.6));
@@ -3683,16 +4166,29 @@ void PaintProfileBanner(
 			rg.setColorAt(1.0, soft);
 			p.fillRect(rect, rg);
 		}
-		p.setPen(Qt::NoPen);
+		const auto sx = rect.left() + rect.width() * (0.5 + 0.46 * std::sin(ph));
+		const auto sw = std::max(style::ConvertFloatScale(64.), rect.width() * 0.28);
+		QLinearGradient satin(sx - sw, rect.top(), sx + sw, rect.bottom());
+		satin.setColorAt(0.0, QColor(255, 245, 252, 0));
+		satin.setColorAt(0.5, QColor(255, 245, 252, 46));
+		satin.setColorAt(1.0, QColor(255, 245, 252, 0));
+		p.fillRect(rect, satin);
+
 		for (int i = 0; i < 16; ++i) {
-			const auto sx = rect.left() + ((i * 57 + 29) % 97) / 97.0 * rect.width();
-			const auto sy = rect.top() + ((i * 39 + 11) % 64) / 100.0 * rect.height();
+			const auto spx = rect.left() + ((i * 57 + 29) % 97) / 97.0 * rect.width();
+			const auto spy = rect.top() + ((i * 39 + 11) % 64) / 100.0 * rect.height();
 			const auto tw = 0.25 + 0.75 * (0.5 + 0.5 * std::sin(ph * 2.0 + i * 1.9));
-			p.setBrush(QColor(255, 245, 250, int(210 * tw)));
-			const auto r = style::ConvertFloatScale((i % 4 == 0) ? 2.2 : 1.1);
-			p.drawEllipse(QPointF(sx, sy), r, r);
+			const auto r = style::ConvertFloatScale((i % 4 == 0) ? 4.2 : 2.2);
+			const auto sc = QColor(255, 248, 252, int(220 * tw));
+			p.setPen(QPen(sc, std::max(1.0, style::ConvertFloatScale(1.0))));
+			p.drawLine(QPointF(spx - r, spy), QPointF(spx + r, spy));
+			p.drawLine(QPointF(spx, spy - r), QPointF(spx, spy + r));
+			p.setPen(Qt::NoPen);
+			p.setBrush(sc);
+			const auto dotR = style::ConvertFloatScale(1.1);
+			p.drawEllipse(QPointF(spx, spy), dotR, dotR);
 		}
-		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(251, 207, 232, 155));
+		PaintBannerWatermarkPill(p, rect, u"SUPPORTER"_q, QColor(45, 212, 191, 155));
 	} else if (info.bannerType == u"solid"_q) {
 		p.fillRect(rect, c1);
 		QRadialGradient sheen(rect.center().x(), rect.top(), rect.width() * 0.85);
@@ -3966,13 +4462,13 @@ void ShowSupportProjectBox(not_null<Window::SessionController*> controller) {
 		const auto text = Tr(
 			u"Поддержка проекта полностью добровольная — все функции PixelGram остаются бесплатными и с открытым кодом.\n\n"
 			"В знак благодарности выдаём:\n"
-			"• Отдельный золотисто-бронзовый значок саппортера рядом с ником\n"
+			"• Отдельный изумрудно-бирюзовый значок саппортера с сердечком ♥ рядом с ником\n"
 			"• 4 эксклюзивных баннера: «Жидкое золото», «Королевский бархат», «Изумруд» и «Перламутр»\n\n"
 			"USDT (TRC-20):\n%1\n\n"
 			"После перевода пришли свой ID (%2) разработчику %3 — статус включится автоматически через облако без обновления клиента."_q,
 			u"Supporting PixelGram is completely optional — all features stay free and open-source.\n\n"
 			"As a thank-you you get:\n"
-			"• Distinct golden-bronze supporter badge next to your name\n"
+			"• Distinct emerald-teal supporter heart badge next to your name\n"
 			"• 4 exclusive banners: Liquid Gold, Royal Velvet, Emerald Silk & Rose Pearl\n\n"
 			"USDT (TRC-20):\n%1\n\n"
 			"Send your Telegram ID (%2) to %3 after donating — status activates via cloud with no app update needed."_q)
@@ -4232,6 +4728,7 @@ void ShowProfileBannerBox(
 					pats.push_back(u"dev_matrix"_q);
 					pats.push_back(u"dev_galaxy"_q);
 					pats.push_back(u"dev_ember"_q);
+					pats.push_back(u"dev_blackhole"_q);
 				}
 				auto cur = 0;
 				for (int i = 0; i < int(pats.size()); ++i) if (pats[i] == draft->pattern) cur = i;

@@ -295,6 +295,19 @@ TopBarWidget::TopBarWidget(
 	}
 
 	using UpdateFlag = Data::PeerUpdate::Flag;
+	PixelGram::ProfileUpdated(
+	) | rpl::on_next([=](uint64 uid) {
+		if (uid == 0) {
+			TopBarWidget::update();
+			return;
+		}
+		if (const auto p = titleNamePeer()) {
+			if (const auto u = p->asUser(); u && peerToUser(u->id).bare == uid) {
+				TopBarWidget::update();
+			}
+		}
+	}, lifetime());
+
 	session().changes().peerUpdates(
 		UpdateFlag::HasCalls
 		| UpdateFlag::OnlineStatus
@@ -796,6 +809,16 @@ void TopBarWidget::paintTopBar(Painter &p) {
 			nameleft += skip + st::dialogsChatTypeSkip;
 			namewidth -= skip + st::dialogsChatTypeSkip;
 		}
+		const auto pgBadgeStyle = namePeer->isUser()
+			? PixelGram::CachedBadgeStyleForUser(namePeer->asUser())
+			: std::nullopt;
+		const auto pgBadgeSz = pgBadgeStyle ? style::ConvertScale(17) : 0;
+		const auto pgBadgeGap = pgBadgeStyle ? style::ConvertScale(4) : 0;
+		const auto pgBadgeTotal = pgBadgeSz + pgBadgeGap;
+		if (pgBadgeTotal > 0 && namewidth > pgBadgeTotal) {
+			namewidth -= pgBadgeTotal;
+		}
+
 		const auto badgeWidth = _titleBadge.drawGetWidth(p, {
 			.peer = namePeer,
 			.rectForName = QRect(
@@ -824,6 +847,16 @@ void TopBarWidget::paintTopBar(Painter &p) {
 			.availableWidth = namewidth,
 			.elisionLines = 1,
 		});
+		if (pgBadgeStyle && pgBadgeSz > 0) {
+			const auto drawnNameW = std::min(_title.maxWidth(), std::max(0, namewidth));
+			const auto pgX = nameleft + drawnNameW + badgeWidth + pgBadgeGap;
+			const auto pgY = nametop + (st::msgNameStyle.font->height - pgBadgeSz) / 2.;
+			PixelGram::PaintPixelGramBadge(
+				p,
+				QRectF(pgX, pgY, pgBadgeSz, pgBadgeSz),
+				*pgBadgeStyle,
+				false);
+		}
 
 		p.setFont(st::dialogsTextFont);
 		if (!paintConnectingState(p, statusleft, statustop, width())

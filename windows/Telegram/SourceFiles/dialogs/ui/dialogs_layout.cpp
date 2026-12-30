@@ -1272,6 +1272,17 @@ void PaintRow(
 					- muteIcon.width()
 					- st::dialogsMuteIconSkip);
 		}
+		const auto pgBadgeStyle = ((history || sublist)
+			&& !context.search
+			&& from->isUser())
+			? PixelGram::CachedBadgeStyleForUser(from->asUser())
+			: std::nullopt;
+		const auto pgBadgeSz = pgBadgeStyle ? style::ConvertScale(15) : 0;
+		const auto pgBadgeGap = pgBadgeStyle ? style::ConvertScale(4) : 0;
+		const auto pgBadgeTotal = pgBadgeSz + pgBadgeGap;
+		if (pgBadgeTotal > 0 && rectForName.width() > pgBadgeTotal) {
+			rectForName.setWidth(rectForName.width() - pgBadgeTotal);
+		}
 		auto badgeWidth = 0;
 		if ((history || sublist) && !context.search) {
 			const auto widthBefore = rectForName.width();
@@ -1288,6 +1299,23 @@ void PaintRow(
 			.availableWidth = rectForName.width(),
 			.elisionLines = 1,
 		});
+		if (pgBadgeStyle && pgBadgeSz > 0) {
+			const auto drawnNameW = std::min(
+				rowName.maxWidth(),
+				std::max(0, rectForName.width()));
+			const auto pgX = rectForName.left()
+				+ drawnNameW
+				+ badgeWidth
+				+ pgBadgeGap;
+			const auto pgY = rectForName.top()
+				+ (st::semiboldFont->height - pgBadgeSz) / 2.;
+			PixelGram::PaintPixelGramBadge(
+				p,
+				QRectF(pgX, pgY, pgBadgeSz, pgBadgeSz),
+				*pgBadgeStyle,
+				false);
+			badgeWidth += pgBadgeTotal;
+		}
 		if (drawMuteIcon) {
 			const auto &muteIcon = ThreeStateIcon(
 				st::dialogsMuteIcon,

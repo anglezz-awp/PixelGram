@@ -328,6 +328,11 @@ InnerWidget::InnerWidget(
 
 	_communityViewable.setRepaint([=] { update(); });
 
+	PixelGram::ProfileUpdated(
+	) | rpl::on_next([=](uint64) {
+		update();
+	}, lifetime());
+
 	style::PaletteChanged(
 	) | rpl::on_next([=] {
 		_topicJumpCache = nullptr;

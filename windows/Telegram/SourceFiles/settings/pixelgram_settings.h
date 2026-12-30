@@ -390,9 +390,12 @@ void SyncDonorsIfNeeded(bool force = false);
 void SyncSelfProfileToCloud(uint64 selfUserId);
 void PullOrSyncSelfProfile(uint64 selfUserId, bool force = false);
 void RequestRemoteProfile(uint64 userId, bool force = false);
+void RequestRemoteBadgeOnly(uint64 userId, bool force = false);
 [[nodiscard]] std::optional<RemoteProfileInfo> CachedProfileForUser(
 	uint64 userId,
 	bool isSelf);
+[[nodiscard]] std::optional<QString> CachedBadgeStyleForUser(
+	const UserData *user);
 [[nodiscard]] rpl::producer<uint64> ProfileUpdated();
 [[nodiscard]] bool PrepareBannerMediaFile(
 	const QString &sourcePath,
