@@ -1,0 +1,147 @@
+name: Post News or Poll to Telegram
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Post type: message, photo, or poll'
+        required: true
+        default: 'message'
+        type: choice
+        options:
+          - message
+          - photo
+          - poll
+      text:
+        description: 'Post HTML text (or poll question when mode=poll)'
+        required: true
+        default: ''
+      photo_url:
+        description: 'Optional image URL when mode=photo'
+        required: false
+        default: ''
+      buttons_json:
+        description: 'Optional inline keyboard JSON array of rows'
+        required: false
+        default: ''
+      poll_options_json:
+        description: 'JSON array of poll options (2-10 strings) when mode=poll'
+        required: false
+        default: ''
+      pin:
+        description: 'Pin message after posting'
+        required: false
+        default: false
+        type: boolean
+      silent:
+        description: 'Send silently without notification sound'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  post-to-telegram:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish to @pixelgram4a
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ vars.TG_CHAT_ID || '@pixelgram4a' }}
+          MODE: ${{ inputs.mode }}
+          TEXT: ${{ inputs.text }}
+          PHOTO_URL: ${{ inputs.photo_url }}
+          BUTTONS_JSON: ${{ inputs.buttons_json }}
+          POLL_OPTIONS_JSON: ${{ inputs.poll_options_json }}
+          PIN: ${{ inputs.pin }}
+          SILENT: ${{ inputs.silent }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import urllib.request
+
+          token = (os.environ.get('TG_BOT_TOKEN') or '').strip()
+          if not token:
+              print('ERROR: TG_BOT_TOKEN secret is not set.')
+              sys.exit(1)
+
+          chat_id = (os.environ.get('TG_CHAT_ID') or '@pixelgram4a').strip() or '@pixelgram4a'
+          mode = (os.environ.get('MODE') or 'message').strip().lower()
+          text = (os.environ.get('TEXT') or '').strip()
+          photo_url = (os.environ.get('PHOTO_URL') or '').strip()
+          buttons_raw = (os.environ.get('BUTTONS_JSON') or '').strip()
+          poll_opts_raw = (os.environ.get('POLL_OPTIONS_JSON') or '').strip()
+          pin = (os.environ.get('PIN') or '').lower() == 'true'
+          silent = (os.environ.get('SILENT') or '').lower() == 'true'
+
+          if not text:
+              print('ERROR: text is required.')
+              sys.exit(1)
+
+          reply_markup = None
+          if buttons_raw:
+              parsed = json.loads(buttons_raw)
+              if isinstance(parsed, list) and parsed:
+                  reply_markup = {'inline_keyboard': parsed}
+
+          def tg_call(method, payload):
+              url = f'https://api.telegram.org/bot{token}/{method}'
+              data = json.dumps(payload).encode('utf-8')
+              req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.loads(resp.read().decode('utf-8'))
+
+          if mode == 'poll':
+              options = json.loads(poll_opts_raw) if poll_opts_raw else []
+              if not isinstance(options, list) or len(options) < 2:
+                  print('ERROR: poll requires at least 2 options in poll_options_json.')
+                  sys.exit(1)
+              payload = {
+                  'chat_id': chat_id,
+                  'question': text[:300],
+                  'options': [str(o)[:100] for o in options[:10]],
+                  'is_anonymous': True,
+                  'disable_notification': silent,
+              }
+              res = tg_call('sendPoll', payload)
+          elif mode == 'photo' and photo_url:
+              payload = {
+                  'chat_id': chat_id,
+                  'photo': photo_url,
+                  'caption': text[:1024],
+                  'parse_mode': 'HTML',
+                  'disable_notification': silent,
+              }
+              if reply_markup:
+                  payload['reply_markup'] = reply_markup
+              res = tg_call('sendPhoto', payload)
+          else:
+              payload = {
+                  'chat_id': chat_id,
+                  'text': text[:4096],
+                  'parse_mode': 'HTML',
+                  'disable_web_page_preview': True,
+                  'disable_notification': silent,
+              }
+              if reply_markup:
+                  payload['reply_markup'] = reply_markup
+              res = tg_call('sendMessage', payload)
+
+          msg_id = res.get('result', {}).get('message_id')
+          print('Published message_id:', msg_id)
+
+          if pin and msg_id:
+              try:
+                  tg_call('pinChatMessage', {
+                      'chat_id': chat_id,
+                      'message_id': msg_id,
+                      'disable_notification': True,
+                  })
+                  print('Pinned message_id:', msg_id)
+              except Exception as e:
+                  print('Pin skipped (check bot pin permission):', e)
+          PY
