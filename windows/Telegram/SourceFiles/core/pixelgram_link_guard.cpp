@@ -843,7 +843,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	const auto rawScheme = rawParsed.scheme().toLower();
 	for (const auto &badScheme : kDangerousSchemes) {
 		if (!rawScheme.isEmpty() && rawScheme == badScheme) {
-			verdict.flags.push_back({ RiskLevel::High, u"Схема «%1» — это выполнение кода или открытие файла, а не сайт"_q.arg(rawScheme) });
+			verdict.flags.push_back({ RiskLevel::High, Tr(
+				u"Схема «%1» — это выполнение кода или открытие файла, а не сайт"_q,
+				u"Scheme \"%1\" executes code or opens a local file, not a website"_q).arg(rawScheme) });
 			return verdict;
 		}
 	}
@@ -853,7 +855,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	for (const auto &badScheme : kDangerousSchemes) {
 		if (scheme == badScheme) {
-			verdict.flags.push_back({ RiskLevel::High, u"Схема «%1» — это выполнение кода или открытие файла, а не сайт"_q.arg(scheme) });
+			verdict.flags.push_back({ RiskLevel::High, Tr(
+				u"Схема «%1» — это выполнение кода или открытие файла, а не сайт"_q,
+				u"Scheme \"%1\" executes code or opens a local file, not a website"_q).arg(scheme) });
 			return verdict;
 		}
 	}
@@ -869,7 +873,7 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		: host;
 
 	if (host.isEmpty()) {
-		verdict.flags.push_back({ RiskLevel::Medium, u"В адресе отсутствует домен"_q });
+		verdict.flags.push_back({ RiskLevel::Medium, Tr(u"В адресе отсутствует домен"_q, u"No domain found in URL"_q) });
 		return verdict;
 	}
 
@@ -889,9 +893,13 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		const auto hit = g_database->maliciousHit(dbHost);
 		if (!hit.isEmpty()) {
 			if (hit == dbHost) {
-				verdict.flags.push_back({ RiskLevel::High, u"Сайт числится в базах мошеннических ресурсов"_q });
+				verdict.flags.push_back({ RiskLevel::High, Tr(
+					u"Сайт числится в базах мошеннических ресурсов"_q,
+					u"This site is listed in malicious/phishing databases"_q) });
 			} else {
-				verdict.flags.push_back({ RiskLevel::High, u"Домен %1 числится в базах мошеннических ресурсов"_q.arg(hit) });
+				verdict.flags.push_back({ RiskLevel::High, Tr(
+					u"Домен %1 числится в базах мошеннических ресурсов"_q,
+					u"Domain %1 is listed in malicious/phishing databases"_q).arg(hit) });
 			}
 		} else {
 			knownGood = g_database->isPopular(dbHost) || g_database->isPopular(dbReg);
@@ -900,12 +908,16 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 
 	// 1. Userinfo / @ check (e.g. https://t.me@evil.com)
 	if (!qurl.userName().isEmpty() || !qurl.password().isEmpty()) {
-		verdict.flags.push_back({ RiskLevel::High, u"Перед символом @ указан текст-обманка — настоящий домен здесь %1"_q.arg(host) });
+		verdict.flags.push_back({ RiskLevel::High, Tr(
+			u"Перед символом @ указан текст-обманка — настоящий домен здесь %1"_q,
+			u"Decoy text before @ — the real domain is %1"_q).arg(host) });
 	}
 
 	// 2. Punycode check
 	if (shownHost != host) {
-		verdict.flags.push_back({ RiskLevel::Low, u"Домен записан в punycode и выглядит как «%1»"_q.arg(shownHost) });
+		verdict.flags.push_back({ RiskLevel::Low, Tr(
+			u"Домен записан в punycode и выглядит как «%1»"_q,
+			u"Domain uses punycode and appears as \"%1\""_q).arg(shownHost) });
 	}
 
 	// 3. Mixed Unicode scripts check (Latin + Cyrillic / Greek / Armenian / etc.)
@@ -919,7 +931,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 			scripts.insert(int(s));
 		}
 		if (scripts.contains(int(QChar::Script_Latin)) && scripts.size() > 1) {
-			verdict.flags.push_back({ RiskLevel::High, u"В имени домена смешаны разные алфавиты — типичная маскировка фишинга"_q });
+			verdict.flags.push_back({ RiskLevel::High, Tr(
+				u"В имени домена смешаны разные алфавиты — типичная маскировка фишинга"_q,
+				u"Mixed alphabets in domain name — typical phishing spoofing"_q) });
 		}
 	}
 
@@ -941,7 +955,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	}
 
 	if (defusedReg != reg && brandMatch) {
-		verdict.flags.push_back({ RiskLevel::High, u"Домен визуально копирует известный сервис %1 с подменой букв"_q.arg(defusedReg) });
+		verdict.flags.push_back({ RiskLevel::High, Tr(
+			u"Домен визуально копирует известный сервис %1 с подменой букв"_q,
+			u"Domain visually mimics %1 using lookalike characters"_q).arg(defusedReg) });
 	} else if (!brandMatch && !knownGood) {
 		// Compare only the second-level label inside the same TLD: otherwise
 		// legitimate domains like apple.co / telegram.me (CC TLDs of the same
@@ -958,8 +974,12 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 			if (std::abs(defusedLabel.length() - brandLabel.length()) > 2) continue;
 			const int dist = Levenshtein(defusedLabel, brandLabel);
 			if (dist >= 1 && dist <= 2) {
-				const auto unit = PluralForm(dist, u"символ"_q, u"символа"_q, u"символов"_q);
-				verdict.flags.push_back({ RiskLevel::High, u"Домен отличается от %1 всего на %2 %3 (возможная опечатка/фишинг)"_q.arg(brand).arg(dist).arg(unit) });
+				const auto unit = IsRussian()
+					? PluralForm(dist, u"символ"_q, u"символа"_q, u"символов"_q)
+					: (dist == 1 ? u"character"_q : u"characters"_q);
+				verdict.flags.push_back({ RiskLevel::High, Tr(
+					u"Домен отличается от %1 всего на %2 %3 (возможная опечатка/фишинг)"_q,
+					u"Domain differs from %1 by only %2 %3 (possible typosquatting/phishing)"_q).arg(brand).arg(dist).arg(unit) });
 				break;
 			}
 		}
@@ -973,7 +993,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 			if (head.length() < 5) continue;
 			for (int i = 0; i < labels.size() - 2; ++i) {
 				if (labels[i].compare(head, Qt::CaseInsensitive) == 0) {
-					verdict.flags.push_back({ RiskLevel::High, u"«%1» находится в поддомене, а настоящий сайт — %2"_q.arg(head).arg(reg) });
+					verdict.flags.push_back({ RiskLevel::High, Tr(
+						u"«%1» находится в поддомене, а настоящий сайт — %2"_q,
+						u"\"%1\" is only in a subdomain; the actual site is %2"_q).arg(head).arg(reg) });
 					break;
 				}
 			}
@@ -1014,7 +1036,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 				&& anchorHost != shownReg
 				&& anchorAsciiReg != dbReg
 				&& anchorAsciiReg != shownReg) {
-				verdict.flags.push_back({ RiskLevel::High, u"Текст ссылки указывает на %1, но переход ведёт на %2"_q.arg(anchorHost).arg(reg) });
+				verdict.flags.push_back({ RiskLevel::High, Tr(
+					u"Текст ссылки указывает на %1, но переход ведёт на %2"_q,
+					u"Link text says %1, but it actually leads to %2"_q).arg(anchorHost).arg(reg) });
 			}
 		}
 	}
@@ -1024,16 +1048,22 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	const auto isIp = parsedIp.setAddress(host) || TryParseObscuredIpv4(host, parsedIp);
 	if (isIp || IsPrivateIp(host)) {
 		if (IsPrivateIp(host)) {
-			verdict.flags.push_back({ RiskLevel::Low, u"Адрес находится в локальной частной сети"_q });
+			verdict.flags.push_back({ RiskLevel::Low, Tr(
+				u"Адрес находится в локальной частной сети"_q,
+				u"Address points to a private local network"_q) });
 		} else {
-			verdict.flags.push_back({ RiskLevel::Medium, u"Вместо доменного имени используется прямой IP-адрес"_q });
+			verdict.flags.push_back({ RiskLevel::Medium, Tr(
+				u"Вместо доменного имени используется прямой IP-адрес"_q,
+				u"Uses a direct IP address instead of a domain name"_q) });
 		}
 	}
 
 	// 8. Non-standard port
 	const int port = qurl.port();
 	if (port > 0 && port != 80 && port != 443) {
-		verdict.flags.push_back({ RiskLevel::Low, u"Нестандартный порт подключения: %1"_q.arg(port) });
+		verdict.flags.push_back({ RiskLevel::Low, Tr(
+			u"Нестандартный порт подключения: %1"_q,
+			u"Non-standard connection port: %1"_q).arg(port) });
 	}
 
 	// 9. Lure words + Brand glued (e.g. sberbank-oplata.ru)
@@ -1045,7 +1075,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 			if (label.contains(core)) {
 				for (const auto &lure : kLureWords) {
 					if (label.contains(lure)) {
-						verdict.flags.push_back({ RiskLevel::High, u"В домене используется имя «%1» с приманкой «%2»"_q.arg(core).arg(lure) });
+						verdict.flags.push_back({ RiskLevel::High, Tr(
+							u"В домене используется имя «%1» с приманкой «%2»"_q,
+							u"Domain combines \"%1\" with lure word \"%2\""_q).arg(core).arg(lure) });
 						break;
 					}
 				}
@@ -1057,7 +1089,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	const auto path = qurl.path().toLower();
 	for (const auto &ext : kDangerousExt) {
 		if (path.endsWith(ext)) {
-			verdict.flags.push_back({ RiskLevel::High, u"Ссылка ведёт на исполняемый файл %1 (установка программы)"_q.arg(ext) });
+			verdict.flags.push_back({ RiskLevel::High, Tr(
+				u"Ссылка ведёт на исполняемый файл %1 (установка программы)"_q,
+				u"Link points to an executable file %1"_q).arg(ext) });
 			break;
 		}
 	}
@@ -1073,7 +1107,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 			}
 		}
 		if (!foundBait.isEmpty()) {
-			verdict.flags.push_back({ verdict.flags.empty() ? RiskLevel::Low : RiskLevel::Medium, u"В адресе обнаружены слова-приманки: %1"_q.arg(foundBait.join(u", "_q)) });
+			verdict.flags.push_back({ verdict.flags.empty() ? RiskLevel::Low : RiskLevel::Medium, Tr(
+				u"В адресе обнаружены слова-приманки: %1"_q,
+				u"Suspicious bait keywords found in URL: %1"_q).arg(foundBait.join(u", "_q)) });
 		}
 	}
 
@@ -1082,11 +1118,15 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 		const auto tld = dbHost.split('.').last().toLower();
 		int level = g_database ? g_database->zoneLevel(tld) : 0;
 		if (level >= 3) {
-			verdict.flags.push_back({ RiskLevel::Medium, u"Доменная зона .%1 известна массовым размещением мошеннических сайтов"_q.arg(tld) });
+			verdict.flags.push_back({ RiskLevel::Medium, Tr(
+				u"Доменная зона .%1 известна массовым размещением мошеннических сайтов"_q,
+				u"Top-level domain .%1 is frequently abused for phishing"_q).arg(tld) });
 		} else {
 			for (const auto &risky : kRiskyTld) {
 				if (tld == risky) {
-					verdict.flags.push_back({ RiskLevel::Low, u"Доменная зона .%1 часто используется для одноразовых сайтов"_q.arg(tld) });
+					verdict.flags.push_back({ RiskLevel::Low, Tr(
+						u"Доменная зона .%1 часто используется для одноразовых сайтов"_q,
+						u"Top-level domain .%1 is often used for throwaway sites"_q).arg(tld) });
 					break;
 				}
 			}
@@ -1097,9 +1137,13 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	if (g_database && !knownGood) {
 		const int fresh = g_database->freshness(dbReg);
 		if (fresh == 10) {
-			verdict.flags.push_back({ RiskLevel::High, u"Домен зарегистрирован менее 10 дней назад и несёт имя известного сервиса"_q });
+			verdict.flags.push_back({ RiskLevel::High, Tr(
+				u"Домен зарегистрирован менее 10 дней назад и несёт имя известного сервиса"_q,
+				u"Domain registered less than 10 days ago and mimics a known brand"_q) });
 		} else if (fresh == 30) {
-			verdict.flags.push_back({ RiskLevel::Medium, u"Домен зарегистрирован менее месяца назад и несёт имя известного сервиса"_q });
+			verdict.flags.push_back({ RiskLevel::Medium, Tr(
+				u"Домен зарегистрирован менее месяца назад и несёт имя известного сервиса"_q,
+				u"Domain registered less than a month ago and mimics a known brand"_q) });
 		}
 	}
 
@@ -1107,7 +1151,9 @@ Verdict Analyze(const QString &url, const QString &anchor) {
 	for (const auto &sh : kShorteners) {
 		if (dbReg == sh || dbHost == sh) {
 			verdict.isShortener = true;
-			verdict.flags.push_back({ RiskLevel::Info, u"Сокращённая ссылка — реальный адрес скрыт за редиректом"_q });
+			verdict.flags.push_back({ RiskLevel::Info, Tr(
+				u"Сокращённая ссылка — реальный адрес скрыт за редиректом"_q,
+				u"Shortened URL — real destination is hidden behind a redirect"_q) });
 			break;
 		}
 	}
@@ -1308,11 +1354,11 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 
 		const auto risk = verdict.risk();
 		if (risk == RiskLevel::High) {
-			box->setTitle(rpl::single(u"⛔ Опасная ссылка"_q));
+			box->setTitle(rpl::single(Tr(u"⛔ Опасная ссылка"_q, u"⛔ Dangerous link"_q)));
 		} else if (risk == RiskLevel::Medium) {
-			box->setTitle(rpl::single(u"⚠️ Подозрительная ссылка"_q));
+			box->setTitle(rpl::single(Tr(u"⚠️ Подозрительная ссылка"_q, u"⚠️ Suspicious link"_q)));
 		} else {
-			box->setTitle(rpl::single(u"🔗 Разбор ссылки"_q));
+			box->setTitle(rpl::single(Tr(u"🔗 Разбор ссылки"_q, u"🔗 Link inspection"_q)));
 		}
 
 		auto content = box->verticalLayout();
@@ -1331,7 +1377,7 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 
 		// Domain pill
 		if (!host.isEmpty()) {
-			auto t = Ui::Text::Bold(u"Домен: "_q);
+			auto t = Ui::Text::Bold(Tr(u"Домен: "_q, u"Domain: "_q));
 			t.append(host);
 			addRow(std::move(t));
 			Ui::AddSkip(content, 4);
@@ -1339,7 +1385,7 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 
 		// Destination if expanded
 		if (!verdict.finalUrl.isEmpty() && verdict.finalUrl != verdict.cleaned) {
-			auto t = Ui::Text::Bold(u"Ведёт на: "_q);
+			auto t = Ui::Text::Bold(Tr(u"Ведёт на: "_q, u"Redirects to: "_q));
 			t.append(verdict.finalUrl);
 			addRow(std::move(t));
 			Ui::AddSkip(content, 4);
@@ -1348,8 +1394,10 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 		// Removed trackers count
 		if (!verdict.removedParams.empty()) {
 			const int count = int(verdict.removedParams.size());
-			const auto unit = PluralForm(count, u"метка"_q, u"метки"_q, u"меток"_q);
-			auto t = Ui::Text::Bold(u"Убрано меток: "_q);
+			const auto unit = IsRussian()
+				? PluralForm(count, u"метка"_q, u"метки"_q, u"меток"_q)
+				: (count == 1 ? u"tracker"_q : u"trackers"_q);
+			auto t = Ui::Text::Bold(Tr(u"Убрано меток: "_q, u"Trackers stripped: "_q));
 			t.append(u"%1 %2"_q.arg(count).arg(unit));
 			addRow(std::move(t));
 			Ui::AddSkip(content, 4);
@@ -1359,11 +1407,15 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 		if (verdict.ageDays.has_value()) {
 			const int days = *verdict.ageDays;
 			const auto ageText = (days < 1)
-				? u"меньше суток"_q
+				? Tr(u"меньше суток"_q, u"less than a day"_q)
 				: (days < 30)
-				? u"%1 %2"_q.arg(days).arg(PluralForm(days, u"день"_q, u"дня"_q, u"дней"_q))
-				: u"%1 %2"_q.arg(days / 30).arg(PluralForm(days / 30, u"месяц"_q, u"месяца"_q, u"месяцев"_q));
-			auto t = Ui::Text::Bold(u"Возраст домена: "_q);
+				? u"%1 %2"_q.arg(days).arg(IsRussian()
+					? PluralForm(days, u"день"_q, u"дня"_q, u"дней"_q)
+					: (days == 1 ? u"day"_q : u"days"_q))
+				: u"%1 %2"_q.arg(days / 30).arg(IsRussian()
+					? PluralForm(days / 30, u"месяц"_q, u"месяца"_q, u"месяцев"_q)
+					: ((days / 30) == 1 ? u"month"_q : u"months"_q));
+			auto t = Ui::Text::Bold(Tr(u"Возраст домена: "_q, u"Domain age: "_q));
 			t.append(ageText);
 			addRow(std::move(t));
 			Ui::AddSkip(content, 4);
@@ -1395,11 +1447,15 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 
 		// Buttons: Open, Trust, Cancel
 		const auto safeToOpen = IsSafeToOpenScheme(targetUrl);
-		box->addButton(rpl::single(safeToOpen ? u"Открыть"_q : u"Заблокировано"_q), [=] {
+		box->addButton(rpl::single(safeToOpen
+			? Tr(u"Открыть"_q, u"Open"_q)
+			: Tr(u"Заблокировано"_q, u"Blocked"_q)), [=] {
 			box->closeBox();
 			if (!IsSafeToOpenScheme(targetUrl)) {
 				if (controller) {
-					controller->showToast(u"Открытие опасной ссылки заблокировано"_q);
+					controller->showToast(Tr(
+						u"Открытие опасной ссылки заблокировано"_q,
+						u"Opening dangerous link was blocked"_q));
 				}
 				return;
 			}
@@ -1412,18 +1468,20 @@ void ShowBreakdownDialog(Verdict verdict, not_null<Window::SessionController*> c
 		});
 
 		if (!host.isEmpty() && safeToOpen) {
-			box->addButton(rpl::single(u"Доверять"_q), [=] {
+			box->addButton(rpl::single(Tr(u"Доверять"_q, u"Trust"_q)), [=] {
 				box->closeBox();
 				AddWhitelistDomain(host);
 				g_bypassList[targetUrl] = crl::now();
 				File::OpenUrlWithOwnAutoLogin(targetUrl);
 				if (controller) {
-					controller->showToast(u"%1 добавлен в исключения"_q.arg(host));
+					controller->showToast(Tr(
+						u"%1 добавлен в исключения"_q,
+						u"%1 added to trusted list"_q).arg(host));
 				}
 			});
 		}
 
-		box->addButton(rpl::single(u"Отмена"_q), [=] {
+		box->addButton(rpl::single(Tr(u"Отмена"_q, u"Cancel"_q)), [=] {
 			box->closeBox();
 		});
 	}));
@@ -1479,7 +1537,9 @@ bool HandleUrlClick(
 			const int removed = int(verdict.removedParams.size());
 			IncrementCleaned(removed);
 			if (removed > 0 && controller) {
-				controller->showToast(u"Убрано меток слежения: %1"_q.arg(removed));
+				controller->showToast(Tr(
+					u"Убрано меток слежения: %1"_q,
+					u"Tracking parameters removed: %1"_q).arg(removed));
 			}
 			File::OpenUrlWithOwnAutoLogin(verdict.cleaned);
 			return true;
@@ -1519,7 +1579,9 @@ bool HandleUrlClick(
 					verdict.flags.push_back(f);
 				}
 				if (hops > 0) {
-					verdict.flags.push_back({ RiskLevel::Info, u"Редиректов по пути: %1"_q.arg(hops) });
+					verdict.flags.push_back({ RiskLevel::Info, Tr(
+						u"Редиректов по пути: %1"_q,
+						u"Redirect hops: %1"_q).arg(hops) });
 				}
 			}
 			if (checkAge) {
@@ -1528,7 +1590,9 @@ bool HandleUrlClick(
 				QueryDomainAge(domain, [=](std::optional<int> ageDays) mutable {
 					verdict.ageDays = ageDays;
 					if (ageDays.has_value() && *ageDays <= 30) {
-						verdict.flags.push_back({ RiskLevel::High, u"Домену всего %1 дн. — свежая регистрация!"_q.arg(*ageDays) });
+						verdict.flags.push_back({ RiskLevel::High, Tr(
+							u"Домену всего %1 дн. — свежая регистрация!"_q,
+							u"Domain is only %1 days old — newly registered"_q).arg(*ageDays) });
 					}
 					showIfAlive(verdict);
 				});
@@ -1542,7 +1606,9 @@ bool HandleUrlClick(
 		QueryDomainAge(domain, [=](std::optional<int> ageDays) mutable {
 			verdict.ageDays = ageDays;
 			if (ageDays.has_value() && *ageDays <= 30) {
-				verdict.flags.push_back({ RiskLevel::High, u"Домену всего %1 дн. — свежая регистрация!"_q.arg(*ageDays) });
+				verdict.flags.push_back({ RiskLevel::High, Tr(
+					u"Домену всего %1 дн. — свежая регистрация!"_q,
+					u"Domain is only %1 days old — newly registered"_q).arg(*ageDays) });
 			}
 			showIfAlive(verdict);
 		});
@@ -1584,13 +1650,13 @@ void ShowReportBox(
 		not_null<Window::SessionController*> controller,
 		const std::vector<QString> &urls) {
 	if (urls.empty()) {
-		controller->showToast(u"Ссылок в сообщении нет"_q);
+		controller->showToast(Tr(u"Ссылок в сообщении нет"_q, u"No links in this message"_q));
 		return;
 	}
 
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setWidth(st::boxWideWidth);
-		box->setTitle(rpl::single(u"Проверка ссылок (%1)"_q.arg(urls.size())));
+		box->setTitle(rpl::single(Tr(u"Проверка ссылок (%1)"_q, u"Link check (%1)"_q).arg(urls.size())));
 
 		auto content = box->verticalLayout();
 		for (size_t i = 0; i < urls.size() && i < 10; ++i) {
@@ -1616,7 +1682,7 @@ void ShowReportBox(
 			} else {
 				auto okLabel = content->add(object_ptr<Ui::FlatLabel>(
 					content,
-					u"  • Угроз не обнаружено"_q,
+					Tr(u"  • Угроз не обнаружено"_q, u"  • No threats detected"_q),
 					st::boxLabel), st::boxRowPadding);
 				okLabel->setBreakEverywhere(true);
 			}
@@ -1624,7 +1690,7 @@ void ShowReportBox(
 			Ui::AddDivider(content);
 		}
 
-		box->addButton(rpl::single(u"Понятно"_q), [=] {
+		box->addButton(rpl::single(Tr(u"Понятно"_q, u"Got it"_q)), [=] {
 			box->closeBox();
 		});
 	}));
@@ -1634,7 +1700,7 @@ void CopyCleanUrls(
 		not_null<Window::SessionController*> controller,
 		const std::vector<QString> &urls) {
 	if (urls.empty()) {
-		controller->showToast(u"Ссылок в сообщении нет"_q);
+		controller->showToast(Tr(u"Ссылок в сообщении нет"_q, u"No links in this message"_q));
 		return;
 	}
 
@@ -1651,9 +1717,13 @@ void CopyCleanUrls(
 	QGuiApplication::clipboard()->setText(cleanList.join('\n'));
 	if (totalRemoved > 0) {
 		IncrementCleaned(totalRemoved);
-		controller->showToast(u"Скопировано без трекеров (убрано %1 меток)"_q.arg(totalRemoved));
+		controller->showToast(Tr(
+			u"Скопировано без трекеров (убрано %1 меток)"_q,
+			u"Copied without trackers (%1 removed)"_q).arg(totalRemoved));
 	} else {
-		controller->showToast(u"Ссылки скопированы (трекеров не найдено)"_q);
+		controller->showToast(Tr(
+			u"Ссылки скопированы (трекеров не найдено)"_q,
+			u"Links copied (no trackers found)"_q));
 	}
 }
 
@@ -1822,21 +1892,21 @@ void RefreshDatabase(bool manual, Fn<void(bool success, int entries)> callback) 
 
 QString DatabaseStatus(bool full) {
 	if (!CurrentConfig().linkGuardUseDatabase) {
-		return u"База выключена в настройках"_q;
+		return Tr(u"База выключена в настройках"_q, u"Database disabled in settings"_q);
 	}
 	if (!g_database || !g_database->isValid()) {
-		return u"База ещё не загружена"_q;
+		return Tr(u"База ещё не загружена"_q, u"Database not downloaded yet"_q);
 	}
 	const int total = g_database->totalEntries();
 	const int days = g_database->ageDays();
 	const auto ageText = (days < 1)
-		? u"сегодня"_q
-		: u"%1 дн. назад"_q.arg(days);
+		? Tr(u"сегодня"_q, u"today"_q)
+		: Tr(u"%1 дн. назад"_q, u"%1 d ago"_q).arg(days);
 
 	if (full) {
-		return u"В базе %1 записей, обновлена %2"_q.arg(total).arg(ageText);
+		return Tr(u"В базе %1 записей, обновлена %2"_q, u"%1 entries in database, updated %2"_q).arg(total).arg(ageText);
 	}
-	return u"%1 записей · %2"_q.arg(total).arg(ageText);
+	return Tr(u"%1 записей · %2"_q, u"%1 entries · %2"_q).arg(total).arg(ageText);
 }
 
 // ------------------ Statistics ------------------

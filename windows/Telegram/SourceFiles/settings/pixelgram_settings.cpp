@@ -32,14 +32,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/style/style_core_font.h"
 
 #include "ui/boxes/confirm_box.h"
+#include "ui/basic_click_handlers.h"
 #include "ui/layers/generic_box.h"
+#include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
+#include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "window/window_session_controller.h"
+#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "styles/style_layers.h"
 #include "styles/style_boxes.h"
@@ -51,8 +55,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_element.h"
 #include "mainwindow.h"
 
+#include <QtCore/QBuffer>
 #include <QtCore/QDateTime>
+#include <QtCore/QDir>
 #include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QSaveFile>
 #include <QtCore/QTimer>
 #include <QtCore/QRegularExpression>
@@ -62,7 +69,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtNetwork/QHostAddress>
 #include <QtGui/QPainterPath>
 #include <QtGui/QLinearGradient>
+#include <QtGui/QRadialGradient>
+#include <QtGui/QImageReader>
+#include <QtGui/QMovie>
 #include <QtGui/QMouseEvent>
+#include <QtWidgets/QFileDialog>
+#include <cmath>
+#include <unordered_map>
+
+#if __has_include("settings/pixelgram_firebase_local.h")
+#include "settings/pixelgram_firebase_local.h"
+#endif
+
+#ifndef PIXELGRAM_FIREBASE_PROJECT_ID
+#define PIXELGRAM_FIREBASE_PROJECT_ID "pixelgram-2f56b"
+#endif
+
+#ifndef PIXELGRAM_FIREBASE_API_KEY
+#define PIXELGRAM_FIREBASE_API_KEY ""
+#endif
 #include <algorithm>
 #include <cstring>
 
@@ -679,6 +704,19 @@ void SaveConfig() {
 	root["ignoredUpdateTag"] = cfg.ignoredUpdateTag;
 	root["snoozedUpdateTag"] = cfg.snoozedUpdateTag;
 	root["snoozeUpdateLaunches"] = cfg.snoozeUpdateLaunches;
+	root["installedUpdateTag"] = cfg.installedUpdateTag;
+	root["installedAssetSha256"] = cfg.installedAssetSha256;
+
+	root["pixelgramBadgeEnabled"] = cfg.pixelgramBadgeEnabled;
+	root["pixelgramBadgeStyle"] = cfg.pixelgramBadgeStyle;
+	root["profileBannerType"] = cfg.profileBannerType;
+	root["profileBannerColor"] = static_cast<double>(cfg.profileBannerColor);
+	root["profileBannerColor2"] = static_cast<double>(cfg.profileBannerColor2);
+	root["profileBannerPattern"] = cfg.profileBannerPattern;
+	root["profileBannerLocalPath"] = cfg.profileBannerLocalPath;
+	root["profileBannerUpdatedAt"] = static_cast<double>(cfg.profileBannerUpdatedAt);
+	root["firebaseRefreshToken"] = cfg.firebaseRefreshToken;
+	root["firebaseUid"] = cfg.firebaseUid;
 
 	root["wsProxyEnabled"] = cfg.wsProxyEnabled;
 	root["wsProxyPort"] = cfg.wsProxyPort;
@@ -694,6 +732,15 @@ void SaveConfig() {
 			file.commit();
 		}
 	}
+}
+
+bool IsRussian() {
+	const auto id = Lang::GetInstance().id().toLower();
+	return id == u"ru"_q || id.startsWith(u"ru-"_q) || id.startsWith(u"ru_"_q);
+}
+
+QString Tr(QStringView ru, QStringView en) {
+	return IsRussian() ? ru.toString() : en.toString();
 }
 
 QString GenerateRandomSecret() {
@@ -1006,6 +1053,38 @@ void LoadConfig() {
 	if (root.contains("snoozeUpdateLaunches")) {
 		cfg.snoozeUpdateLaunches = std::clamp(root["snoozeUpdateLaunches"].toInt(0), 0, 100);
 	}
+	if (root.contains("installedUpdateTag")) cfg.installedUpdateTag = root["installedUpdateTag"].toString();
+	if (root.contains("installedAssetSha256")) cfg.installedAssetSha256 = root["installedAssetSha256"].toString().trimmed().toLower();
+
+	if (root.contains("pixelgramBadgeEnabled")) cfg.pixelgramBadgeEnabled = root["pixelgramBadgeEnabled"].toBool(true);
+	if (root.contains("pixelgramBadgeStyle")) {
+		const auto st = root["pixelgramBadgeStyle"].toString().trimmed().toLower();
+		if (st == u"cherry"_q || st == u"accent"_q || st == u"mono"_q) {
+			cfg.pixelgramBadgeStyle = st;
+		}
+	}
+	if (root.contains("profileBannerType")) {
+		const auto bt = root["profileBannerType"].toString().trimmed().toLower();
+		if (bt == u"none"_q || bt == u"solid"_q || bt == u"pattern"_q || bt == u"image"_q || bt == u"gif"_q) {
+			cfg.profileBannerType = bt;
+		}
+	}
+	if (root.contains("profileBannerColor")) cfg.profileBannerColor = static_cast<uint32>(root["profileBannerColor"].toDouble());
+	if (root.contains("profileBannerColor2")) cfg.profileBannerColor2 = static_cast<uint32>(root["profileBannerColor2"].toDouble());
+	if (root.contains("profileBannerPattern")) {
+		const auto pat = root["profileBannerPattern"].toString().trimmed().toLower();
+		if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q) {
+			cfg.profileBannerPattern = pat;
+		}
+	}
+	if (root.contains("profileBannerLocalPath")) cfg.profileBannerLocalPath = root["profileBannerLocalPath"].toString();
+	if (root.contains("profileBannerUpdatedAt")) cfg.profileBannerUpdatedAt = static_cast<int64>(root["profileBannerUpdatedAt"].toDouble());
+	if ((cfg.profileBannerType == u"image"_q || cfg.profileBannerType == u"gif"_q)
+		&& (cfg.profileBannerLocalPath.isEmpty() || !QFile::exists(cfg.profileBannerLocalPath))) {
+		cfg.profileBannerType = u"none"_q;
+	}
+	if (root.contains("firebaseRefreshToken")) cfg.firebaseRefreshToken = root["firebaseRefreshToken"].toString();
+	if (root.contains("firebaseUid")) cfg.firebaseUid = root["firebaseUid"].toString();
 
 	if (root.contains("wsProxyEnabled")) cfg.wsProxyEnabled = root["wsProxyEnabled"].toBool();
 	if (root.contains("wsProxyDisableTls")) cfg.wsProxyDisableTls = root["wsProxyDisableTls"].toBool();
@@ -1053,23 +1132,25 @@ bool MaybeShowStoryGhostAlert(
 	}
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setWidth(400);
-		box->setTitle(rpl::single(QString::fromUtf8("Предупреждение")));
+		box->setTitle(rpl::single(Tr(u"Предупреждение"_q, u"Warning"_q)));
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(QString::fromUtf8(
-				"Внимание: Невидимка для историй сейчас выключена!\n\n"
-				"Автор увидит ваш просмотр. Включить невидимку перед открытием?")),
+			rpl::single(Tr(
+				u"Внимание: Невидимка для историй сейчас выключена!\n\n"
+				"Автор увидит ваш просмотр. Включить невидимку перед открытием?"_q,
+				u"Story Ghost Mode is currently disabled.\n\n"
+				"The author will see that you viewed this story. Enable Ghost Mode before opening?"_q)),
 			st::boxLabel),
 			st::boxRowPadding);
 
-		box->addButton(rpl::single(QString::fromUtf8("Включить невидимку")), [=] {
+		box->addButton(rpl::single(Tr(u"Включить невидимку"_q, u"Enable Ghost Mode"_q)), [=] {
 			CurrentConfig().dontReadStories = true;
 			SaveConfig();
 			box->closeBox();
 			callback();
 		});
 
-		box->addButton(rpl::single(QString::fromUtf8("Открыть без предупреждений")), [=] {
+		box->addButton(rpl::single(Tr(u"Открыть без предупреждений"_q, u"Open without warnings"_q)), [=] {
 			CurrentConfig().storyGhostAlert = false;
 			SaveConfig();
 			box->closeBox();
@@ -1331,24 +1412,24 @@ QStringList DetectSecuritySensitiveConfigChanges(const QString &json) {
 	const auto &cfg = CurrentConfig();
 	if (root.contains("wsProxyDisableTls")
 		&& root["wsProxyDisableTls"].toBool() != cfg.wsProxyDisableTls) {
-		changes.append(u"Отключение TLS для WS-Proxy"_q);
+		changes.append(Tr(u"Отключение TLS для WS-Proxy"_q, u"Disable TLS for WS-Proxy"_q));
 	}
 	if (root.contains("wsProxyCustomDomain")) {
 		const auto dom = root["wsProxyCustomDomain"].toString().trimmed().toLower();
 		if (dom != cfg.wsProxyCustomDomain) {
-			changes.append(u"Свой домен WS-Proxy"_q);
+			changes.append(Tr(u"Свой домен WS-Proxy"_q, u"Custom WS-Proxy domain"_q));
 		}
 	}
 	if (root.contains("wsProxyPort")) {
 		const auto p = root["wsProxyPort"].toInt();
 		const auto norm = (p == 443 || p <= 0 || p > 65535) ? 1443 : p;
 		if (norm != cfg.wsProxyPort) {
-			changes.append(u"Порт WS-Proxy"_q);
+			changes.append(Tr(u"Порт WS-Proxy"_q, u"WS-Proxy port"_q));
 		}
 	}
 	if (root.contains("linkGuardCheckEnabled")
 		&& root["linkGuardCheckEnabled"].toBool() != cfg.linkGuardCheckEnabled) {
-		changes.append(u"Проверка ссылок Link Guard"_q);
+		changes.append(Tr(u"Проверка ссылок Link Guard"_q, u"Link Guard inspection"_q));
 	}
 	if (root.contains("linkGuardWhitelist")) {
 		std::vector<QString> nextWl;
@@ -1358,12 +1439,12 @@ QStringList DetectSecuritySensitiveConfigChanges(const QString &json) {
 			if (!d.isEmpty() && d.size() <= 253) nextWl.push_back(d);
 		}
 		if (nextWl != cfg.linkGuardWhitelist) {
-			changes.append(u"Исключения Link Guard (whitelist)"_q);
+			changes.append(Tr(u"Исключения Link Guard (whitelist)"_q, u"Link Guard whitelist"_q));
 		}
 	}
 	if (root.contains("bypassProtection")
 		&& root["bypassProtection"].toBool() != cfg.bypassProtection) {
-		changes.append(u"Обход запрета копирования"_q);
+		changes.append(Tr(u"Обход запрета копирования"_q, u"Bypass copy protection"_q));
 	}
 	return changes;
 }
@@ -1438,12 +1519,16 @@ bool OfferSplitOversizedFile(
 
 	const auto fileName = fi.fileName();
 	const auto sizeGb = QString::number(double(fileSize) / (1024.0 * 1024.0 * 1024.0), 'f', 2);
-	const auto limitLabel = realPremium ? u"4 ГБ"_q : u"2 ГБ"_q;
-	const auto partGb = realPremium ? u"3.81 ГБ"_q : u"1.90 ГБ"_q;
+	const auto limitLabel = realPremium ? Tr(u"4 ГБ"_q, u"4 GB"_q) : Tr(u"2 ГБ"_q, u"2 GB"_q);
+	const auto partGb = realPremium ? Tr(u"3.81 ГБ"_q, u"3.81 GB"_q) : Tr(u"1.90 ГБ"_q, u"1.90 GB"_q);
 	const auto lastSuffix = QString::fromLatin1(".%1").arg(partsCount, 3, 10, QLatin1Char('0'));
-	const auto text = u"Файл «%1» (%2 ГБ) превышает реальный лимит Telegram (%3).\n\n"
+	const auto text = Tr(
+		u"Файл «%1» (%2 ГБ) превышает реальный лимит Telegram (%3).\n\n"
 		"Нарезать его локально на %4 ч. (.001 … %5, до %6 каждая) и отправить?\n\n"
-		"Собрать обратно можно в 7-Zip, WinRAR или командой copy /b."_q
+		"Собрать обратно можно в 7-Zip, WinRAR или командой copy /b."_q,
+		u"File \"%1\" (%2 GB) exceeds Telegram's real limit (%3).\n\n"
+		"Split it locally into %4 parts (.001 … %5, up to %6 each) and send?\n\n"
+		"It can be merged back with 7-Zip, WinRAR, or copy /b."_q)
 		.arg(fileName, sizeGb, limitLabel, QString::number(partsCount), lastSuffix, partGb);
 
 	const auto weak = base::make_weak(controller);
@@ -1452,7 +1537,7 @@ bool OfferSplitOversizedFile(
 		.confirmed = [=, onSplitReady = std::move(onSplitReady)](Fn<void()> close) mutable {
 			close();
 			if (const auto strong = weak.get()) {
-				strong->showToast(u"Нарезаю «%1» на %2 ч...."_q.arg(fileName).arg(partsCount));
+				strong->showToast(Tr(u"Нарезаю «%1» на %2 ч...."_q, u"Splitting \"%1\" into %2 parts…"_q).arg(fileName).arg(partsCount));
 			}
 			crl::async([=, onSplitReady = std::move(onSplitReady)]() mutable {
 				const auto splitRootPath = QDir::tempPath() + u"/PixelGramSplit"_q;
@@ -1472,7 +1557,9 @@ bool OfferSplitOversizedFile(
 					&& storage.bytesAvailable() < fileSize + (int64(64) * 1024 * 1024)) {
 					crl::on_main(weak, [weak] {
 						if (const auto strong = weak.get()) {
-							strong->showToast(u"Недостаточно места на диске (Temp) для нарезки файла"_q);
+							strong->showToast(Tr(
+								u"Недостаточно места на диске (Temp) для нарезки файла"_q,
+								u"Not enough free space in Temp folder to split file"_q));
 						}
 					});
 					return;
@@ -1486,7 +1573,7 @@ bool OfferSplitOversizedFile(
 					QDir(jobDirPath).removeRecursively();
 					crl::on_main(weak, [weak] {
 						if (const auto strong = weak.get()) {
-							strong->showToast(u"Не удалось открыть файл для нарезки"_q);
+							strong->showToast(Tr(u"Не удалось открыть файл для нарезки"_q, u"Failed to open file for splitting"_q));
 						}
 					});
 					return;
@@ -1535,7 +1622,7 @@ bool OfferSplitOversizedFile(
 					QDir(jobDirPath).removeRecursively();
 					crl::on_main(weak, [weak] {
 						if (const auto strong = weak.get()) {
-							strong->showToast(u"Ошибка при нарезке файла"_q);
+							strong->showToast(Tr(u"Ошибка при нарезке файла"_q, u"Error while splitting file"_q));
 						}
 					});
 					return;
@@ -1543,13 +1630,13 @@ bool OfferSplitOversizedFile(
 
 				crl::on_main(weak, [weak, partPaths = std::move(partPaths), onSplitReady = std::move(onSplitReady)]() mutable {
 					if (const auto strong = weak.get()) {
-						strong->showToast(u"Файл нарезан на %1 ч."_q.arg(partPaths.size()));
+						strong->showToast(Tr(u"Файл нарезан на %1 ч."_q, u"File split into %1 parts"_q).arg(partPaths.size()));
 						onSplitReady(std::move(partPaths));
 					}
 				});
 			});
 		},
-		.confirmText = rpl::single(u"Нарезать и отправить"_q),
+		.confirmText = rpl::single(Tr(u"Нарезать и отправить"_q, u"Split & Send"_q)),
 	}));
 	return true;
 }
@@ -1606,7 +1693,7 @@ QString FormatBytesShort(int64 bytes) {
 	if (bytes <= 0) {
 		return QString();
 	}
-	return QString::number(double(bytes) / (1024.0 * 1024.0), 'f', 1) + u" МБ"_q;
+	return QString::number(double(bytes) / (1024.0 * 1024.0), 'f', 1) + Tr(u" МБ"_q, u" MB"_q);
 }
 
 QString ComputeFileSha256Hex(const QString &path) {
@@ -1650,19 +1737,19 @@ void StartUpdateDownloadAndInstall(
 		not_null<Window::SessionController*> controller,
 		const UpdateInfo &info) {
 	if (gUpdateDownloadInFlight) {
-		controller->showToast(u"Загрузка обновления уже идёт"_q);
+		controller->showToast(Tr(u"Загрузка обновления уже идёт"_q, u"Update download is already in progress"_q));
 		return;
 	}
 	const auto assetUrl = QUrl(info.assetUrl);
 	if (!IsTrustedGitHubUrl(assetUrl)) {
-		controller->showToast(u"Недоверенный URL обновления"_q);
+		controller->showToast(Tr(u"Недоверенный URL обновления"_q, u"Untrusted update URL"_q));
 		return;
 	}
 	gUpdateDownloadInFlight = true;
 
 	const auto weak = base::make_weak(controller);
 	const auto statusVar = std::make_shared<rpl::variable<QString>>(
-		u"Подготовка к загрузке PixelGram %1…"_q.arg(info.version));
+		Tr(u"Подготовка к загрузке PixelGram %1…"_q, u"Preparing to download PixelGram %1…"_q).arg(info.version));
 	const auto cancelled = std::make_shared<std::atomic<bool>>(false);
 	const auto nam = new QNetworkAccessManager();
 	const auto activeReply = std::make_shared<QPointer<QNetworkReply>>();
@@ -1684,14 +1771,14 @@ void StartUpdateDownloadAndInstall(
 	const auto boxWeak = std::make_shared<QPointer<Ui::GenericBox>>();
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		*boxWeak = box.get();
-		box->setTitle(rpl::single(u"Обновление PixelGram %1"_q.arg(info.version)));
+		box->setTitle(rpl::single(Tr(u"Обновление PixelGram %1"_q, u"PixelGram %1 Update"_q).arg(info.version)));
 		box->setWidth(st::boxWidth);
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
 				statusVar->value(),
 				st::boxLabel));
-		box->addButton(rpl::single(u"Отмена"_q), [=] {
+		box->addButton(rpl::single(Tr(u"Отмена"_q, u"Cancel"_q)), [=] {
 			cancelled->store(true);
 			if (const auto r = activeReply->data()) {
 				r->abort();
@@ -1712,7 +1799,7 @@ void StartUpdateDownloadAndInstall(
 			finishCleanup();
 			return;
 		}
-		*statusVar = u"Проверка контрольной суммы SHA-256…"_q;
+		*statusVar = Tr(u"Проверка контрольной суммы SHA-256…"_q, u"Verifying SHA-256 checksum…"_q);
 		crl::async([=] {
 			const auto actualSha = ComputeFileSha256Hex(dstPath);
 			const auto shaOk = expectedSha.isEmpty()
@@ -1729,13 +1816,20 @@ void StartUpdateDownloadAndInstall(
 						b->closeBox();
 					}
 					if (const auto strong = weak.get()) {
-						strong->showToast(u"Ошибка проверки SHA-256! Загрузка отменена."_q);
+						strong->showToast(Tr(u"Ошибка проверки SHA-256! Загрузка отменена."_q, u"SHA-256 verification failed. Update cancelled."_q));
 					}
 					finishCleanup();
 					return;
 				}
 
-				*statusVar = u"Запуск установки и перезапуск…"_q;
+				*statusVar = Tr(u"Запуск установки и перезапуск…"_q, u"Launching installer and restarting…"_q);
+				auto &cfg = CurrentConfig();
+				cfg.installedUpdateTag = info.tagName;
+				if (!actualSha.isEmpty()) {
+					cfg.installedAssetSha256 = actualSha.toLower();
+				}
+				SaveConfig();
+
 				bool launched = false;
 				if (!info.isPortable) {
 					launched = QProcess::startDetached(
@@ -1784,7 +1878,7 @@ Remove-Item '%3' -Force -ErrorAction SilentlyContinue
 				if (launched) {
 					Core::Quit();
 				} else if (const auto strong = weak.get()) {
-					strong->showToast(u"Не удалось запустить установщик обновления"_q);
+					strong->showToast(Tr(u"Не удалось запустить установщик обновления"_q, u"Failed to launch update installer"_q));
 				}
 			});
 		});
@@ -1809,7 +1903,7 @@ Remove-Item '%3' -Force -ErrorAction SilentlyContinue
 				b->closeBox();
 			}
 			if (const auto strong = weak.get()) {
-				strong->showToast(u"Не удалось создать временный файл обновления"_q);
+				strong->showToast(Tr(u"Не удалось создать временный файл обновления"_q, u"Failed to create temporary update file"_q));
 			}
 			finishCleanup();
 			return;
@@ -1824,11 +1918,11 @@ Remove-Item '%3' -Force -ErrorAction SilentlyContinue
 			const auto effectiveTotal = (total > 0) ? total : info.assetSize;
 			if (effectiveTotal > 0) {
 				const auto pct = int(std::clamp((received * 100) / effectiveTotal, qint64(0), qint64(100)));
-				*statusVar = u"Скачивание %1% (%2 / %3)"_q
+				*statusVar = Tr(u"Скачивание %1% (%2 / %3)"_q, u"Downloading %1% (%2 / %3)"_q)
 					.arg(pct)
 					.arg(FormatBytesShort(received), FormatBytesShort(effectiveTotal));
 			} else {
-				*statusVar = u"Скачивание (%1)…"_q.arg(FormatBytesShort(received));
+				*statusVar = Tr(u"Скачивание (%1)…"_q, u"Downloading (%1)…"_q).arg(FormatBytesShort(received));
 			}
 		});
 		QObject::connect(reply, &QNetworkReply::finished, [=] {
@@ -1853,7 +1947,7 @@ Remove-Item '%3' -Force -ErrorAction SilentlyContinue
 					b->closeBox();
 				}
 				if (const auto strong = weak.get()) {
-					strong->showToast(u"Ошибка загрузки обновления"_q);
+					strong->showToast(Tr(u"Ошибка загрузки обновления"_q, u"Failed to download update"_q));
 				}
 				finishCleanup();
 				return;
@@ -1910,14 +2004,14 @@ void FetchLatestRelease(
 		}
 		if (err != QNetworkReply::NoError || body.isEmpty()) {
 			if (interactive) {
-				strong->showToast(u"Не удалось проверить обновления (проверь соединение)"_q);
+				strong->showToast(Tr(u"Не удалось проверить обновления (проверь соединение)"_q, u"Failed to check for updates (check connection)"_q));
 			}
 			return;
 		}
 		const auto doc = QJsonDocument::fromJson(body);
 		if (!doc.isObject()) {
 			if (interactive) {
-				strong->showToast(u"Ошибка чтения данных релиза"_q);
+				strong->showToast(Tr(u"Ошибка чтения данных релиза"_q, u"Failed to parse release metadata"_q));
 			}
 			return;
 		}
@@ -1967,41 +2061,91 @@ void FetchLatestRelease(
 			found.isPortable = fallbackName.endsWith(u".zip"_q, Qt::CaseInsensitive);
 		}
 
-		if (CompareVersions(CurrentDesktopVersion(), remoteVer) >= 0 || found.assetUrl.isEmpty()) {
+		const auto alreadyUpToDate = [&] {
 			gAvailableUpdate.reset();
 			if (interactive && showUpToDateToast) {
-				strong->showToast(u"Установлена последняя версия PixelGram %1"_q.arg(CurrentDesktopVersion()));
+				strong->showToast(Tr(
+					u"Установлена последняя версия PixelGram %1"_q,
+					u"PixelGram %1 is up to date"_q).arg(CurrentDesktopVersion()));
 			}
+		};
+
+		if (CompareVersions(CurrentDesktopVersion(), remoteVer) >= 0 || found.assetUrl.isEmpty()) {
+			alreadyUpToDate();
 			return;
 		}
 
-		gAvailableUpdate = found;
-
-		if (!interactive) {
-			auto &cfg = CurrentConfig();
-			if (cfg.ignoredUpdateTag == tagName) {
-				return;
-			}
-			if (cfg.snoozedUpdateTag == tagName && cfg.snoozeUpdateLaunches > 0) {
-				cfg.snoozeUpdateLaunches--;
-				SaveConfig();
-				return;
-			}
-			if (cfg.snoozedUpdateTag != tagName) {
-				cfg.snoozedUpdateTag.clear();
-				cfg.snoozeUpdateLaunches = 0;
-				SaveConfig();
-			}
+		const auto &cfgCheck = CurrentConfig();
+		if (cfgCheck.installedUpdateTag == tagName) {
+			alreadyUpToDate();
+			return;
 		}
 
-		ShowUpdateDialog(strong, found);
+		const auto finalizeFound = [weak, found, interactive, showUpToDateToast, tagName](const QString &remoteSha) {
+			const auto st = weak.get();
+			if (!st) {
+				return;
+			}
+			auto &cfg = CurrentConfig();
+			if (!remoteSha.isEmpty()
+				&& !cfg.installedAssetSha256.isEmpty()
+				&& remoteSha.compare(cfg.installedAssetSha256, Qt::CaseInsensitive) == 0) {
+				gAvailableUpdate.reset();
+				if (interactive && showUpToDateToast) {
+					st->showToast(Tr(
+						u"Установлена последняя версия PixelGram %1"_q,
+						u"PixelGram %1 is up to date"_q).arg(CurrentDesktopVersion()));
+				}
+				return;
+			}
+
+			gAvailableUpdate = found;
+
+			if (!interactive) {
+				if (cfg.ignoredUpdateTag == tagName) {
+					return;
+				}
+				if (cfg.snoozedUpdateTag == tagName && cfg.snoozeUpdateLaunches > 0) {
+					cfg.snoozeUpdateLaunches--;
+					SaveConfig();
+					return;
+				}
+				if (cfg.snoozedUpdateTag != tagName) {
+					cfg.snoozedUpdateTag.clear();
+					cfg.snoozeUpdateLaunches = 0;
+					SaveConfig();
+				}
+			}
+
+			ShowUpdateDialog(st, found);
+		};
+
+		if (!found.sumsUrl.isEmpty()
+			&& !cfgCheck.installedAssetSha256.isEmpty()
+			&& IsTrustedGitHubUrl(QUrl(found.sumsUrl))) {
+			const auto sumNam = new QNetworkAccessManager();
+			QNetworkRequest sumReq(QUrl(found.sumsUrl));
+			sumReq.setRawHeader("User-Agent", "PixelGram-Desktop-Updater");
+			sumReq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+			const auto sumReply = sumNam->get(sumReq);
+			QObject::connect(sumReply, &QNetworkReply::finished, [sumReply, sumNam, found, finalizeFound] {
+				const auto data = (sumReply->error() == QNetworkReply::NoError) ? sumReply->readAll() : QByteArray();
+				sumReply->deleteLater();
+				sumNam->deleteLater();
+				const auto remoteSha = ParseExpectedSha256(data, found.assetName);
+				finalizeFound(remoteSha);
+			});
+			return;
+		}
+
+		finalizeFound(QString());
 	});
 }
 
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.13"_q;
+	return u"13.5.15"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -2009,14 +2153,17 @@ std::optional<UpdateInfo> AvailableUpdate() {
 }
 
 void CheckForUpdatesOnLaunch(not_null<Window::SessionController*> controller) {
-	if (gLaunchCheckScheduled || !CurrentConfig().autoCheckUpdates) {
+	if (gLaunchCheckScheduled) {
 		return;
 	}
 	gLaunchCheckScheduled = true;
 	const auto weak = base::make_weak(controller);
 	QTimer::singleShot(4500, [weak] {
 		if (const auto strong = weak.get()) {
-			FetchLatestRelease(strong, false, false);
+			if (CurrentConfig().autoCheckUpdates) {
+				FetchLatestRelease(strong, false, false);
+			}
+			PullOrSyncSelfProfile(strong->session().userId().bare, true);
 		}
 	});
 }
@@ -2028,18 +2175,24 @@ void CheckForUpdatesInteractive(
 		ShowUpdateDialog(controller, *gAvailableUpdate);
 		return;
 	}
-	controller->showToast(u"Проверка обновлений PixelGram…"_q);
+	controller->showToast(Tr(u"Проверка обновлений PixelGram…"_q, u"Checking for PixelGram updates…"_q));
 	FetchLatestRelease(controller, true, showUpToDateToast);
 }
 
 void ShowUpdateDialog(
 		not_null<Window::SessionController*> controller,
 		const UpdateInfo &info) {
-	const auto modeLabel = info.isPortable ? u"Portable ZIP"_q : u"Установщик Setup"_q;
+	const auto modeLabel = info.isPortable
+		? u"Portable ZIP"_q
+		: Tr(u"Установщик Setup"_q, u"Setup Installer"_q);
 	const auto sizeStr = FormatBytesShort(info.assetSize);
-	const auto text = u"Доступна новая версия PixelGram %1 (установлена %2).\n\n"
+	const auto text = Tr(
+		u"Доступна новая версия PixelGram %1 (установлена %2).\n\n"
 		"Пакет: %3%4\n"
-		"Контрольная сумма SHA-256 будет проверена автоматически перед установкой."_q
+		"Контрольная сумма SHA-256 будет проверена автоматически перед установкой."_q,
+		u"PixelGram %1 is available (installed: %2).\n\n"
+		"Package: %3%4\n"
+		"SHA-256 checksum will be verified automatically before installing."_q)
 		.arg(
 			info.version,
 			CurrentDesktopVersion(),
@@ -2048,32 +2201,1192 @@ void ShowUpdateDialog(
 
 	const auto weak = base::make_weak(controller);
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Обновление PixelGram %1"_q.arg(info.version)));
+		box->setTitle(rpl::single(Tr(u"Обновление PixelGram %1"_q, u"PixelGram %1 Update"_q).arg(info.version)));
 		box->setWidth(st::boxWidth);
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
 				rpl::single(text),
 				st::boxLabel));
-		box->addButton(rpl::single(u"Обновить"_q), [=] {
+		box->addButton(rpl::single(Tr(u"Обновить"_q, u"Update"_q)), [=] {
 			box->closeBox();
 			if (const auto strong = weak.get()) {
 				StartUpdateDownloadAndInstall(strong, info);
 			}
 		});
-		box->addButton(rpl::single(u"Не сейчас"_q), [=] {
+		box->addButton(rpl::single(Tr(u"Не сейчас"_q, u"Later"_q)), [=] {
 			auto &cfg = CurrentConfig();
 			cfg.snoozedUpdateTag = info.tagName;
 			cfg.snoozeUpdateLaunches = 10;
 			SaveConfig();
 			box->closeBox();
 		});
-		box->addLeftButton(rpl::single(u"Пропустить"_q), [=] {
+		box->addLeftButton(rpl::single(Tr(u"Пропустить"_q, u"Skip"_q)), [=] {
 			auto &cfg = CurrentConfig();
 			cfg.ignoredUpdateTag = info.tagName;
 			SaveConfig();
 			box->closeBox();
 		});
+	}));
+}
+
+// ============================================================================
+// Profile Banners & Exclusive PixelGram User Badge (Local + Firebase Firestore)
+// ============================================================================
+namespace {
+
+constexpr int64 kMaxBannerMediaBytes = 650 * 1024;
+constexpr int64 kProfileCacheTtlSecs = 300;
+constexpr double kPiConst = 3.14159265358979323846;
+
+struct CachedRemoteEntry {
+	RemoteProfileInfo info;
+	int64 fetchedAt = 0;
+	bool inFlight = false;
+};
+
+std::unordered_map<uint64, CachedRemoteEntry> gRemoteProfiles;
+rpl::event_stream<uint64> gProfileUpdatedStream;
+
+QString gFirebaseIdToken;
+int64 gFirebaseTokenExpiresAt = 0;
+bool gFirebaseAuthInFlight = false;
+std::vector<Fn<void(bool)>> gFirebaseAuthWaiters;
+QNetworkAccessManager *gProfileNam = nullptr;
+
+QNetworkAccessManager *ProfileNam() {
+	if (!gProfileNam) {
+		gProfileNam = new QNetworkAccessManager();
+	}
+	return gProfileNam;
+}
+
+QString FirebaseApiKey() {
+	return QString::fromLatin1(PIXELGRAM_FIREBASE_API_KEY).trimmed();
+}
+
+QString FirebaseProjectId() {
+	return QString::fromLatin1(PIXELGRAM_FIREBASE_PROJECT_ID).trimmed();
+}
+
+QString BannerCacheDir() {
+	const auto dir = cWorkingDir() + u"tdata/pg_banner_cache"_q;
+	QDir().mkpath(dir);
+	return dir;
+}
+
+void EnsureFirebaseAuth(Fn<void(bool)> callback) {
+	const auto apiKey = FirebaseApiKey();
+	if (apiKey.isEmpty()) {
+		if (callback) callback(false);
+		return;
+	}
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	if (!gFirebaseIdToken.isEmpty() && now < gFirebaseTokenExpiresAt - 120) {
+		if (callback) callback(true);
+		return;
+	}
+	if (callback) {
+		gFirebaseAuthWaiters.push_back(std::move(callback));
+	}
+	if (gFirebaseAuthInFlight) {
+		return;
+	}
+	gFirebaseAuthInFlight = true;
+
+	const auto notifyAll = [](bool ok) {
+		gFirebaseAuthInFlight = false;
+		auto waiters = std::move(gFirebaseAuthWaiters);
+		gFirebaseAuthWaiters.clear();
+		for (auto &fn : waiters) {
+			if (fn) fn(ok);
+		}
+	};
+
+	const auto &cfg = CurrentConfig();
+	const auto hasRefresh = !cfg.firebaseRefreshToken.isEmpty();
+	const auto urlStr = hasRefresh
+		? u"https://securetoken.googleapis.com/v1/token?key=%1"_q.arg(apiKey)
+		: u"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=%1"_q.arg(apiKey);
+
+	QNetworkRequest req((QUrl(urlStr)));
+	req.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
+	req.setRawHeader("User-Agent", "PixelGram-Desktop");
+	QJsonObject payload;
+	if (hasRefresh) {
+		payload["grant_type"] = u"refresh_token"_q;
+		payload["refresh_token"] = cfg.firebaseRefreshToken;
+	} else {
+		payload["returnSecureToken"] = true;
+	}
+	const auto reply = ProfileNam()->post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+	QObject::connect(reply, &QNetworkReply::finished, [reply, hasRefresh, notifyAll] {
+		const auto err = reply->error();
+		const auto body = reply->readAll();
+		reply->deleteLater();
+		if (err != QNetworkReply::NoError) {
+			if (hasRefresh) {
+				auto &c = CurrentConfig();
+				c.firebaseRefreshToken.clear();
+				c.firebaseUid.clear();
+				SaveConfig();
+			}
+			notifyAll(false);
+			return;
+		}
+		const auto doc = QJsonDocument::fromJson(body);
+		if (!doc.isObject()) {
+			notifyAll(false);
+			return;
+		}
+		const auto obj = doc.object();
+		const auto idToken = hasRefresh ? obj["id_token"].toString() : obj["idToken"].toString();
+		const auto refresh = hasRefresh ? obj["refresh_token"].toString() : obj["refreshToken"].toString();
+		const auto uid = hasRefresh ? obj["user_id"].toString() : obj["localId"].toString();
+		const auto expiresIn = (hasRefresh ? obj["expires_in"].toString() : obj["expiresIn"].toString()).toLongLong();
+		if (idToken.isEmpty() || uid.isEmpty()) {
+			notifyAll(false);
+			return;
+		}
+		gFirebaseIdToken = idToken;
+		gFirebaseTokenExpiresAt = QDateTime::currentSecsSinceEpoch() + (expiresIn > 60 ? expiresIn : 3600);
+		auto &c = CurrentConfig();
+		if (!refresh.isEmpty()) c.firebaseRefreshToken = refresh;
+		c.firebaseUid = uid;
+		SaveConfig();
+		notifyAll(true);
+	});
+}
+
+QJsonObject FsString(const QString &v) {
+	return QJsonObject{{ u"stringValue"_q, v }};
+}
+
+QJsonObject FsBool(bool v) {
+	return QJsonObject{{ u"booleanValue"_q, v }};
+}
+
+QJsonObject FsInt(int64 v) {
+	return QJsonObject{{ u"integerValue"_q, QString::number(v) }};
+}
+
+QString ReadFsString(const QJsonObject &fields, const QString &key, const QString &def = QString()) {
+	if (!fields.contains(key)) return def;
+	const auto v = fields[key].toObject()["stringValue"];
+	return v.isString() ? v.toString() : def;
+}
+
+bool ReadFsBool(const QJsonObject &fields, const QString &key, bool def = false) {
+	if (!fields.contains(key)) return def;
+	const auto v = fields[key].toObject()["booleanValue"];
+	return v.isBool() ? v.toBool() : def;
+}
+
+int64 ReadFsInt(const QJsonObject &fields, const QString &key, int64 def = 0) {
+	if (!fields.contains(key)) return def;
+	const auto obj = fields[key].toObject();
+	if (obj.contains("integerValue")) {
+		const auto v = obj["integerValue"];
+		return v.isString() ? v.toString().toLongLong() : static_cast<int64>(v.toDouble());
+	}
+	return def;
+}
+
+RemoteProfileInfo BuildSelfProfileInfo(uint64 userId) {
+	const auto &cfg = CurrentConfig();
+	RemoteProfileInfo info;
+	info.userId = userId;
+	info.loaded = true;
+	info.exists = true;
+	info.badgeEnabled = cfg.pixelgramBadgeEnabled;
+	info.badgeStyle = cfg.pixelgramBadgeStyle;
+	info.platform = u"windows"_q;
+	info.bannerType = cfg.profileBannerType;
+	info.bannerColor = cfg.profileBannerColor;
+	info.bannerColor2 = cfg.profileBannerColor2;
+	info.bannerPattern = cfg.profileBannerPattern;
+	info.bannerMediaPath = cfg.profileBannerLocalPath;
+	info.updatedAt = cfg.profileBannerUpdatedAt > 0
+		? cfg.profileBannerUpdatedAt
+		: QDateTime::currentSecsSinceEpoch();
+	return info;
+}
+
+QString BannerTypeTitle(const QString &type) {
+	if (type == u"solid"_q) return Tr(u"Однотонный"_q, u"Solid color"_q);
+	if (type == u"pattern"_q) return Tr(u"Узор / Градиент"_q, u"Pattern / Gradient"_q);
+	if (type == u"image"_q) return Tr(u"Картинка"_q, u"Image"_q);
+	if (type == u"gif"_q) return u"GIF"_q;
+	return Tr(u"Нет"_q, u"None"_q);
+}
+
+QString BannerPatternTitle(const QString &pat) {
+	if (pat == u"grid"_q) return Tr(u"Сетка"_q, u"Grid"_q);
+	if (pat == u"dots"_q) return Tr(u"Точки"_q, u"Dots"_q);
+	if (pat == u"diagonal"_q) return Tr(u"Диагональ"_q, u"Diagonal"_q);
+	if (pat == u"waves"_q) return Tr(u"Волны"_q, u"Waves"_q);
+	if (pat == u"circles"_q) return Tr(u"Круги"_q, u"Circles"_q);
+	if (pat == u"gradient"_q) return Tr(u"Градиент"_q, u"Gradient"_q);
+	return Tr(u"Нет"_q, u"None"_q);
+}
+
+QString BadgeStyleTitle(const QString &style) {
+	if (style == u"accent"_q) return Tr(u"Акцент темы"_q, u"Theme accent"_q);
+	if (style == u"mono"_q) return Tr(u"Монохром"_q, u"Monochrome"_q);
+	return Tr(u"Вишнёвый (фирменный)"_q, u"Cherry (Signature)"_q);
+}
+
+void PaintWavyPlaneGlyph(QPainter &p, const QRectF &box, const QColor &fg) {
+	constexpr double kPts[][2] = {
+		{74.5, 24.5}, {77.0, 24.5}, {78.5, 26.0}, {78.5, 29.5}, {77.5, 32.5},
+		{78.5, 40.5}, {75.0, 44.0}, {75.0, 47.0}, {76.5, 49.0}, {76.5, 51.5},
+		{72.5, 56.5}, {74.5, 61.0}, {74.5, 63.0}, {71.0, 67.0}, {70.0, 72.5},
+		{67.0, 75.0}, {64.5, 75.0}, {52.0, 66.0}, {50.5, 66.0}, {44.0, 72.0},
+		{41.5, 71.5}, {42.0, 61.0}, {43.0, 58.5}, {65.5, 37.5}, {65.5, 35.5},
+		{63.0, 36.0}, {34.0, 55.5}, {21.0, 52.5}, {19.5, 51.0}, {19.5, 48.5},
+		{22.5, 46.5}, {30.0, 43.5}, {33.0, 40.0}, {35.0, 39.5}, {38.5, 40.5},
+		{43.0, 36.0}, {48.0, 36.0}, {74.0, 25.0},
+	};
+	constexpr auto kN = int(std::size(kPts));
+	const auto sx = box.width() / 100.;
+	const auto sy = box.height() / 100.;
+	const auto ox = box.x();
+	const auto oy = box.y();
+	auto pt = [&](int i) {
+		const auto &c = kPts[(i + kN) % kN];
+		return QPointF(ox + c[0] * sx, oy + c[1] * sy);
+	};
+	QPainterPath plane;
+	plane.moveTo((pt(kN - 1) + pt(0)) * 0.5);
+	for (auto i = 0; i != kN; ++i) {
+		const auto p0 = pt(i);
+		const auto p1 = pt(i + 1);
+		plane.quadTo(p0, (p0 + p1) * 0.5);
+	}
+	plane.closeSubpath();
+	p.setPen(Qt::NoPen);
+	p.setBrush(fg);
+	p.drawPath(plane);
+}
+
+} // namespace
+
+int64 gLastSelfPullAt = 0;
+bool gSelfPullInFlight = false;
+
+void PushSelfProfilePatch(uint64 selfUserId) {
+	if (selfUserId < 10000 || FirebaseApiKey().isEmpty()) {
+		return;
+	}
+	EnsureFirebaseAuth([selfUserId](bool ok) {
+		if (!ok) {
+			return;
+		}
+		auto &cfg = CurrentConfig();
+		if (cfg.firebaseUid.isEmpty()) {
+			return;
+		}
+		const auto now = QDateTime::currentSecsSinceEpoch();
+		if (cfg.profileBannerUpdatedAt <= 0) {
+			cfg.profileBannerUpdatedAt = now;
+			SaveConfig();
+		}
+		QString bannerData;
+		QString bannerType = cfg.profileBannerType;
+		if ((bannerType == u"image"_q || bannerType == u"gif"_q) && !cfg.profileBannerLocalPath.isEmpty()) {
+			QFile f(cfg.profileBannerLocalPath);
+			if (f.open(QIODevice::ReadOnly)) {
+				const auto raw = f.readAll();
+				if (raw.size() > 0 && raw.size() <= kMaxBannerMediaBytes) {
+					bannerData = QString::fromLatin1(raw.toBase64());
+				} else {
+					bannerType = u"none"_q;
+				}
+			} else {
+				bannerType = u"none"_q;
+			}
+		}
+
+		QJsonObject fields;
+		fields["ownerUid"] = FsString(cfg.firebaseUid);
+		fields["badgeEnabled"] = FsBool(cfg.pixelgramBadgeEnabled);
+		fields["badgeStyle"] = FsString(
+			(cfg.pixelgramBadgeStyle == u"accent"_q || cfg.pixelgramBadgeStyle == u"mono"_q)
+				? cfg.pixelgramBadgeStyle
+				: u"cherry"_q);
+		fields["platform"] = FsString(u"windows"_q);
+		fields["bannerType"] = FsString(bannerType);
+		fields["bannerColor"] = FsInt(static_cast<int64>(cfg.profileBannerColor));
+		fields["bannerColor2"] = FsInt(static_cast<int64>(cfg.profileBannerColor2));
+		fields["bannerPattern"] = FsString(
+			bannerType == u"pattern"_q ? cfg.profileBannerPattern : u"none"_q);
+		fields["bannerData"] = FsString(
+			(bannerType == u"image"_q || bannerType == u"gif"_q) ? bannerData : QString());
+		fields["updatedAt"] = FsInt(cfg.profileBannerUpdatedAt);
+
+		QJsonObject body;
+		body["fields"] = fields;
+
+		const auto url = u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents/pg_profiles/%2"_q
+			.arg(FirebaseProjectId(), QString::number(selfUserId));
+		QNetworkRequest req((QUrl(url)));
+		req.setHeader(QNetworkRequest::ContentTypeHeader, u"application/json"_q);
+		req.setRawHeader("Authorization", ("Bearer " + gFirebaseIdToken).toUtf8());
+		req.setRawHeader("User-Agent", "PixelGram-Desktop");
+
+		const auto reply = ProfileNam()->sendCustomRequest(
+			req,
+			"PATCH",
+			QJsonDocument(body).toJson(QJsonDocument::Compact));
+		QObject::connect(reply, &QNetworkReply::finished, [reply] {
+			reply->deleteLater();
+		});
+	});
+}
+
+void SyncSelfProfileToCloud(uint64 selfUserId) {
+	if (selfUserId < 10000) {
+		return;
+	}
+	auto &cfg = CurrentConfig();
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	cfg.profileBannerUpdatedAt = std::max<int64>(now, cfg.profileBannerUpdatedAt + 1);
+	SaveConfig();
+	gLastSelfPullAt = now;
+	gProfileUpdatedStream.fire_copy(selfUserId);
+	PushSelfProfilePatch(selfUserId);
+}
+
+void PullOrSyncSelfProfile(uint64 selfUserId, bool force) {
+	if (selfUserId < 10000 || FirebaseApiKey().isEmpty()) {
+		return;
+	}
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	if (gSelfPullInFlight) {
+		return;
+	}
+	if (!force && (now - gLastSelfPullAt) < 15) {
+		return;
+	}
+	gSelfPullInFlight = true;
+	gLastSelfPullAt = now;
+	EnsureFirebaseAuth([selfUserId](bool ok) {
+		if (!ok) {
+			gSelfPullInFlight = false;
+			return;
+		}
+		const auto url = u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents/pg_profiles/%2"_q
+			.arg(FirebaseProjectId(), QString::number(selfUserId));
+		QNetworkRequest req((QUrl(url)));
+		req.setRawHeader("Authorization", ("Bearer " + gFirebaseIdToken).toUtf8());
+		req.setRawHeader("User-Agent", "PixelGram-Desktop");
+		const auto reply = ProfileNam()->get(req);
+		QObject::connect(reply, &QNetworkReply::finished, [reply, selfUserId] {
+			const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+			const auto body = reply->readAll();
+			reply->deleteLater();
+			gSelfPullInFlight = false;
+			gLastSelfPullAt = QDateTime::currentSecsSinceEpoch();
+
+			if (status == 404) {
+				PushSelfProfilePatch(selfUserId);
+				return;
+			}
+			if (status != 200) {
+				return;
+			}
+			const auto doc = QJsonDocument::fromJson(body);
+			if (!doc.isObject()) {
+				return;
+			}
+			const auto fields = doc.object()["fields"].toObject();
+			const auto remoteUpdatedAt = ReadFsInt(fields, u"updatedAt"_q, 0);
+			auto &cfg = CurrentConfig();
+			if (remoteUpdatedAt > cfg.profileBannerUpdatedAt) {
+				cfg.pixelgramBadgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
+				const auto st = ReadFsString(fields, u"badgeStyle"_q, u"cherry"_q);
+				if (st == u"cherry"_q || st == u"accent"_q || st == u"mono"_q) {
+					cfg.pixelgramBadgeStyle = st;
+				}
+				const auto bt = ReadFsString(fields, u"bannerType"_q, u"none"_q);
+				if (bt == u"none"_q || bt == u"solid"_q || bt == u"pattern"_q || bt == u"image"_q || bt == u"gif"_q) {
+					cfg.profileBannerType = bt;
+				}
+				cfg.profileBannerColor = static_cast<uint32>(ReadFsInt(fields, u"bannerColor"_q, 0xFF98264E));
+				cfg.profileBannerColor2 = static_cast<uint32>(ReadFsInt(fields, u"bannerColor2"_q, 0xFF3E0019));
+				const auto pat = ReadFsString(fields, u"bannerPattern"_q, u"grid"_q);
+				if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q) {
+					cfg.profileBannerPattern = pat;
+				}
+				const auto b64 = ReadFsString(fields, u"bannerData"_q);
+				if ((cfg.profileBannerType == u"image"_q || cfg.profileBannerType == u"gif"_q) && !b64.isEmpty()) {
+					const auto raw = QByteArray::fromBase64(b64.toLatin1());
+					if (raw.size() > 0 && raw.size() <= kMaxBannerMediaBytes) {
+						const auto dir = cWorkingDir() + u"tdata"_q;
+						QDir().mkpath(dir);
+						const auto ext = (cfg.profileBannerType == u"gif"_q) ? u"gif"_q : u"jpg"_q;
+						const auto dst = dir + u"/pixelgram_banner_%1.%2"_q.arg(QString::number(remoteUpdatedAt), ext);
+						QSaveFile sf(dst);
+						if (sf.open(QIODevice::WriteOnly) && sf.write(raw) == raw.size() && sf.commit()) {
+							cfg.profileBannerLocalPath = dst;
+						}
+					}
+				} else if (cfg.profileBannerType != u"image"_q && cfg.profileBannerType != u"gif"_q) {
+					cfg.profileBannerLocalPath.clear();
+				}
+				cfg.profileBannerUpdatedAt = remoteUpdatedAt;
+				SaveConfig();
+				gProfileUpdatedStream.fire_copy(selfUserId);
+			} else if (cfg.profileBannerUpdatedAt > remoteUpdatedAt) {
+				PushSelfProfilePatch(selfUserId);
+			}
+		});
+	});
+}
+
+void RequestRemoteProfile(uint64 userId, bool force) {
+	if (userId < 10000 || FirebaseApiKey().isEmpty()) {
+		return;
+	}
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	auto &entry = gRemoteProfiles[userId];
+	if (entry.inFlight) {
+		return;
+	}
+	if (!force && entry.info.loaded && (now - entry.fetchedAt) < kProfileCacheTtlSecs) {
+		return;
+	}
+	entry.inFlight = true;
+	EnsureFirebaseAuth([userId](bool ok) {
+		if (!ok) {
+			gRemoteProfiles[userId].inFlight = false;
+			return;
+		}
+		const auto url = u"https://firestore.googleapis.com/v1/projects/%1/databases/(default)/documents/pg_profiles/%2"_q
+			.arg(FirebaseProjectId(), QString::number(userId));
+		QNetworkRequest req((QUrl(url)));
+		req.setRawHeader("Authorization", ("Bearer " + gFirebaseIdToken).toUtf8());
+		req.setRawHeader("User-Agent", "PixelGram-Desktop");
+		const auto reply = ProfileNam()->get(req);
+		QObject::connect(reply, &QNetworkReply::finished, [reply, userId] {
+			const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+			const auto body = reply->readAll();
+			reply->deleteLater();
+
+			auto &e = gRemoteProfiles[userId];
+			e.inFlight = false;
+			e.fetchedAt = QDateTime::currentSecsSinceEpoch();
+			e.info.userId = userId;
+			e.info.loaded = true;
+
+			if (status == 404) {
+				e.info.exists = false;
+				e.info.badgeEnabled = false;
+				e.info.bannerType = u"none"_q;
+				return;
+			}
+			if (status != 200) {
+				return;
+			}
+			const auto doc = QJsonDocument::fromJson(body);
+			if (!doc.isObject()) {
+				return;
+			}
+			const auto fields = doc.object()["fields"].toObject();
+			e.info.exists = true;
+			e.info.badgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
+			e.info.badgeStyle = ReadFsString(fields, u"badgeStyle"_q, u"cherry"_q);
+			e.info.platform = ReadFsString(fields, u"platform"_q, u"windows"_q);
+			e.info.bannerType = ReadFsString(fields, u"bannerType"_q, u"none"_q);
+			e.info.bannerColor = static_cast<uint32>(ReadFsInt(fields, u"bannerColor"_q, 0xFF98264E));
+			e.info.bannerColor2 = static_cast<uint32>(ReadFsInt(fields, u"bannerColor2"_q, 0xFF3E0019));
+			e.info.bannerPattern = ReadFsString(fields, u"bannerPattern"_q, u"none"_q);
+			e.info.updatedAt = ReadFsInt(fields, u"updatedAt"_q, 0);
+
+			const auto b64 = ReadFsString(fields, u"bannerData"_q);
+			if ((e.info.bannerType == u"image"_q || e.info.bannerType == u"gif"_q) && !b64.isEmpty()) {
+				const auto raw = QByteArray::fromBase64(b64.toLatin1());
+				if (raw.size() > 0 && raw.size() <= kMaxBannerMediaBytes) {
+					const auto ext = (e.info.bannerType == u"gif"_q) ? u"gif"_q : u"jpg"_q;
+					const auto dst = BannerCacheDir() + u"/%1_%2.%3"_q
+						.arg(QString::number(userId), QString::number(e.info.updatedAt), ext);
+					if (!QFile::exists(dst)) {
+						QSaveFile sf(dst);
+						if (sf.open(QIODevice::WriteOnly)) {
+							sf.write(raw);
+							sf.commit();
+						}
+					}
+					e.info.bannerMediaPath = dst;
+				}
+			} else {
+				e.info.bannerMediaPath.clear();
+			}
+			gProfileUpdatedStream.fire_copy(userId);
+		});
+	});
+}
+
+std::optional<RemoteProfileInfo> CachedProfileForUser(uint64 userId, bool isSelf) {
+	if (isSelf) {
+		PullOrSyncSelfProfile(userId, false);
+		return BuildSelfProfileInfo(userId);
+	}
+	if (userId < 10000) {
+		return std::nullopt;
+	}
+	const auto it = gRemoteProfiles.find(userId);
+	if (it == gRemoteProfiles.end()) {
+		RequestRemoteProfile(userId, false);
+		return std::nullopt;
+	}
+	const auto now = QDateTime::currentSecsSinceEpoch();
+	if ((now - it->second.fetchedAt) >= kProfileCacheTtlSecs && !it->second.inFlight) {
+		RequestRemoteProfile(userId, false);
+	}
+	if (!it->second.info.exists) {
+		return std::nullopt;
+	}
+	return it->second.info;
+}
+
+rpl::producer<uint64> ProfileUpdated() {
+	return gProfileUpdatedStream.events();
+}
+
+bool PrepareBannerMediaFile(
+		const QString &sourcePath,
+		QString &outLocalPath,
+		QString &outType,
+		QString &outError) {
+	const auto fi = QFileInfo(sourcePath);
+	if (!fi.exists() || !fi.isFile()) {
+		outError = Tr(u"Файл не найден"_q, u"File not found"_q);
+		return false;
+	}
+	const auto ext = fi.suffix().toLower();
+	const auto dir = cWorkingDir() + u"tdata"_q;
+	QDir().mkpath(dir);
+
+	if (ext == u"gif"_q) {
+		if (fi.size() > kMaxBannerMediaBytes) {
+			outError = Tr(
+				u"GIF превышает лимит 650 КБ для синхронизации (выберите более лёгкий GIF)"_q,
+				u"GIF exceeds the 650 KB sync limit (please choose a smaller GIF)"_q);
+			return false;
+		}
+		QImageReader reader(sourcePath);
+		if (!reader.canRead()) {
+			outError = Tr(u"Не удалось прочитать GIF"_q, u"Could not read GIF file"_q);
+			return false;
+		}
+		const auto ts = QString::number(QDateTime::currentMSecsSinceEpoch());
+		for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q }, QDir::Files)) {
+			QFile::remove(old.absoluteFilePath());
+		}
+		const auto dst = dir + u"/pixelgram_banner_%1.gif"_q.arg(ts);
+		if (!QFile::copy(sourcePath, dst)) {
+			outError = Tr(u"Не удалось сохранить GIF"_q, u"Failed to save GIF"_q);
+			return false;
+		}
+		outLocalPath = dst;
+		outType = u"gif"_q;
+		return true;
+	}
+
+	QImage img(sourcePath);
+	if (img.isNull()) {
+		outError = Tr(u"Не удалось загрузить изображение"_q, u"Failed to load image"_q);
+		return false;
+	}
+	if (img.width() > 960 || img.height() > 540) {
+		img = img.scaled(960, 540, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+	}
+	QByteArray encoded;
+	for (const int q : { 86, 76, 66, 54 }) {
+		encoded.clear();
+		QBuffer buf(&encoded);
+		buf.open(QIODevice::WriteOnly);
+		img.save(&buf, "JPEG", q);
+		if (encoded.size() <= kMaxBannerMediaBytes) {
+			break;
+		}
+	}
+	if (encoded.isEmpty() || encoded.size() > kMaxBannerMediaBytes) {
+		outError = Tr(u"Не удалось сжать изображение до 650 КБ"_q, u"Could not compress image under 650 KB"_q);
+		return false;
+	}
+	const auto ts = QString::number(QDateTime::currentMSecsSinceEpoch());
+	for (const auto &old : QDir(dir).entryInfoList({ u"pixelgram_banner*.gif"_q, u"pixelgram_banner*.jpg"_q }, QDir::Files)) {
+		QFile::remove(old.absoluteFilePath());
+	}
+	const auto dst = dir + u"/pixelgram_banner_%1.jpg"_q.arg(ts);
+	QSaveFile sf(dst);
+	if (!sf.open(QIODevice::WriteOnly) || sf.write(encoded) != encoded.size() || !sf.commit()) {
+		outError = Tr(u"Не удалось сохранить баннер"_q, u"Failed to save banner"_q);
+		return false;
+	}
+	outLocalPath = dst;
+	outType = u"image"_q;
+	return true;
+}
+
+void PaintPixelGramBadge(
+		QPainter &p,
+		QRectF rect,
+		const QString &style,
+		bool hovered) {
+	if (rect.isEmpty()) {
+		return;
+	}
+	PainterHighQualityEnabler hq(p);
+	p.save();
+
+	const auto cx = rect.center().x();
+	const auto cy = rect.center().y();
+	const auto rx = rect.width() / 2.;
+	const auto ry = rect.height() / 2.;
+	constexpr int kSteps = 80;
+	QPainterPath rosette;
+	for (int i = 0; i <= kSteps; ++i) {
+		const auto theta = (2. * kPiConst * i) / kSteps;
+		const auto r = 0.89 + 0.11 * std::cos(8. * theta);
+		const auto px = cx + rx * r * std::cos(theta);
+		const auto py = cy + ry * r * std::sin(theta);
+		if (i == 0) rosette.moveTo(px, py);
+		else rosette.lineTo(px, py);
+	}
+	rosette.closeSubpath();
+
+	const auto &roles = CurrentM3Roles();
+	QColor c1(0x98, 0x26, 0x4E);
+	QColor c2(0xD9, 0x4B, 0x77);
+	QColor glyphFg(0xFF, 0xF0, 0xF4);
+	if (style == u"accent"_q && roles.primary.isValid()) {
+		c1 = roles.primary;
+		c2 = roles.tertiary.isValid() ? roles.tertiary : roles.primary.lighter(118);
+		glyphFg = roles.onPrimary.isValid() ? roles.onPrimary : Qt::white;
+	} else if (style == u"mono"_q) {
+		c1 = QColor(0x2B, 0x2B, 0x30);
+		c2 = QColor(0x47, 0x47, 0x50);
+		glyphFg = QColor(0xF5, 0xF5, 0xF7);
+	}
+	if (hovered) {
+		c1 = c1.lighter(112);
+		c2 = c2.lighter(112);
+	}
+
+	QLinearGradient grad(rect.topLeft(), rect.bottomRight());
+	grad.setColorAt(0.0, c2);
+	grad.setColorAt(1.0, c1);
+	p.setPen(QPen(QColor(255, 255, 255, hovered ? 110 : 65), std::max(0.8, rect.width() * 0.04)));
+	p.setBrush(grad);
+	p.drawPath(rosette);
+
+	const auto inset = rect.width() * 0.14;
+	PaintWavyPlaneGlyph(p, rect.adjusted(inset, inset, -inset, -inset), glyphFg);
+	p.restore();
+}
+
+void PaintProfileBanner(
+		QPainter &p,
+		QRect rect,
+		const RemoteProfileInfo &info,
+		const QImage &mediaFrame,
+		float64 opacity,
+		QColor fadeBgColor) {
+	if (rect.isEmpty() || info.bannerType == u"none"_q || opacity <= 0.01) {
+		return;
+	}
+	p.save();
+	p.setOpacity(std::clamp(opacity, 0.0, 1.0));
+	PainterHighQualityEnabler hq(p);
+
+	const auto c1 = QColor::fromRgba(info.bannerColor ? info.bannerColor : 0xFF98264E);
+	const auto c2 = QColor::fromRgba(info.bannerColor2 ? info.bannerColor2 : 0xFF3E0019);
+
+	if (info.bannerType == u"solid"_q) {
+		p.fillRect(rect, c1);
+		QRadialGradient sheen(rect.center().x(), rect.top(), rect.width() * 0.85);
+		sheen.setColorAt(0.0, QColor(255, 255, 255, 36));
+		sheen.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, sheen);
+	} else if (info.bannerType == u"pattern"_q) {
+		QLinearGradient bg(rect.topLeft(), rect.bottomRight());
+		bg.setColorAt(0.0, c1);
+		bg.setColorAt(1.0, c2);
+		p.fillRect(rect, bg);
+
+		auto patCol = (c1.lightness() > 145) ? QColor(0, 0, 0, 38) : QColor(255, 255, 255, 38);
+		if (info.bannerPattern == u"grid"_q) {
+			p.setPen(QPen(patCol, 1.));
+			const auto step = style::ConvertScale(22);
+			for (int x = rect.left(); x <= rect.right(); x += step) {
+				p.drawLine(x, rect.top(), x, rect.bottom());
+			}
+			for (int y = rect.top(); y <= rect.bottom(); y += step) {
+				p.drawLine(rect.left(), y, rect.right(), y);
+			}
+		} else if (info.bannerPattern == u"dots"_q) {
+			p.setPen(Qt::NoPen);
+			p.setBrush(patCol);
+			const auto step = style::ConvertScale(18);
+			const auto r = style::ConvertScale(2);
+			for (int y = rect.top() + step / 2; y <= rect.bottom(); y += step) {
+				for (int x = rect.left() + step / 2; x <= rect.right(); x += step) {
+					p.drawEllipse(QPoint(x, y), r, r);
+				}
+			}
+		} else if (info.bannerPattern == u"diagonal"_q) {
+			p.setPen(QPen(patCol, style::ConvertScale(2)));
+			const auto step = style::ConvertScale(20);
+			for (int d = -rect.height(); d < rect.width() + rect.height(); d += step) {
+				p.drawLine(rect.left() + d, rect.top(), rect.left() + d - rect.height(), rect.bottom());
+			}
+		} else if (info.bannerPattern == u"waves"_q) {
+			p.setPen(QPen(patCol, style::ConvertScale(2)));
+			p.setBrush(Qt::NoBrush);
+			const auto stepY = style::ConvertScale(24);
+			for (int y = rect.top() + stepY / 2; y <= rect.bottom() + stepY; y += stepY) {
+				QPainterPath wave;
+				wave.moveTo(rect.left(), y);
+				for (int x = rect.left(); x <= rect.right() + 24; x += 24) {
+					const auto dy = std::sin(double(x) * 0.06) * style::ConvertScale(6);
+					wave.lineTo(x, y + dy);
+				}
+				p.drawPath(wave);
+			}
+		} else if (info.bannerPattern == u"circles"_q) {
+			p.setPen(QPen(patCol, style::ConvertScale(1.5)));
+			p.setBrush(Qt::NoBrush);
+			const auto cx = rect.center().x();
+			const auto cy = rect.center().y();
+			for (int r = style::ConvertScale(28); r < std::max(rect.width(), rect.height()); r += style::ConvertScale(26)) {
+				p.drawEllipse(QPoint(cx, cy), r, r);
+			}
+		}
+	} else if (info.bannerType == u"image"_q || info.bannerType == u"gif"_q) {
+		QImage img = mediaFrame;
+		if (img.isNull() && !info.bannerMediaPath.isEmpty()) {
+			img.load(info.bannerMediaPath);
+		}
+		if (!img.isNull()) {
+			const auto imgRatio = double(img.width()) / std::max(img.height(), 1);
+			const auto boxRatio = double(rect.width()) / std::max(rect.height(), 1);
+			QRectF src;
+			if (imgRatio > boxRatio) {
+				const auto srcW = img.height() * boxRatio;
+				src = QRectF((img.width() - srcW) / 2., 0, srcW, img.height());
+			} else {
+				const auto srcH = img.width() / std::max(boxRatio, 0.01);
+				src = QRectF(0, (img.height() - srcH) / 2., img.width(), srcH);
+			}
+			p.drawImage(QRectF(rect), img, src);
+		} else {
+			p.fillRect(rect, c1);
+		}
+	}
+
+	// Subtle top scrim for action icons + silky bottom fade into UI background (no hard edge)
+	const auto bgFade = fadeBgColor.isValid() ? fadeBgColor : st::windowBg->c;
+	auto fade0 = bgFade;
+	fade0.setAlpha(0);
+	auto fade1 = bgFade;
+	fade1.setAlpha(95);
+	auto fade2 = bgFade;
+	fade2.setAlpha(212);
+	auto fade3 = bgFade;
+	fade3.setAlpha(255);
+
+	QLinearGradient topScrim(0, rect.top(), 0, rect.top() + rect.height() * 0.34);
+	topScrim.setColorAt(0.0, QColor(0, 0, 0, 74));
+	topScrim.setColorAt(1.0, QColor(0, 0, 0, 0));
+	p.fillRect(rect, topScrim);
+
+	QLinearGradient bottomFade(0, rect.top(), 0, rect.bottom());
+	bottomFade.setColorAt(0.0, fade0);
+	bottomFade.setColorAt(0.46, fade0);
+	bottomFade.setColorAt(0.68, fade1);
+	bottomFade.setColorAt(0.86, fade2);
+	bottomFade.setColorAt(1.0, fade3);
+	p.fillRect(rect, bottomFade);
+	p.restore();
+}
+
+void ShowUserBadgeBox(
+		not_null<Window::SessionController*> controller,
+		not_null<UserData*> user,
+		const RemoteProfileInfo &info) {
+	const auto isSelf = user->isSelf();
+	const auto selfId = peerToUser(user->id).bare;
+	const auto platformText = (info.platform == u"android"_q)
+		? u"Android"_q
+		: (info.platform == u"windows"_q)
+		? u"Windows"_q
+		: u"Windows / Android"_q;
+	const auto badgeStyle = info.badgeStyle;
+
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(style::ConvertScale(340));
+		box->setTitle(rpl::single(Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q)));
+
+		const auto emblem = box->addRow(
+			object_ptr<Ui::RpWidget>(box),
+			style::margins(16, 8, 16, 8));
+		emblem->resize(style::ConvertScale(300), style::ConvertScale(72));
+		emblem->paintRequest() | rpl::on_next([=] {
+			Painter p(emblem);
+			const auto sz = style::ConvertScale(60);
+			PaintPixelGramBadge(
+				p,
+				QRectF((emblem->width() - sz) / 2., (emblem->height() - sz) / 2., sz, sz),
+				badgeStyle,
+				false);
+		}, emblem->lifetime());
+
+		const auto msg = Tr(
+			u"Этот крутой чел юзает PixelGram (%1)\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram."_q,
+			u"This cool person uses PixelGram (%1)\n\nExclusive badge visible to PixelGram client users."_q)
+			.arg(platformText);
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(box, rpl::single(msg), st::boxLabel),
+			style::margins(20, 4, 20, 12));
+
+		box->addButton(rpl::single(Tr(u"Канал @pixelgram4a"_q, u"Channel @pixelgram4a"_q)), [=] {
+			box->closeBox();
+			UrlClickHandler::Open(u"https://t.me/pixelgram4a"_q);
+		});
+		if (isSelf) {
+			box->addLeftButton(rpl::single(Tr(u"Баннер"_q, u"Banner"_q)), [=] {
+				box->closeBox();
+				ShowProfileBannerBox(controller, selfId);
+			});
+		}
+		box->addButton(rpl::single(Tr(u"Закрыть"_q, u"Close"_q)), [=] {
+			box->closeBox();
+		});
+	}));
+}
+
+void ShowProfileBannerBox(
+		not_null<Window::SessionController*> controller,
+		uint64 selfUserId,
+		Fn<void()> onSaved) {
+	struct DraftState {
+		QString type;
+		uint32 color1 = 0xFF98264E;
+		uint32 color2 = 0xFF3E0019;
+		QString pattern;
+		QString localPath;
+		QString badgeStyle;
+		bool badgeEnabled = true;
+		std::unique_ptr<QMovie> movie;
+	};
+	const auto &cfg = CurrentConfig();
+	const auto draft = std::make_shared<DraftState>();
+	draft->type = cfg.profileBannerType;
+	draft->color1 = cfg.profileBannerColor;
+	draft->color2 = cfg.profileBannerColor2;
+	draft->pattern = cfg.profileBannerPattern.isEmpty() ? u"grid"_q : cfg.profileBannerPattern;
+	draft->localPath = cfg.profileBannerLocalPath;
+	draft->badgeStyle = cfg.pixelgramBadgeStyle;
+	draft->badgeEnabled = cfg.pixelgramBadgeEnabled;
+
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(style::ConvertScale(390));
+		box->setTitle(rpl::single(Tr(u"Баннер профиля PixelGram"_q, u"PixelGram Profile Banner"_q)));
+
+		const auto preview = box->addRow(
+			object_ptr<Ui::RpWidget>(box),
+			style::margins(16, 4, 16, 10));
+		preview->resize(style::ConvertScale(358), style::ConvertScale(148));
+
+		const auto reloadMovie = [=] {
+			draft->movie.reset();
+			if (draft->type == u"gif"_q && !draft->localPath.isEmpty() && QFile::exists(draft->localPath)) {
+				draft->movie = std::make_unique<QMovie>(draft->localPath);
+				if (draft->movie->isValid()) {
+					QObject::connect(draft->movie.get(), &QMovie::frameChanged, preview, [preview] {
+						preview->update();
+					});
+					draft->movie->start();
+				}
+			}
+			preview->update();
+		};
+		reloadMovie();
+
+		preview->paintRequest() | rpl::on_next([=] {
+			Painter p(preview);
+			PainterHighQualityEnabler hq(p);
+			const auto r = preview->rect().adjusted(0, 0, -1, -1);
+			QPainterPath clip;
+			clip.addRoundedRect(QRectF(r), style::ConvertScale(18), style::ConvertScale(18));
+			p.save();
+			p.setClipPath(clip);
+			p.fillRect(r, st::windowBgOver->c);
+
+			RemoteProfileInfo info;
+			info.bannerType = draft->type;
+			info.bannerColor = draft->color1;
+			info.bannerColor2 = draft->color2;
+			info.bannerPattern = draft->pattern;
+			info.bannerMediaPath = draft->localPath;
+			const auto frame = (draft->movie && draft->movie->isValid())
+				? draft->movie->currentImage()
+				: QImage();
+			PaintProfileBanner(p, r, info, frame, 1.0, st::windowBg->c);
+
+			// Mini avatar + name + badge preview
+			const auto avSz = style::ConvertScale(48);
+			const auto avRect = QRect((r.width() - avSz) / 2, style::ConvertScale(16), avSz, avSz);
+			p.setPen(QPen(QColor(255, 255, 255, 185), 2.));
+			p.setBrush(QColor(40, 36, 42, 215));
+			p.drawEllipse(avRect);
+			p.setPen(Qt::white);
+			auto f = st::semiboldFont->f;
+			f.setPixelSize(std::max(style::ConvertScale(15), 1));
+			p.setFont(f);
+			p.drawText(avRect, Qt::AlignCenter, u"PG"_q);
+
+			const auto nameText = u"PixelGram User"_q;
+			const auto fm = QFontMetrics(f);
+			const auto badgeSz = draft->badgeEnabled ? style::ConvertScale(18) : 0;
+			const auto badgeGap = badgeSz ? style::ConvertScale(6) : 0;
+			const auto nameW = fm.horizontalAdvance(nameText);
+			const auto nameH = std::max(fm.height() + style::ConvertScale(2), style::ConvertScale(22));
+			const auto totalW = nameW + badgeGap + badgeSz;
+			const auto nx = (r.width() - totalW) / 2;
+			const auto ny = avRect.bottom() + style::ConvertScale(10);
+			p.setPen(st::windowFg->c);
+			p.drawText(QRect(nx, ny, nameW + style::ConvertScale(6), nameH), Qt::AlignLeft | Qt::AlignVCenter, nameText);
+			if (draft->badgeEnabled) {
+				PaintPixelGramBadge(
+					p,
+					QRectF(nx + nameW + badgeGap, ny + (nameH - badgeSz) / 2., badgeSz, badgeSz),
+					draft->badgeStyle,
+					false);
+			}
+
+			auto subF = st::normalFont->f;
+			subF.setPixelSize(std::max(style::ConvertScale(11), 1));
+			p.setFont(subF);
+			p.setPen(st::windowSubTextFg->c);
+			p.drawText(
+				QRect(style::ConvertScale(8), ny + nameH + style::ConvertScale(2), r.width() - style::ConvertScale(16), style::ConvertScale(18)),
+				Qt::AlignCenter,
+				Tr(u"Видно пользователям PixelGram"_q, u"Visible to PixelGram users"_q));
+			p.restore();
+		}, preview->lifetime());
+
+		const auto typeVal = std::make_shared<rpl::variable<QString>>(BannerTypeTitle(draft->type));
+		const auto patternVal = std::make_shared<rpl::variable<QString>>(BannerPatternTitle(draft->pattern));
+		const auto badgeStyleVal = std::make_shared<rpl::variable<QString>>(BadgeStyleTitle(draft->badgeStyle));
+
+		const auto pickMedia = [=] {
+			const auto picked = QFileDialog::getOpenFileName(
+				box.get(),
+				Tr(u"Выберите картинку или GIF для баннера"_q, u"Choose banner image or GIF"_q),
+				QString(),
+				Tr(u"Изображения и GIF (*.png *.jpg *.jpeg *.webp *.gif)"_q, u"Images & GIF (*.png *.jpg *.jpeg *.webp *.gif)"_q));
+			if (picked.isEmpty()) {
+				return;
+			}
+			QString outPath, outType, outErr;
+			if (!PrepareBannerMediaFile(picked, outPath, outType, outErr)) {
+				controller->showToast(outErr);
+				return;
+			}
+			draft->localPath = outPath;
+			draft->type = outType;
+			*typeVal = BannerTypeTitle(draft->type);
+			reloadMovie();
+		};
+
+		const auto addChoiceRow = [&](const QString &label, rpl::producer<QString> val, Fn<void()> onClick) {
+			const auto btn = box->addRow(
+				object_ptr<Ui::SettingsButton>(box, rpl::single(label), st::settingsButtonNoIcon),
+				style::margins(0, 0, 0, 0));
+			const auto right = Ui::CreateChild<Ui::FlatLabel>(btn, std::move(val), st::defaultFlatLabel);
+			right->setAttribute(Qt::WA_TransparentForMouseEvents);
+			right->setTextColorOverride(st::windowSubTextFg->c);
+			const auto layoutRight = [=] {
+				const auto sz = btn->size();
+				if (sz.isEmpty()) return;
+				const auto maxW = std::max(sz.width() / 2 - style::ConvertScale(16), style::ConvertScale(80));
+				const auto targetW = std::min(right->naturalWidth(), maxW);
+				if (targetW > 0 && right->width() != targetW) {
+					right->resizeToWidth(targetW);
+				}
+				right->moveToRight(
+					style::ConvertScale(20),
+					(sz.height() - right->height()) / 2,
+					sz.width());
+			};
+			btn->sizeValue() | rpl::on_next([=](QSize) { layoutRight(); }, btn->lifetime());
+			right->sizeValue() | rpl::on_next([=](QSize) { layoutRight(); }, btn->lifetime());
+			btn->setClickedCallback(std::move(onClick));
+			return btn;
+		};
+
+		addChoiceRow(Tr(u"Тип баннера"_q, u"Banner type"_q), typeVal->value(), [=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> b) {
+				b->setTitle(rpl::single(Tr(u"Тип баннера"_q, u"Banner type"_q)));
+				const std::pair<QString, QString> opts[] = {
+					{ u"none"_q, Tr(u"Нет (стандартный)"_q, u"None (default)"_q) },
+					{ u"solid"_q, Tr(u"Однотонный цвет"_q, u"Solid color"_q) },
+					{ u"pattern"_q, Tr(u"Узор / Градиент"_q, u"Pattern / Gradient"_q) },
+					{ u"image"_q, Tr(u"Картинка (PNG/JPG/WebP)"_q, u"Image (PNG/JPG/WebP)"_q) },
+					{ u"gif"_q, Tr(u"Анимированный GIF (до 650 КБ)"_q, u"Animated GIF (up to 650 KB)"_q) },
+				};
+				auto cur = 0;
+				for (int i = 0; i < 5; ++i) {
+					if (opts[i].first == draft->type) cur = i;
+				}
+				const auto grp = std::make_shared<Ui::RadioenumGroup<int>>(cur);
+				for (int i = 0; i < 5; ++i) {
+					b->addRow(object_ptr<Ui::Radioenum<int>>(b, grp, i, opts[i].second, st::defaultBoxCheckbox));
+				}
+				grp->setChangedCallback([=](int idx) {
+					b->closeBox();
+					const auto chosen = opts[idx].first;
+					if (chosen == u"image"_q || chosen == u"gif"_q) {
+						pickMedia();
+					} else {
+						draft->type = chosen;
+						*typeVal = BannerTypeTitle(draft->type);
+						reloadMovie();
+					}
+				});
+				b->addButton(tr::lng_cancel(), [=] { b->closeBox(); });
+			}));
+		});
+
+		addChoiceRow(Tr(u"Узор"_q, u"Pattern"_q), patternVal->value(), [=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> b) {
+				b->setTitle(rpl::single(Tr(u"Узор баннера"_q, u"Banner pattern"_q)));
+				const QString pats[] = { u"grid"_q, u"dots"_q, u"diagonal"_q, u"waves"_q, u"circles"_q, u"gradient"_q };
+				auto cur = 0;
+				for (int i = 0; i < 6; ++i) if (pats[i] == draft->pattern) cur = i;
+				const auto grp = std::make_shared<Ui::RadioenumGroup<int>>(cur);
+				for (int i = 0; i < 6; ++i) {
+					b->addRow(object_ptr<Ui::Radioenum<int>>(b, grp, i, BannerPatternTitle(pats[i]), st::defaultBoxCheckbox));
+				}
+				grp->setChangedCallback([=](int idx) {
+					b->closeBox();
+					draft->pattern = pats[idx];
+					draft->type = u"pattern"_q;
+					*patternVal = BannerPatternTitle(draft->pattern);
+					*typeVal = BannerTypeTitle(draft->type);
+					reloadMovie();
+				});
+				b->addButton(tr::lng_cancel(), [=] { b->closeBox(); });
+			}));
+		});
+
+		// Curated color swatches strip
+		const auto swatchBar = box->addRow(
+			object_ptr<Ui::RpWidget>(box),
+			style::margins(16, 8, 16, 4));
+		swatchBar->resize(style::ConvertScale(358), style::ConvertScale(40));
+		static constexpr std::pair<uint32, uint32> kBannerPalettes[] = {
+			{ 0xFF98264E, 0xFF3E0019 }, // Cherry
+			{ 0xFF6750A4, 0xFF28194E }, // Lavender
+			{ 0xFF1B5FA7, 0xFF0A2444 }, // Ocean
+			{ 0xFF1B6D4F, 0xFF082B1E }, // Emerald
+			{ 0xFF9E5A10, 0xFF3B1E04 }, // Amber
+			{ 0xFF2A2A32, 0xFF121216 }, // Graphite
+			{ 0xFFBE185D, 0xFF4C0519 }, // Rose
+			{ 0xFF0F766E, 0xFF042F2E }, // Teal
+		};
+		swatchBar->setCursor(style::cur_pointer);
+		swatchBar->paintRequest() | rpl::on_next([=] {
+			Painter p(swatchBar);
+			PainterHighQualityEnabler hq(p);
+			constexpr int kCount = int(std::size(kBannerPalettes));
+			const auto sz = style::ConvertScale(28);
+			const auto gap = std::max((swatchBar->width() - kCount * sz) / std::max(kCount - 1, 1), 4);
+			for (int i = 0; i < kCount; ++i) {
+				const auto r = QRect(i * (sz + gap), (swatchBar->height() - sz) / 2, sz, sz);
+				QLinearGradient g(r.topLeft(), r.bottomRight());
+				g.setColorAt(0.0, QColor::fromRgba(kBannerPalettes[i].first));
+				g.setColorAt(1.0, QColor::fromRgba(kBannerPalettes[i].second));
+				const auto sel = (draft->color1 == kBannerPalettes[i].first);
+				p.setPen(sel ? QPen(st::windowActiveTextFg->c, 2.5) : QPen(QColor(255, 255, 255, 50), 1.));
+				p.setBrush(g);
+				p.drawEllipse(r.adjusted(2, 2, -2, -2));
+			}
+		}, swatchBar->lifetime());
+		swatchBar->events() | rpl::on_next([=](not_null<QEvent*> ev) {
+			if (ev->type() != QEvent::MouseButtonPress) return;
+			const auto me = static_cast<QMouseEvent*>(ev.get());
+			constexpr int kCount = int(std::size(kBannerPalettes));
+			const auto sz = style::ConvertScale(28);
+			const auto gap = std::max((swatchBar->width() - kCount * sz) / std::max(kCount - 1, 1), 4);
+			const auto idx = std::clamp(me->pos().x() / std::max(sz + gap, 1), 0, kCount - 1);
+			draft->color1 = kBannerPalettes[idx].first;
+			draft->color2 = kBannerPalettes[idx].second;
+			if (draft->type == u"none"_q || draft->type == u"image"_q || draft->type == u"gif"_q) {
+				draft->type = u"pattern"_q;
+				*typeVal = BannerTypeTitle(draft->type);
+			}
+			swatchBar->update();
+			reloadMovie();
+		}, swatchBar->lifetime());
+
+		addChoiceRow(
+			Tr(u"Выбрать картинку / GIF…"_q, u"Pick image / GIF…"_q),
+			rpl::single(Tr(u"до 650 КБ"_q, u"max 650 KB"_q)),
+			pickMedia);
+
+		addChoiceRow(Tr(u"Стиль значка PixelGram"_q, u"PixelGram badge style"_q), badgeStyleVal->value(), [=] {
+			controller->show(Box([=](not_null<Ui::GenericBox*> b) {
+				b->setTitle(rpl::single(Tr(u"Стиль значка PixelGram"_q, u"PixelGram badge style"_q)));
+				const QString styles[] = { u"cherry"_q, u"accent"_q, u"mono"_q };
+				auto cur = 0;
+				for (int i = 0; i < 3; ++i) if (styles[i] == draft->badgeStyle) cur = i;
+				const auto grp = std::make_shared<Ui::RadioenumGroup<int>>(cur);
+				for (int i = 0; i < 3; ++i) {
+					b->addRow(object_ptr<Ui::Radioenum<int>>(b, grp, i, BadgeStyleTitle(styles[i]), st::defaultBoxCheckbox));
+				}
+				grp->setChangedCallback([=](int idx) {
+					b->closeBox();
+					draft->badgeStyle = styles[idx];
+					*badgeStyleVal = BadgeStyleTitle(draft->badgeStyle);
+					preview->update();
+				});
+				b->addButton(tr::lng_cancel(), [=] { b->closeBox(); });
+			}));
+		});
+
+		const auto badgeCheck = box->addRow(
+			object_ptr<Ui::Checkbox>(
+				box,
+				Tr(u"Показывать значок PixelGram у ника"_q, u"Show PixelGram badge next to name"_q),
+				draft->badgeEnabled,
+				st::defaultBoxCheckbox),
+			style::margins(16, 8, 16, 6));
+		badgeCheck->checkedChanges() | rpl::on_next([=](bool v) {
+			draft->badgeEnabled = v;
+			preview->update();
+		}, box->lifetime());
+
+		box->addButton(rpl::single(Tr(u"Сохранить"_q, u"Save"_q)), [=] {
+			auto &c = CurrentConfig();
+			c.profileBannerType = draft->type;
+			c.profileBannerColor = draft->color1;
+			c.profileBannerColor2 = draft->color2;
+			c.profileBannerPattern = draft->pattern;
+			c.profileBannerLocalPath = draft->localPath;
+			c.pixelgramBadgeStyle = draft->badgeStyle;
+			c.pixelgramBadgeEnabled = draft->badgeEnabled;
+			SaveConfig();
+			SyncSelfProfileToCloud(selfUserId);
+			controller->showToast(Tr(u"Баннер профиля сохранён"_q, u"Profile banner saved"_q));
+			if (onSaved) onSaved();
+			box->closeBox();
+		});
+		box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 	}));
 }
 

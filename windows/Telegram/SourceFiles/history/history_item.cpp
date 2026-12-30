@@ -2570,8 +2570,8 @@ void HistoryItem::applyEdition(HistoryMessageEdition &&edition) {
 			rev.peerTitle = _history->peer->name();
 			rev.senderName = from() ? from()->name() : QString();
 			rev.kind = PixelGram::SpyEntryKind::Edited;
-			rev.text = u"Было: "_q + oldTextForRevision
-				+ (newTextForRevision.isEmpty() ? QString() : (u"\nСтало: "_q + newTextForRevision));
+			rev.text = PixelGram::Tr(u"Было: "_q, u"Before: "_q) + oldTextForRevision
+				+ (newTextForRevision.isEmpty() ? QString() : (PixelGram::Tr(u"\nСтало: "_q, u"\nAfter: "_q) + newTextForRevision));
 			PixelGram::RecordEditedMessage(rev);
 		}
 	}
@@ -4956,7 +4956,7 @@ void HistoryItem::markDeletedByAntiDelete() {
 			entry.senderName = from() ? from()->name() : QString();
 			auto preview = originalText().text.trimmed();
 			if (preview.isEmpty() && media()) {
-				preview = u"[Медиа]"_q;
+				preview = PixelGram::Tr(u"[Медиа]"_q, u"[Media]"_q);
 			}
 			entry.text = preview;
 			if (media() && media()->ttlSeconds() > 0) {

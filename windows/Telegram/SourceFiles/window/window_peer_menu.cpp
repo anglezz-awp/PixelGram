@@ -1104,14 +1104,16 @@ void Filler::addTranslate() {
 void Filler::addToggleHideDeleted() {
 	const auto peer = _peer;
 	const auto controller = _controller;
-	_addAction(u"Посмотреть удалёнки"_q, [=] {
+	_addAction(PixelGram::Tr(u"Посмотреть удалёнки"_q, u"View deleted messages"_q), [=] {
 		Settings::ShowPeerSpyArchive(controller, peer->id.value, peer->name());
 	}, &st::menuIconStealth);
 	if (!PixelGram::CurrentConfig().antiDelete) {
 		return;
 	}
 	const auto hidden = PixelGram::AreDeletedMessagesHidden();
-	const auto text = hidden ? u"Показать удалённые"_q : u"Скрыть удалённые"_q;
+	const auto text = hidden
+		? PixelGram::Tr(u"Показать удалённые"_q, u"Show deleted"_q)
+		: PixelGram::Tr(u"Скрыть удалённые"_q, u"Hide deleted"_q);
 	_addAction(text, [controller] {
 		PixelGram::ToggleDeletedMessagesHidden(controller);
 	}, &st::menuIconClear);

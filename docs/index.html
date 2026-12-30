@@ -21,14 +21,14 @@
   <meta property="og:title" content="PixelGram — Material You Telegram Client for Windows &amp; Android">
   <meta property="og:description" content="Unofficial open-source Telegram client with Material 3 Expressive palettes, Ghost Mode, local deleted-message archive, LinkGuard, and built-in auto-updates.">
   <meta property="og:url" content="https://anglezz-awp.github.io/PixelGram/">
-  <meta property="og:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero.png">
+  <meta property="og:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero_en.jpg">
   <meta property="og:image:alt" content="PixelGram interface preview with Material You theme and settings">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="PixelGram — Material You Telegram Client for Windows &amp; Android">
   <meta name="twitter:description" content="Unofficial open-source Telegram client for Windows and Android with Material 3 Expressive design, Ghost Mode, and deleted-message archive.">
-  <meta name="twitter:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero.png">
+  <meta name="twitter:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero_en.jpg">
 
   <link rel="icon" type="image/png" href="./media/pixelgram-icon.png">
   <link rel="apple-touch-icon" href="./media/pixelgram-icon.png">
@@ -1392,7 +1392,7 @@
         <div class="gallery-grid">
           <figure class="shot">
             <div class="shot-media">
-              <img src="./assets/pixelgram_themes.png" alt="PixelGram Android theme customization, 12 accent presets, HEX/HSV palette picker, and Spy settings" data-lightbox>
+              <img src="./assets/pixelgram_themes_en.jpg" data-src-en="./assets/pixelgram_themes_en.jpg" data-src-ru="./assets/pixelgram_themes.png" alt="PixelGram Android theme customization, 12 accent presets, HEX/HSV palette picker, and Spy settings" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_1_title">Customization, accent picker &amp; Spy Archive</span>
@@ -1402,7 +1402,7 @@
 
           <figure class="shot">
             <div class="shot-media">
-              <img src="./assets/pixelgram_hero.png" alt="PixelGram Android plugins list and Material You settings categories" data-lightbox>
+              <img src="./assets/pixelgram_hero_en.jpg" data-src-en="./assets/pixelgram_hero_en.jpg" data-src-ru="./assets/pixelgram_hero.png" alt="PixelGram Android plugins list and Material You settings categories" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_2_title">Settings overview &amp; Plugin system</span>
@@ -1412,7 +1412,7 @@
 
           <figure class="shot">
             <div class="shot-media">
-              <img src="./assets/windows-chats.jpg" alt="PixelGram Windows Desktop chat list, grid chat background, snowflakes, and Material 3 Expressive chat view" loading="lazy" data-lightbox>
+              <img src="./assets/windows-chats-en.jpg" data-src-en="./assets/windows-chats-en.jpg" data-src-ru="./assets/windows-chats.jpg" alt="PixelGram Windows Desktop chat list, grid chat background, snowflakes, and Material 3 Expressive chat view" loading="lazy" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_3_title">Desktop chat list &amp; Material 3 chats</span>
@@ -1422,7 +1422,7 @@
 
           <figure class="shot">
             <div class="shot-media">
-              <img src="./assets/windows-settings.jpg" alt="PixelGram Windows Desktop appearance settings, live preview, Material Design and Classic UI switch" loading="lazy" data-lightbox>
+              <img src="./assets/windows-settings-en.jpg" data-src-en="./assets/windows-settings-en.jpg" data-src-ru="./assets/windows-settings.jpg" alt="PixelGram Windows Desktop appearance settings, live preview, Material Design and Classic UI switch" loading="lazy" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_4_title">Desktop Appearance &amp; Classic UI switch</span>
@@ -1675,6 +1675,10 @@
         document.querySelectorAll('[data-i18n]').forEach(function (el) {
           var key = el.getAttribute('data-i18n');
           if (dict[key]) el.textContent = dict[key];
+        });
+        document.querySelectorAll('img[data-src-en][data-src-ru]').forEach(function (img) {
+          var nextSrc = currentLang === 'ru' ? img.getAttribute('data-src-ru') : img.getAttribute('data-src-en');
+          if (nextSrc && img.getAttribute('src') !== nextSrc) img.setAttribute('src', nextSrc);
         });
       });
 

@@ -1495,6 +1495,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             if ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.monochromeUiIcons)) {
                 org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
+                if (hasBackground) {
+                    iconBackground.setColor(roles.primary, roles.primary);
+                }
                 iconView.setColorFilter(new PorterDuffColorFilter(roles.onPrimary, PorterDuff.Mode.SRC_IN));
                 iconBackground.setDrawBorder(false);
             } else if (yougram) {

@@ -92,6 +92,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     private int m3SeedRow;
     private int transparencyRow;
     private int elementColorsRow;
+    private int profileBannerRow;
+    private int profileBadgeRow;
     private int monochromeIconsRow;
     private int themedIconRow;
     private int m3SpacerRow;
@@ -183,6 +185,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         systemColorRow = android.os.Build.VERSION.SDK_INT >= 31 ? rowCount++ : -1;
         transparencyRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
         elementColorsRow = rowCount++;
+        profileBannerRow = rowCount++;
+        profileBadgeRow = rowCount++;
         monochromeIconsRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
         themedIconRow = rowCount++;
         m3SpacerRow = rowCount++;
@@ -312,6 +316,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == elementColorsRow) {
             title = ru ? "Цвета кнопок и элементов" : "Button & Element Colors";
             desc = ru ? "Ручная настройка цветов шапки, карточек, входящих/исходящих пузырей и текста." : "Customize individual element colors.";
+        } else if (position == profileBannerRow) {
+            title = ru ? "Баннер профиля" : "Profile Banner";
+            desc = ru ? "Задайте однотон, узор, картинку или GIF для шапки вашего профиля (видно пользователям PixelGram)." : "Set a solid color, pattern, image, or GIF for your profile header (visible to PixelGram users).";
+        } else if (position == profileBadgeRow) {
+            title = ru ? "Значок PixelGram у ника" : "PixelGram badge next to name";
+            desc = ru ? "Показывает фирменный значок пользователя PixelGram рядом с вашим именем." : "Displays the exclusive PixelGram user badge next to your name.";
         } else if (position == monochromeIconsRow) {
             title = ru ? "Однотон интерфейса" : "Monochrome UI Icons";
             desc = ru ? "Окрашивает все значки разделов в Настройках Telegram в единый тон текущей темы вместо разноцветных иконок." : "Tints all settings icons in a single theme tone.";
@@ -1600,6 +1610,18 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == elementColorsRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramColorEditorActivity());
+        } else if (position == profileBannerRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            org.pixelgram.PixelGramProfileManager.showBannerStudioDialog(this, () -> {
+                if (listAdapter != null && profileBannerRow >= 0) {
+                    listAdapter.notifyItemChanged(profileBannerRow);
+                }
+            });
+        } else if (position == profileBadgeRow) {
+            PixelGramConfig.pixelgramBadgeEnabled = !PixelGramConfig.pixelgramBadgeEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.pixelgramBadgeEnabled);
+            org.pixelgram.PixelGramProfileManager.syncSelfProfileAsync(currentAccount);
         } else if (position == monochromeIconsRow) {
             PixelGramConfig.monochromeUiIcons = !PixelGramConfig.monochromeUiIcons;
             PixelGramConfig.save();
@@ -2000,6 +2022,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResultFragment(requestCode, resultCode, data);
+        if (requestCode == org.pixelgram.PixelGramProfileManager.REQUEST_PICK_BANNER
+                && resultCode == android.app.Activity.RESULT_OK
+                && data != null && data.getData() != null && getParentActivity() != null) {
+            org.pixelgram.PixelGramProfileManager.handlePickedBannerUri(getParentActivity(), data.getData());
+            return;
+        }
         if (requestCode == 7301 && resultCode == android.app.Activity.RESULT_OK && data != null && data.getData() != null && getParentActivity() != null) {
             final android.net.Uri pickedUri = data.getData();
             final android.content.ContentResolver cr = getParentActivity().getContentResolver();
@@ -2993,7 +3021,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     || position == cardRadiusRow || position == cardMarginRow) {
                 return TYPE_SLIDER;
             }
-            if (position == darkModeRow || position == systemColorRow || position == m3EnableRow || position == monochromeIconsRow || position == themedIconRow
+            if (position == darkModeRow || position == systemColorRow || position == m3EnableRow || position == profileBadgeRow || position == monochromeIconsRow || position == themedIconRow
                     || position == yougramSnowRow || position == snowEverywhereRow
                     || position == pixelSoundsRow || position == pixelMotionRow
                     || position == folderStrokeRow || position == folderHideUnreadRow || position == hideAllChatsRow
@@ -3087,6 +3115,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == yougramSnowRow) {
                     cell.setTextAndCheck(ru ? "Снежинки в шапке и историях" : "Snowfall in headers & stories",
                             PixelGramConfig.yougramSnowfall, div);
+                } else if (position == profileBadgeRow) {
+                    cell.setTextAndCheck(ru ? "Значок PixelGram у ника" : "PixelGram badge next to name",
+                            PixelGramConfig.pixelgramBadgeEnabled, div);
                 } else if (position == snowEverywhereRow) {
                     cell.setTextAndCheck(ru ? "Снежинки везде" : "Snowfall everywhere",
                             PixelGramConfig.snowEverywhere, div);
@@ -3165,6 +3196,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == elementColorsRow) {
                     cell.setTextAndValue(ru ? "Цвета кнопок и элементов" : "Button & Element Colors",
                             ru ? "Настроить" : "Edit", div);
+                } else if (position == profileBannerRow) {
+                    cell.setTextAndValue(ru ? "Баннер профиля" : "Profile Banner",
+                            org.pixelgram.PixelGramProfileManager.bannerTypeLabel(PixelGramConfig.profileBannerType, ru), div);
                 } else if (position == avatarShapeRow) {
                     String[] shapes = ru
                             ? new String[]{"Свой радиус", "Круг", "Квадрат", "Печенье", "Подсолнух", "Клевер", "Шестиугольник"}

@@ -1,4 +1,5 @@
 #include "ayu/data/message_revisions.h"
+#include "settings/pixelgram_settings.h"
 
 #include "base/flat_map.h"
 #include "boxes/abstract_box.h"
@@ -58,16 +59,16 @@ std::vector<Revision> GetRevisions(not_null<HistoryItem*> item) {
 void ShowHistoryBox(not_null<Window::SessionController*> controller, not_null<HistoryItem*> item) {
 	const auto revs = GetRevisions(item);
 	if (revs.empty()) {
-		controller->showToast(QString::fromUtf8("История правок отсутствует."));
+		controller->showToast(PixelGram::Tr(u"История правок отсутствует."_q, u"No edit history available."_q));
 		return;
 	}
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(QString::fromUtf8("История правок (%1)").arg(revs.size())));
+		box->setTitle(rpl::single(PixelGram::Tr(u"История правок (%1)"_q, u"Edit history (%1)"_q).arg(revs.size())));
 		for (int i = int(revs.size()) - 1; i >= 0; --i) {
 			const auto &rev = revs[i];
 			const auto timeStr = QDateTime::fromSecsSinceEpoch(rev.date).toString(u"dd.MM.yyyy hh:mm:ss"_q);
 			const auto row = box->addRow(object_ptr<Ui::VerticalLayout>(box));
-			Ui::AddSubsectionTitle(row, rpl::single(QString::fromUtf8("Версия %1 • %2").arg(i + 1).arg(timeStr)));
+			Ui::AddSubsectionTitle(row, rpl::single(PixelGram::Tr(u"Версия %1 • %2"_q, u"Version %1 • %2"_q).arg(i + 1).arg(timeStr)));
 			const auto label = row->add(object_ptr<Ui::FlatLabel>(
 				row,
 				rpl::single(rev.text),
@@ -77,7 +78,7 @@ void ShowHistoryBox(not_null<Window::SessionController*> controller, not_null<Hi
 			Ui::AddDivider(row);
 			Ui::AddSkip(row, 6);
 		}
-		box->addButton(rpl::single(QString::fromUtf8("Закрыть")), [=] { box->closeBox(); });
+		box->addButton(rpl::single(PixelGram::Tr(u"Закрыть"_q, u"Close"_q)), [=] { box->closeBox(); });
 	}));
 }
 

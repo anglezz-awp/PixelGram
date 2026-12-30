@@ -235,7 +235,7 @@ protected:
 		p.drawText(QRect(textX, pad, width() - textX - pad, style::ConvertScale(18)), Qt::AlignLeft | Qt::AlignVCenter, u"PixelGram"_q);
 		p.setFont(subFont);
 		p.setPen(roles.onSurfaceVariant);
-		const auto meta = u"в сети • %1 • MD3"_q.arg(M3VariantTitle(cfg.m3ColorSchemeVariant, false));
+		const auto meta = Tr(u"в сети • %1 • MD3"_q, u"online • %1 • MD3"_q).arg(M3VariantTitle(cfg.m3ColorSchemeVariant, false));
 		p.drawText(QRect(textX, pad + style::ConvertScale(18), width() - textX - pad, style::ConvertScale(16)), Qt::AlignLeft | Qt::AlignVCenter, meta);
 
 		// Incoming bubble
@@ -246,7 +246,7 @@ protected:
 		const auto msgFm = QFontMetrics(msgFont);
 		p.setFont(msgFont);
 
-		const auto inText = u"Предпросмотр темы"_q;
+		const auto inText = Tr(u"Предпросмотр темы"_q, u"Theme preview"_q);
 		const auto inW = std::min(msgFm.horizontalAdvance(inText) + style::ConvertScale(28), width() - 2 * pad - style::ConvertScale(40));
 		const auto inRect = QRect(pad, pad + avSize + style::ConvertScale(14), inW, bH);
 		p.setPen(Qt::NoPen);
@@ -256,7 +256,7 @@ protected:
 		p.drawText(inRect, Qt::AlignCenter, inText);
 
 		// Outgoing bubble
-		const auto outText = u"Плавно, ярко, по-твоему ✓✓"_q;
+		const auto outText = Tr(u"Плавно, ярко, по-твоему ✓✓"_q, u"Smooth, expressive, yours ✓✓"_q);
 		const auto outW = std::min(msgFm.horizontalAdvance(outText) + style::ConvertScale(28), width() - 2 * pad - style::ConvertScale(40));
 		const auto outRect = QRect(width() - pad - outW, inRect.bottom() + style::ConvertScale(10), outW, bH);
 		p.setPen(Qt::NoPen);
@@ -353,7 +353,7 @@ void ShowThemeVariantBox(
 		not_null<Window::SessionController*> controller,
 		Fn<void(int)> onSelected) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Темы"_q));
+		box->setTitle(rpl::single(Tr(u"Темы"_q, u"Themes"_q)));
 		const auto seed = GetM3SeedColor();
 		const auto isDark = Window::Theme::IsNightMode();
 		const auto cur = CurrentConfig().m3ColorSchemeVariant;
@@ -367,7 +367,7 @@ void ShowThemeVariantBox(
 				r.surfaceContainerLowest,
 			};
 			const auto row = box->addRow(
-				object_ptr<PgSwatchOptionRow>(box, M3VariantTitle(i, true), dots, i == cur),
+				object_ptr<PgSwatchOptionRow>(box, M3VariantTitle(i, IsRussian()), dots, i == cur),
 				style::margins(4, 1, 4, 1));
 			row->setClickedCallback([=] {
 				box->closeBox();
@@ -382,20 +382,21 @@ void ShowContrastBox(
 		not_null<Window::SessionController*> controller,
 		Fn<void(double)> onSelected) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Контрастность М3"_q));
+		box->setTitle(rpl::single(Tr(u"Контрастность М3"_q, u"M3 Contrast"_q)));
 		const auto seed = GetM3SeedColor();
 		const auto isDark = Window::Theme::IsNightMode();
 		const auto variant = CurrentConfig().m3ColorSchemeVariant;
 		const auto cur = CurrentConfig().m3ContrastLevel;
 		struct Option {
-			const char16_t *label;
+			const char16_t *ru;
+			const char16_t *en;
 			double value;
 		};
 		const Option kOpts[] = {
-			{ u"Мягкий (-0.3)", -0.3 },
-			{ u"Стандарт (0.0)", 0.0 },
-			{ u"Повышенный (+0.5)", 0.5 },
-			{ u"Высокий (+1.0)", 1.0 },
+			{ u"Мягкий (-0.3)", u"Soft (-0.3)", -0.3 },
+			{ u"Стандарт (0.0)", u"Standard (0.0)", 0.0 },
+			{ u"Повышенный (+0.5)", u"Medium (+0.5)", 0.5 },
+			{ u"Высокий (+1.0)", u"High (+1.0)", 1.0 },
 		};
 		for (const auto &opt : kOpts) {
 			const auto r = GenerateM3SchemeFromSeed(seed, isDark, variant, opt.value);
@@ -407,7 +408,7 @@ void ShowContrastBox(
 			const auto dots = std::array<QColor, 4>{ d0, d1, d2, d3 };
 			const auto isSel = (std::abs(cur - opt.value) < 0.15);
 			const auto row = box->addRow(
-				object_ptr<PgSwatchOptionRow>(box, QString(opt.label), dots, isSel),
+				object_ptr<PgSwatchOptionRow>(box, Tr(opt.ru, opt.en), dots, isSel),
 				style::margins(4, 2, 4, 2));
 			row->setClickedCallback([=] {
 				box->closeBox();
@@ -419,23 +420,24 @@ void ShowContrastBox(
 }
 
 struct AccentSwatch {
-	const char16_t *name;
+	const char16_t *ru;
+	const char16_t *en;
 	uint32 argb;
 };
 
 constexpr AccentSwatch kAccentSwatches[] = {
-	{ u"Лавандовый", 0xFF917BBD },
-	{ u"Коралловый", 0xFFE57373 },
-	{ u"Океан", 0xFF3B82F6 },
-	{ u"Небесный", 0xFF0EA5E9 },
-	{ u"Изумрудный", 0xFF10B981 },
-	{ u"Лайм", 0xFF65A30D },
-	{ u"Янтарный", 0xFFF59E0B },
-	{ u"Персиковый", 0xFFF97316 },
-	{ u"Розовый", 0xFFEC4899 },
-	{ u"Малиновый", 0xFFE11D48 },
-	{ u"Индиго", 0xFF6366F1 },
-	{ u"Графит", 0xFF64748B },
+	{ u"Лавандовый", u"Lavender", 0xFF917BBD },
+	{ u"Коралловый", u"Coral", 0xFFE57373 },
+	{ u"Океан", u"Ocean", 0xFF3B82F6 },
+	{ u"Небесный", u"Sky", 0xFF0EA5E9 },
+	{ u"Изумрудный", u"Emerald", 0xFF10B981 },
+	{ u"Лайм", u"Lime", 0xFF65A30D },
+	{ u"Янтарный", u"Amber", 0xFFF59E0B },
+	{ u"Персиковый", u"Peach", 0xFFF97316 },
+	{ u"Розовый", u"Pink", 0xFFEC4899 },
+	{ u"Малиновый", u"Crimson", 0xFFE11D48 },
+	{ u"Индиго", u"Indigo", 0xFF6366F1 },
+	{ u"Графит", u"Graphite", 0xFF64748B },
 };
 
 class PgAccentPickerWidget final : public Ui::RpWidget {
@@ -479,13 +481,14 @@ protected:
 		p.setFont(pillFont);
 
 		const struct PillSpec {
-			const char16_t *text;
+			const char16_t *ru;
+			const char16_t *en;
 			QColor bg;
 			QColor fg;
 		} pills[] = {
-			{ u"Кнопка", r.primaryContainer, r.onPrimaryContainer },
-			{ u"Ссылка", r.surfaceContainerLow, r.primary },
-			{ u"Чат ✓✓", Ui::BlendColors(r.surfaceContainerHigh, r.primaryContainer, 0.7), r.onPrimaryContainer },
+			{ u"Кнопка", u"Button", r.primaryContainer, r.onPrimaryContainer },
+			{ u"Ссылка", u"Link", r.surfaceContainerLow, r.primary },
+			{ u"Чат ✓✓", u"Chat ✓✓", Ui::BlendColors(r.surfaceContainerHigh, r.primaryContainer, 0.7), r.onPrimaryContainer },
 		};
 		for (auto i = 0; i != 3; ++i) {
 			const auto pr = QRect(pad + i * (pillW + gap), pad, pillW, pillH);
@@ -493,7 +496,7 @@ protected:
 			p.setBrush(pills[i].bg);
 			p.drawRoundedRect(pr, pillH / 2., pillH / 2.);
 			p.setPen(pills[i].fg);
-			p.drawText(pr, Qt::AlignCenter, QString(pills[i].text));
+			p.drawText(pr, Qt::AlignCenter, Tr(pills[i].ru, pills[i].en));
 		}
 
 		// 4x3 grid of circular color swatches
@@ -524,7 +527,7 @@ protected:
 			p.drawText(
 				QRect(col * cellW, cy + circleSize / 2 + style::ConvertScale(4), cellW, style::ConvertScale(18)),
 				Qt::AlignCenter,
-				QString(kAccentSwatches[i].name));
+				Tr(kAccentSwatches[i].ru, kAccentSwatches[i].en));
 		}
 	}
 
@@ -686,17 +689,17 @@ void ShowAccentColorBox(
 		not_null<Window::SessionController*> controller,
 		Fn<void(uint32)> onApplied) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Цвет акцента"_q));
+		box->setTitle(rpl::single(Tr(u"Цвет акцента"_q, u"Accent color"_q)));
 		const auto picker = box->addRow(
 			object_ptr<PgAccentPickerWidget>(box, CurrentConfig().m3SeedColor),
 			style::margins(8, 0, 8, 4));
 		const auto hexBtn = AddButtonWithIcon(
 			box->verticalLayout(),
-			rpl::single(u"Своя палитра (HEX)"_q),
+			rpl::single(Tr(u"Своя палитра (HEX)"_q, u"Custom palette (HEX)"_q)),
 			st::settingsButtonNoIcon);
 		hexBtn->setClickedCallback([=] {
 			controller->show(Box([=](not_null<Ui::GenericBox*> hexBox) {
-				hexBox->setTitle(rpl::single(u"Своя палитра (HEX)"_q));
+				hexBox->setTitle(rpl::single(Tr(u"Своя палитра (HEX)"_q, u"Custom palette (HEX)"_q)));
 				const auto initial = QColor::fromRgba(picker->selectedColor());
 				const auto hsv = hexBox->addRow(
 					object_ptr<PgHsvColorPickerWidget>(hexBox, initial),
@@ -728,7 +731,7 @@ void ShowAccentColorBox(
 						*syncing = false;
 					}
 				}, hexBox->lifetime());
-				hexBox->addButton(rpl::single(u"Выбрать"_q), [=] {
+				hexBox->addButton(rpl::single(Tr(u"Выбрать"_q, u"Select"_q)), [=] {
 					const auto c = QColor(input->getLastText().trimmed());
 					const auto finalColor = c.isValid() ? c : hsv->color();
 					picker->setSelectedColor(finalColor.rgba());
@@ -737,7 +740,7 @@ void ShowAccentColorBox(
 				hexBox->addButton(tr::lng_cancel(), [=] { hexBox->closeBox(); });
 			}));
 		});
-		box->addButton(rpl::single(u"Применить"_q), [=] {
+		box->addButton(rpl::single(Tr(u"Применить"_q, u"Apply"_q)), [=] {
 			const auto c = picker->selectedColor();
 			box->closeBox();
 			onApplied(c);
@@ -748,15 +751,15 @@ void ShowAccentColorBox(
 
 QString AvatarShapeName(AvatarShape s) {
 	switch (s) {
-	case AvatarShape::Circle: return u"Круг"_q;
-	case AvatarShape::Squircle: return u"Сквиркл"_q;
-	case AvatarShape::Cookie: return u"Печенье"_q;
-	case AvatarShape::Sunflower: return u"Цветок"_q;
-	case AvatarShape::Clover: return u"Клевер"_q;
-	case AvatarShape::Hexagon: return u"Шестиугольник"_q;
-	case AvatarShape::Custom: return u"Свой радиус"_q;
+	case AvatarShape::Circle: return Tr(u"Круг"_q, u"Circle"_q);
+	case AvatarShape::Squircle: return Tr(u"Сквиркл"_q, u"Squircle"_q);
+	case AvatarShape::Cookie: return Tr(u"Печенье"_q, u"Cookie"_q);
+	case AvatarShape::Sunflower: return Tr(u"Цветок"_q, u"Sunflower"_q);
+	case AvatarShape::Clover: return Tr(u"Клевер"_q, u"Clover"_q);
+	case AvatarShape::Hexagon: return Tr(u"Шестиугольник"_q, u"Hexagon"_q);
+	case AvatarShape::Custom: return Tr(u"Свой радиус"_q, u"Custom radius"_q);
 	}
-	return u"Круг"_q;
+	return Tr(u"Круг"_q, u"Circle"_q);
 }
 
 void ShowAvatarShapeBox(
@@ -789,7 +792,7 @@ void ShowAvatarShapeBox(
 		}
 	};
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Форма аватарок Material 3"_q));
+		box->setTitle(rpl::single(Tr(u"Форма аватарок Material 3"_q, u"Material 3 Avatar Shape"_q)));
 		auto &cfg = CurrentConfig();
 		const auto preview = box->addRow(object_ptr<BoxAvatarPreview>(box));
 		const auto group = std::make_shared<Ui::RadioenumGroup<AvatarShape>>(cfg.avatarShape);
@@ -798,13 +801,13 @@ void ShowAvatarShapeBox(
 				object_ptr<Ui::Radioenum<AvatarShape>>(box, group, val, label, st::defaultBoxCheckbox),
 				style::margins(16, 3, 16, 3));
 		};
-		addRadio(AvatarShape::Circle, u"Круг (Circle)"_q);
-		addRadio(AvatarShape::Squircle, u"Сквиркл (Squircle)"_q);
-		addRadio(AvatarShape::Cookie, u"Печенье (Cookie M3)"_q);
-		addRadio(AvatarShape::Sunflower, u"Цветок (Sunflower M3)"_q);
-		addRadio(AvatarShape::Clover, u"Клевер (Clover M3)"_q);
-		addRadio(AvatarShape::Hexagon, u"Шестиугольник (Hexagon M3)"_q);
-		addRadio(AvatarShape::Custom, u"Свой радиус (Кастом)"_q);
+		addRadio(AvatarShape::Circle, Tr(u"Круг (Circle)"_q, u"Circle"_q));
+		addRadio(AvatarShape::Squircle, Tr(u"Сквиркл (Squircle)"_q, u"Squircle"_q));
+		addRadio(AvatarShape::Cookie, Tr(u"Печенье (Cookie M3)"_q, u"Cookie (M3)"_q));
+		addRadio(AvatarShape::Sunflower, Tr(u"Цветок (Sunflower M3)"_q, u"Sunflower (M3)"_q));
+		addRadio(AvatarShape::Clover, Tr(u"Клевер (Clover M3)"_q, u"Clover (M3)"_q));
+		addRadio(AvatarShape::Hexagon, Tr(u"Шестиугольник (Hexagon M3)"_q, u"Hexagon (M3)"_q));
+		addRadio(AvatarShape::Custom, Tr(u"Свой радиус (Кастом)"_q, u"Custom radius"_q));
 
 		const auto radiusSlider = box->addRow(
 			object_ptr<Ui::SettingsSlider>(box, st::settingsSlider),
@@ -817,7 +820,7 @@ void ShowAvatarShapeBox(
 		radiusSlider->setActiveSectionFast(std::clamp((cfg.avatarCornerRadius - 10) / 10, 0, 4));
 
 		const auto singleCorner = box->addRow(
-			object_ptr<Ui::Checkbox>(box, u"Скруглять только один угол"_q, cfg.singleCornerRadius, st::defaultBoxCheckbox),
+			object_ptr<Ui::Checkbox>(box, Tr(u"Скруглять только один угол"_q, u"Round single corner only"_q), cfg.singleCornerRadius, st::defaultBoxCheckbox),
 			style::margins(16, 6, 16, 6));
 
 		const auto syncEnabled = [=] {
@@ -1132,7 +1135,9 @@ protected:
 		subFont.setPixelSize(std::max(style::ConvertScale(13), 1));
 		p.setFont(subFont);
 		p.setPen(PgAlpha(roles.onPrimaryContainer, 0xCC));
-		const auto sub = u"Призрак: %1/5  •  Архив удалённых: %2"_q.arg(ghostCount).arg(archiveCount);
+		const auto sub = Tr(
+			u"Призрак: %1/5  •  Архив удалённых: %2"_q,
+			u"Ghost: %1/5  •  Deleted archive: %2"_q).arg(ghostCount).arg(archiveCount);
 		p.drawText(QRect(pad, pad + style::ConvertScale(28), width() - logoSize - 3 * pad, style::ConvertScale(20)), Qt::AlignLeft | Qt::AlignVCenter, sub);
 
 		// Status pills
@@ -1151,9 +1156,9 @@ protected:
 			&& !cfg.materialQrCode
 			&& !cfg.materialPalette;
 		const QString pills[] = {
-			cfg.wsProxyEnabled ? u"Прокси Вкл"_q : u"Прокси Выкл"_q,
-			cfg.antiDelete ? u"Анти-удал. Вкл"_q : u"Анти-удал. Выкл"_q,
-			allMat ? u"Material 3"_q : (allClassic ? u"Classic UI"_q : u"Свой UI"_q),
+			cfg.wsProxyEnabled ? Tr(u"Прокси Вкл"_q, u"Proxy On"_q) : Tr(u"Прокси Выкл"_q, u"Proxy Off"_q),
+			cfg.antiDelete ? Tr(u"Анти-удал. Вкл"_q, u"Anti-Delete On"_q) : Tr(u"Анти-удал. Выкл"_q, u"Anti-Delete Off"_q),
+			allMat ? u"Material 3"_q : (allClassic ? u"Classic UI"_q : Tr(u"Свой UI"_q, u"Custom UI"_q)),
 		};
 		auto px = pad;
 		const auto py = height() - pad - style::ConvertScale(26);
@@ -1179,16 +1184,18 @@ protected:
 
 void ShowConfigsBox(not_null<Window::SessionController*> controller) {
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setTitle(rpl::single(u"Конфиги и сброс"_q));
+		box->setTitle(rpl::single(Tr(u"Конфиги и сброс"_q, u"Configs & Reset"_q)));
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			rpl::single(u"Экспортируйте или импортируйте все настройки PixelGram в формате JSON через буфер обмена."_q),
+			rpl::single(Tr(
+				u"Экспортируйте или импортируйте все настройки PixelGram в формате JSON через буфер обмена."_q,
+				u"Export or import all PixelGram settings as JSON via clipboard."_q)),
 			st::boxLabel));
 		Ui::AddSkip(box->verticalLayout(), 8);
 
 		const auto exportBtn = AddButtonWithIcon(
 			box->verticalLayout(),
-			rpl::single(u"Экспортировать конфиг в буфер обмена"_q),
+			rpl::single(Tr(u"Экспортировать конфиг в буфер обмена"_q, u"Export config to clipboard"_q)),
 			st::settingsButton,
 			{ &st::menuIconCopy });
 		exportBtn->setClickedCallback([=] {
@@ -1196,12 +1203,12 @@ void ShowConfigsBox(not_null<Window::SessionController*> controller) {
 			if (auto cb = QGuiApplication::clipboard()) {
 				cb->setText(json);
 			}
-			controller->showToast(u"Конфиг PixelGram скопирован в буфер"_q);
+			controller->showToast(Tr(u"Конфиг PixelGram скопирован в буфер"_q, u"PixelGram config copied to clipboard"_q));
 		});
 
 		const auto importBtn = AddButtonWithIcon(
 			box->verticalLayout(),
-			rpl::single(u"Импортировать конфиг из буфера обмена"_q),
+			rpl::single(Tr(u"Импортировать конфиг из буфера обмена"_q, u"Import config from clipboard"_q)),
 			st::settingsButton,
 			{ &st::menuIconRestore });
 		importBtn->setClickedCallback([=] {
@@ -1210,24 +1217,26 @@ void ShowConfigsBox(not_null<Window::SessionController*> controller) {
 			const auto applyImport = [=] {
 				if (ImportConfigJson(json)) {
 					ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
-					controller->showToast(u"Конфиг успешно импортирован"_q);
+					controller->showToast(Tr(u"Конфиг успешно импортирован"_q, u"Config imported successfully"_q));
 					box->closeBox();
 				} else {
-					controller->showToast(u"Некорректный или слишком большой JSON-конфиг"_q);
+					controller->showToast(Tr(u"Некорректный или слишком большой JSON-конфиг"_q, u"Invalid or oversized JSON config"_q));
 				}
 			};
 			const auto secChanges = DetectSecuritySensitiveConfigChanges(json);
 			if (!secChanges.isEmpty()) {
-				const auto msg = u"Импортируемый конфиг изменяет параметры безопасности:\n• "_q
+				const auto msg = Tr(
+					u"Импортируемый конфиг изменяет параметры безопасности:\n• "_q,
+					u"Imported config modifies security settings:\n• "_q)
 					+ secChanges.join(u"\n• "_q)
-					+ u"\n\nПродолжить импорт?"_q;
+					+ Tr(u"\n\nПродолжить импорт?"_q, u"\n\nContinue import?"_q);
 				controller->show(Ui::MakeConfirmBox({
 					.text = rpl::single(msg),
 					.confirmed = [=](Fn<void()> close) {
 						close();
 						applyImport();
 					},
-					.confirmText = rpl::single(u"Импортировать"_q),
+					.confirmText = rpl::single(Tr(u"Импортировать"_q, u"Import"_q)),
 				}));
 				return;
 			}
@@ -1236,20 +1245,22 @@ void ShowConfigsBox(not_null<Window::SessionController*> controller) {
 
 		const auto resetBtn = AddButtonWithIcon(
 			box->verticalLayout(),
-			rpl::single(u"Сбросить настройки по умолчанию"_q),
+			rpl::single(Tr(u"Сбросить настройки по умолчанию"_q, u"Reset settings to defaults"_q)),
 			st::settingsAttentionButtonWithIcon,
 			{ &st::menuIconDelete });
 		resetBtn->setClickedCallback([=] {
 			controller->show(Ui::MakeConfirmBox({
-				.text = rpl::single(u"Сбросить все настройки PixelGram к значениям по умолчанию?"_q),
+				.text = rpl::single(Tr(
+					u"Сбросить все настройки PixelGram к значениям по умолчанию?"_q,
+					u"Reset all PixelGram settings to defaults?"_q)),
 				.confirmed = [=](Fn<void()> close) {
 					ResetConfigToDefaults();
 					ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
-					controller->showToast(u"Настройки сброшены"_q);
+					controller->showToast(Tr(u"Настройки сброшены"_q, u"Settings reset"_q));
 					close();
 					box->closeBox();
 				},
-				.confirmText = rpl::single(u"Сбросить"_q),
+				.confirmText = rpl::single(Tr(u"Сбросить"_q, u"Reset"_q)),
 			}));
 		});
 
@@ -1400,9 +1411,9 @@ public:
 
 	[[nodiscard]] rpl::producer<QString> title() override {
 		if (_peerFilterId != 0 && !_peerFilterTitle.isEmpty()) {
-			return rpl::single(u"Удалёнки • "_q + _peerFilterTitle);
+			return rpl::single(Tr(u"Удалёнки • "_q, u"Deleted • "_q) + _peerFilterTitle);
 		}
-		return rpl::single(u"Архив удалённых (%1)"_q.arg(GetSpyArchiveCount()));
+		return rpl::single(Tr(u"Архив удалённых (%1)"_q, u"Deleted archive (%1)"_q).arg(GetSpyArchiveCount()));
 	}
 
 private:
@@ -1429,19 +1440,19 @@ private:
 			object_ptr<Ui::InputField>(
 				content,
 				st::defaultInputField,
-				rpl::single(u"Поиск по тексту или чату…"_q)),
+				rpl::single(Tr(u"Поиск по тексту или чату…"_q, u"Search text or chat…"_q))),
 			style::margins(style::ConvertScale(16), style::ConvertScale(8), style::ConvertScale(16), style::ConvertScale(6)));
 
-		// Filter pills row: Все / Удалённые / Изменённые / TTL
+		// Filter pills row
 		const auto filterIndex = std::make_shared<int>(0);
 		const auto filterBar = content->add(
 			object_ptr<Ui::RpWidget>(content),
 			style::margins(style::ConvertScale(12), style::ConvertScale(2), style::ConvertScale(12), style::ConvertScale(6)));
 		filterBar->resize(100, style::ConvertScale(36));
 		const QString chipLabels[] = {
-			u"Все"_q,
-			u"Удалённые"_q,
-			u"Изменённые"_q,
+			Tr(u"Все"_q, u"All"_q),
+			Tr(u"Удалённые"_q, u"Deleted"_q),
+			Tr(u"Изменённые"_q, u"Edited"_q),
 			u"TTL"_q,
 		};
 		auto chips = std::make_shared<std::vector<PgFilterChip*>>();
@@ -1471,8 +1482,8 @@ private:
 				if (fIdx == 2 && e.kind != SpyEntryKind::Edited) continue;
 				if (fIdx == 3 && e.kind != SpyEntryKind::Ttl) continue;
 
-				const auto text = e.text.isEmpty() ? u"[Пусто]"_q : e.text;
-				const auto peer = e.peerTitle.isEmpty() ? u"Чат"_q : e.peerTitle;
+				const auto text = e.text.isEmpty() ? Tr(u"[Пусто]"_q, u"[Empty]"_q) : e.text;
+				const auto peer = e.peerTitle.isEmpty() ? Tr(u"Чат"_q, u"Chat"_q) : e.peerTitle;
 				if (!q.isEmpty()
 					&& !text.toLower().contains(q)
 					&& !peer.toLower().contains(q)
@@ -1481,10 +1492,10 @@ private:
 				}
 				const auto dt = QDateTime::fromSecsSinceEpoch(e.deletedAt).toString(u"dd.MM HH:mm"_q);
 				const auto kindTag = (e.kind == SpyEntryKind::Edited)
-					? u"изменено"_q
+					? Tr(u"изменено"_q, u"edited"_q)
 					: (e.kind == SpyEntryKind::Ttl)
 					? u"TTL"_q
-					: u"удалено"_q;
+					: Tr(u"удалено"_q, u"deleted"_q);
 				const auto hdr = ((!e.senderName.isEmpty() && e.senderName != peer)
 					? (peer + u" • "_q + e.senderName)
 					: peer) + u" • "_q + kindTag;
@@ -1495,26 +1506,28 @@ private:
 				bubble->setClickedCallback([=] {
 					*menuHolder = base::make_unique_q<Ui::PopupMenu>(bubble, st::popupMenuWithIcons);
 					if (entryCopy.peerId != 0) {
-						(*menuHolder)->addAction(u"Показать в чате"_q, [=] {
+						(*menuHolder)->addAction(Tr(u"Показать в чате"_q, u"Show in chat"_q), [=] {
 							controller()->showPeerHistory(
 								PeerId(entryCopy.peerId),
 								{},
 								MsgId(entryCopy.msgId));
 						}, &st::menuIconShowInChat);
 					}
-					(*menuHolder)->addAction(u"Переслать"_q, [=] {
+					(*menuHolder)->addAction(Tr(u"Переслать"_q, u"Forward"_q), [=] {
 						FastShareLink(controller(), text);
 					}, &st::menuIconForward);
-					(*menuHolder)->addAction(u"Копировать текст"_q, [=] {
+					(*menuHolder)->addAction(Tr(u"Копировать текст"_q, u"Copy text"_q), [=] {
 						if (auto cb = QGuiApplication::clipboard()) {
 							cb->setText(text);
 						}
-						controller()->showToast(u"Текст скопирован"_q);
+						controller()->showToast(Tr(u"Текст скопирован"_q, u"Text copied"_q));
 					}, &st::menuIconCopy);
-					(*menuHolder)->addAction(u"Сведения"_q, [=] {
+					(*menuHolder)->addAction(Tr(u"Сведения"_q, u"Details"_q), [=] {
 						controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
-							box->setTitle(rpl::single(u"Сведения о сообщении"_q));
-							const auto info = u"Чат: %1\nPeer ID: %2\nMsg ID: %3\nОтправитель: %4\nТип: %5\nВремя: %6\n\n%7"_q
+							box->setTitle(rpl::single(Tr(u"Сведения о сообщении"_q, u"Message details"_q)));
+							const auto info = Tr(
+								u"Чат: %1\nPeer ID: %2\nMsg ID: %3\nОтправитель: %4\nТип: %5\nВремя: %6\n\n%7"_q,
+								u"Chat: %1\nPeer ID: %2\nMsg ID: %3\nSender: %4\nType: %5\nTime: %6\n\n%7"_q)
 								.arg(peer)
 								.arg(entryCopy.peerId)
 								.arg(entryCopy.msgId)
@@ -1527,9 +1540,9 @@ private:
 						}));
 					}, &st::menuIconInfo);
 					(*menuHolder)->addSeparator();
-					(*menuHolder)->addAction(u"Удалить из базы"_q, [=] {
+					(*menuHolder)->addAction(Tr(u"Удалить из базы"_q, u"Delete from archive"_q), [=] {
 						RemoveSpyArchiveEntry(entryCopy.peerId, entryCopy.msgId, entryCopy.deletedAt);
-						controller()->showToast(u"Запись удалена из архива"_q);
+						controller()->showToast(Tr(u"Запись удалена из архива"_q, u"Removed from archive"_q));
 						(*rebuild)();
 					}, &st::menuIconDelete);
 					(*menuHolder)->popup(QCursor::pos());
@@ -1543,8 +1556,8 @@ private:
 					object_ptr<Ui::FlatLabel>(
 						listWrap,
 						rpl::single(entries.empty()
-							? u"Архив пока пуст. Включите «Анти-удаление сообщений»."_q
-							: u"Ничего не найдено по выбранному фильтру."_q),
+							? Tr(u"Архив пока пуст. Включите «Анти-удаление сообщений»."_q, u"Archive is empty. Enable Anti-Delete messages."_q)
+							: Tr(u"Ничего не найдено по выбранному фильтру."_q, u"No messages match this filter."_q)),
 						st::boxDividerLabel),
 					style::margins(style::ConvertScale(16), style::ConvertScale(20), style::ConvertScale(16), style::ConvertScale(20)));
 			}
@@ -1717,39 +1730,41 @@ private:
 
 		// Core Categories (matching Android PixelGramSettingsActivity)
 		const auto coreGroup = content->add(
-			object_ptr<PgCardGroup>(content, u"Основные категории"_q),
+			object_ptr<PgCardGroup>(content, Tr(u"Основные категории"_q, u"Core categories"_q)),
 			margin);
 
 		coreGroup->addRow(
 			st::menuIconPalette,
-			u"Кастом (Темы и вид)"_q,
-			u"Палитра Material You, формы аватаров, вид настроек"_q,
-			M3VariantTitle(cfg.m3ColorSchemeVariant, true),
+			Tr(u"Кастом (Темы и вид)"_q, u"Appearance & Themes"_q),
+			Tr(u"Палитра Material You, баннер профиля, вид настроек"_q, u"Material You palette, profile banner, UI design"_q),
+			M3VariantTitle(cfg.m3ColorSchemeVariant, IsRussian()),
 			[=] { controller()->showSettings(PixelGramAppearanceId()); },
 			12);
 
 		const auto ghostCount = cfg.activeGhostCount();
 		coreGroup->addRow(
 			st::menuIconStealth,
-			u"Призрак (Ghost Mode)"_q,
-			u"Скрытие чтения, историй, онлайна и набора текста"_q,
-			ghostCount > 0 ? u"Вкл (%1/5)"_q.arg(ghostCount) : u"Выкл"_q,
+			Tr(u"Призрак (Ghost Mode)"_q, u"Ghost Mode"_q),
+			Tr(u"Скрытие чтения, историй, онлайна и набора текста"_q, u"Hide read receipts, stories, online & typing"_q),
+			ghostCount > 0
+				? Tr(u"Вкл (%1/5)"_q, u"On (%1/5)"_q).arg(ghostCount)
+				: Tr(u"Выкл"_q, u"Off"_q),
 			[=] { controller()->showSettings(PixelGramGhostId()); },
 			4);
 
 		const auto spyCount = GetSpyArchiveCount();
 		coreGroup->addRow(
 			st::menuIconLock,
-			u"Шпион (Spy Mode)"_q,
-			u"Анти-удаление, архив удалённых и приватность"_q,
-			u"%1 в архиве"_q.arg(spyCount),
+			Tr(u"Шпион (Spy Mode)"_q, u"Spy Mode"_q),
+			Tr(u"Анти-удаление, архив удалённых и приватность"_q, u"Anti-delete, deleted archive & privacy"_q),
+			Tr(u"%1 в архиве"_q, u"%1 archived"_q).arg(spyCount),
 			[=] { controller()->showSettings(PixelGramSpyId()); },
 			12);
 
 		coreGroup->addRow(
 			st::menuIconChatBubble,
-			u"Чаты и сообщения"_q,
-			u"Пузыри, контекстное меню, стикеры и анимации"_q,
+			Tr(u"Чаты и сообщения"_q, u"Chats & Messages"_q),
+			Tr(u"Пузыри, контекстное меню, стикеры и анимации"_q, u"Bubbles, context menu, stickers & animations"_q),
 			QString(),
 			[=] { controller()->showSettings(PixelGramChatsId()); },
 			12);
@@ -1758,29 +1773,29 @@ private:
 
 		// Tools & Security
 		const auto toolsGroup = content->add(
-			object_ptr<PgCardGroup>(content, u"Инструменты и защита"_q),
+			object_ptr<PgCardGroup>(content, Tr(u"Инструменты и защита"_q, u"Tools & Security"_q)),
 			margin);
 
 		toolsGroup->addRow(
 			st::menuIconManage,
-			u"Link Guard (Защита ссылок)"_q,
-			u"Проверка ссылок, антитрекер и база фишинга"_q,
+			Tr(u"Link Guard (Защита ссылок)"_q, u"Link Guard"_q),
+			Tr(u"Проверка ссылок, антитрекер и база фишинга"_q, u"Link safety checks, tracker cleaner & phishing DB"_q),
 			cfg.linkGuardCheckEnabled ? u"ON"_q : u"OFF"_q,
 			[=] { controller()->showSettings(PixelGramLinkGuardId()); },
 			4);
 
 		toolsGroup->addRow(
 			st::menuIconStorage,
-			u"Прокси и прочее"_q,
-			u"WS-Proxy, локальный Premium, подтверждения, Webview"_q,
-			cfg.wsProxyEnabled ? u"Прокси Вкл"_q : u"Прокси Выкл"_q,
+			Tr(u"Прокси и прочее"_q, u"Proxy & Other"_q),
+			Tr(u"WS-Proxy, локальный Premium, подтверждения, Webview"_q, u"WS-Proxy, local Premium, confirmations, Webview"_q),
+			cfg.wsProxyEnabled ? Tr(u"Прокси Вкл"_q, u"Proxy On"_q) : Tr(u"Прокси Выкл"_q, u"Proxy Off"_q),
 			[=] { controller()->showSettings(PixelGramOtherId()); },
 			12);
 
 		toolsGroup->addRow(
 			st::menuIconTune,
-			u"Конфиги и сброс"_q,
-			u"Экспорт и импорт настроек PixelGram в JSON"_q,
+			Tr(u"Конфиги и сброс"_q, u"Configs & Reset"_q),
+			Tr(u"Экспорт и импорт настроек PixelGram в JSON"_q, u"Export and import PixelGram settings as JSON"_q),
 			u"JSON"_q,
 			[=] { ShowConfigsBox(controller()); },
 			12);
@@ -1788,10 +1803,10 @@ private:
 		const auto availUpdate = PixelGram::AvailableUpdate();
 		toolsGroup->addRow(
 			st::menuIconRestore,
-			u"Обновления PixelGram"_q,
+			Tr(u"Обновления PixelGram"_q, u"PixelGram Updates"_q),
 			availUpdate
-				? u"Доступна новая версия %1 — нажмите для установки"_q.arg(availUpdate->version)
-				: u"Текущая версия %1 • Проверка с GitHub Releases"_q.arg(PixelGram::CurrentDesktopVersion()),
+				? Tr(u"Доступна новая версия %1 — нажмите для установки"_q, u"New version %1 available — click to install"_q).arg(availUpdate->version)
+				: Tr(u"Текущая версия %1 • Проверка с GitHub Releases"_q, u"Current version %1 • GitHub Releases"_q).arg(PixelGram::CurrentDesktopVersion()),
 			availUpdate
 				? u"v%1"_q.arg(availUpdate->version)
 				: u"v%1"_q.arg(PixelGram::CurrentDesktopVersion()),
@@ -1816,7 +1831,7 @@ public:
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(u"Невидимка"_q);
+		return rpl::single(Tr(u"Невидимка"_q, u"Ghost Mode"_q));
 	}
 
 private:
@@ -1824,11 +1839,11 @@ private:
 		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 		auto &cfg = CurrentConfig();
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Быстрое управление"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Быстрое управление"_q, u"Quick control"_q)));
 		const auto syncing = std::make_shared<bool>(false);
 		const auto masterSetter = std::make_shared<Fn<void(bool)>>();
 		const auto childSetters = std::make_shared<std::vector<Fn<void(bool)>>>();
-		AddToggle(content, rpl::single(u"Включить режим призрака (всё сразу)"_q), cfg.activeGhostCount() > 0, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Включить режим призрака (всё сразу)"_q, u"Enable Ghost Mode (all options)"_q)), cfg.activeGhostCount() > 0, [=](bool val) {
 			if (*syncing) return;
 			*syncing = true;
 			CurrentConfig().setMasterGhostMode(val);
@@ -1843,7 +1858,7 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Режим инкогнито"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Режим инкогнито"_q, u"Incognito options"_q)));
 
 		const auto syncMaster = [=] {
 			if (*syncing) return;
@@ -1864,29 +1879,29 @@ private:
 			childSetters->push_back(std::move(setter));
 		};
 
-		addGhostToggle(u"Не передавать статус «В сети»"_q, cfg.dontSendOnline, [](bool val) {
+		addGhostToggle(Tr(u"Не передавать статус «В сети»"_q, u"Don't send online status"_q), cfg.dontSendOnline, [](bool val) {
 			CurrentConfig().dontSendOnline = val;
 		});
 
-		addGhostToggle(u"Скрывать статус набора текста"_q, cfg.dontSendTyping, [](bool val) {
+		addGhostToggle(Tr(u"Скрывать статус набора текста"_q, u"Hide typing indicator"_q), cfg.dontSendTyping, [](bool val) {
 			CurrentConfig().dontSendTyping = val;
 			CurrentConfig().hideTyping = val;
 		});
 
-		addGhostToggle(u"Не отмечать сообщения прочитанными"_q, cfg.dontReadMessages, [](bool val) {
+		addGhostToggle(Tr(u"Не отмечать сообщения прочитанными"_q, u"Don't mark messages as read"_q), cfg.dontReadMessages, [](bool val) {
 			CurrentConfig().dontReadMessages = val;
 		});
 
-		addGhostToggle(u"Не отмечать истории просмотренными"_q, cfg.dontReadStories, [](bool val) {
+		addGhostToggle(Tr(u"Не отмечать истории просмотренными"_q, u"Don't mark stories as viewed"_q), cfg.dontReadStories, [](bool val) {
 			CurrentConfig().dontReadStories = val;
 		});
 
-		AddToggle(content, rpl::single(u"Отмечать прочитанным при отправке сообщения"_q), cfg.markReadAfterAction, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отмечать прочитанным при отправке сообщения"_q, u"Mark read after sending message"_q)), cfg.markReadAfterAction, [](bool val) {
 			CurrentConfig().markReadAfterAction = val;
 			SaveConfig();
 		});
 
-		addGhostToggle(u"Автоматически переходить в офлайн"_q, cfg.goOfflineAutomatically, [](bool val) {
+		addGhostToggle(Tr(u"Автоматически переходить в офлайн"_q, u"Go offline automatically"_q), cfg.goOfflineAutomatically, [](bool val) {
 			CurrentConfig().goOfflineAutomatically = val;
 		});
 
@@ -1894,8 +1909,8 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Истории"_q));
-		AddToggle(content, rpl::single(u"Предупреждать перед открытием историй"_q), cfg.storyGhostAlert, [](bool val) {
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Истории"_q, u"Stories"_q)));
+		AddToggle(content, rpl::single(Tr(u"Предупреждать перед открытием историй"_q, u"Warn before opening stories"_q)), cfg.storyGhostAlert, [](bool val) {
 			CurrentConfig().storyGhostAlert = val;
 			SaveConfig();
 		});
@@ -1916,7 +1931,7 @@ public:
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(u"Шпион"_q);
+		return rpl::single(Tr(u"Шпион"_q, u"Spy Mode"_q));
 	}
 
 private:
@@ -1924,52 +1939,52 @@ private:
 		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 		auto &cfg = CurrentConfig();
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Сообщения и приватность"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Сообщения и приватность"_q, u"Messages & Privacy"_q)));
 
-		AddToggle(content, rpl::single(u"Анти-удаление сообщений"_q), cfg.antiDelete, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Анти-удаление сообщений"_q, u"Anti-delete messages"_q)), cfg.antiDelete, [](bool val) {
 			CurrentConfig().antiDelete = val;
 			SaveConfig();
 		});
 
 		const auto markText = [](const Config &c) {
 			switch (c.antiDeleteMark) {
-			case AntiDeleteMark::Text: return u"Текст «Удалено»"_q;
-			case AntiDeleteMark::Emoji: return u"Эмодзи «🗑️»"_q;
-			case AntiDeleteMark::Hidden: return u"Скрыть метку"_q;
-			case AntiDeleteMark::Custom: return u"Своя: "_q + c.antiDeleteCustomMark;
+			case AntiDeleteMark::Text: return Tr(u"Текст «Удалено»"_q, u"Text \"deleted\""_q);
+			case AntiDeleteMark::Emoji: return Tr(u"Эмодзи «🗑️»"_q, u"Trash icon"_q);
+			case AntiDeleteMark::Hidden: return Tr(u"Скрыть метку"_q, u"Hidden"_q);
+			case AntiDeleteMark::Custom: return Tr(u"Своя: "_q, u"Custom: "_q) + c.antiDeleteCustomMark;
 			}
-			return u"Текст «Удалено»"_q;
+			return Tr(u"Текст «Удалено»"_q, u"Text \"deleted\""_q);
 		};
 		const auto markVal = std::make_shared<rpl::variable<QString>>(markText(cfg));
 		const auto markBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Метка удалённых сообщений"_q),
+			rpl::single(Tr(u"Метка удалённых сообщений"_q, u"Deleted message mark"_q)),
 			markVal->value(),
 			st::settingsButtonNoIcon);
 		markBtn->setClickedCallback([=] {
 			const auto cur = static_cast<int>(CurrentConfig().antiDeleteMark);
 			ShowChoiceBox(
 				controller(),
-				u"Метка удалённых сообщений"_q,
+				Tr(u"Метка удалённых сообщений"_q, u"Deleted message mark"_q),
 				{
-					u"Текст «Удалено»"_q,
-					u"Эмодзи «🗑️»"_q,
-					u"Скрыть метку"_q,
-					u"Свой текст или эмодзи…"_q,
+					Tr(u"Текст «Удалено»"_q, u"Text \"deleted\""_q),
+					Tr(u"Эмодзи «🗑️»"_q, u"Trash icon"_q),
+					Tr(u"Скрыть метку"_q, u"Hidden"_q),
+					Tr(u"Свой текст или эмодзи…"_q, u"Custom text or emoji…"_q),
 				},
 				cur,
 				[=](int idx) {
 					if (idx == 3) {
 						controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
-							box->setTitle(rpl::single(u"Своя метка (текст или эмодзи)"_q));
+							box->setTitle(rpl::single(Tr(u"Своя метка (текст или эмодзи)"_q, u"Custom mark (text or emoji)"_q)));
 							const auto input = box->addRow(object_ptr<Ui::InputField>(
 								box,
 								st::defaultInputField,
-								rpl::single(u"Например: удалено"_q),
+								rpl::single(Tr(u"Например: удалено"_q, u"e.g. deleted"_q)),
 								CurrentConfig().antiDeleteCustomMark));
-							box->addButton(rpl::single(u"Сохранить"_q), [=] {
+							box->addButton(rpl::single(Tr(u"Сохранить"_q, u"Save"_q)), [=] {
 								const auto t = input->getLastText().trimmed();
-								CurrentConfig().antiDeleteCustomMark = t.isEmpty() ? u"удалено"_q : t;
+								CurrentConfig().antiDeleteCustomMark = t.isEmpty() ? Tr(u"удалено"_q, u"deleted"_q) : t;
 								CurrentConfig().antiDeleteMark = AntiDeleteMark::Custom;
 								SaveConfig();
 								*markVal = markText(CurrentConfig());
@@ -1990,70 +2005,71 @@ private:
 		});
 
 		static constexpr struct MarkColorOption {
-			const char16_t *name;
+			const char16_t *ru;
+			const char16_t *en;
 			uint32 value;
 		} kMarkColors[] = {
-			{ u"По умолчанию", 0 },
-			{ u"Красный", 0xFFFF5252 },
-			{ u"Оранжевый", 0xFFFF9800 },
-			{ u"Зелёный", 0xFF4CAF50 },
-			{ u"Синий", 0xFF448AFF },
-			{ u"Фиолетовый", 0xFFAB47BC },
-			{ u"Розовый", 0xFFEC407A },
+			{ u"По умолчанию", u"Default", 0 },
+			{ u"Красный", u"Red", 0xFFFF5252 },
+			{ u"Оранжевый", u"Orange", 0xFFFF9800 },
+			{ u"Зелёный", u"Green", 0xFF4CAF50 },
+			{ u"Синий", u"Blue", 0xFF448AFF },
+			{ u"Фиолетовый", u"Purple", 0xFFAB47BC },
+			{ u"Розовый", u"Pink", 0xFFEC407A },
 		};
 		const auto colorName = [](uint32 val) {
 			for (const auto &opt : kMarkColors) {
-				if (opt.value == val) return QString(opt.name);
+				if (opt.value == val) return Tr(opt.ru, opt.en);
 			}
-			return u"По умолчанию"_q;
+			return Tr(u"По умолчанию"_q, u"Default"_q);
 		};
 		const auto colorVal = std::make_shared<rpl::variable<QString>>(colorName(cfg.antiDeleteMarkColor));
 		const auto colorBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Цвет метки удалённых"_q),
+			rpl::single(Tr(u"Цвет метки удалённых"_q, u"Deleted mark color"_q)),
 			colorVal->value(),
 			st::settingsButtonNoIcon);
 		colorBtn->setClickedCallback([=] {
 			auto cur = 0;
 			std::vector<QString> names;
 			for (auto i = 0; i != int(std::size(kMarkColors)); ++i) {
-				names.push_back(QString(kMarkColors[i].name));
+				names.push_back(Tr(kMarkColors[i].ru, kMarkColors[i].en));
 				if (kMarkColors[i].value == CurrentConfig().antiDeleteMarkColor) {
 					cur = i;
 				}
 			}
 			ShowChoiceBox(
 				controller(),
-				u"Цвет метки удалённых"_q,
+				Tr(u"Цвет метки удалённых"_q, u"Deleted mark color"_q),
 				std::move(names),
 				cur,
 				[=](int idx) {
 					CurrentConfig().antiDeleteMarkColor = kMarkColors[idx].value;
 					SaveConfig();
-					*colorVal = QString(kMarkColors[idx].name);
+					*colorVal = Tr(kMarkColors[idx].ru, kMarkColors[idx].en);
 					controller()->session().data().requestAllViewsResize();
 					for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 				});
 		});
 
-		AddToggle(content, rpl::single(u"Полупрозрачность удалённых сообщений"_q), cfg.translucentDeletedMessages, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Полупрозрачность удалённых сообщений"_q, u"Translucent deleted messages"_q)), cfg.translucentDeletedMessages, [=](bool val) {
 			CurrentConfig().translucentDeletedMessages = val;
 			SaveConfig();
 			controller()->session().data().requestAllViewsResize();
 			for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
 		});
 
-		AddToggle(content, rpl::single(u"Сохранять историю изменений (редакции)"_q), cfg.saveMessageRevisions, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Сохранять историю изменений (редакции)"_q, u"Save message edit history"_q)), cfg.saveMessageRevisions, [](bool val) {
 			CurrentConfig().saveMessageRevisions = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Обход запрета копирования и пересылки"_q), cfg.bypassProtection, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Обход запрета копирования и пересылки"_q, u"Bypass copy & forward restrictions"_q)), cfg.bypassProtection, [](bool val) {
 			CurrentConfig().bypassProtection = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отображать Peer ID в профиле"_q), cfg.showPeerId, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отображать Peer ID в профиле"_q, u"Show Peer ID in profile"_q)), cfg.showPeerId, [](bool val) {
 			CurrentConfig().showPeerId = val;
 			SaveConfig();
 		});
@@ -2062,13 +2078,13 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Архив удалённых сообщений"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Архив удалённых сообщений"_q, u"Deleted Messages Archive"_q)));
 
 		const auto archiveCountVar = std::make_shared<rpl::variable<QString>>(
-			u"%1 сообщ."_q.arg(GetSpyArchiveCount()));
+			Tr(u"%1 сообщ."_q, u"%1 msgs"_q).arg(GetSpyArchiveCount()));
 		const auto openArchiveBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Открыть архив удалённых"_q),
+			rpl::single(Tr(u"Открыть архив удалённых"_q, u"Open deleted archive"_q)),
 			archiveCountVar->value(),
 			st::settingsButton,
 			{ &st::menuIconLock });
@@ -2077,12 +2093,12 @@ private:
 		});
 
 		const auto cleanText = [](int days) {
-			return (days <= 0) ? u"Выкл"_q : u"%1 дн."_q.arg(days);
+			return (days <= 0) ? Tr(u"Выкл"_q, u"Off"_q) : Tr(u"%1 дн."_q, u"%1 d"_q).arg(days);
 		};
 		const auto cleanVal = std::make_shared<rpl::variable<QString>>(cleanText(cfg.spyAutoCleanDays));
 		const auto cleanBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Автоочистка архива"_q),
+			rpl::single(Tr(u"Автоочистка архива"_q, u"Archive auto-clean"_q)),
 			cleanVal->value(),
 			st::settingsButtonNoIcon);
 		cleanBtn->setClickedCallback([=] {
@@ -2096,12 +2112,12 @@ private:
 			}
 			ShowChoiceBox(
 				controller(),
-				u"Автоочистка архива"_q,
+				Tr(u"Автоочистка архива"_q, u"Archive auto-clean"_q),
 				{
-					u"Выкл (хранить всё)"_q,
-					u"Старше 7 дней"_q,
-					u"Старше 30 дней"_q,
-					u"Старше 90 дней"_q,
+					Tr(u"Выкл (хранить всё)"_q, u"Off (keep all)"_q),
+					Tr(u"Старше 7 дней"_q, u"Older than 7 days"_q),
+					Tr(u"Старше 30 дней"_q, u"Older than 30 days"_q),
+					Tr(u"Старше 90 дней"_q, u"Older than 90 days"_q),
 				},
 				cur,
 				[=](int idx) {
@@ -2110,13 +2126,13 @@ private:
 					SaveConfig();
 					PruneSpyArchive();
 					*cleanVal = cleanText(next);
-					*archiveCountVar = u"%1 сообщ."_q.arg(GetSpyArchiveCount());
+					*archiveCountVar = Tr(u"%1 сообщ."_q, u"%1 msgs"_q).arg(GetSpyArchiveCount());
 				});
 		});
 
 		const auto exportBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"Экспортировать архив в JSON (буфер)"_q),
+			rpl::single(Tr(u"Экспортировать архив в JSON (буфер)"_q, u"Export archive to JSON (clipboard)"_q)),
 			st::settingsButton,
 			{ &st::menuIconCopy });
 		exportBtn->setClickedCallback([=] {
@@ -2124,40 +2140,42 @@ private:
 			if (auto cb = QGuiApplication::clipboard()) {
 				cb->setText(json);
 			}
-			controller()->showToast(u"Архив Шпиона скопирован в буфер обмена"_q);
+			controller()->showToast(Tr(u"Архив Шпиона скопирован в буфер обмена"_q, u"Spy archive copied to clipboard"_q));
 		});
 
 		const auto importBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"Импортировать архив из JSON (буфер)"_q),
+			rpl::single(Tr(u"Импортировать архив из JSON (буфер)"_q, u"Import archive from JSON (clipboard)"_q)),
 			st::settingsButton,
 			{ &st::menuIconRestore });
 		importBtn->setClickedCallback([=] {
 			const auto cb = QGuiApplication::clipboard();
 			const auto added = ImportSpyArchiveJson(cb ? cb->text() : QString());
 			if (added >= 0) {
-				*archiveCountVar = u"%1 сообщ."_q.arg(GetSpyArchiveCount());
-				controller()->showToast(u"Импортировано записей: %1"_q.arg(added));
+				*archiveCountVar = Tr(u"%1 сообщ."_q, u"%1 msgs"_q).arg(GetSpyArchiveCount());
+				controller()->showToast(Tr(u"Импортировано записей: %1"_q, u"Imported entries: %1"_q).arg(added));
 			} else {
-				controller()->showToast(u"В буфере нет корректного JSON архива"_q);
+				controller()->showToast(Tr(u"В буфере нет корректного JSON архива"_q, u"No valid archive JSON in clipboard"_q));
 			}
 		});
 
 		const auto clearBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"Очистить архив удалённых"_q),
+			rpl::single(Tr(u"Очистить архив удалённых"_q, u"Clear deleted archive"_q)),
 			st::settingsAttentionButtonWithIcon,
 			{ &st::menuIconDelete });
 		clearBtn->setClickedCallback([=] {
 			controller()->show(Ui::MakeConfirmBox({
-				.text = rpl::single(u"Удалить все сохранённые записи из архива удалённых сообщений?"_q),
+				.text = rpl::single(Tr(
+					u"Удалить все сохранённые записи из архива удалённых сообщений?"_q,
+					u"Delete all saved entries from the deleted messages archive?"_q)),
 				.confirmed = [=](Fn<void()> close) {
 					ClearSpyArchive();
-					*archiveCountVar = u"0 сообщ."_q;
-					controller()->showToast(u"Архив Шпиона очищен"_q);
+					*archiveCountVar = Tr(u"0 сообщ."_q, u"0 msgs"_q);
+					controller()->showToast(Tr(u"Архив Шпиона очищен"_q, u"Spy archive cleared"_q));
 					close();
 				},
-				.confirmText = rpl::single(u"Очистить"_q),
+				.confirmText = rpl::single(Tr(u"Очистить"_q, u"Clear"_q)),
 			}));
 		});
 
@@ -2177,7 +2195,7 @@ public:
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(u"Внешний вид"_q);
+		return rpl::single(Tr(u"Внешний вид"_q, u"Appearance"_q));
 	}
 
 private:
@@ -2194,9 +2212,47 @@ private:
 		const auto preview = content->add(object_ptr<PgChatPreviewCard>(content), margin);
 
 		Ui::AddSkip(content, 6);
-		Ui::AddSubsectionTitle(content, rpl::single(u"Темы и внешний вид"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Профиль PixelGram"_q, u"PixelGram Profile"_q)));
 
-		// Единый переключатель «Дизайн интерфейса» + разворачиваемая настройка компонентов
+		const auto bannerSummary = [](const Config &c) -> QString {
+			if (c.profileBannerType == u"solid"_q) return Tr(u"Однотонный"_q, u"Solid color"_q);
+			if (c.profileBannerType == u"pattern"_q) return Tr(u"Узор"_q, u"Pattern"_q);
+			if (c.profileBannerType == u"image"_q) return Tr(u"Картинка"_q, u"Image"_q);
+			if (c.profileBannerType == u"gif"_q) return u"GIF"_q;
+			return Tr(u"Не задан"_q, u"None"_q);
+		};
+		const auto bannerVal = std::make_shared<rpl::variable<QString>>(bannerSummary(cfg));
+		const auto bannerBtn = AddButtonWithLabel(
+			content,
+			rpl::single(Tr(u"Баннер профиля"_q, u"Profile banner"_q)),
+			bannerVal->value(),
+			st::settingsButtonNoIcon);
+		bannerBtn->setClickedCallback([=] {
+			const auto selfId = controller()->session().userId().bare;
+			PixelGram::ShowProfileBannerBox(controller(), selfId, [=] {
+				*bannerVal = bannerSummary(CurrentConfig());
+				for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
+			});
+		});
+
+		AddToggle(
+			content,
+			rpl::single(Tr(u"Значок PixelGram рядом с ником"_q, u"Show PixelGram badge next to name"_q)),
+			cfg.pixelgramBadgeEnabled,
+			[=](bool val) {
+				CurrentConfig().pixelgramBadgeEnabled = val;
+				SaveConfig();
+				PixelGram::SyncSelfProfileToCloud(controller()->session().userId().bare);
+				for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
+			});
+
+		Ui::AddSkip(content, 8);
+		Ui::AddDivider(content);
+		Ui::AddSkip(content, 8);
+
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Темы и внешний вид"_q, u"Themes & Appearance"_q)));
+
+		// Unified Interface Design selector + expandable per-component toggles
 		const auto designSummary = [](const Config &c) -> QString {
 			const auto s = !c.classicTelegramSettings;
 			const auto cl = c.materialChatList;
@@ -2209,9 +2265,9 @@ private:
 				return u"Material Design"_q;
 			}
 			if (!s && !cl && !ch && !pr && !sb && !qr && !pal) {
-				return u"Обычный (Telegram)"_q;
+				return Tr(u"Обычный (Telegram)"_q, u"Classic (Telegram)"_q);
 			}
-			return u"Свой"_q;
+			return Tr(u"Свой"_q, u"Custom"_q);
 		};
 		const auto designVal = std::make_shared<rpl::variable<QString>>(
 			designSummary(cfg));
@@ -2249,7 +2305,7 @@ private:
 
 		const auto designBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Дизайн интерфейса"_q),
+			rpl::single(Tr(u"Дизайн интерфейса"_q, u"Interface design"_q)),
 			designVal->value(),
 			st::settingsButtonNoIcon);
 		designBtn->setClickedCallback([=] {
@@ -2264,9 +2320,9 @@ private:
 			const auto cur = isAllClassic ? 0 : 1;
 			ShowChoiceBox(
 				controller(),
-				u"Дизайн интерфейса"_q,
+				Tr(u"Дизайн интерфейса"_q, u"Interface design"_q),
 				{
-					u"Обычный дизайн (Telegram)"_q,
+					Tr(u"Обычный дизайн (Telegram)"_q, u"Classic design (Telegram)"_q),
 					u"Material Design (PixelGram)"_q,
 				},
 				cur,
@@ -2293,10 +2349,10 @@ private:
 		});
 
 		const auto expandLabel = std::make_shared<rpl::variable<QString>>(
-			u"Развернуть ▾"_q);
+			Tr(u"Развернуть ▾"_q, u"Expand ▾"_q));
 		const auto expandBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Настроить компоненты отдельно"_q),
+			rpl::single(Tr(u"Настроить компоненты отдельно"_q, u"Customize components individually"_q)),
 			expandLabel->value(),
 			st::settingsButtonNoIcon);
 		const auto componentsWrap = content->add(
@@ -2308,13 +2364,13 @@ private:
 		expandBtn->setClickedCallback([=] {
 			const auto next = !componentsWrap->toggled();
 			componentsWrap->toggle(next, anim::type::normal);
-			*expandLabel = next ? u"Свернуть ▴"_q : u"Развернуть ▾"_q;
+			*expandLabel = next ? Tr(u"Свернуть ▴"_q, u"Collapse ▴"_q) : Tr(u"Развернуть ▾"_q, u"Expand ▾"_q);
 		});
 
 		const auto compList = componentsWrap->entity();
 		AddToggle(
 			compList,
-			rpl::single(u"Настройки (карточки Material)"_q),
+			rpl::single(Tr(u"Настройки (карточки Material)"_q, u"Settings (Material cards)"_q)),
 			!cfg.classicTelegramSettings,
 			[=](bool v) {
 				if (CurrentConfig().classicTelegramSettings == !v) {
@@ -2326,7 +2382,7 @@ private:
 			setSettingsToggle.get());
 		AddToggle(
 			compList,
-			rpl::single(u"Список чатов (карточки Material)"_q),
+			rpl::single(Tr(u"Список чатов (карточки Material)"_q, u"Chat list (Material cards)"_q)),
 			cfg.materialChatList,
 			[=](bool v) {
 				CurrentConfig().materialChatList = v;
@@ -2335,7 +2391,7 @@ private:
 			setChatListToggle.get());
 		AddToggle(
 			compList,
-			rpl::single(u"Чаты и поле ввода (Material)"_q),
+			rpl::single(Tr(u"Чаты и поле ввода (Material)"_q, u"Chats & input bar (Material)"_q)),
 			cfg.materialChats,
 			[=](bool v) {
 				CurrentConfig().materialChats = v;
@@ -2344,7 +2400,7 @@ private:
 			setChatsToggle.get());
 		AddToggle(
 			compList,
-			rpl::single(u"Профиль и боковые панели (Material)"_q),
+			rpl::single(Tr(u"Профиль и боковые панели (Material)"_q, u"Profile & side panels (Material)"_q)),
 			cfg.materialProfile,
 			[=](bool v) {
 				CurrentConfig().materialProfile = v;
@@ -2353,7 +2409,7 @@ private:
 			setProfileToggle.get());
 		AddToggle(
 			compList,
-			rpl::single(u"Папки и боковая панель (Material)"_q),
+			rpl::single(Tr(u"Папки и боковая панель (Material)"_q, u"Folders & sidebar (Material)"_q)),
 			cfg.materialSidebar,
 			[=](bool v) {
 				CurrentConfig().materialSidebar = v;
@@ -2362,7 +2418,7 @@ private:
 			setSidebarToggle.get());
 		AddToggle(
 			compList,
-			rpl::single(u"QR-код (Material Expressive)"_q),
+			rpl::single(Tr(u"QR-код (Material Expressive)"_q, u"QR code (Material Expressive)"_q)),
 			cfg.materialQrCode,
 			[=](bool v) {
 				CurrentConfig().materialQrCode = v;
@@ -2371,7 +2427,7 @@ private:
 			setQrToggle.get());
 		AddToggle(
 			compList,
-			rpl::single(u"Палитра Material You"_q),
+			rpl::single(Tr(u"Палитра Material You"_q, u"Material You palette"_q)),
 			cfg.materialPalette,
 			[=](bool v) {
 				CurrentConfig().materialPalette = v;
@@ -2379,12 +2435,12 @@ private:
 			},
 			setPaletteToggle.get());
 
-		// Темы (стиль схемы с 4-цветным превью)
+		// Themes
 		const auto variantVal = std::make_shared<rpl::variable<QString>>(
-			M3VariantTitle(cfg.m3ColorSchemeVariant, true));
+			M3VariantTitle(cfg.m3ColorSchemeVariant, IsRussian()));
 		const auto variantBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Темы"_q),
+			rpl::single(Tr(u"Темы"_q, u"Themes"_q)),
 			variantVal->value(),
 			st::settingsButtonNoIcon);
 		variantBtn->setClickedCallback([=] {
@@ -2392,18 +2448,18 @@ private:
 				auto &c = CurrentConfig();
 				c.m3ColorSchemeVariant = idx;
 				SaveConfig();
-				*variantVal = M3VariantTitle(idx, true);
+				*variantVal = M3VariantTitle(idx, IsRussian());
 				ApplyM3Scheme(GetM3SeedColor(), Window::Theme::IsNightMode());
 				preview->update();
 			});
 		});
 
-		// Контрастность М3 (с 4-цветным превью)
+		// M3 Contrast
 		const auto contrastVal = std::make_shared<rpl::variable<QString>>(
 			QString::number(cfg.m3ContrastLevel, 'f', 1));
 		const auto contrastBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Контрастность М3"_q),
+			rpl::single(Tr(u"Контрастность М3"_q, u"M3 Contrast"_q)),
 			contrastVal->value(),
 			st::settingsButtonNoIcon);
 		contrastBtn->setClickedCallback([=] {
@@ -2416,7 +2472,7 @@ private:
 			});
 		});
 
-		// Акцент (12 кружков + 3 живые пилюли + HEX)
+		// Accent color
 		const auto hexLabel = [](uint32 argb) {
 			return QString::fromLatin1("#%1")
 				.arg(argb & 0xFFFFFF, 6, 16, QLatin1Char('0'))
@@ -2425,7 +2481,7 @@ private:
 		const auto seedVal = std::make_shared<rpl::variable<QString>>(hexLabel(cfg.m3SeedColor));
 		const auto seedBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Акцент"_q),
+			rpl::single(Tr(u"Акцент"_q, u"Accent"_q)),
 			seedVal->value(),
 			st::settingsButtonNoIcon);
 		seedBtn->setClickedCallback([=] {
@@ -2455,11 +2511,11 @@ private:
 			});
 		});
 
-		// Форма аватарок (компактный пункт с модальным превью)
+		// Avatar shapes
 		const auto shapeVal = std::make_shared<rpl::variable<QString>>(AvatarShapeName(cfg.avatarShape));
 		const auto shapeBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Форма аватарок"_q),
+			rpl::single(Tr(u"Форма аватарок"_q, u"Avatar shape"_q)),
 			shapeVal->value(),
 			st::settingsButtonNoIcon);
 		shapeBtn->setClickedCallback([=] {
@@ -2469,7 +2525,7 @@ private:
 			});
 		});
 
-		// Фон чата (как на Android: 9 вариантов)
+		// Chat background
 		const auto repaintAllWidgets = [] {
 			for (const auto w : QApplication::allWidgets()) {
 				w->update();
@@ -2479,33 +2535,33 @@ private:
 			PixelGram::ChatBgModeTitle(cfg.chatBgMode));
 		const auto chatBgBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Фон чата"_q),
+			rpl::single(Tr(u"Фон чата"_q, u"Chat background"_q)),
 			chatBgVal->value(),
 			st::settingsButtonNoIcon);
 		chatBgBtn->setClickedCallback([=] {
 			const auto cur = std::clamp(CurrentConfig().chatBgMode, 0, 8);
 			ShowChoiceBox(
 				controller(),
-				u"Фон чата"_q,
+				Tr(u"Фон чата"_q, u"Chat background"_q),
 				{
-					u"Стандартный (тема)"_q,
-					u"Сетка"_q,
-					u"Градиент темы"_q,
-					u"Однотонный"_q,
-					u"Узор: точки"_q,
-					u"Узор: диагональ"_q,
-					u"Узор: волны"_q,
-					u"Узор: круги"_q,
-					u"Своя картинка"_q,
+					PixelGram::ChatBgModeTitle(0),
+					PixelGram::ChatBgModeTitle(1),
+					PixelGram::ChatBgModeTitle(2),
+					PixelGram::ChatBgModeTitle(3),
+					PixelGram::ChatBgModeTitle(4),
+					PixelGram::ChatBgModeTitle(5),
+					PixelGram::ChatBgModeTitle(6),
+					PixelGram::ChatBgModeTitle(7),
+					PixelGram::ChatBgModeTitle(8),
 				},
 				cur,
 				[=](int idx) {
 					if (idx == 8) {
 						const auto picked = QFileDialog::getOpenFileName(
 							window(),
-							u"Выберите картинку для фона чата"_q,
+							Tr(u"Выберите картинку для фона чата"_q, u"Choose chat background image"_q),
 							QString(),
-							u"Изображения (*.png *.jpg *.jpeg *.webp *.bmp)"_q);
+							Tr(u"Изображения (*.png *.jpg *.jpeg *.webp *.bmp)"_q, u"Images (*.png *.jpg *.jpeg *.webp *.bmp)"_q));
 						if (picked.isEmpty()) {
 							return;
 						}
@@ -2534,14 +2590,14 @@ private:
 				});
 		});
 
-		AddToggle(content, rpl::single(u"Снежинки на фоне чата"_q), cfg.snowInChat, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Снежинки на фоне чата"_q, u"Snowfall in chat background"_q)), cfg.snowInChat, [=](bool val) {
 			CurrentConfig().snowInChat = val;
 			SaveConfig();
 			preview->update();
 			repaintAllWidgets();
 		});
 
-		AddToggle(content, rpl::single(u"Снежинки в списке чатов"_q), cfg.snowInDialogs, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Снежинки в списке чатов"_q, u"Snowfall in chat list"_q)), cfg.snowInDialogs, [=](bool val) {
 			CurrentConfig().snowInDialogs = val;
 			SaveConfig();
 			repaintAllWidgets();
@@ -2551,18 +2607,18 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Интерфейс"_q));
-		AddToggle(content, rpl::single(u"Отключить кастомные фоны чатов"_q), cfg.disableCustomBackgrounds, [](bool val) {
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Интерфейс"_q, u"Interface"_q)));
+		AddToggle(content, rpl::single(Tr(u"Отключить кастомные фоны чатов"_q, u"Disable custom chat wallpapers"_q)), cfg.disableCustomBackgrounds, [](bool val) {
 			CurrentConfig().disableCustomBackgrounds = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Скрывать эмодзи-статусы пользователей"_q), cfg.hidePremiumStatuses, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Скрывать эмодзи-статусы пользователей"_q, u"Hide user emoji statuses"_q)), cfg.hidePremiumStatuses, [](bool val) {
 			CurrentConfig().hidePremiumStatuses = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Моноширинный шрифт сообщений"_q), !cfg.monospaceFont.isEmpty(), [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Моноширинный шрифт сообщений"_q, u"Monospace message font"_q)), !cfg.monospaceFont.isEmpty(), [](bool val) {
 			CurrentConfig().monospaceFont = val ? u"Roboto Mono"_q : QString();
 			style::SetCustomMonospaceFont(CurrentConfig().monospaceFont);
 			SaveConfig();
@@ -2572,14 +2628,14 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Папки и системный трей"_q));
-		AddToggle(content, rpl::single(u"Скрыть вкладку «Все чаты»"_q), cfg.hideAllChatsTab, [=](bool val) {
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Папки и системный трей"_q, u"Folders & System Tray"_q)));
+		AddToggle(content, rpl::single(Tr(u"Скрыть вкладку «Все чаты»"_q, u"Hide \"All Chats\" tab"_q)), cfg.hideAllChatsTab, [=](bool val) {
 			CurrentConfig().hideAllChatsTab = val;
 			SaveConfig();
 			controller()->session().data().chatsFilters().notifyChanged();
 		});
 
-		AddToggle(content, rpl::single(u"Монохромная иконка в трее"_q), cfg.trayGhostMode, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Монохромная иконка в трее"_q, u"Monochrome tray icon"_q)), cfg.trayGhostMode, [](bool val) {
 			CurrentConfig().trayGhostMode = val;
 			SaveConfig();
 			Core::App().settings().setTrayIconMonochrome(val);
@@ -2602,7 +2658,7 @@ public:
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(u"Чаты"_q);
+		return rpl::single(Tr(u"Чаты"_q, u"Chats"_q));
 	}
 
 private:
@@ -2610,14 +2666,14 @@ private:
 		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 		auto &cfg = CurrentConfig();
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Пузыри сообщений Material 3"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Пузыри сообщений Material 3"_q, u"Material 3 Message Bubbles"_q)));
 
 		const auto bubblePreview = content->add(object_ptr<LiveBubblePreview>(content));
 		Ui::AddSkip(content, 6);
 
 		content->add(object_ptr<Ui::FlatLabel>(
 			content,
-			rpl::single(u"Радиус скругления пузырей (px)"_q),
+			rpl::single(Tr(u"Радиус скругления пузырей (px)"_q, u"Bubble corner radius (px)"_q)),
 			st::boxDividerLabel),
 			style::margins(16, 6, 16, 4));
 
@@ -2638,28 +2694,28 @@ private:
 			bubblePreview->update();
 		}, content->lifetime());
 
-		AddToggle(content, rpl::single(u"Отключить хвостик у сообщений"_q), cfg.removeMessageTail, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить хвостик у сообщений"_q, u"Remove message bubble tails"_q)), cfg.removeMessageTail, [=](bool val) {
 			CurrentConfig().removeMessageTail = val;
 			SaveConfig();
 			bubblePreview->update();
 		});
 
-		AddToggle(content, rpl::single(u"Полупрозрачность удалённых сообщений"_q), cfg.translucentDeletedMessages, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Полупрозрачность удалённых сообщений"_q, u"Translucent deleted messages"_q)), cfg.translucentDeletedMessages, [](bool val) {
 			CurrentConfig().translucentDeletedMessages = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Скрыть стрелку пересылки рядом с сообщением"_q), cfg.hideSideShareButton, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Скрыть стрелку пересылки рядом с сообщением"_q, u"Hide side share button next to messages"_q)), cfg.hideSideShareButton, [](bool val) {
 			CurrentConfig().hideSideShareButton = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отключить цветные цитаты и ответы"_q), cfg.disableColorfulReplies, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить цветные цитаты и ответы"_q, u"Disable colorful replies & quotes"_q)), cfg.disableColorfulReplies, [](bool val) {
 			CurrentConfig().disableColorfulReplies = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Автораскрытие скрытых сообщений"_q), cfg.autoRevealSpoilers, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Автораскрытие скрытых сообщений"_q, u"Auto-reveal spoilers"_q)), cfg.autoRevealSpoilers, [=](bool val) {
 			CurrentConfig().autoRevealSpoilers = val;
 			SaveConfig();
 			controller()->session().data().requestAllViewsResize();
@@ -2670,22 +2726,15 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Контекстное меню сообщений"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Контекстное меню сообщений"_q, u"Message Context Menu"_q)));
 
 		const auto addMenuCycle = [&](const QString &title, ContextMenuDisplay &valRef) {
-			const auto cycleVal = [=](ContextMenuDisplay curr) {
-				return (curr == ContextMenuDisplay::Shown)
-					? ContextMenuDisplay::Extended
-					: (curr == ContextMenuDisplay::Extended)
-					? ContextMenuDisplay::Hidden
-					: ContextMenuDisplay::Shown;
-			};
 			const auto textForVal = [](ContextMenuDisplay v) {
 				return (v == ContextMenuDisplay::Shown)
-					? u"Всегда"_q
+					? Tr(u"Всегда"_q, u"Always"_q)
 					: (v == ContextMenuDisplay::Extended)
 					? u"Shift + Ctrl"_q
-					: u"Скрыто"_q;
+					: Tr(u"Скрыто"_q, u"Hidden"_q);
 			};
 
 			const auto labelValue = std::make_shared<rpl::variable<QString>>(textForVal(valRef));
@@ -2700,9 +2749,9 @@ private:
 					controller(),
 					title,
 					{
-						u"Всегда"_q,
+						Tr(u"Всегда"_q, u"Always"_q),
 						u"Shift + Ctrl"_q,
-						u"Скрыто"_q,
+						Tr(u"Скрыто"_q, u"Hidden"_q),
 					},
 					static_cast<int>(valRef),
 					[=, &valRef](int idx) {
@@ -2713,44 +2762,44 @@ private:
 			});
 		};
 
-		addMenuCycle(u"Снимок сообщения"_q, cfg.menuMessageShot);
-		addMenuCycle(u"Список реакций"_q, cfg.menuReactions);
-		addMenuCycle(u"Просмотры сообщения"_q, cfg.menuViews);
-		addMenuCycle(u"Скрыть локально"_q, cfg.menuHideLocally);
-		addMenuCycle(u"Сообщения автора"_q, cfg.menuUserMessages);
+		addMenuCycle(Tr(u"Снимок сообщения"_q, u"Message screenshot"_q), cfg.menuMessageShot);
+		addMenuCycle(Tr(u"Список реакций"_q, u"Reactions list"_q), cfg.menuReactions);
+		addMenuCycle(Tr(u"Просмотры сообщения"_q, u"Message views"_q), cfg.menuViews);
+		addMenuCycle(Tr(u"Скрыть локально"_q, u"Hide locally"_q), cfg.menuHideLocally);
+		addMenuCycle(Tr(u"Сообщения автора"_q, u"Author's messages"_q), cfg.menuUserMessages);
 
 		Ui::AddSkip(content, 8);
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Строка ввода сообщения"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Строка ввода сообщения"_q, u"Message Input Bar"_q)));
 
-		AddToggle(content, rpl::single(u"Отображать кнопку подарка"_q), cfg.showGiftButton, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отображать кнопку подарка"_q, u"Show gift button"_q)), cfg.showGiftButton, [](bool val) {
 			CurrentConfig().showGiftButton = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отображать кнопку записи голоса"_q), cfg.showVoiceButton, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отображать кнопку записи голоса"_q, u"Show voice record button"_q)), cfg.showVoiceButton, [](bool val) {
 			CurrentConfig().showVoiceButton = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Звуки интерфейса (UI Sound Effects)"_q), cfg.uiSounds, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Звуки интерфейса (UI Sound Effects)"_q, u"UI sound effects"_q)), cfg.uiSounds, [](bool val) {
 			CurrentConfig().uiSounds = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Анимация морфинга кнопки записи (Material 3)"_q), cfg.dynamicVoiceMorph, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Анимация морфинга кнопки записи (Material 3)"_q, u"Voice button morph animation (M3)"_q)), cfg.dynamicVoiceMorph, [](bool val) {
 			CurrentConfig().dynamicVoiceMorph = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Анимация набора и стирания текста (Fluid Typing & Erase)"_q), cfg.typingAnimation, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Анимация набора и стирания текста (Fluid Typing & Erase)"_q, u"Fluid typing & erase animation"_q)), cfg.typingAnimation, [](bool val) {
 			CurrentConfig().typingAnimation = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Анимированные касания (AnimTou - Fluid Touch Ripples)"_q), cfg.animTouRipples, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Анимированные касания (AnimTou - Fluid Touch Ripples)"_q, u"Fluid touch ripples (AnimTou)"_q)), cfg.animTouRipples, [](bool val) {
 			CurrentConfig().animTouRipples = val;
 			SaveConfig();
 		});
@@ -2759,34 +2808,34 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Стикеры и реакции"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Стикеры и реакции"_q, u"Stickers & Reactions"_q)));
 
-		AddToggle(content, rpl::single(u"Показывать только добавленные стикеры"_q), cfg.showOnlyAddedStickers, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Показывать только добавленные стикеры"_q, u"Show only added stickers"_q)), cfg.showOnlyAddedStickers, [](bool val) {
 			CurrentConfig().showOnlyAddedStickers = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Безлимитные недавние стикеры"_q), cfg.unlimitedRecentStickers, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Безлимитные недавние стикеры"_q, u"Unlimited recent stickers"_q)), cfg.unlimitedRecentStickers, [](bool val) {
 			CurrentConfig().unlimitedRecentStickers = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отключить приветственный стикер"_q), cfg.disableGreetingSticker, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить приветственный стикер"_q, u"Disable greeting sticker"_q)), cfg.disableGreetingSticker, [](bool val) {
 			CurrentConfig().disableGreetingSticker = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Скрыть панель быстрых реакций"_q), cfg.hideReactionsBar, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Скрыть панель быстрых реакций"_q, u"Hide quick reactions bar"_q)), cfg.hideReactionsBar, [](bool val) {
 			CurrentConfig().hideReactionsBar = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Скрыть реакции под сообщениями"_q), cfg.hideReactionsUnderMessage, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Скрыть реакции под сообщениями"_q, u"Hide reactions under messages"_q)), cfg.hideReactionsUnderMessage, [](bool val) {
 			CurrentConfig().hideReactionsUnderMessage = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отключить анимации реакций"_q), cfg.hideReactionsAnimations, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить анимации реакций"_q, u"Disable reaction animations"_q)), cfg.hideReactionsAnimations, [](bool val) {
 			CurrentConfig().hideReactionsAnimations = val;
 			SaveConfig();
 		});
@@ -2795,19 +2844,19 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Дополнительно"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Дополнительно"_q, u"Extras"_q)));
 
-		AddToggle(content, rpl::single(u"Показывать время с секундами"_q), cfg.timeWithSeconds, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Показывать время с секундами"_q, u"Show timestamps with seconds"_q)), cfg.timeWithSeconds, [](bool val) {
 			CurrentConfig().timeWithSeconds = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Всегда отправлять фото в HD"_q), cfg.alwaysSendHdPhotos, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Всегда отправлять фото в HD"_q, u"Always send photos in HD"_q)), cfg.alwaysSendHdPhotos, [](bool val) {
 			CurrentConfig().alwaysSendHdPhotos = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Статус «в сети» в списке чатов"_q), cfg.showOnlineStatusInDialogs, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Статус «в сети» в списке чатов"_q, u"Show online status in chat list"_q)), cfg.showOnlineStatusInDialogs, [](bool val) {
 			CurrentConfig().showOnlineStatusInDialogs = val;
 			SaveConfig();
 		});
@@ -2828,7 +2877,7 @@ public:
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(u"Другое"_q);
+		return rpl::single(Tr(u"Другое"_q, u"Other"_q));
 	}
 
 private:
@@ -2836,29 +2885,29 @@ private:
 		const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 		auto &cfg = CurrentConfig();
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Расширенные функции"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Расширенные функции"_q, u"Advanced Features"_q)));
 
-		AddToggle(content, rpl::single(u"Локальный Telegram Premium"_q), cfg.localPremium, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Локальный Telegram Premium"_q, u"Local Telegram Premium"_q)), cfg.localPremium, [](bool val) {
 			CurrentConfig().localPremium = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Автопроверка обновлений при запуске"_q), cfg.autoCheckUpdates, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Автопроверка обновлений при запуске"_q, u"Auto-check updates on launch"_q)), cfg.autoCheckUpdates, [](bool val) {
 			CurrentConfig().autoCheckUpdates = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отключить рекламу (Disable Ads)"_q), cfg.disableAds, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить рекламу (Disable Ads)"_q, u"Disable ads"_q)), cfg.disableAds, [](bool val) {
 			CurrentConfig().disableAds = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Размытие фона медиавьювера"_q), cfg.blurMediaBackground, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Размытие фона медиавьювера"_q, u"Blur media viewer background"_q)), cfg.blurMediaBackground, [](bool val) {
 			CurrentConfig().blurMediaBackground = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Отображать Peer ID в профиле"_q), cfg.showPeerId, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отображать Peer ID в профиле"_q, u"Show Peer ID in profile"_q)), cfg.showPeerId, [](bool val) {
 			CurrentConfig().showPeerId = val;
 			SaveConfig();
 		});
@@ -2867,24 +2916,24 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Подтверждение отправки"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Подтверждение отправки"_q, u"Send Confirmations"_q)));
 
-		AddToggle(content, rpl::single(u"Подтверждать отправку стикеров"_q), cfg.stickerConfirmation, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Подтверждать отправку стикеров"_q, u"Confirm sending stickers"_q)), cfg.stickerConfirmation, [](bool val) {
 			CurrentConfig().stickerConfirmation = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Подтверждать отправку голосовых сообщений"_q), cfg.voiceConfirmation, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Подтверждать отправку голосовых сообщений"_q, u"Confirm sending voice messages"_q)), cfg.voiceConfirmation, [](bool val) {
 			CurrentConfig().voiceConfirmation = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Подтверждать отправку видеосообщений (кружков)"_q), cfg.roundConfirmation, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Подтверждать отправку видеосообщений (кружков)"_q, u"Confirm sending video messages"_q)), cfg.roundConfirmation, [](bool val) {
 			CurrentConfig().roundConfirmation = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Подтверждать перед звонком"_q), cfg.confirmCalls, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Подтверждать перед звонком"_q, u"Confirm before calling"_q)), cfg.confirmCalls, [](bool val) {
 			CurrentConfig().confirmCalls = val;
 			SaveConfig();
 		});
@@ -2893,19 +2942,19 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Мини-приложения (Webview)"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Мини-приложения (Webview)"_q, u"Mini Apps (Webview)"_q)));
 
-		AddToggle(content, rpl::single(u"Маскировать Webview под Android"_q), cfg.spoofWebviewAsAndroid, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Маскировать Webview под Android"_q, u"Spoof Webview as Android"_q)), cfg.spoofWebviewAsAndroid, [](bool val) {
 			CurrentConfig().spoofWebviewAsAndroid = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Увеличенная высота окна Webview"_q), cfg.increaseWebviewHeight, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Увеличенная высота окна Webview"_q, u"Increased Webview window height"_q)), cfg.increaseWebviewHeight, [](bool val) {
 			CurrentConfig().increaseWebviewHeight = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Увеличенная ширина окна Webview"_q), cfg.increaseWebviewWidth, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Увеличенная ширина окна Webview"_q, u"Increased Webview window width"_q)), cfg.increaseWebviewWidth, [](bool val) {
 			CurrentConfig().increaseWebviewWidth = val;
 			SaveConfig();
 		});
@@ -2914,9 +2963,9 @@ private:
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
 
-		Ui::AddSubsectionTitle(content, rpl::single(u"Локальный прокси (WS-Proxy)"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Локальный прокси (WS-Proxy)"_q, u"Local Proxy (WS-Proxy)"_q)));
 
-		AddToggle(content, rpl::single(u"Встроенный TG WS-Proxy"_q), cfg.wsProxyEnabled, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Встроенный TG WS-Proxy"_q, u"Built-in TG WS-Proxy"_q)), cfg.wsProxyEnabled, [](bool val) {
 			CurrentConfig().wsProxyEnabled = val;
 			SaveConfig();
 			if (val) {
@@ -2926,7 +2975,7 @@ private:
 			}
 		});
 
-		AddToggle(content, rpl::single(u"Отключить TLS для встроенных CF-зеркал"_q), cfg.wsProxyDisableTls, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить TLS для встроенных CF-зеркал"_q, u"Disable TLS for built-in CF mirrors"_q)), cfg.wsProxyDisableTls, [](bool val) {
 			CurrentConfig().wsProxyDisableTls = val;
 			SaveConfig();
 			if (CurrentConfig().wsProxyEnabled) {
@@ -2936,14 +2985,14 @@ private:
 
 		AddButtonWithLabel(
 			content,
-			rpl::single(u"Статус"_q),
+			rpl::single(Tr(u"Статус"_q, u"Status"_q)),
 			PixelGram::WsProxy::StatusValue(),
 			st::settingsButtonNoIcon,
 			{});
 
 		AddButtonWithLabel(
 			content,
-			rpl::single(u"Тип прокси"_q),
+			rpl::single(Tr(u"Тип прокси"_q, u"Proxy type"_q)),
 			rpl::single(u"MTProto"_q),
 			st::settingsButtonNoIcon,
 			{});
@@ -2953,20 +3002,20 @@ private:
 
 		const auto portBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Адрес и порт"_q),
+			rpl::single(Tr(u"Адрес и порт"_q, u"Host & port"_q)),
 			portValue->value() | rpl::map([](const QString &p) { return u"127.0.0.1:"_q + p; }),
 			st::settingsButtonNoIcon,
 			{});
 
 		portBtn->setClickedCallback([=] {
 			controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
-				box->setTitle(rpl::single(u"Порт локального прокси"_q));
+				box->setTitle(rpl::single(Tr(u"Порт локального прокси"_q, u"Local proxy port"_q)));
 				const auto input = box->addRow(object_ptr<Ui::InputField>(
 					box,
 					st::defaultInputField,
-					rpl::single(u"Порт (1-65535)"_q),
+					rpl::single(Tr(u"Порт (1-65535)"_q, u"Port (1-65535)"_q)),
 					QString::number(CurrentConfig().wsProxyPort)));
-				box->addButton(rpl::single(u"Сохранить"_q), [=] {
+				box->addButton(rpl::single(Tr(u"Сохранить"_q, u"Save"_q)), [=] {
 					const auto text = input->getLastText().trimmed();
 					bool ok = false;
 					int port = text.toInt(&ok);
@@ -2977,48 +3026,50 @@ private:
 						if (CurrentConfig().wsProxyEnabled) {
 							PixelGram::WsProxy::Restart();
 						}
-						controller()->showToast(u"Порт изменён на %1"_q.arg(port));
+						controller()->showToast(Tr(u"Порт изменён на %1"_q, u"Port changed to %1"_q).arg(port));
 					}
 					box->closeBox();
 				});
-				box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });
+				box->addButton(rpl::single(Tr(u"Отмена"_q, u"Cancel"_q)), [=] { box->closeBox(); });
 			}));
 		});
 
 		const auto customDomainVar = content->lifetime().make_state<rpl::variable<QString>>(
-			cfg.wsProxyCustomDomain.isEmpty() ? u"По умолчанию"_q : cfg.wsProxyCustomDomain);
+			cfg.wsProxyCustomDomain.isEmpty() ? Tr(u"По умолчанию"_q, u"Default"_q) : cfg.wsProxyCustomDomain);
 		const auto customDomainBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Свой домен прокси (всегда WSS)"_q),
+			rpl::single(Tr(u"Свой домен прокси (всегда WSS)"_q, u"Custom proxy domain (always WSS)"_q)),
 			customDomainVar->value(),
 			st::settingsButtonNoIcon,
 			{});
 		customDomainBtn->setClickedCallback([=] {
 			controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
-				box->setTitle(rpl::single(u"Свой домен WS-Proxy"_q));
+				box->setTitle(rpl::single(Tr(u"Свой домен WS-Proxy"_q, u"Custom WS-Proxy domain"_q)));
 				const auto input = box->addRow(object_ptr<Ui::InputField>(
 					box,
 					st::defaultInputField,
-					rpl::single(u"proxy.example.com (пусто — по умолчанию)"_q),
+					rpl::single(Tr(u"proxy.example.com (пусто — по умолчанию)"_q, u"proxy.example.com (empty for default)"_q)),
 					CurrentConfig().wsProxyCustomDomain));
-				box->addButton(rpl::single(u"Сохранить"_q), [=] {
+				box->addButton(rpl::single(Tr(u"Сохранить"_q, u"Save"_q)), [=] {
 					const auto dom = input->getLastText().trimmed().toLower();
 					if (!IsValidWsProxyCustomDomain(dom)) {
-						controller()->showToast(u"Некорректный домен (локальные адреса и IP запрещены)"_q);
+						controller()->showToast(Tr(
+							u"Некорректный домен (локальные адреса и IP запрещены)"_q,
+							u"Invalid domain (local addresses and IPs are forbidden)"_q));
 						return;
 					}
 					CurrentConfig().wsProxyCustomDomain = dom;
 					SaveConfig();
-					*customDomainVar = dom.isEmpty() ? u"По умолчанию"_q : dom;
+					*customDomainVar = dom.isEmpty() ? Tr(u"По умолчанию"_q, u"Default"_q) : dom;
 					if (CurrentConfig().wsProxyEnabled) {
 						PixelGram::WsProxy::Restart();
 					}
 					controller()->showToast(dom.isEmpty()
-						? u"Возвращены зеркала по умолчанию"_q
-						: u"Домен WS-Proxy сохранён"_q);
+						? Tr(u"Возвращены зеркала по умолчанию"_q, u"Restored default mirrors"_q)
+						: Tr(u"Домен WS-Proxy сохранён"_q, u"WS-Proxy domain saved"_q));
 					box->closeBox();
 				});
-				box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });
+				box->addButton(rpl::single(Tr(u"Отмена"_q, u"Cancel"_q)), [=] { box->closeBox(); });
 			}));
 		});
 
@@ -3028,7 +3079,7 @@ private:
 			: fullSecret;
 		const auto secretBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Секрет"_q),
+			rpl::single(Tr(u"Секрет"_q, u"Secret"_q)),
 			rpl::single(shortSecret),
 			st::settingsButtonNoIcon,
 			{});
@@ -3041,7 +3092,9 @@ private:
 				return;
 			}
 			clipboard->setText(secret);
-			controller()->showToast(u"Секрет скопирован в буфер (очистится через 45 сек.)"_q);
+			controller()->showToast(Tr(
+				u"Секрет скопирован в буфер (очистится через 45 сек.)"_q,
+				u"Secret copied to clipboard (clears in 45s)"_q));
 			QTimer::singleShot(45000, this, [secret] {
 				const auto cb = QGuiApplication::clipboard();
 				if (cb && cb->text() == secret) {
@@ -3052,7 +3105,7 @@ private:
 
 		const auto applyBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"Применить прокси в Telegram"_q),
+			rpl::single(Tr(u"Применить прокси в Telegram"_q, u"Apply proxy in Telegram"_q)),
 			st::settingsButton);
 		applyBtn->setClickedCallback([=] {
 			UrlClickHandler::Open(PixelGram::WsProxy::ProxyLink());
@@ -3060,12 +3113,12 @@ private:
 
 		const auto copyLinkBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"Скопировать ссылку tg://proxy"_q),
+			rpl::single(Tr(u"Скопировать ссылку tg://proxy"_q, u"Copy tg://proxy link"_q)),
 			st::settingsButton);
 		copyLinkBtn->setClickedCallback([=] {
 			const auto link = PixelGram::WsProxy::ProxyLink();
 			QGuiApplication::clipboard()->setText(link);
-			controller()->showToast(u"Ссылка tg://proxy скопирована"_q);
+			controller()->showToast(Tr(u"Ссылка tg://proxy скопирована"_q, u"tg://proxy link copied"_q));
 		});
 
 		Ui::AddSkip(content, 16);
@@ -3128,7 +3181,7 @@ public:
 	}
 
 	[[nodiscard]] rpl::producer<QString> title() override {
-		return rpl::single(u"Link Guard (Защита ссылок)"_q);
+		return rpl::single(Tr(u"Link Guard (Защита ссылок)"_q, u"Link Guard"_q));
 	}
 
 private:
@@ -3137,24 +3190,24 @@ private:
 		auto &cfg = CurrentConfig();
 
 		// 1. Checks
-		Ui::AddSubsectionTitle(content, rpl::single(u"Проверка ссылок"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Проверка ссылок"_q, u"Link Inspection"_q)));
 
-		AddToggle(content, rpl::single(u"Проверять перед открытием"_q), cfg.linkGuardCheckEnabled, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Проверять перед открытием"_q, u"Check links before opening"_q)), cfg.linkGuardCheckEnabled, [](bool val) {
 			CurrentConfig().linkGuardCheckEnabled = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Показывать разбор: Всегда (иначе только при подозрении)"_q), (cfg.linkGuardShowMode == 1), [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Показывать разбор: Всегда (иначе только при подозрении)"_q, u"Always show breakdown (otherwise suspicious only)"_q)), (cfg.linkGuardShowMode == 1), [](bool val) {
 			CurrentConfig().linkGuardShowMode = val ? 1 : 0;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Разворачивать короткие ссылки"_q), cfg.linkGuardExpandShort, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Разворачивать короткие ссылки"_q, u"Expand shortened URLs"_q)), cfg.linkGuardExpandShort, [](bool val) {
 			CurrentConfig().linkGuardExpandShort = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Узнавать возраст домена (RDAP)"_q), cfg.linkGuardCheckAge, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Узнавать возраст домена (RDAP)"_q, u"Check domain age (RDAP)"_q)), cfg.linkGuardCheckAge, [](bool val) {
 			CurrentConfig().linkGuardCheckAge = val;
 			SaveConfig();
 		});
@@ -3164,19 +3217,19 @@ private:
 		Ui::AddSkip(content, 8);
 
 		// 2. Anti-tracker
-		Ui::AddSubsectionTitle(content, rpl::single(u"Антитрекер"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Антитрекер"_q, u"Anti-Tracker"_q)));
 
-		AddToggle(content, rpl::single(u"Чистить метки при переходе"_q), cfg.linkGuardCleanOnOpen, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Чистить метки при переходе"_q, u"Strip tracking params on open"_q)), cfg.linkGuardCleanOnOpen, [](bool val) {
 			CurrentConfig().linkGuardCleanOnOpen = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Чистить метки в моих сообщениях"_q), cfg.linkGuardCleanOutgoing, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Чистить метки в моих сообщениях"_q, u"Strip trackers in outgoing messages"_q)), cfg.linkGuardCleanOutgoing, [](bool val) {
 			CurrentConfig().linkGuardCleanOutgoing = val;
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(u"Агрессивная чистка (ref, si, spm, from)"_q), cfg.linkGuardAggressive, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Агрессивная чистка (ref, si, spm, from)"_q, u"Aggressive cleaning (ref, si, spm, from)"_q)), cfg.linkGuardAggressive, [](bool val) {
 			CurrentConfig().linkGuardAggressive = val;
 			SaveConfig();
 		});
@@ -3186,21 +3239,21 @@ private:
 		Ui::AddSkip(content, 8);
 
 		// 3. Database
-		Ui::AddSubsectionTitle(content, rpl::single(u"База мошеннических сайтов"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"База мошеннических сайтов"_q, u"Phishing & Scam Database"_q)));
 
-		AddToggle(content, rpl::single(u"Проверять по базе мошеннических сайтов"_q), cfg.linkGuardUseDatabase, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Проверять по базе мошеннических сайтов"_q, u"Check against phishing database"_q)), cfg.linkGuardUseDatabase, [](bool val) {
 			CurrentConfig().linkGuardUseDatabase = val;
 			SaveConfig();
 		});
 
 		const auto dbStatusBtn = AddButtonWithLabel(
 			content,
-			rpl::single(u"Обновить базу"_q),
+			rpl::single(Tr(u"Обновить базу"_q, u"Update database"_q)),
 			rpl::single(PixelGram::LinkGuard::DatabaseStatus(false)),
 			st::settingsButton,
 			{ &st::menuIconManage });
 		dbStatusBtn->setClickedCallback([=] {
-			controller()->showToast(u"Проверяю обновления базы…"_q);
+			controller()->showToast(Tr(u"Проверяю обновления базы…"_q, u"Checking database updates…"_q));
 			const auto guard = base::make_weak(controller());
 			PixelGram::LinkGuard::RefreshDatabase(true, [guard](bool success, int count) {
 				const auto strong = guard.get();
@@ -3208,9 +3261,9 @@ private:
 					return;
 				}
 				if (success) {
-					strong->showToast(u"База обновлена (%1 записей)"_q.arg(count));
+					strong->showToast(Tr(u"База обновлена (%1 записей)"_q, u"Database updated (%1 entries)"_q).arg(count));
 				} else {
-					strong->showToast(u"Не удалось обновить базу"_q);
+					strong->showToast(Tr(u"Не удалось обновить базу"_q, u"Failed to update database"_q));
 				}
 			});
 		});
@@ -3220,29 +3273,29 @@ private:
 		Ui::AddSkip(content, 8);
 
 		// 4. Whitelist
-		Ui::AddSubsectionTitle(content, rpl::single(u"Исключения (Доверенные домены)"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Исключения (Доверенные домены)"_q, u"Trusted Domains (Whitelist)"_q)));
 
 		const auto addDomainBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"+ Добавить домен в исключения"_q),
+			rpl::single(Tr(u"+ Добавить домен в исключения"_q, u"+ Add trusted domain"_q)),
 			st::settingsButton,
 			{ &st::menuIconManage });
 		addDomainBtn->setClickedCallback([=] {
 			controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
-				box->setTitle(rpl::single(u"Новый домен"_q));
+				box->setTitle(rpl::single(Tr(u"Новый домен"_q, u"New domain"_q)));
 				const auto input = box->addRow(object_ptr<Ui::InputField>(
 					box,
 					st::defaultInputField,
 					rpl::single(u"example.com"_q)));
-				box->addButton(rpl::single(u"Добавить"_q), [=] {
+				box->addButton(rpl::single(Tr(u"Добавить"_q, u"Add"_q)), [=] {
 					const auto dom = input->getLastText().trimmed();
 					if (!dom.isEmpty()) {
 						PixelGram::LinkGuard::AddWhitelistDomain(dom);
-						controller()->showToast(u"%1 добавлен в исключения"_q.arg(dom));
+						controller()->showToast(Tr(u"%1 добавлен в исключения"_q, u"%1 added to trusted list"_q).arg(dom));
 					}
 					box->closeBox();
 				});
-				box->addButton(rpl::single(u"Отмена"_q), [=] { box->closeBox(); });
+				box->addButton(rpl::single(Tr(u"Отмена"_q, u"Cancel"_q)), [=] { box->closeBox(); });
 			}));
 		});
 
@@ -3250,12 +3303,12 @@ private:
 			const auto btn = AddButtonWithLabel(
 				content,
 				rpl::single(domain),
-				rpl::single(u"Удалить"_q),
+				rpl::single(Tr(u"Удалить"_q, u"Remove"_q)),
 				st::settingsButton,
 				{ &st::menuIconDelete });
 			btn->setClickedCallback([=] {
 				PixelGram::LinkGuard::RemoveWhitelistDomain(domain);
-				controller()->showToast(u"%1 удалён из исключений"_q.arg(domain));
+				controller()->showToast(Tr(u"%1 удалён из исключений"_q, u"%1 removed from trusted list"_q).arg(domain));
 			});
 		}
 
@@ -3264,30 +3317,30 @@ private:
 		Ui::AddSkip(content, 8);
 
 		// 5. Statistics
-		Ui::AddSubsectionTitle(content, rpl::single(u"Статистика"_q));
+		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Статистика"_q, u"Statistics"_q)));
 
 		AddButtonWithLabel(
 			content,
-			rpl::single(u"Вырезано меток слежения"_q),
+			rpl::single(Tr(u"Вырезано меток слежения"_q, u"Tracking parameters stripped"_q)),
 			rpl::single(QString::number(cfg.linkGuardStatsCleaned)),
 			st::settingsButtonNoIcon,
 			{});
 
 		AddButtonWithLabel(
 			content,
-			rpl::single(u"Предупреждений показано"_q),
+			rpl::single(Tr(u"Предупреждений показано"_q, u"Warnings shown"_q)),
 			rpl::single(QString::number(cfg.linkGuardStatsWarned)),
 			st::settingsButtonNoIcon,
 			{});
 
 		const auto resetStatsBtn = AddButtonWithIcon(
 			content,
-			rpl::single(u"Сбросить счётчики"_q),
+			rpl::single(Tr(u"Сбросить счётчики"_q, u"Reset counters"_q)),
 			st::settingsButton,
 			{ &st::menuIconDelete });
 		resetStatsBtn->setClickedCallback([=] {
 			PixelGram::LinkGuard::ResetStats();
-			controller()->showToast(u"Счётчики сброшены"_q);
+			controller()->showToast(Tr(u"Счётчики сброшены"_q, u"Counters reset"_q));
 		});
 
 		Ui::AddSkip(content, 16);

@@ -11,10 +11,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h" // Key
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/tabs/info_profile_tab_top_bar_bindings.h"
+#include "settings/pixelgram_settings.h"
 #include "ui/controls/swipe_handler_data.h"
 #include "ui/effects/animations.h"
 #include "ui/rp_widget.h"
 #include "ui/userpic_view.h"
+
+class QMovie;
 
 namespace Data {
 class ForumTopic;
@@ -397,6 +400,16 @@ private:
 	std::optional<uint8> _localColorProfileIndex;
 	std::optional<DocumentId> _localPatternEmojiId;
 	std::shared_ptr<Data::EmojiStatusCollectible> _localCollectible;
+
+	// PixelGram Profile Banner & Exclusive User Badge
+	void setupPixelGramProfile(not_null<Window::SessionController*> controller);
+	void refreshPixelGramProfile(not_null<Window::SessionController*> controller);
+	base::unique_qptr<Ui::AbstractButton> _pixelgramBadge;
+	base::unique_qptr<Ui::AbstractButton> _pixelgramBannerButton;
+	std::optional<PixelGram::RemoteProfileInfo> _pixelgramProfile;
+	std::unique_ptr<QMovie> _pixelgramBannerMovie;
+	QImage _pixelgramBannerImage;
+	QString _pixelgramBannerLoadedPath;
 
 };
 

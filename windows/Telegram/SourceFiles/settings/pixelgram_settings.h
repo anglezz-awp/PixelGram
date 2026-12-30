@@ -1,8 +1,17 @@
 #pragma once
 
 #include <QtCore/QString>
+#include <QtCore/QStringView>
 #include <QtGui/QColor>
+#include <QtGui/QImage>
+#include <QtCore/QRect>
+#include <QtCore/QRectF>
 #include <base/basic_types.h>
+#include <rpl/producer.h>
+#include <optional>
+
+class QPainter;
+class UserData;
 
 namespace Window {
 class SessionController;
@@ -205,6 +214,20 @@ struct Config {
 	QString ignoredUpdateTag;
 	QString snoozedUpdateTag;
 	int snoozeUpdateLaunches = 0;
+	QString installedUpdateTag;
+	QString installedAssetSha256;
+
+	// PixelGram Profile Banner & Exclusive User Badge (local + Firebase sync)
+	bool pixelgramBadgeEnabled = true;
+	QString pixelgramBadgeStyle = u"cherry"_q; // "cherry" | "accent" | "mono"
+	QString profileBannerType = u"none"_q; // "none" | "solid" | "pattern" | "image" | "gif"
+	uint32 profileBannerColor = 0xFF98264E;
+	uint32 profileBannerColor2 = 0xFF3E0019;
+	QString profileBannerPattern = u"grid"_q; // "none"|"grid"|"dots"|"diagonal"|"waves"|"circles"|"gradient"
+	QString profileBannerLocalPath;
+	int64 profileBannerUpdatedAt = 0;
+	QString firebaseRefreshToken;
+	QString firebaseUid;
 
 	// WS-Proxy (Local MTProto -> WebSocket Proxy)
 	bool wsProxyEnabled = true;
@@ -237,6 +260,8 @@ struct Config {
 inline Config &ModifyConfig() { return CurrentConfig(); }
 void SaveConfig();
 void LoadConfig();
+[[nodiscard]] bool IsRussian();
+[[nodiscard]] QString Tr(QStringView ru, QStringView en);
 [[nodiscard]] QString GenerateRandomSecret();
 [[nodiscard]] bool IsValidHexSecret(const QString &secret);
 [[nodiscard]] bool IsValidWsProxyCustomDomain(const QString &domain);
@@ -310,5 +335,54 @@ void CheckForUpdatesInteractive(
 void ShowUpdateDialog(
 	not_null<Window::SessionController*> controller,
 	const UpdateInfo &info);
+
+// Cloud-synced & local Profile Banner + Exclusive PixelGram User Badge
+struct RemoteProfileInfo {
+	uint64 userId = 0;
+	bool loaded = false;
+	bool exists = false;
+	bool badgeEnabled = false;
+	QString badgeStyle = u"cherry"_q;
+	QString platform; // "windows" | "android"
+	QString bannerType = u"none"_q;
+	uint32 bannerColor = 0xFF98264E;
+	uint32 bannerColor2 = 0xFF3E0019;
+	QString bannerPattern = u"none"_q;
+	QString bannerMediaPath;
+	int64 updatedAt = 0;
+};
+
+void SyncSelfProfileToCloud(uint64 selfUserId);
+void PullOrSyncSelfProfile(uint64 selfUserId, bool force = false);
+void RequestRemoteProfile(uint64 userId, bool force = false);
+[[nodiscard]] std::optional<RemoteProfileInfo> CachedProfileForUser(
+	uint64 userId,
+	bool isSelf);
+[[nodiscard]] rpl::producer<uint64> ProfileUpdated();
+[[nodiscard]] bool PrepareBannerMediaFile(
+	const QString &sourcePath,
+	QString &outLocalPath,
+	QString &outType,
+	QString &outError);
+void PaintPixelGramBadge(
+	QPainter &p,
+	QRectF rect,
+	const QString &style,
+	bool hovered = false);
+void PaintProfileBanner(
+	QPainter &p,
+	QRect rect,
+	const RemoteProfileInfo &info,
+	const QImage &mediaFrame = QImage(),
+	float64 opacity = 1.0,
+	QColor fadeBgColor = QColor());
+void ShowUserBadgeBox(
+	not_null<Window::SessionController*> controller,
+	not_null<UserData*> user,
+	const RemoteProfileInfo &info);
+void ShowProfileBannerBox(
+	not_null<Window::SessionController*> controller,
+	uint64 selfUserId,
+	Fn<void()> onSaved = nullptr);
 
 } // namespace PixelGram

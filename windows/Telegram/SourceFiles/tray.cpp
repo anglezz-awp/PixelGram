@@ -113,8 +113,8 @@ void Tray::rebuildMenu() {
 	if (PixelGram::CurrentConfig().trayGhostMode) {
 		auto ghostText = _textUpdates.events() | rpl::map([=] {
 			return PixelGram::CurrentConfig().ghostMode
-				? QString::fromUtf8("Режим невидимки (вкл)")
-				: QString::fromUtf8("Режим невидимки (выкл)");
+				? PixelGram::Tr(u"Режим невидимки (вкл)"_q, u"Ghost Mode (on)"_q)
+				: PixelGram::Tr(u"Режим невидимки (выкл)"_q, u"Ghost Mode (off)"_q);
 		});
 		_tray.addAction(std::move(ghostText), [=] {
 			PixelGram::CurrentConfig().setMasterGhostMode(!PixelGram::CurrentConfig().ghostMode);
@@ -125,8 +125,8 @@ void Tray::rebuildMenu() {
 	if (PixelGram::CurrentConfig().trayStreamerMode) {
 		auto streamerText = _textUpdates.events() | rpl::map([=] {
 			return PixelGram::CurrentConfig().streamerModeActive
-				? QString::fromUtf8("Режим стримера (вкл)")
-				: QString::fromUtf8("Режим стримера (выкл)");
+				? PixelGram::Tr(u"Режим стримера (вкл)"_q, u"Streamer Mode (on)"_q)
+				: PixelGram::Tr(u"Режим стримера (выкл)"_q, u"Streamer Mode (off)"_q);
 		});
 		_tray.addAction(std::move(streamerText), [=] {
 			PixelGram::CurrentConfig().streamerModeActive = !PixelGram::CurrentConfig().streamerModeActive;

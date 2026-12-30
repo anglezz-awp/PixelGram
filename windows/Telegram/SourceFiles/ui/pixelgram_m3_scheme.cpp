@@ -1000,15 +1000,15 @@ void ApplyM3Scheme(const QColor &seed, bool isDark) {
 
 QString ChatBgModeTitle(int mode) {
 	switch (mode) {
-	case 1: return u"Сетка"_q;
-	case 2: return u"Градиент темы"_q;
-	case 3: return u"Однотонный"_q;
-	case 4: return u"Узор: точки"_q;
-	case 5: return u"Узор: диагональ"_q;
-	case 6: return u"Узор: волны"_q;
-	case 7: return u"Узор: круги"_q;
-	case 8: return u"Своя картинка"_q;
-	default: return u"Стандартный (тема)"_q;
+	case 1: return Tr(u"Сетка"_q, u"Grid"_q);
+	case 2: return Tr(u"Градиент темы"_q, u"Theme gradient"_q);
+	case 3: return Tr(u"Однотонный"_q, u"Solid color"_q);
+	case 4: return Tr(u"Узор: точки"_q, u"Pattern: dots"_q);
+	case 5: return Tr(u"Узор: диагональ"_q, u"Pattern: diagonal"_q);
+	case 6: return Tr(u"Узор: волны"_q, u"Pattern: waves"_q);
+	case 7: return Tr(u"Узор: круги"_q, u"Pattern: circles"_q);
+	case 8: return Tr(u"Своя картинка"_q, u"Custom image"_q);
+	default: return Tr(u"Стандартный (тема)"_q, u"Default (theme)"_q);
 	}
 }
 

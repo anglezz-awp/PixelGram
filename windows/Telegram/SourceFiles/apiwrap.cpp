@@ -667,7 +667,9 @@ void ApiWrap::sendMessageFail(
 	} else if (error == u"MEDIA_CAPTION_TOO_LONG"_q) {
 		if (show) {
 			const auto limit = Data::PremiumLimits(_session).captionLengthCurrent();
-			show->showToast(u"Подпись слишком длинная (лимит Telegram — %1 символов)"_q.arg(limit));
+			show->showToast(PixelGram::Tr(
+				u"Подпись слишком длинная (лимит Telegram — %1 символов)"_q,
+				u"Caption is too long (Telegram limit is %1 characters)"_q).arg(limit));
 		}
 	} else if (show) {
 		show->showToast(error);

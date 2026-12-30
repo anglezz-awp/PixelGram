@@ -1802,13 +1802,13 @@ void AddPixelGramActions(
 	const auto linkGuardUrls = PixelGram::LinkGuard::ExtractUrls(item);
 	if (!linkGuardUrls.empty()) {
 		result->addAction(
-			u"Проверить ссылки"_q,
+			PixelGram::Tr(u"Проверить ссылки"_q, u"Check links"_q),
 			[=] {
 				PixelGram::LinkGuard::ShowReportBox(list->controller(), linkGuardUrls);
 			},
 			&st::menuIconManage);
 		result->addAction(
-			u"Копировать без трекеров"_q,
+			PixelGram::Tr(u"Копировать без трекеров"_q, u"Copy without trackers"_q),
 			[=] {
 				PixelGram::LinkGuard::CopyCleanUrls(list->controller(), linkGuardUrls);
 			},
@@ -1818,19 +1818,25 @@ void AddPixelGramActions(
 	// 1. Details
 	if (shouldShow(cfg.menuDetails)) {
 		result->addAction(
-			QString::fromUtf8("Детали сообщения"),
+			PixelGram::Tr(u"Детали сообщения"_q, u"Message details"_q),
 			[=] {
 				const auto itemId = item->fullId();
 				const auto dateStr = ItemDateTime(item).toString("yyyy-MM-dd hh:mm:ss");
-				QString text = QString::fromUtf8("ID сообщения: %1\nID чата: %2\nДата: %3")
+				QString text = PixelGram::Tr(
+					u"ID сообщения: %1\nID чата: %2\nДата: %3"_q,
+					u"Message ID: %1\nChat ID: %2\nDate: %3"_q)
 					.arg(itemId.msg.bare)
 					.arg(itemId.peer.value)
 					.arg(dateStr);
 				if (const auto from = item->fromOriginal()) {
-					text += QString::fromUtf8("\nАвтор: %1 (%2)").arg(from->name()).arg(from->id.value);
+					text += PixelGram::Tr(u"\nАвтор: %1 (%2)"_q, u"\nAuthor: %1 (%2)"_q)
+						.arg(from->name())
+						.arg(from->id.value);
 				}
 				if (item->isDeletedByAntiDelete()) {
-					text += QString::fromUtf8("\nСтатус: Сохранено (Anti-Delete)");
+					text += PixelGram::Tr(
+						u"\nСтатус: Сохранено (Anti-Delete)"_q,
+						u"\nStatus: Saved (Anti-Delete)"_q);
 				}
 				list->controller()->show(Ui::MakeInformBox(text));
 			},
@@ -1841,7 +1847,7 @@ void AddPixelGramActions(
 	if (shouldShow(cfg.menuUserMessages)) {
 		if (const auto from = item->fromOriginal()) {
 			result->addAction(
-				QString::fromUtf8("Сообщения автора"),
+				PixelGram::Tr(u"Сообщения автора"_q, u"Author's messages"_q),
 				[=] {
 					list->controller()->searchInChat(item->history(), from);
 				},
@@ -1852,7 +1858,7 @@ void AddPixelGramActions(
 	// 3. Repeat
 	if (shouldShow(cfg.menuRepeat)) {
 		result->addAction(
-			QString::fromUtf8("Повторить сообщение"),
+			PixelGram::Tr(u"Повторить сообщение"_q, u"Repeat message"_q),
 			[=] {
 				const auto text = item->originalText().text;
 				if (!text.isEmpty()) {
@@ -1867,7 +1873,7 @@ void AddPixelGramActions(
 	// 4. Show Message Shot
 	if (shouldShow(cfg.menuMessageShot)) {
 		result->addAction(
-			QString::fromUtf8("Снимок сообщения"),
+			PixelGram::Tr(u"Снимок сообщения"_q, u"Message screenshot"_q),
 			[=] {
 				if (const auto view = request.view) {
 					const auto g = list->elementGlobalRect(view);
@@ -1907,7 +1913,8 @@ void AddPixelGramActions(
 							p.drawImage(paddingH, paddingV, original);
 
 							QGuiApplication::clipboard()->setImage(card);
-							list->controller()->showToast(QString::fromUtf8("Снимок сообщения скопирован!"));
+							list->controller()->showToast(
+								PixelGram::Tr(u"Снимок сообщения скопирован!"_q, u"Message screenshot copied"_q));
 						}
 					}
 				}
@@ -1918,7 +1925,7 @@ void AddPixelGramActions(
 	// 4b. Show Message Edit History
 	if (item && (PixelGram::Revisions::HasRevisions(item) || item->Get<HistoryMessageEdited>())) {
 		result->addAction(
-			QString::fromUtf8("История изменений"),
+			PixelGram::Tr(u"История изменений"_q, u"Edit history"_q),
 			[=] {
 				PixelGram::Revisions::ShowHistoryBox(list->controller(), item);
 			},
@@ -1928,7 +1935,7 @@ void AddPixelGramActions(
 	// 5. Hide Message Locally
 	if (shouldShow(cfg.menuHideLocally)) {
 		result->addAction(
-			QString::fromUtf8("Скрыть локально"),
+			PixelGram::Tr(u"Скрыть локально"_q, u"Hide locally"_q),
 			[=] {
 				item->destroy();
 			},
@@ -1938,7 +1945,7 @@ void AddPixelGramActions(
 	// 6. Quick Admin Shortcuts
 	if (cfg.quickAdminShortcuts && item && item->canDelete()) {
 		result->addAction(
-			QString::fromUtf8("Быстро удалить (Admin)"),
+			PixelGram::Tr(u"Быстро удалить (Admin)"_q, u"Quick delete (Admin)"_q),
 			[=] {
 				list->controller()->session().data().histories().deleteMessages(
 					{ item->fullId() },

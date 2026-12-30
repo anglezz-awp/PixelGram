@@ -113,6 +113,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QClipboard>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QMovie>
 
 namespace Info::Profile {
 namespace {
@@ -637,6 +638,7 @@ TopBar::TopBar(
 	}, _title->lifetime());
 
 	setupUniqueBadgeTooltip();
+	setupPixelGramProfile(controller);
 	setupButtons(controller, descriptor.source);
 	setupSwipeBack(controller);
 	setupUserpicButton(controller);
@@ -2100,6 +2102,9 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	const auto verifiedWidget = _verified ? _verified->widget() : nullptr;
 	const auto badgeWidget = _badge ? _badge->widget() : nullptr;
 	const auto botVerifyWidget = _botVerify ? _botVerify->widget() : nullptr;
+	const auto pgBadgeWidget = (_pixelgramBadge && !_pixelgramBadge->isHidden())
+		? _pixelgramBadge.get()
+		: nullptr;
 	auto badgesWidth = 0;
 	if (verifiedWidget) {
 		badgesWidth += verifiedWidget->width();
@@ -2109,6 +2114,9 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	}
 	if (botVerifyWidget) {
 		badgesWidth += botVerifyWidget->width();
+	}
+	if (pgBadgeWidget) {
+		badgesWidth += pgBadgeWidget->width() + style::ConvertScale(5);
 	}
 	if (verifiedWidget || badgeWidget) {
 		badgesWidth += st::infoVerifiedCheckPosition.x();
@@ -2144,6 +2152,9 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	if (verifiedWidget || badgeWidget) {
 		totalElementsWidth += st::infoVerifiedCheckPosition.x();
 	}
+	if (pgBadgeWidget) {
+		totalElementsWidth += pgBadgeWidget->width() + style::ConvertScale(5);
+	}
 	totalElementsWidth += botVerifySkip;
 
 	auto titleLeft = anim::interpolate(
@@ -2160,15 +2171,23 @@ void TopBar::updateTitlePosition(float64 progressCurrent) {
 	}
 
 	_title->moveToLeft(titleLeft, titleTop);
-	const auto badgeLeft = titleLeft + _title->width();
+	auto nextBadgeLeft = titleLeft + _title->width();
 	if (_badge) {
-		_badge->move(badgeLeft, badgeTop, badgeBottom);
+		_badge->move(nextBadgeLeft, badgeTop, badgeBottom);
+		if (badgeWidget) {
+			nextBadgeLeft += badgeWidget->width();
+		}
 	}
 	if (_verified) {
-		_verified->move(
-			badgeLeft + (badgeWidget ? badgeWidget->width() : 0),
-			badgeTop,
-			badgeBottom);
+		_verified->move(nextBadgeLeft, badgeTop, badgeBottom);
+		if (verifiedWidget) {
+			nextBadgeLeft += verifiedWidget->width();
+		}
+	}
+	if (pgBadgeWidget) {
+		const auto pgX = nextBadgeLeft + style::ConvertScale(5);
+		const auto pgY = badgeTop + (badgeBottom - badgeTop - pgBadgeWidget->height()) / 2;
+		pgBadgeWidget->moveToLeft(pgX, pgY);
 	}
 }
 
@@ -3030,6 +3049,33 @@ void TopBar::paintEvent(QPaintEvent *e) {
 		paintAnimatedPattern(p, clipBounds, geometry);
 	}
 
+	if (_pixelgramProfile
+		&& _pixelgramProfile->bannerType != u"none"_q
+		&& _progress.current() > 0.02) {
+		p.save();
+		if (clipTouchesRoundedCorners(clipBounds)) {
+			if (_cachedClipPath.isEmpty()) {
+				const auto radius = st::boxRadius;
+				_cachedClipPath.addRoundedRect(
+					rect() + QMargins{ 0, 0, 0, radius + 1 },
+					radius,
+					radius);
+			}
+			p.setClipPath(_cachedClipPath);
+		}
+		const auto frame = (_pixelgramBannerMovie && _pixelgramBannerMovie->isValid())
+			? _pixelgramBannerMovie->currentImage()
+			: _pixelgramBannerImage;
+		PixelGram::PaintProfileBanner(
+			p,
+			rect(),
+			*_pixelgramProfile,
+			frame,
+			std::clamp(_progress.current(), 0.0, 1.0),
+			st::windowBg->c);
+		p.restore();
+	}
+
 	if (clipBounds.bottom() >= geometry.top()
 		&& clipBounds.top() <= geometry.bottom()) {
 		paintPinnedToTopGifts(p, clipBounds, geometry);
@@ -3222,7 +3268,40 @@ void TopBar::addTopBarEditButton(
 		} else {
 			_topBarButton->moveToRight(0, 0);
 		}
+		if (_pixelgramBannerButton) {
+			const auto rightOffset = (_close ? _close->width() : 0) + _topBarButton->width() + style::ConvertScale(2);
+			_pixelgramBannerButton->moveToRight(rightOffset, (_topBarButton->height() - _pixelgramBannerButton->height()) / 2);
+		}
 	}, _topBarButton->lifetime());
+
+	if (const auto user = _peer->asUser(); user && user->isSelf()) {
+		_pixelgramBannerButton = base::make_unique_q<Ui::AbstractButton>(this);
+		const auto sz = style::ConvertScale(36);
+		_pixelgramBannerButton->resize(sz, sz);
+		_pixelgramBannerButton->setCursor(style::cur_pointer);
+		_pixelgramBannerButton->setAccessibleName(
+			PixelGram::Tr(u"Баннер профиля PixelGram"_q, u"PixelGram Profile Banner"_q));
+		_pixelgramBannerButton->paintRequest() | rpl::on_next([raw = _pixelgramBannerButton.get()] {
+			Painter p(raw);
+			PainterHighQualityEnabler hq(p);
+			p.setPen(Qt::NoPen);
+			p.setBrush(QColor(0, 0, 0, raw->isOver() ? 130 : 88));
+			p.drawEllipse(raw->rect().adjusted(2, 2, -2, -2));
+			const auto &icon = st::menuIconPalette;
+			icon.paint(
+				p,
+				(raw->width() - icon.width()) / 2,
+				(raw->height() - icon.height()) / 2,
+				raw->width(),
+				Qt::white);
+		}, _pixelgramBannerButton->lifetime());
+		_pixelgramBannerButton->setClickedCallback([controller, selfId = peerToUser(user->id).bare] {
+			PixelGram::ShowProfileBannerBox(controller, selfId);
+		});
+		_pixelgramBannerButton->show();
+		const auto rightOffset = (_close ? _close->width() : 0) + _topBarButton->width() + style::ConvertScale(2);
+		_pixelgramBannerButton->moveToRight(rightOffset, (_topBarButton->height() - _pixelgramBannerButton->height()) / 2);
+	}
 }
 
 std::optional<QColor> TopBar::buttonsColorOverride() const {
@@ -3310,6 +3389,15 @@ void TopBar::fillTopBarMenu(
 		return;
 	}
 
+	if (const auto user = peer ? peer->asUser() : nullptr; user && user->isSelf()) {
+		addAction(
+			PixelGram::Tr(u"Баннер профиля PixelGram"_q, u"PixelGram Profile Banner"_q),
+			[controller, selfId = peerToUser(user->id).bare] {
+				PixelGram::ShowProfileBannerBox(controller, selfId);
+			},
+			&st::menuIconPalette);
+	}
+
 	Window::FillDialogsEntryMenu(
 		controller,
 		Dialogs::EntryState{
@@ -3321,6 +3409,83 @@ void TopBar::fillTopBarMenu(
 			.section = Dialogs::EntryState::Section::Profile,
 		},
 		addAction);
+}
+
+void TopBar::setupPixelGramProfile(
+		not_null<Window::SessionController*> controller) {
+	const auto user = _peer->asUser();
+	if (!user || _savedMessages || _topic) {
+		return;
+	}
+	const auto userId = peerToUser(user->id).bare;
+	refreshPixelGramProfile(controller);
+	PixelGram::ProfileUpdated() | rpl::filter([userId](uint64 updatedId) {
+		return updatedId == userId;
+	}) | rpl::on_next([=] {
+		refreshPixelGramProfile(controller);
+	}, lifetime());
+}
+
+void TopBar::refreshPixelGramProfile(
+		not_null<Window::SessionController*> controller) {
+	const auto user = _peer->asUser();
+	if (!user) {
+		return;
+	}
+	const auto infoOpt = PixelGram::CachedProfileForUser(peerToUser(user->id).bare, user->isSelf());
+	_pixelgramProfile = infoOpt;
+
+	const auto wantBadge = infoOpt.has_value() && infoOpt->badgeEnabled;
+	if (wantBadge) {
+		if (!_pixelgramBadge) {
+			_pixelgramBadge = base::make_unique_q<Ui::AbstractButton>(this);
+			const auto sz = style::ConvertScale(20);
+			_pixelgramBadge->resize(sz, sz);
+			_pixelgramBadge->setCursor(style::cur_pointer);
+			_pixelgramBadge->setAccessibleName(
+				PixelGram::Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q));
+			_pixelgramBadge->paintRequest() | rpl::on_next([raw = _pixelgramBadge.get(), this] {
+				Painter p(raw);
+				const auto st = _pixelgramProfile ? _pixelgramProfile->badgeStyle : u"cherry"_q;
+				PixelGram::PaintPixelGramBadge(p, QRectF(raw->rect()), st, raw->isOver());
+			}, _pixelgramBadge->lifetime());
+			_pixelgramBadge->setClickedCallback([controller, user, this] {
+				if (_pixelgramProfile) {
+					PixelGram::ShowUserBadgeBox(controller, user, *_pixelgramProfile);
+				}
+			});
+		}
+		_pixelgramBadge->show();
+		_pixelgramBadge->raise();
+		_pixelgramBadge->update();
+	} else if (_pixelgramBadge) {
+		_pixelgramBadge->hide();
+	}
+
+	const auto mediaPath = (infoOpt && (infoOpt->bannerType == u"image"_q || infoOpt->bannerType == u"gif"_q))
+		? infoOpt->bannerMediaPath
+		: QString();
+	if (mediaPath != _pixelgramBannerLoadedPath) {
+		_pixelgramBannerLoadedPath = mediaPath;
+		_pixelgramBannerMovie.reset();
+		_pixelgramBannerImage = QImage();
+		if (infoOpt && infoOpt->bannerType == u"gif"_q && !mediaPath.isEmpty()) {
+			_pixelgramBannerMovie = std::make_unique<QMovie>(mediaPath);
+			if (_pixelgramBannerMovie->isValid()) {
+				QObject::connect(_pixelgramBannerMovie.get(), &QMovie::frameChanged, this, [=] {
+					if (!_gifPausedChecker || !_gifPausedChecker()) {
+						update();
+					}
+				});
+				_pixelgramBannerMovie->start();
+			}
+		} else if (infoOpt && infoOpt->bannerType == u"image"_q && !mediaPath.isEmpty()) {
+			_pixelgramBannerImage.load(mediaPath);
+		}
+	}
+
+	updateLabelsPosition();
+	update();
 }
 
 void TopBar::updateVideoUserpic() {

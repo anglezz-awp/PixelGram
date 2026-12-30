@@ -379,7 +379,9 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	if (!session->supportMode()) {
 		builder.addButton({
 			.title = tr::lng_settings_my_account(),
-			.description = classic ? QString() : u"Профиль, номер телефона, имя пользователя, био"_q,
+			.description = classic ? QString() : PixelGram::Tr(
+				u"Профиль, номер телефона, имя пользователя, био"_q,
+				u"Profile, phone number, username, bio"_q),
 			.groupPosition = Ui::GroupPosition::Single,
 			.icon = { &st::menuIconProfile },
 			.onClick = [=] {
@@ -395,8 +397,10 @@ void BuildSectionButtons(SectionBuilder &builder) {
 
 	// Group 2: PixelGram Mods
 	builder.addSectionButton({
-		.title = rpl::single(u"Настройки PixelGram"_q),
-		.description = classic ? QString() : u"Ghost Mode, внешний вид, чаты, другое"_q,
+		.title = rpl::single(PixelGram::Tr(u"Настройки PixelGram"_q, u"PixelGram Settings"_q)),
+		.description = classic ? QString() : PixelGram::Tr(
+			u"Ghost Mode, внешний вид, чаты, другое"_q,
+			u"Ghost Mode, appearance, chats, tools"_q),
 		.groupPosition = Ui::GroupPosition::Single,
 		.targetSection = PixelGramId(),
 		.icon = { &st::menuIconTune },
@@ -409,7 +413,9 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	// Group 3: Communication & Privacy
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_notify(),
-		.description = classic ? QString() : u"Личные сообщения, группы, каналы, звуки"_q,
+		.description = classic ? QString() : PixelGram::Tr(
+			u"Личные сообщения, группы, каналы, звуки"_q,
+			u"Private chats, groups, channels, sounds"_q),
 		.groupPosition = Ui::GroupPosition::First,
 		.targetSection = NotificationsId(),
 		.icon = { &st::menuIconNotifications },
@@ -418,7 +424,9 @@ void BuildSectionButtons(SectionBuilder &builder) {
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_privacy(),
-		.description = classic ? QString() : u"Код-пароль, двухэтапная аутентификация, черный список"_q,
+		.description = classic ? QString() : PixelGram::Tr(
+			u"Код-пароль, двухэтапная аутентификация, черный список"_q,
+			u"Passcode, two-step verification, blocked users"_q),
 		.groupPosition = Ui::GroupPosition::Middle,
 		.targetSection = PrivacySecurityId(),
 		.icon = { &st::menuIconLock },
@@ -427,7 +435,9 @@ void BuildSectionButtons(SectionBuilder &builder) {
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_chat_settings(),
-		.description = classic ? QString() : u"Темы, обои, стикеры, эмодзи, пузыри сообщений"_q,
+		.description = classic ? QString() : PixelGram::Tr(
+			u"Темы, обои, стикеры, эмодзи, пузыри сообщений"_q,
+			u"Themes, wallpapers, stickers, emoji, message bubbles"_q),
 		.groupPosition = Ui::GroupPosition::Middle,
 		.targetSection = ChatId(),
 		.icon = { &st::menuIconChatBubble },
@@ -461,7 +471,9 @@ void BuildSectionButtons(SectionBuilder &builder) {
 
 		builder.addButton({
 			.title = tr::lng_settings_section_filters(),
-			.description = classic ? QString() : u"Вкладки, фильтры и сортировка диалогов"_q,
+			.description = classic ? QString() : PixelGram::Tr(
+				u"Вкладки, фильтры и сортировка диалогов"_q,
+				u"Tabs, filters, and chat sorting"_q),
 			.groupPosition = Ui::GroupPosition::Last,
 			.icon = { &st::menuIconShowInFolder },
 			.onClick = [=] { showOther(FoldersId()); },
@@ -1524,7 +1536,7 @@ private:
 			}
 		}
 		_accounts->setText(
-			u"Аккаунты ("_q + QString::number(count) + u")"_q);
+			PixelGram::Tr(u"Аккаунты (%1)"_q, u"Accounts (%1)"_q).arg(count));
 	}
 
 	void showAccountsMenu() {
@@ -1544,7 +1556,7 @@ private:
 				text = tr::lng_settings_my_account(tr::now);
 			}
 			if (current) {
-				text += u" (текущий)"_q;
+				text += PixelGram::Tr(u" (текущий)"_q, u" (current)"_q);
 			}
 			(*_menu)->addAction(text, [=] {
 				if (!current) {
@@ -1759,36 +1771,36 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 	const auto hubRow = addStandaloneRow(
 		st::menuIconTune,
 		u"PixelGram"_q,
-		u"Настройки мода"_q,
+		PixelGram::Tr(u"Настройки мода"_q, u"Mod settings"_q),
 		M3AccentKind::Primary,
 		[=] { showOther(PixelGramId()); },
 		12);
-	hubRow->setRightLabel(u"Открыть"_q);
+	hubRow->setRightLabel(PixelGram::Tr(u"Открыть"_q, u"Open"_q));
 
 	const auto ghostActive = PixelGram::CurrentConfig().activeGhostCount();
 	const auto ghostSub = (ghostActive > 0)
-		? u"Активно: %1/5 функций невидимки"_q.arg(ghostActive)
-		: u"Скрытие чтения, онлайна и набора"_q;
+		? PixelGram::Tr(u"Активно: %1/5 функций невидимки"_q, u"Active: %1/5 ghost options"_q).arg(ghostActive)
+		: PixelGram::Tr(u"Скрытие чтения, онлайна и набора"_q, u"Hide read, online & typing"_q);
 	content->add(
 		object_ptr<M3QuickGrid>(
 			content,
 			st::menuIconPalette,
-			u"Темы и вид"_q,
-			u"Цвета, формы аватаров и стиль"_q,
+			PixelGram::Tr(u"Темы и вид"_q, u"Themes & UI"_q),
+			PixelGram::Tr(u"Цвета, формы аватаров и стиль"_q, u"Colors, avatar shapes & style"_q),
 			[=] { showOther(PixelGramAppearanceId()); },
 			st::menuIconStealth,
-			u"Призрак"_q,
+			PixelGram::Tr(u"Призрак"_q, u"Ghost"_q),
 			ghostSub,
 			[=] { showOther(PixelGramGhostId()); }),
 		margin(4, 4));
 
 	const auto spyCount = PixelGram::GetSpyArchiveCount();
 	const auto spySub = (spyCount > 0)
-		? u"Архив удалённых (%1) и история"_q.arg(spyCount)
-		: u"Архив и история сообщений"_q;
+		? PixelGram::Tr(u"Архив удалённых (%1) и история"_q, u"Deleted archive (%1) & history"_q).arg(spyCount)
+		: PixelGram::Tr(u"Архив и история сообщений"_q, u"Deleted archive & edit history"_q);
 	addStandaloneRow(
 		st::menuIconLock,
-		u"Шпион"_q,
+		PixelGram::Tr(u"Шпион"_q, u"Spy"_q),
 		spySub,
 		M3AccentKind::Primary,
 		[=] { showOther(PixelGramSpyId()); },
@@ -1797,16 +1809,16 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 	SetupValidatePhoneNumberSuggestion(controller, content, showOther);
 	SetupValidatePasswordSuggestion(controller, content, showOther);
 
-	// Grouped "Основные" card matching Android Material 3 design
+	// Grouped "General" card matching Android Material 3 design
 	const auto mainGroup = content->add(
-		object_ptr<M3GroupCard>(content, u"Основные"_q),
+		object_ptr<M3GroupCard>(content, PixelGram::Tr(u"Основные"_q, u"General"_q)),
 		margin(6, 4));
 
 	if (!session->supportMode()) {
 		mainGroup->addGroupRow(
 			st::menuIconProfile,
 			tr::lng_settings_my_account(tr::now),
-			u"Профиль, номер телефона, имя пользователя, био"_q,
+			PixelGram::Tr(u"Профиль, номер телефона, имя пользователя, био"_q, u"Profile, phone number, username, bio"_q),
 			M3AccentKind::Primary,
 			[=] {
 				controller->showSection(
@@ -1816,31 +1828,31 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 	mainGroup->addGroupRow(
 		st::menuIconChatBubble,
 		tr::lng_settings_section_chat_settings(tr::now),
-		u"Темы, обои, стикеры, эмодзи, пузыри сообщений"_q,
+		PixelGram::Tr(u"Темы, обои, стикеры, эмодзи, пузыри сообщений"_q, u"Themes, wallpapers, stickers, emoji, bubbles"_q),
 		M3AccentKind::Primary,
 		[=] { showOther(ChatId()); });
 	mainGroup->addGroupRow(
 		st::menuIconLock,
 		tr::lng_settings_section_privacy(tr::now),
-		u"Код-пароль, двухэтапная аутентификация, черный список"_q,
+		PixelGram::Tr(u"Код-пароль, двухэтапная аутентификация, черный список"_q, u"Passcode, two-step verification, blocked users"_q),
 		M3AccentKind::Primary,
 		[=] { showOther(PrivacySecurityId()); });
 	mainGroup->addGroupRow(
 		st::menuIconNotifications,
 		tr::lng_settings_section_notify(tr::now),
-		u"Личные сообщения, группы, каналы, звуки"_q,
+		PixelGram::Tr(u"Личные сообщения, группы, каналы, звуки"_q, u"Private chats, groups, channels, sounds"_q),
 		M3AccentKind::Primary,
 		[=] { showOther(NotificationsId()); });
 	mainGroup->addGroupRow(
 		st::menuIconStorage,
 		tr::lng_settings_advanced(tr::now),
-		u"Данные и память, прокси и эксперименты"_q,
+		PixelGram::Tr(u"Данные и память, прокси и эксперименты"_q, u"Data and storage, proxy & experimental"_q),
 		M3AccentKind::Primary,
 		[=] { showOther(AdvancedId()); });
 	mainGroup->addGroupRow(
 		st::menuIconShowInFolder,
 		tr::lng_settings_section_filters(tr::now),
-		u"Вкладки, фильтры и сортировка диалогов"_q,
+		PixelGram::Tr(u"Вкладки, фильтры и сортировка диалогов"_q, u"Tabs, filters, and chat sorting"_q),
 		M3AccentKind::Primary,
 		[=] {
 			session->data().chatsFilters().requestSuggested();
@@ -1849,13 +1861,13 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 	mainGroup->addGroupRow(
 		st::menuIconDevices,
 		tr::lng_settings_section_devices(tr::now),
-		u"Активные сеансы и звонки"_q,
+		PixelGram::Tr(u"Активные сеансы и звонки"_q, u"Active sessions, speakers & camera"_q),
 		M3AccentKind::Primary,
 		[=] { showOther(CallsId()); });
 	mainGroup->addGroupRow(
 		st::menuIconPowerUsage,
 		tr::lng_settings_power_menu(tr::now),
-		u"Энергосбережение и анимации"_q,
+		PixelGram::Tr(u"Энергосбережение и анимации"_q, u"Power saving and animations"_q),
 		M3AccentKind::Primary,
 		[=] {
 			controller->show(Box(PowerSavingBox, PowerSaving::Flags()));
@@ -1864,7 +1876,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 	const auto langRow = mainGroup->addGroupRow(
 		st::menuIconTranslate,
 		tr::lng_settings_language(tr::now),
-		u"Язык интерфейса"_q,
+		PixelGram::Tr(u"Язык интерфейса"_q, u"Interface language"_q),
 		M3AccentKind::Primary,
 		[=] {
 			static auto Guard = base::binary_guard();
@@ -1891,7 +1903,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 		premiumGroup->addGroupRow(
 			st::menuIconPremium,
 			tr::lng_premium_summary_title(tr::now),
-			u"Эксклюзивные функции и повышенные лимиты"_q,
+			PixelGram::Tr(u"Эксклюзивные функции и повышенные лимиты"_q, u"Exclusive features and doubled limits"_q),
 			M3AccentKind::Primary,
 			[=] {
 				controller->setPremiumRef("settings");
@@ -1902,7 +1914,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 		const auto creditsRow = premiumGroup->addGroupRow(
 			st::menuIconStar,
 			tr::lng_settings_credits(tr::now),
-			u"Баланс Telegram Stars"_q,
+			PixelGram::Tr(u"Баланс Telegram Stars"_q, u"Telegram Stars balance"_q),
 			M3AccentKind::Tertiary,
 			[=] {
 				controller->setPremiumRef("settings");
@@ -1929,7 +1941,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 				currencyWrap->entity(),
 				st::menuIconTon,
 				tr::lng_settings_currency(tr::now),
-				u"Криптовалюта TON"_q,
+				PixelGram::Tr(u"Криптовалюта TON"_q, u"TON cryptocurrency"_q),
 				currencyAccent.container,
 				currencyAccent.ink,
 				12));
@@ -1955,7 +1967,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 		premiumGroup->addGroupRow(
 			st::menuIconShop,
 			tr::lng_business_title(tr::now),
-			u"Инструменты для бизнеса"_q,
+			PixelGram::Tr(u"Инструменты для бизнеса"_q, u"Business tools"_q),
 			M3AccentKind::Secondary,
 			[=] { showOther(BusinessId()); });
 
@@ -1963,7 +1975,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 			premiumGroup->addGroupRow(
 				st::menuIconGiftPremium,
 				tr::lng_settings_gift_premium(tr::now),
-				u"Отправить подарок другу"_q,
+				PixelGram::Tr(u"Отправить подарок другу"_q, u"Send a gift to a friend"_q),
 				M3AccentKind::Tertiary,
 				[=] { Ui::ChooseStarGiftRecipient(controller); });
 		}
@@ -1971,24 +1983,24 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 	}
 
 	const auto helpGroup = content->add(
-		object_ptr<M3GroupCard>(content, u"Помощь"_q),
+		object_ptr<M3GroupCard>(content, PixelGram::Tr(u"Помощь"_q, u"Help"_q)),
 		margin(6, 4));
 	helpGroup->addGroupRow(
 		st::menuIconFaq,
 		tr::lng_settings_faq(tr::now),
-		u"Частые вопросы и подсказки"_q,
+		PixelGram::Tr(u"Частые вопросы и подсказки"_q, u"Frequently asked questions"_q),
 		M3AccentKind::Secondary,
 		[=] { OpenFaq(base::make_weak(controller)); });
 	helpGroup->addGroupRow(
 		st::menuIconEmojiObjects,
 		tr::lng_settings_features(tr::now),
-		u"Советы и возможности Telegram"_q,
+		PixelGram::Tr(u"Советы и возможности Telegram"_q, u"Tips and Telegram features"_q),
 		M3AccentKind::Secondary,
 		[=] { OpenFeatures(base::make_weak(controller)); });
 	helpGroup->addGroupRow(
 		st::menuIconDiscussion,
 		tr::lng_settings_ask_question(tr::now),
-		u"Задать вопрос команде поддержки"_q,
+		PixelGram::Tr(u"Задать вопрос команде поддержки"_q, u"Ask the support team a question"_q),
 		M3AccentKind::Secondary,
 		[=] { OpenAskQuestionConfirm(controller); });
 	helpGroup->finishGroup();

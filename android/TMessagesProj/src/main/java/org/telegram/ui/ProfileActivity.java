@@ -372,6 +372,16 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private SearchAdapter searchAdapter;
     /** The name: one view in every state, it moves from the header of the chat while the profile opens. */
     private SimpleTextView nameTextView;
+    private final org.pixelgram.PixelGramProfileManager.ProfileUpdateListener pgProfileListener = updatedId -> {
+        if (updatedId == this.userId) {
+            if (this.topView != null) {
+                this.topView.invalidate();
+            }
+            if (getParentActivity() != null) {
+                updateProfileData(false);
+            }
+        }
+    };
     private String nameTextViewRightDrawableContentDescription = null;
     private String nameTextViewRightDrawable2ContentDescription = null;
     /** The status under the name, or the description of the photo while the avatar is expanded. */
@@ -462,11 +472,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private boolean callItemVisible;
     private boolean videoCallItemVisible;
     private boolean editItemVisible;
+    private boolean pgBannerItemVisible;
     private ImageView callToActionItem;
 
     private ActionBarMenuItem animatingItem;
     private ActionBarMenuItem callItem;
     private ActionBarMenuItem videoCallItem;
+    private ActionBarMenuItem pgBannerItem;
     private ActionBarMenuItem editItem;
     private ActionBarMenuItem otherItem;
     private ActionBarMenuItem searchItem;
@@ -622,6 +634,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int enable_no_forwards = 46;
     private final static int disable_no_forwards = 47;
     private final static int send_money = 48;
+    private final static int pg_banner_customize = 97;
 
     private Rect rect = new Rect();
 
@@ -1834,6 +1847,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         canvas.drawRect(0, 0, getMeasuredWidth(), y1, backgroundPaint);
                     }
                 }
+                if (userId != 0) {
+                    canvas.save();
+                    canvas.clipRect(0, 0, getMeasuredWidth(), y1);
+                    org.pixelgram.PixelGramProfileManager.drawProfileBanner(
+                            canvas,
+                            this,
+                            getMeasuredWidth(),
+                            y1,
+                            userId,
+                            myProfile || userId == getUserConfig().getClientUserId(),
+                            getThemedColor(Theme.key_windowBackgroundGray));
+                    canvas.restore();
+                }
                 if (hasEmoji && !capturing) {
                     final float loadedScale = emojiLoadedT.set(isEmojiLoaded());
                     boolean shoudIgnore = openAnimationInProgress && playProfileAnimation == 2;
@@ -2564,6 +2590,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (userId != 0) {
+            org.pixelgram.PixelGramProfileManager.addListener(pgProfileListener);
+            if (myProfile || userId == getUserConfig().getClientUserId()) {
+                org.pixelgram.PixelGramProfileManager.pullOrSyncSelfProfileAsync(currentAccount, true);
+            }
             dialogId = arguments.getLong("dialog_id", 0);
             if (dialogId != 0) {
                 currentEncryptedChat = getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(dialogId));
@@ -2810,6 +2840,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onFragmentDestroy() {
+        org.pixelgram.PixelGramProfileManager.removeListener(pgProfileListener);
         super.onFragmentDestroy();
         if (sharedMediaLayout != null) {
             sharedMediaLayout.onDestroy();
@@ -3128,6 +3159,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     }
                 } else if (id == edit_profile) {
                     presentFragment(new UserInfoActivity());
+                } else if (id == pg_banner_customize) {
+                    org.pixelgram.PixelGramProfileManager.showBannerStudioDialog(ProfileActivity.this, () -> {
+                        if (topView != null) {
+                            topView.invalidate();
+                        }
+                        updateProfileData(false);
+                    });
                 } else if (id == invite_to_group) {
                     final TLRPC.User user = getMessagesController().getUser(userId);
                     if (user == null) {
@@ -4509,6 +4547,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             callItem = menu.addItem(call_item, R.drawable.call);
             callItem.setContentDescription(LocaleController.getString(R.string.Call));
         }
+        pgBannerItem = menu.addItem(pg_banner_customize, R.drawable.msg_customize);
+        pgBannerItem.setContentDescription(org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Баннер профиля" : "Profile banner");
         if (myProfile) {
             editItem = menu.addItem(edit_profile, R.drawable.group_edit_profile);
             editItem.setContentDescription(LocaleController.getString(R.string.Edit));
@@ -8642,6 +8682,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         setHeaderItemShown(callItem, profile && !photo && callItemVisible, animated);
         setHeaderItemShown(videoCallItem, profile && !photo && videoCallItemVisible, animated);
         // the edit stays: nothing else over the photo opens it (a bot, a channel, a group)
+        setHeaderItemShown(pgBannerItem, profile && !photo && pgBannerItemVisible, animated);
         setHeaderItemShown(editItem, profile && editItemVisible, animated);
         // the media's ⋮ takes the place of the profile's ⋮ (both the last in the pill): the same button, nothing to animate
         final boolean optionsSwap = sharedMediaLayout != null && sharedMediaLayout.hasSimpleOptions() && !sharedMediaLayout.isReordering();
@@ -11045,6 +11086,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 videoCallItem.setAlpha(0.0f);
                 animators.add(ObjectAnimator.ofFloat(videoCallItem, View.ALPHA, 1.0f));
             }
+            if (pgBannerItemVisible && pgBannerItem != null) {
+                pgBannerItem.setAlpha(0.0f);
+                animators.add(ObjectAnimator.ofFloat(pgBannerItem, View.ALPHA, 1.0f));
+            }
             if (editItemVisible) {
                 editItem.setAlpha(0.0f);
                 animators.add(ObjectAnimator.ofFloat(editItem, View.ALPHA, 1.0f));
@@ -11143,6 +11188,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (videoCallItemVisible) {
                 videoCallItem.setAlpha(1.0f);
                 animators.add(ObjectAnimator.ofFloat(videoCallItem, View.ALPHA, 0.0f));
+            }
+            if (pgBannerItemVisible && pgBannerItem != null) {
+                pgBannerItem.setAlpha(1.0f);
+                animators.add(ObjectAnimator.ofFloat(pgBannerItem, View.ALPHA, 0.0f));
             }
             if (editItemVisible) {
                 editItem.setAlpha(1.0f);
@@ -12572,6 +12621,25 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (rightIconIsStatus || rightIconIsPremium) {
                     nameTextView.setRightDrawableOutside(true);
                 }
+                final org.pixelgram.PixelGramProfileManager.ProfileInfo pgInfo = (user != null && !user.bot && !MessagesController.isSupportUser(user))
+                        ? org.pixelgram.PixelGramProfileManager.getCachedProfile(user.id, UserObject.isUserSelf(user))
+                        : null;
+                if (pgInfo != null && pgInfo.badgeEnabled) {
+                    final org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable pgBadge =
+                            new org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable(pgInfo.badgeStyle, 20);
+                    if (!rightIconIsStatus && !rightIconIsPremium) {
+                        nameTextView.setRightDrawable(pgBadge);
+                        nameTextView.setRightDrawableOutside(true);
+                        nameTextView.setRightDrawableOnClick(v -> {
+                            org.pixelgram.PixelGramProfileManager.showBadgeDialog(ProfileActivity.this, user, pgInfo);
+                        });
+                    } else if (!user.scam && !user.fake && !user.verified) {
+                        nameTextView.setRightDrawable2(pgBadge);
+                        nameTextView.setOnClickListener(v -> {
+                            org.pixelgram.PixelGramProfileManager.showBadgeDialog(ProfileActivity.this, user, pgInfo);
+                        });
+                    }
+                }
                 if (user.self && getMessagesController().isPremiumUser(user)) {
                     nameTextView.setRightDrawableOnClick(v -> {
                         showStatusSelect();
@@ -13139,6 +13207,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         animatingItem = null;
 
         editItemVisible = false;
+        pgBannerItemVisible = false;
         callItemVisible = false;
         isCallAvailable = false;
         videoCallItemVisible = false;
@@ -13159,6 +13228,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
             if (UserObject.isUserSelf(user)) {
+                pgBannerItemVisible = true;
                 if (myProfile) {
                     if (actionsView != null) {
                         editItemVisible = !actionsView.supportsEditInfo();
@@ -13174,6 +13244,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 }
                 editColorItem = otherItem.addSubItem(edit_color, R.drawable.menu_profile_colors, LocaleController.getString(R.string.ProfileColorEdit));
                 updateEditColorIcon();
+                otherItem.addSubItem(pg_banner_customize, R.drawable.msg_customize, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Баннер профиля PixelGram" : "PixelGram Profile Banner");
                 if (myProfile) {
                     setUsernameItem = otherItem.addSubItem(set_username, R.drawable.menu_username_change, getString(R.string.ProfileUsernameEdit));
                     linkItem = otherItem.addSubItem(copy_link_profile, R.drawable.msg_link2, getString(R.string.ProfileCopyLink));
@@ -13946,6 +14017,15 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public void onActivityResultFragment(int requestCode, int resultCode, Intent data) {
+        if (requestCode == org.pixelgram.PixelGramProfileManager.REQUEST_PICK_BANNER
+                && resultCode == android.app.Activity.RESULT_OK
+                && data != null && data.getData() != null && getParentActivity() != null) {
+            org.pixelgram.PixelGramProfileManager.handlePickedBannerUri(getParentActivity(), data.getData());
+            if (topView != null) {
+                topView.invalidate();
+            }
+            return;
+        }
         if (imageUpdater != null) {
             imageUpdater.onActivityResult(requestCode, resultCode, data);
         }

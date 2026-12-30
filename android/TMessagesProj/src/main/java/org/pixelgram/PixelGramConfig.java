@@ -177,6 +177,16 @@ public final class PixelGramConfig {
     public static int ctxForwardAction = 1;
     public static boolean alwaysSendHdPhotos = false;
     public static boolean autoRevealSpoilers = false;
+    public static boolean pixelgramBadgeEnabled = true;
+    public static String pixelgramBadgeStyle = "cherry";
+    public static String profileBannerType = "none";
+    public static int profileBannerColor = 0xFF98264E;
+    public static int profileBannerColor2 = 0xFF3E0019;
+    public static String profileBannerPattern = "grid";
+    public static String profileBannerLocalPath = "";
+    public static long profileBannerUpdatedAt = 0L;
+    public static String firebaseRefreshToken = "";
+    public static String firebaseUid = "";
     public static boolean boostNetworkSpeed = false;
     public static boolean cameraAdvanced = false;
     public static boolean cameraSeamlessSwitch = true;
@@ -1082,6 +1092,16 @@ public final class PixelGramConfig {
         ctxForwardAction = Math.max(0, Math.min(3, p.getInt("ctxForwardAction", 1)));
         alwaysSendHdPhotos = p.getBoolean("alwaysSendHdPhotos", false);
         autoRevealSpoilers = p.getBoolean("autoRevealSpoilers", false);
+        pixelgramBadgeEnabled = p.getBoolean("pixelgramBadgeEnabled", true);
+        pixelgramBadgeStyle = p.getString("pixelgramBadgeStyle", "cherry");
+        profileBannerType = p.getString("profileBannerType", "none");
+        profileBannerColor = p.getInt("profileBannerColor", 0xFF98264E);
+        profileBannerColor2 = p.getInt("profileBannerColor2", 0xFF3E0019);
+        profileBannerPattern = p.getString("profileBannerPattern", "grid");
+        profileBannerLocalPath = p.getString("profileBannerLocalPath", "");
+        profileBannerUpdatedAt = p.getLong("profileBannerUpdatedAt", 0L);
+        firebaseRefreshToken = p.getString("firebaseRefreshToken", "");
+        firebaseUid = p.getString("firebaseUid", "");
         boostNetworkSpeed = p.getBoolean("boostNetworkSpeed", false);
         cameraAdvanced = p.getBoolean("cameraAdvanced", false);
         cameraSeamlessSwitch = p.getBoolean("cameraSeamlessSwitch", true);
@@ -1261,6 +1281,16 @@ public final class PixelGramConfig {
                 .putInt("ctxForwardAction", ctxForwardAction)
                 .putBoolean("alwaysSendHdPhotos", alwaysSendHdPhotos)
                 .putBoolean("autoRevealSpoilers", autoRevealSpoilers)
+                .putBoolean("pixelgramBadgeEnabled", pixelgramBadgeEnabled)
+                .putString("pixelgramBadgeStyle", pixelgramBadgeStyle)
+                .putString("profileBannerType", profileBannerType)
+                .putInt("profileBannerColor", profileBannerColor)
+                .putInt("profileBannerColor2", profileBannerColor2)
+                .putString("profileBannerPattern", profileBannerPattern)
+                .putString("profileBannerLocalPath", profileBannerLocalPath)
+                .putLong("profileBannerUpdatedAt", profileBannerUpdatedAt)
+                .putString("firebaseRefreshToken", firebaseRefreshToken)
+                .putString("firebaseUid", firebaseUid)
                 .putBoolean("boostNetworkSpeed", boostNetworkSpeed)
                 .putBoolean("cameraAdvanced", cameraAdvanced)
                 .putBoolean("cameraSeamlessSwitch", cameraSeamlessSwitch)

@@ -45,7 +45,7 @@ namespace WsProxy {
 namespace {
 
 std::atomic<uint64> g_sessionCounter = 0;
-rpl::variable<QString> g_status = u"Не активен"_q;
+rpl::variable<QString> g_status = QString();
 
 // Proxy traffic and secrets must never be written to disk by release builds.
 void LogProxy(const QString &msg) {
@@ -654,7 +654,7 @@ public:
 
 		if (!ok) {
 			_activePort = 0;
-			_status = u"Ошибка: порт %1 занят"_q.arg(desiredPort);
+			_status = Tr(u"Ошибка: порт %1 занят"_q, u"Error: port %1 is busy"_q).arg(desiredPort);
 			g_status = _status;
 			LogProxy(u"Proxy server failed to listen on port %1"_q.arg(desiredPort));
 			return false;
@@ -662,9 +662,9 @@ public:
 
 		_activePort = _server.serverPort();
 		if (_activePort == desiredPort) {
-			_status = u"Активен · 127.0.0.1:%1"_q.arg(_activePort);
+			_status = Tr(u"Активен · 127.0.0.1:%1"_q, u"Active · 127.0.0.1:%1"_q).arg(_activePort);
 		} else {
-			_status = u"Активен (фоллбэк) · 127.0.0.1:%1"_q.arg(_activePort);
+			_status = Tr(u"Активен (фоллбэк) · 127.0.0.1:%1"_q, u"Active (fallback) · 127.0.0.1:%1"_q).arg(_activePort);
 		}
 		g_status = _status;
 
@@ -688,7 +688,7 @@ public:
 		}
 		_sessions.clear();
 		_activePort = 0;
-		_status = u"Не активен"_q;
+		_status = Tr(u"Не активен"_q, u"Inactive"_q);
 		g_status = _status;
 
 		LogProxy(u"Proxy server stopped."_q);
@@ -720,14 +720,14 @@ public:
 	}
 
 	[[nodiscard]] QString statusText() const {
-		return _status;
+		return _status.isEmpty() ? Tr(u"Не активен"_q, u"Inactive"_q) : _status;
 	}
 
 private:
 	QTcpServer _server;
 	std::vector<QPointer<WsProxySession>> _sessions;
 	int _activePort = 0;
-	QString _status = u"Не активен"_q;
+	QString _status;
 };
 
 std::unique_ptr<WsProxyServer> g_proxyServer;
