@@ -79,6 +79,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
     private int notificationsRow;
     private int otherSettingsRow;
     private int configsRow;
+    private int supportRow;
     private int endSpacerRow;
 
     @Override
@@ -108,6 +109,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
         notificationsRow = rowCount++;
         otherSettingsRow = rowCount++;
         configsRow = rowCount++;
+        supportRow = rowCount++;
         endSpacerRow = rowCount++;
     }
 
@@ -183,6 +185,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
         } else if (position == configsRow) {
             title = ru ? "Конфиги и сброс" : "Configs & Reset";
             desc = ru ? "Экспорт и импорт всех настроек PixelGram в файл." : "Export and import PixelGram settings.";
+        } else if (position == supportRow) {
+            title = ru ? "Поддержать проект" : "Support PixelGram";
+            desc = ru ? "Ненавязчивый добровольный донат: все функции бесплатны, а в знак благодарности выдаётся метка саппортера и 2 эксклюзивных баннера." : "Completely optional donation: all features stay free; thank-you perks include a supporter badge and 2 exclusive banners.";
         }
         if (title == null) return;
         if (position == pluginsRow) {
@@ -272,6 +277,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
         } else if (position == configsRow) {
             PixelGramUiHelper.tapFeedback(view);
             presentFragment(new PixelGramConfigsActivity());
+        } else if (position == supportRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            org.pixelgram.PixelGramProfileManager.showSupportDialog(this);
         }
     }
 
@@ -280,7 +288,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
     }
 
     private boolean isLastInCard(int position) {
-        return position == autoReplyRow || position == configsRow;
+        return position == autoReplyRow || position == supportRow;
     }
 
     private String notificationStatus(boolean ru) {
@@ -757,6 +765,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 } else if (position == configsRow) {
                     cell.setTextAndValue(ru ? "Конфиги и сброс" : "Configs & Reset",
                             "JSON", div);
+                } else if (position == supportRow) {
+                    cell.setTextAndValue(ru ? "Поддержать проект" : "Support project",
+                            ru ? "По желанию" : "Optional", div);
                 }
             }
         }

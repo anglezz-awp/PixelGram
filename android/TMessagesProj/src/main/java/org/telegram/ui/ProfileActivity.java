@@ -1861,7 +1861,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             userId,
                             myProfile || userId == getUserConfig().getClientUserId(),
                             fadeBg,
-                            org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(pgUser));
+                            org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(pgUser),
+                            org.pixelgram.PixelGramProfileManager.canUseDonorExclusive(pgUser));
                     if (!drewCustomBanner && !hasColorById && progressToGradient < 0.05f && org.pixelgram.PixelGramConfig.usesMaterialColors()) {
                         org.pixelgram.PixelGramProfileManager.drawFallbackProfileBackdrop(
                                 canvas,
@@ -12647,10 +12648,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         ? org.pixelgram.PixelGramProfileManager.getCachedProfile(user.id, UserObject.isUserSelf(user))
                         : null;
                 if (pgInfo != null && pgInfo.badgeEnabled) {
-                    final boolean isPgDev = org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(user);
-                    final String effStyle = ("dev".equals(pgInfo.badgeStyle) && !isPgDev)
-                            ? "cherry"
-                            : (isPgDev && "cherry".equals(pgInfo.badgeStyle) ? "dev" : pgInfo.badgeStyle);
+                    final String effStyle = org.pixelgram.PixelGramProfileManager.resolveEffectiveBadgeStyle(user, pgInfo.badgeStyle);
                     final org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable pgBadge =
                             new org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable(effStyle, 20);
                     if (!rightIconIsStatus && !rightIconIsPremium) {

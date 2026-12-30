@@ -90,8 +90,59 @@ public final class PixelGramProfileManager {
         return "fuckswxgs".equals(u) || "cb1nger".equals(u);
     }
 
+    // Verified supporters (donors) — add Telegram numeric IDs or lowercase usernames here.
+    private static final long[] DONOR_IDS = {};
+    private static final String[] DONOR_USERNAMES = {};
+    private static final String DONATE_USDT_TRC20 = "TRj1my5R7ge4rcHU7JneYR6nTS3om6hZSg";
+
+    public static boolean isPixelGramDonor(@Nullable TLRPC.User user) {
+        if (user == null) return false;
+        for (long id : DONOR_IDS) {
+            if (user.id == id) return true;
+        }
+        if (isDonorUsername(UserObject.getPublicUsername(user)) || isDonorUsername(user.username)) {
+            return true;
+        }
+        if (user.usernames != null) {
+            for (TLRPC.TL_username u : user.usernames) {
+                if (u != null && u.active && isDonorUsername(u.username)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isDonorUsername(@Nullable String raw) {
+        if (TextUtils.isEmpty(raw)) return false;
+        String u = raw.trim().toLowerCase(Locale.ROOT);
+        if (u.startsWith("@")) u = u.substring(1);
+        for (String name : DONOR_USERNAMES) {
+            if (name.equals(u)) return true;
+        }
+        return false;
+    }
+
+    public static boolean canUseDonorExclusive(@Nullable TLRPC.User user) {
+        return isPixelGramDeveloper(user) || isPixelGramDonor(user);
+    }
+
+    public static String resolveEffectiveBadgeStyle(@Nullable TLRPC.User user, @Nullable String rawStyle) {
+        boolean isDev = isPixelGramDeveloper(user);
+        boolean isDonor = isPixelGramDonor(user);
+        String s = rawStyle != null ? rawStyle : "cherry";
+        if ("dev".equals(s) && !isDev) return isDonor ? "donor" : "cherry";
+        if ("donor".equals(s) && !isDev && !isDonor) return "cherry";
+        if (isDev && "cherry".equals(s)) return "dev";
+        if (isDonor && "cherry".equals(s)) return "donor";
+        return s;
+    }
+
     public static boolean isDevBannerPattern(@Nullable String pat) {
-        return "dev_aurora".equals(pat) || "dev_blueprint".equals(pat);
+        return "dev_aurora".equals(pat) || "dev_blueprint".equals(pat)
+                || "dev_prism".equals(pat) || "dev_matrix".equals(pat);
+    }
+
+    public static boolean isDonorBannerPattern(@Nullable String pat) {
+        return "donor_gold".equals(pat) || "donor_velvet".equals(pat);
     }
 
     public static final class ProfileInfo {
@@ -339,7 +390,8 @@ public final class PixelGramProfileManager {
             fields.put("badgeEnabled", new JSONObject().put("booleanValue", PixelGramConfig.pixelgramBadgeEnabled));
             String style = ("accent".equals(PixelGramConfig.pixelgramBadgeStyle)
                     || "mono".equals(PixelGramConfig.pixelgramBadgeStyle)
-                    || "dev".equals(PixelGramConfig.pixelgramBadgeStyle))
+                    || "dev".equals(PixelGramConfig.pixelgramBadgeStyle)
+                    || "donor".equals(PixelGramConfig.pixelgramBadgeStyle))
                     ? PixelGramConfig.pixelgramBadgeStyle : "cherry";
             fields.put("badgeStyle", new JSONObject().put("stringValue", style));
             fields.put("platform", new JSONObject().put("stringValue", "android"));
@@ -658,11 +710,15 @@ public final class PixelGramProfileManager {
         }
     }
 
-    public static boolean drawProfileBanner(Canvas canvas, View host, int width, int height, long userId, boolean isSelf, int fadeBgColor, boolean allowDevExclusive) {
+    public static boolean drawProfileBanner(Canvas canvas, View host, int width, int height, long userId, boolean isSelf, int fadeBgColor, boolean allowDevExclusive, boolean allowDonorExclusive) {
         if (width <= 0 || height <= 0) return false;
         ProfileInfo info = getCachedProfile(userId, isSelf);
         if (info == null || "none".equals(info.bannerType)) return false;
-        return drawProfileBannerInfo(canvas, host, width, height, info, fadeBgColor, allowDevExclusive);
+        return drawProfileBannerInfo(canvas, host, width, height, info, fadeBgColor, allowDevExclusive, allowDonorExclusive);
+    }
+
+    public static boolean drawProfileBanner(Canvas canvas, View host, int width, int height, long userId, boolean isSelf, int fadeBgColor, boolean allowDevExclusive) {
+        return drawProfileBanner(canvas, host, width, height, userId, isSelf, fadeBgColor, allowDevExclusive, allowDevExclusive);
     }
 
     public static boolean drawProfileBanner(Canvas canvas, View host, int width, int height, long userId, boolean isSelf, int fadeBgColor) {
@@ -737,6 +793,10 @@ public final class PixelGramProfileManager {
     }
 
     public static boolean drawProfileBannerInfo(Canvas canvas, @Nullable View host, int width, int height, ProfileInfo info, int fadeBgColor, boolean allowDevExclusive) {
+        return drawProfileBannerInfo(canvas, host, width, height, info, fadeBgColor, allowDevExclusive, allowDevExclusive);
+    }
+
+    public static boolean drawProfileBannerInfo(Canvas canvas, @Nullable View host, int width, int height, ProfileInfo info, int fadeBgColor, boolean allowDevExclusive, boolean allowDonorExclusive) {
         if (info == null || "none".equals(info.bannerType) || width <= 0 || height <= 0) return false;
         int c1 = info.bannerColor != 0 ? info.bannerColor : 0xFF98264E;
         int c2 = info.bannerColor2 != 0 ? info.bannerColor2 : 0xFF3E0019;
@@ -830,6 +890,132 @@ public final class PixelGramProfileManager {
             canvas.drawRect(0, 0, width, height, p);
             p.setShader(null);
             drawDevWatermark(canvas, width, height);
+            if (host != null) host.postInvalidateOnAnimation();
+        } else if ("pattern".equals(info.bannerType) && allowDevExclusive && "dev_prism".equals(info.bannerPattern)) {
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.001;
+            float d = AndroidUtilities.density;
+            p.setShader(new LinearGradient(0, 0, width, height,
+                    new int[]{0xFF07070F, 0xFF141126, 0xFF0A1624},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            // Carbon prism diamond lattice
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1f, d));
+            p.setColor(Color.argb(46, 165, 195, 255));
+            int step = Math.max(16, Math.round(26 * d));
+            for (int x = -height; x < width + height; x += step) {
+                canvas.drawLine(x, 0, x - height * 0.7f, height, p);
+                canvas.drawLine(x, 0, x + height * 0.7f, height, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            float sx = (float) (((t * 0.28) % 1.8) * width - width * 0.4);
+            p.setShader(new LinearGradient(sx - 90f * d, 0, sx + 90f * d, height,
+                    new int[]{Color.TRANSPARENT, Color.argb(85, 56, 189, 248), Color.argb(95, 168, 85, 247), Color.argb(72, 236, 72, 153), Color.TRANSPARENT},
+                    new float[]{0f, 0.30f, 0.52f, 0.72f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            drawDevWatermark(canvas, width, height);
+            if (host != null) host.postInvalidateOnAnimation();
+        } else if ("pattern".equals(info.bannerType) && allowDevExclusive && "dev_matrix".equals(info.bannerPattern)) {
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0012;
+            float d = AndroidUtilities.density;
+            p.setShader(new LinearGradient(0, 0, 0, height,
+                    new int[]{0xFF030A09, 0xFF071B17, 0xFF050D12},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            int cols = 14;
+            float cw = width / (float) cols;
+            for (int c = 0; c < cols; c++) {
+                float cx = cw * (c + 0.5f);
+                double spd = 0.25 + (c % 5) * 0.09;
+                double head = ((t * spd + c * 0.37) % 1.35) - 0.15;
+                float hy = (float) (head * height);
+                float tail = height * 0.42f;
+                int mainCol = (c % 3 == 0) ? Color.argb(165, 52, 211, 153) : Color.argb(120, 34, 211, 238);
+                p.setShader(new LinearGradient(cx, hy - tail, cx, hy,
+                        new int[]{Color.TRANSPARENT, mainCol}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
+                p.setStrokeWidth(Math.max(1.5f, 2f * d));
+                canvas.drawLine(cx, hy - tail, cx, hy, p);
+                p.setShader(null);
+                p.setColor(Color.argb(225, 220, 255, 245));
+                canvas.drawCircle(cx, hy, 2.2f * d, p);
+            }
+            drawDevWatermark(canvas, width, height);
+            if (host != null) host.postInvalidateOnAnimation();
+        } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_gold".equals(info.bannerPattern)) {
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.001;
+            float d = AndroidUtilities.density;
+            p.setShader(new LinearGradient(0, 0, width, height,
+                    new int[]{0xFF1A0B12, 0xFF2D121D, 0xFF160B10},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            // Liquid rose-gold silk waves
+            Path silk = new Path();
+            int[] cols = {Color.argb(105, 245, 194, 122), Color.argb(88, 232, 130, 155), Color.argb(72, 255, 220, 150)};
+            for (int rIdx = 0; rIdx < 3; rIdx++) {
+                float baseY = height * (0.24f + rIdx * 0.16f);
+                float amp = height * (0.08f + rIdx * 0.02f);
+                float bh = height * 0.24f;
+                double ph = t * (0.8 + rIdx * 0.25) + rIdx * 1.9;
+                silk.rewind();
+                silk.moveTo(0, (float) (baseY + Math.sin(ph) * amp));
+                for (int i = 1; i <= 20; i++) {
+                    double u = i / 20.0;
+                    silk.lineTo((float) (width * u), (float) (baseY + Math.sin(u * Math.PI * 2.2 + ph) * amp));
+                }
+                for (int i = 20; i >= 0; i--) {
+                    double u = i / 20.0;
+                    silk.lineTo((float) (width * u), (float) (baseY + bh + Math.cos(u * Math.PI * 1.8 + ph) * (amp * 0.6)));
+                }
+                silk.close();
+                int rc = cols[rIdx];
+                int soft = Color.argb(Color.alpha(rc) / 4, Color.red(rc), Color.green(rc), Color.blue(rc));
+                p.setShader(new LinearGradient(0, baseY - amp, width, baseY + bh,
+                        new int[]{soft, rc, soft}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+                canvas.drawPath(silk, p);
+            }
+            p.setShader(null);
+            for (int i = 0; i < 16; i++) {
+                float gx = ((i * 61 + 23) % 97) / 97f * width;
+                float gy = ((i * 37 + 13) % 66) / 100f * height;
+                double tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 2.0 + i * 1.5));
+                p.setColor(Color.argb((int) (200 * tw), 255, 232, 168));
+                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 1.9f : 1.1f) * d, p);
+            }
+            drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(145, 245, 194, 122));
+            if (host != null) host.postInvalidateOnAnimation();
+        } else if ("pattern".equals(info.bannerType) && allowDonorExclusive && "donor_velvet".equals(info.bannerPattern)) {
+            double t = (SystemClock.uptimeMillis() % 600000L) * 0.0009;
+            float d = AndroidUtilities.density;
+            p.setShader(new LinearGradient(0, 0, width, height,
+                    new int[]{0xFF230616, 0xFF420E24, 0xFF19070F},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(new RadialGradient(width * 0.5f, height * 0.25f, Math.max(width * 0.72f, 1f),
+                    new int[]{Color.argb(92, 245, 194, 122), Color.argb(54, 217, 75, 119), Color.TRANSPARENT},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            // Subtle gold diamond filigree
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(Math.max(1f, d));
+            p.setColor(Color.argb(46, 255, 215, 140));
+            int step = Math.max(20, Math.round(32 * d));
+            for (int x = -height; x < width + height; x += step) {
+                canvas.drawLine(x, 0, x - height, height, p);
+                canvas.drawLine(x, 0, x + height, height, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+            float sx = (float) (((t * 0.18) % 1.5) * width - width * 0.25);
+            p.setShader(new LinearGradient(sx - 75f * d, 0, sx + 75f * d, height,
+                    new int[]{Color.TRANSPARENT, Color.argb(48, 255, 224, 150), Color.TRANSPARENT},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(145, 245, 194, 122));
             if (host != null) host.postInvalidateOnAnimation();
         } else if ("solid".equals(info.bannerType)) {
             p.setColor(c1);
@@ -973,26 +1159,30 @@ public final class PixelGramProfileManager {
     }
 
     private static void drawDevWatermark(Canvas canvas, int width, int height) {
+        drawRoleWatermark(canvas, width, height, "DEV", Color.argb(120, 255, 223, 133));
+    }
+
+    private static void drawRoleWatermark(Canvas canvas, int width, int height, String label, int strokeColor) {
         float d = AndroidUtilities.density;
-        float pw = 38f * d;
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tp.setColor(Color.argb(220, 255, 246, 218));
+        tp.setTextSize(8.5f * d);
+        tp.setTypeface(AndroidUtilities.bold());
+        tp.setTextAlign(Paint.Align.CENTER);
+        float pw = Math.max(38f * d, tp.measureText(label) + 14f * d);
         float ph = 16f * d;
         RectF pill = new RectF(width - pw - 14f * d, height - ph - 14f * d, width - 14f * d, height - 14f * d);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bg.setColor(Color.argb(32, 255, 255, 255));
+        bg.setColor(Color.argb(38, 20, 14, 18));
         canvas.drawRoundRect(pill, ph * 0.5f, ph * 0.5f, bg);
         Paint st = new Paint(Paint.ANTI_ALIAS_FLAG);
         st.setStyle(Paint.Style.STROKE);
         st.setStrokeWidth(Math.max(1f, d));
-        st.setColor(Color.argb(120, 255, 223, 133));
+        st.setColor(strokeColor);
         canvas.drawRoundRect(pill, ph * 0.5f, ph * 0.5f, st);
-        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
-        tp.setColor(Color.argb(215, 255, 245, 215));
-        tp.setTextSize(9f * d);
-        tp.setTypeface(AndroidUtilities.bold());
-        tp.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = tp.getFontMetrics();
         float ty = pill.centerY() - (fm.ascent + fm.descent) * 0.5f;
-        canvas.drawText("DEV", pill.centerX(), ty, tp);
+        canvas.drawText(label, pill.centerX(), ty, tp);
     }
 
     public static final class PixelGramBadgeDrawable extends Drawable {
@@ -1084,6 +1274,12 @@ public final class PixelGramProfileManager {
                 fg = 0xFFFFFBEC;
                 strokeCol = Color.argb(205, 255, 223, 133);
                 strokeRatio = 0.068f;
+            } else if ("donor".equals(style)) {
+                c1 = 0xFFB85C1E;
+                c2 = 0xFFFFE082;
+                fg = 0xFFFFFBF0;
+                strokeCol = Color.argb(215, 255, 232, 160);
+                strokeRatio = 0.065f;
             } else if ("accent".equals(style)) {
                 c1 = PixelGramConfig.m3SeedColor != 0 ? PixelGramConfig.m3SeedColor : 0xFF917BBD;
                 c2 = Color.rgb(Math.min(255, Color.red(c1) + 28), Math.min(255, Color.green(c1) + 28), Math.min(255, Color.blue(c1) + 28));
@@ -1112,11 +1308,10 @@ public final class PixelGramProfileManager {
         Context ctx = fragment.getParentActivity();
         boolean ru = PixelGramUiHelper.isRu();
         boolean isDev = isPixelGramDeveloper(user);
+        boolean isDonor = isPixelGramDonor(user);
         String platformText = "windows".equals(info.platform) ? "Windows"
                 : ("android".equals(info.platform) ? "Android" : "Windows / Android");
-        String effectiveStyle = ("dev".equals(info.badgeStyle) && !isDev)
-                ? "cherry"
-                : (isDev && "cherry".equals(info.badgeStyle) ? "dev" : info.badgeStyle);
+        String effectiveStyle = resolveEffectiveBadgeStyle(user, info.badgeStyle);
 
         LinearLayout root = new LinearLayout(ctx);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1137,6 +1332,10 @@ public final class PixelGramProfileManager {
             msg.setText(ru
                     ? ("Создатель и разработчик PixelGram (" + platformText + ")\n\nЭксклюзивный статус разработчика клиента PixelGram.")
                     : ("Creator & developer of PixelGram (" + platformText + ")\n\nExclusive developer badge for the makers of PixelGram."));
+        } else if (isDonor || "donor".equals(effectiveStyle)) {
+            msg.setText(ru
+                    ? ("Поддержал(а) разработку PixelGram (" + platformText + ")\n\nСпасибо за вклад в развитие открытого проекта!")
+                    : ("Supported PixelGram development (" + platformText + ")\n\nThank you for helping this open-source project!"));
         } else {
             msg.setText(ru
                     ? ("Этот крутой чел юзает PixelGram (" + platformText + ")\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram.")
@@ -1147,7 +1346,9 @@ public final class PixelGramProfileManager {
         AlertDialog.Builder b = new AlertDialog.Builder(ctx);
         b.setTitle(isDev
                 ? (ru ? "Разработчик PixelGram" : "PixelGram Developer")
-                : (ru ? "Значок PixelGram" : "PixelGram Badge"));
+                : (isDonor || "donor".equals(effectiveStyle)
+                ? (ru ? "Саппортер PixelGram" : "PixelGram Supporter")
+                : (ru ? "Значок PixelGram" : "PixelGram Badge")));
         b.setView(root);
         b.setPositiveButton(ru ? "Канал @pixelgram4a" : "Channel @pixelgram4a", (d, w) -> {
             Browser.openUrl(ctx, "https://t.me/pixelgram4a");
@@ -1168,6 +1369,7 @@ public final class PixelGramProfileManager {
         PixelGramConfig.load();
         TLRPC.User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
         final boolean isDev = isPixelGramDeveloper(selfUser);
+        final boolean isDonorOrDev = canUseDonorExclusive(selfUser);
 
         final String[] draftType = { PixelGramConfig.profileBannerType };
         final int[] draftC1 = { PixelGramConfig.profileBannerColor };
@@ -1197,7 +1399,7 @@ public final class PixelGramProfileManager {
                 canvas.save();
                 canvas.clipPath(clip);
                 canvas.drawColor(Theme.getColor(Theme.key_windowBackgroundGray));
-                drawProfileBannerInfo(canvas, this, getWidth(), getHeight(), info, Theme.getColor(Theme.key_windowBackgroundGray), isDev);
+                drawProfileBannerInfo(canvas, this, getWidth(), getHeight(), info, Theme.getColor(Theme.key_windowBackgroundGray), isDev, isDonorOrDev);
                 canvas.restore();
             }
         };
@@ -1245,8 +1447,10 @@ public final class PixelGramProfileManager {
         root.addView(patBtn);
         patBtn.setOnClickListener(v -> {
             String[] keys = isDev
-                    ? new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient", "dev_aurora", "dev_blueprint"}
-                    : new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient"};
+                    ? new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient", "donor_gold", "donor_velvet", "dev_aurora", "dev_blueprint", "dev_prism", "dev_matrix"}
+                    : (isDonorOrDev
+                    ? new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient", "donor_gold", "donor_velvet"}
+                    : new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient"});
             String[] labels = new String[keys.length];
             for (int i = 0; i < keys.length; i++) labels[i] = patternLabel(keys[i], ru);
             new AlertDialog.Builder(ctx)
@@ -1304,8 +1508,10 @@ public final class PixelGramProfileManager {
         root.addView(badgeStyleBtn);
         badgeStyleBtn.setOnClickListener(v -> {
             String[] keys = isDev
-                    ? new String[]{"cherry", "accent", "mono", "dev"}
-                    : new String[]{"cherry", "accent", "mono"};
+                    ? new String[]{"cherry", "accent", "mono", "donor", "dev"}
+                    : (isDonorOrDev
+                    ? new String[]{"cherry", "accent", "mono", "donor"}
+                    : new String[]{"cherry", "accent", "mono"});
             String[] labels = new String[keys.length];
             for (int i = 0; i < keys.length; i++) labels[i] = badgeStyleLabel(keys[i], ru);
             new AlertDialog.Builder(ctx)
@@ -1322,6 +1528,16 @@ public final class PixelGramProfileManager {
         badgeCb.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         badgeCb.setOnCheckedChangeListener((btn, checked) -> draftBadge[0] = checked);
         root.addView(badgeCb);
+
+        if (!isDev && !isDonorOrDev) {
+            TextView perkHint = new TextView(ctx);
+            perkHint.setText(ru ? "Метка саппортера и доп. баннеры (по желанию) →" : "Supporter badge & extra banners (optional) →");
+            perkHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            perkHint.setTextColor(PixelGramUiHelper.getRoles().primary);
+            perkHint.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(4));
+            perkHint.setOnClickListener(v -> showSupportDialog(fragment));
+            root.addView(perkHint);
+        }
 
         AlertDialog.Builder dlg = new AlertDialog.Builder(ctx);
         dlg.setTitle(ru ? "Баннер профиля PixelGram" : "PixelGram Profile Banner");
@@ -1359,6 +1575,57 @@ public final class PixelGramProfileManager {
         return ru ? "Не задан" : "None";
     }
 
+    public static void showSupportDialog(BaseFragment fragment) {
+        if (fragment == null || fragment.getParentActivity() == null) return;
+        Context ctx = fragment.getParentActivity();
+        boolean ru = PixelGramUiHelper.isRu();
+        long selfId = UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId();
+
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(AndroidUtilities.dp(22), AndroidUtilities.dp(16), AndroidUtilities.dp(22), AndroidUtilities.dp(8));
+
+        View badgeView = new View(ctx);
+        badgeView.setBackground(new PixelGramBadgeDrawable("donor", 54));
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(AndroidUtilities.dp(56), AndroidUtilities.dp(56));
+        bp.bottomMargin = AndroidUtilities.dp(12);
+        root.addView(badgeView, bp);
+
+        TextView msg = new TextView(ctx);
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14.5f);
+        msg.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+        msg.setText(ru
+                ? ("Поддержка проекта полностью добровольная — это не навязано, все функции PixelGram остаются бесплатными и с открытым кодом.\n\n"
+                + "В знак благодарности выдаём:\n"
+                + "• Золотистую метку саппортера рядом с ником\n"
+                + "• Эксклюзивные баннеры: «Жидкое золото» и «Королевский бархат»\n\n"
+                + "USDT (TRC-20):\n" + DONATE_USDT_TRC20 + "\n\n"
+                + "После перевода пришли свой ID (" + selfId + ") в @pixelgram4a, чтобы мы включили статус.")
+                : ("Supporting PixelGram is completely optional — all features stay free and open-source.\n\n"
+                + "As a thank-you you get:\n"
+                + "• Golden supporter badge next to your name\n"
+                + "• Exclusive banners: Liquid Gold & Royal Velvet\n\n"
+                + "USDT (TRC-20):\n" + DONATE_USDT_TRC20 + "\n\n"
+                + "Send your Telegram ID (" + selfId + ") to @pixelgram4a after donating to activate it."));
+        root.addView(msg);
+
+        AlertDialog.Builder b = new AlertDialog.Builder(ctx);
+        b.setTitle(ru ? "Поддержать PixelGram" : "Support PixelGram");
+        b.setView(root);
+        b.setPositiveButton(ru ? "Скопировать USDT" : "Copy USDT", (d, w) -> {
+            AndroidUtilities.addToClipboard(DONATE_USDT_TRC20);
+            Toast.makeText(ctx, ru ? "Адрес USDT TRC-20 скопирован" : "USDT TRC-20 address copied", Toast.LENGTH_SHORT).show();
+        });
+        b.setNeutralButton(ru ? "ID и @pixelgram4a" : "ID & @pixelgram4a", (d, w) -> {
+            AndroidUtilities.addToClipboard(String.valueOf(selfId));
+            Toast.makeText(ctx, ru ? ("ID " + selfId + " скопирован") : ("ID " + selfId + " copied"), Toast.LENGTH_SHORT).show();
+            Browser.openUrl(ctx, "https://t.me/pixelgram4a");
+        });
+        b.setNegativeButton(ru ? "Закрыть" : "Close", null);
+        fragment.showDialog(b.create());
+    }
+
     private static String patternLabel(String pat, boolean ru) {
         if ("grid".equals(pat)) return ru ? "Сетка" : "Grid";
         if ("dots".equals(pat)) return ru ? "Точки" : "Dots";
@@ -1366,14 +1633,19 @@ public final class PixelGramProfileManager {
         if ("waves".equals(pat)) return ru ? "Волны" : "Waves";
         if ("circles".equals(pat)) return ru ? "Круги" : "Circles";
         if ("gradient".equals(pat)) return ru ? "Градиент" : "Gradient";
+        if ("donor_gold".equals(pat)) return ru ? "✦ Донатер: Жидкое золото" : "✦ Supporter: Liquid Gold";
+        if ("donor_velvet".equals(pat)) return ru ? "✦ Донатер: Королевский бархат" : "✦ Supporter: Royal Velvet";
         if ("dev_aurora".equals(pat)) return ru ? "★ Dev: Северная призма" : "★ Dev: Aurora Prism";
         if ("dev_blueprint".equals(pat)) return ru ? "★ Dev: Кибер-сетка" : "★ Dev: Cyber Grid";
+        if ("dev_prism".equals(pat)) return ru ? "★ Dev: Голограмма" : "★ Dev: Holo Prism";
+        if ("dev_matrix".equals(pat)) return ru ? "★ Dev: Кибер-дождь" : "★ Dev: Cyber Rain";
         return ru ? "Нет" : "None";
     }
 
     private static String badgeStyleLabel(String s, boolean ru) {
         if ("accent".equals(s)) return ru ? "Акцент темы" : "Theme accent";
         if ("mono".equals(s)) return ru ? "Монохром" : "Monochrome";
+        if ("donor".equals(s)) return ru ? "✦ Саппортер (золото)" : "✦ Supporter (Gold)";
         if ("dev".equals(s)) return ru ? "★ Разработчик (золото)" : "★ Developer (Gold)";
         return ru ? "Вишнёвый" : "Cherry";
     }

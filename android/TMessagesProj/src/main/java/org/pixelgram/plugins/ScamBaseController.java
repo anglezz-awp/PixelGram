@@ -36,7 +36,7 @@ public final class ScamBaseController {
     private static final String PREFS_NAME = "pixelgram_scam_base";
     private static final long UPDATE_INTERVAL_MS = 30L * 24L * 60L * 60L * 1000L;
     private static final Pattern ID_PATTERN = Pattern.compile(
-            "(?<![A-Za-zА-Яа-яЁё])ID\\s*[:—–\\-]?\\s*(\\d{6,12})\\b",
+            "(?<![A-Za-zА-Яа-яЁё])(?:#?ID|айди)\\s*[:—–\\-]?\\s*(\\d{6,12})\\b",
             Pattern.CASE_INSENSITIVE
     );
 
@@ -59,7 +59,7 @@ public final class ScamBaseController {
         }
     }
 
-    private static final Registry REG_GID = new Registry("gid", "GiD", "GID_ScamBase", 200, false);
+    private static final Registry REG_GID = new Registry("gid", "GiD", "GID_ScamBase", 1200, false);
     private static final Registry REG_SCAMOED = new Registry("scamoed", "Скамоед", "baza_scamoeda", 30, true);
     private static final Registry REG_GSNS = new Registry("gsns", "GSNS", "baza_GSNS", 30, true);
     private static final Registry[] REGISTRIES = {REG_GID, REG_SCAMOED, REG_GSNS};
@@ -323,12 +323,12 @@ public final class ScamBaseController {
                     }
                 }
             }
-            if (minId > 0 && count >= 100 && page < reg.maxPages && collected.size() < 200000) {
+            if (minId > 0 && count >= 100 && page < reg.maxPages && collected.size() < 500000) {
                 final int nextOffset = minId;
                 final int nextPage = page + 1;
                 AndroidUtilities.runOnUIThread(
                         () -> loadBatch(account, reg, channelId, accessHash, nextOffset, nextPage, collected, onRegistryDone),
-                        300
+                        220
                 );
             } else {
                 finishRegistry(reg, collected, onRegistryDone);

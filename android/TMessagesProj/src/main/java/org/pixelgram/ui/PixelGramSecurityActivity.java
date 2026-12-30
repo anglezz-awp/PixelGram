@@ -417,19 +417,26 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 tp.setTypeface(Typeface.DEFAULT);
 
                 drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(48), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(66),
-                        ColorUtils.setAlphaComponent(red, after ? 42 : 24), red, "GiD", 7.5f);
+                        ColorUtils.setAlphaComponent(red, after ? 42 : 24), red, pos == gidScamBaseRow ? "@GID_ScamBase" : "GiD", 7.2f);
                 if (after) {
-                    drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(72), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(90),
-                            ColorUtils.setAlphaComponent(amber, 42), amber, ru ? "Скамоед" : "Scamoed", 7.5f);
-                    drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(96), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(114),
-                            ColorUtils.setAlphaComponent(r.primary, 42), r.primary, "GSNS", 7.5f);
-                    drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(7),
-                            ColorUtils.setAlphaComponent(green, 34), green, ru ? "3 открытые базы ✓" : "3 open bases ✓", 6.8f);
+                    if (pos == gidScamBaseRow) {
+                        drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(74), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(92),
+                                ColorUtils.setAlphaComponent(amber, 42), amber, ru ? "Проверка ID в ⋮" : "Check ID in ⋮", 7.0f);
+                        drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(7),
+                                ColorUtils.setAlphaComponent(green, 34), green, ru ? "Красная строка ✓" : "Profile warning ✓", 6.8f);
+                    } else {
+                        drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(72), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(90),
+                                ColorUtils.setAlphaComponent(amber, 42), amber, ru ? "Скамоед" : "Scamoed", 7.5f);
+                        drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(96), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(114),
+                                ColorUtils.setAlphaComponent(r.primary, 42), r.primary, "GSNS", 7.5f);
+                        drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(7),
+                                ColorUtils.setAlphaComponent(green, 34), green, ru ? "3 открытые базы ✓" : "3 open bases ✓", 6.8f);
+                    }
                 } else {
                     tp.setColor(r.onSurfaceVariant);
                     tp.setTextSize(AndroidUtilities.dp(7.5f));
                     tp.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Только 1 реестр" : "Only 1 registry", mx, bt + AndroidUtilities.dp(98), tp);
+                    c.drawText(pos == gidScamBaseRow ? (ru ? "Нет метки" : "No warning") : (ru ? "Только 1 реестр" : "Only 1 registry"), mx, bt + AndroidUtilities.dp(98), tp);
                     tp.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == forceInAppRow) {
