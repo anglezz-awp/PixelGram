@@ -118,25 +118,62 @@ jobs:
               # Collapse extra spaces
               return re.sub(r'\s+', ' ', line).strip()
 
+          def has_cyrillic(text):
+              return bool(re.search(r'[А-Яа-яЁё]', text))
+
+          def trim_on_word(text, limit):
+              if len(text) <= limit:
+                  return text
+              cut = text[:limit - 1]
+              # Prefer cutting at sentence boundary if close enough
+              for sep in ('. ', '; ', ' — '):
+                  idx = cut.rfind(sep)
+                  if idx >= int(limit * 0.65):
+                      return cut[:idx].rstrip(' ,;:-–—(') + '…'
+              # Otherwise cut cleanly at the last whitespace (never mid-word)
+              sp = cut.rfind(' ')
+              if sp >= int(limit * 0.5):
+                  cut = cut[:sp]
+              return cut.rstrip(' ,;:-–—(.') + '…'
+
           def extract_ru_bullets(md_text):
               lines = md_text.splitlines()
-              # Try to locate RU changelog section first; stop at EN section or SHA-256
-              start_idx = 0
+              # Locate RU changelog section first; stop at any non-RU heading or SHA/Download
+              start_idx = None
               for i, ln in enumerate(lines):
                   s = ln.strip()
-                  if re.match(r'^#{1,3}\s*(Новое|Что нового|Изменения)', s, re.IGNORECASE):
+                  if re.match(
+                      r'^#{1,3}\s*(Новое|Что нового|Изменения|Исправления|Исправлено|Фиксы|Улучшения|Обновления)\b',
+                      s,
+                      re.IGNORECASE,
+                  ):
                       start_idx = i + 1
                       break
+
               bullets = []
-              for ln in lines[start_idx:]:
+              scan_lines = lines[start_idx:] if start_idx is not None else lines
+              for ln in scan_lines:
                   s = ln.strip()
-                  if re.match(r'^#{1,3}\s*(What\'s New|SHA-?256|Контрольные суммы|Проверка файла|Checksums)', s, re.IGNORECASE):
-                      break
+                  if re.match(r'^#{1,3}\s+', s):
+                      if re.match(
+                          r'^#{1,3}\s*(What[\'’]?s\s+\w+|New\s+in|Fixed\s+in|Changes|English|Windows|SHA-?256|Контрольные суммы|Проверка файла|Checksums|Скачать|Download)',
+                          s,
+                          re.IGNORECASE,
+                      ):
+                          if bullets:
+                              break
+                          continue
+                      if start_idx is not None and not has_cyrillic(s):
+                          break
+                      continue
                   if s.startswith(('- ', '* ', '• ')):
                       item = clean_md(s[2:])
                       if item and not item.lower().startswith(('pixelgram-android-', 'pixelgram-windows-')):
                           bullets.append(item)
-              return bullets
+
+              # If Russian bullets exist, drop any accidental English-only bullets
+              ru_only = [b for b in bullets if has_cyrillic(b)]
+              return ru_only if ru_only else bullets
 
           bullets = extract_ru_bullets(body)
           if not bullets:
@@ -148,22 +185,48 @@ jobs:
                       if len(bullets) >= 2:
                           break
 
+          header_plain = f'PixelGram {ver_clean} — {platform_str}'
+          footer_plain = 'Обновиться можно прямо внутри клиента или скачать по кнопкам ниже 👇'
+          # Telegram sendPhoto caption limit is 1024 visible chars; leave comfortable margin
+          MAX_CAPTION = 990
+          base_len = len(header_plain) + 2 + 2 + len(footer_plain)
+
+          kept_bullets = []
+          used_len = base_len
+          remaining_count = 0
+          for idx, b in enumerate(bullets):
+              # Allow generous per-bullet length so normal items are never truncated
+              candidate = trim_on_word(b, 420)
+              line_cost = (1 if kept_bullets else 0) + 2 + len(candidate)
+              more_left = len(bullets) - (idx + 1)
+              reserve_more = 44 if more_left > 0 else 0
+              if used_len + line_cost + reserve_more <= MAX_CAPTION:
+                  kept_bullets.append(candidate)
+                  used_len += line_cost
+              else:
+                  if not kept_bullets:
+                      avail = max(80, MAX_CAPTION - base_len - 2 - reserve_more)
+                      kept_bullets.append(trim_on_word(b, avail))
+                      remaining_count = more_left
+                  else:
+                      remaining_count = len(bullets) - idx
+                  break
+
           lines_out = [
-              f'<b>PixelGram {html.escape(ver_clean)} — {html.escape(platform_str)}</b>',
+              f'<b>{html.escape(header_plain)}</b>',
               '',
           ]
-          for b in bullets[:7]:
-              trimmed = b if len(b) <= 180 else (b[:177].rstrip() + '…')
-              lines_out.append(f'• {html.escape(trimmed)}')
+          for b in kept_bullets:
+              lines_out.append(f'• {html.escape(b)}')
+          if remaining_count > 0:
+              lines_out.append(f'• …и ещё {remaining_count} изм. — полный список на GitHub')
 
           lines_out.extend([
               '',
-              'Обновиться можно прямо внутри клиента или скачать по кнопкам ниже 👇',
+              footer_plain,
           ])
 
           caption = '\n'.join(lines_out)
-          if len(caption) > 990:
-              caption = caption[:987].rstrip() + '…'
 
           keyboard = []
           row1 = []
