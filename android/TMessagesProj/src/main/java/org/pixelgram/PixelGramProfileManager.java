@@ -56,6 +56,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.AnimatedFileDrawable;
 import org.telegram.ui.Components.BackupImageView;
 
 import java.io.ByteArrayOutputStream;
@@ -262,6 +263,7 @@ public final class PixelGramProfileManager {
     private static final ConcurrentHashMap<String, Bitmap> BITMAP_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Movie> MOVIE_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Drawable> ANIM_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, AnimatedFileDrawable> MP4_CACHE = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<ProfileUpdateListener> LISTENERS = new CopyOnWriteArrayList<>();
 
     private static void evictMediaCache(String path) {
@@ -271,6 +273,13 @@ public final class PixelGramProfileManager {
         Drawable old = ANIM_CACHE.remove(path);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && old instanceof AnimatedImageDrawable) {
             try { ((AnimatedImageDrawable) old).stop(); } catch (Throwable ignored) {}
+        }
+        AnimatedFileDrawable oldMp4 = MP4_CACHE.remove(path);
+        if (oldMp4 != null) {
+            try {
+                oldMp4.stop();
+                oldMp4.recycle();
+            } catch (Throwable ignored) {}
         }
     }
 
@@ -546,7 +555,7 @@ public final class PixelGramProfileManager {
         }
         String bannerType = PixelGramConfig.profileBannerType;
         String bannerData = "";
-        if (("image".equals(bannerType) || "gif".equals(bannerType)) && !TextUtils.isEmpty(PixelGramConfig.profileBannerLocalPath)) {
+        if (("image".equals(bannerType) || "gif".equals(bannerType) || "mp4".equals(bannerType)) && !TextUtils.isEmpty(PixelGramConfig.profileBannerLocalPath)) {
             File f = new File(PixelGramConfig.profileBannerLocalPath);
             if (f.isFile() && f.length() > 0 && f.length() <= MAX_BANNER_BYTES) {
                 try (FileInputStream fis = new FileInputStream(f)) {
@@ -578,7 +587,7 @@ public final class PixelGramProfileManager {
             fields.put("bannerColor", new JSONObject().put("integerValue", String.valueOf(PixelGramConfig.profileBannerColor)));
             fields.put("bannerColor2", new JSONObject().put("integerValue", String.valueOf(PixelGramConfig.profileBannerColor2)));
             fields.put("bannerPattern", new JSONObject().put("stringValue", "pattern".equals(bannerType) ? PixelGramConfig.profileBannerPattern : "none"));
-            fields.put("bannerData", new JSONObject().put("stringValue", ("image".equals(bannerType) || "gif".equals(bannerType)) ? bannerData : ""));
+            fields.put("bannerData", new JSONObject().put("stringValue", ("image".equals(bannerType) || "gif".equals(bannerType) || "mp4".equals(bannerType)) ? bannerData : ""));
             fields.put("updatedAt", new JSONObject().put("integerValue", String.valueOf(PixelGramConfig.profileBannerUpdatedAt)));
             JSONObject body = new JSONObject().put("fields", fields);
 
@@ -666,20 +675,20 @@ public final class PixelGramProfileManager {
                         PixelGramConfig.pixelgramBadgeStyle = st;
                     }
                     String bt = readFsString(f, "bannerType", "none");
-                    if ("none".equals(bt) || "solid".equals(bt) || "pattern".equals(bt) || "image".equals(bt) || "gif".equals(bt)) {
+                    if ("none".equals(bt) || "solid".equals(bt) || "pattern".equals(bt) || "image".equals(bt) || "gif".equals(bt) || "mp4".equals(bt)) {
                         PixelGramConfig.profileBannerType = bt;
                     }
                     PixelGramConfig.profileBannerColor = (int) readFsLong(f, "bannerColor", 0xFF98264EL);
                     PixelGramConfig.profileBannerColor2 = (int) readFsLong(f, "bannerColor2", 0xFF3E0019L);
                     String pat = readFsString(f, "bannerPattern", "grid");
-                    if ("none".equals(pat) || "grid".equals(pat) || "dots".equals(pat) || "diagonal".equals(pat) || "waves".equals(pat) || "circles".equals(pat) || "gradient".equals(pat) || isDevBannerPattern(pat) || isDonorBannerPattern(pat)) {
+                    if ("none".equals(pat) || "grid".equals(pat) || "dots".equals(pat) || "diagonal".equals(pat) || "waves".equals(pat) || "circles".equals(pat) || "gradient".equals(pat) || "free_sunset".equals(pat) || "free_ocean".equals(pat) || isDevBannerPattern(pat) || isDonorBannerPattern(pat)) {
                         PixelGramConfig.profileBannerPattern = pat;
                     }
                     String b64 = readFsString(f, "bannerData", "");
-                    if (("image".equals(bt) || "gif".equals(bt)) && !TextUtils.isEmpty(b64)) {
+                    if (("image".equals(bt) || "gif".equals(bt) || "mp4".equals(bt)) && !TextUtils.isEmpty(b64)) {
                         byte[] raw = Base64.decode(b64, Base64.DEFAULT);
                         if (raw != null && raw.length > 0 && raw.length <= MAX_BANNER_BYTES) {
-                            String ext = "gif".equals(bt) ? "gif" : "jpg";
+                            String ext = "mp4".equals(bt) ? "mp4" : ("gif".equals(bt) ? "gif" : "jpg");
                             File dir = getCacheDir();
                             File out = new File(dir, "self_" + selfId + "_" + remoteUpdatedAt + "." + ext);
                             try (FileOutputStream fos = new FileOutputStream(out)) {
@@ -688,7 +697,7 @@ public final class PixelGramProfileManager {
                             evictMediaCache(out.getAbsolutePath());
                             PixelGramConfig.profileBannerLocalPath = out.getAbsolutePath();
                         }
-                    } else if (!"image".equals(bt) && !"gif".equals(bt)) {
+                    } else if (!"image".equals(bt) && !"gif".equals(bt) && !"mp4".equals(bt)) {
                         PixelGramConfig.profileBannerLocalPath = "";
                     }
                     PixelGramConfig.profileBannerUpdatedAt = remoteUpdatedAt;
@@ -856,10 +865,10 @@ public final class PixelGramProfileManager {
                 info.updatedAt = readFsLong(f, "updatedAt", 0L);
 
                 String b64 = readFsString(f, "bannerData", "");
-                if (("image".equals(info.bannerType) || "gif".equals(info.bannerType)) && !TextUtils.isEmpty(b64)) {
+                if (("image".equals(info.bannerType) || "gif".equals(info.bannerType) || "mp4".equals(info.bannerType)) && !TextUtils.isEmpty(b64)) {
                     byte[] raw = Base64.decode(b64, Base64.DEFAULT);
                     if (raw != null && raw.length > 0 && raw.length <= MAX_BANNER_BYTES) {
-                        String ext = "gif".equals(info.bannerType) ? "gif" : "jpg";
+                        String ext = "mp4".equals(info.bannerType) ? "mp4" : ("gif".equals(info.bannerType) ? "gif" : "jpg");
                         File out = new File(getCacheDir(), userId + "_" + info.updatedAt + "." + ext);
                         if (!out.exists()) {
                             try (FileOutputStream fos = new FileOutputStream(out)) {
@@ -1768,6 +1777,98 @@ public final class PixelGramProfileManager {
             }
             drawRoleWatermark(canvas, width, height, "SUPPORTER", Color.argb(155, 45, 212, 191));
             if (host != null) host.postInvalidateOnAnimation();
+        } else if ("pattern".equals(info.bannerType) && "free_sunset".equals(info.bannerPattern)) {
+            // Free animated banner #1: Sunset Drift — warm plum-coral horizon, breathing sun glow & drifting cloud waves (seamless 14s)
+            double ph = seamlessPhase(14000L);
+            float d = AndroidUtilities.density;
+            p.setShader(new LinearGradient(0, 0, 0, height,
+                    new int[]{0xFF231130, 0xFF6B2446, 0xFFBF5A48, 0xFFF2A65A},
+                    new float[]{0f, 0.36f, 0.68f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            float sunX = width * (0.5f + 0.14f * (float) Math.sin(ph));
+            float sunY = height * (0.46f + 0.03f * (float) Math.cos(ph));
+            float sunR = Math.min(width, height) * (0.42f + 0.04f * (float) Math.sin(ph * 2.0));
+            p.setShader(new RadialGradient(sunX, sunY, Math.max(sunR, 1f),
+                    new int[]{Color.argb(175, 255, 232, 168), Color.argb(95, 249, 115, 92), Color.TRANSPARENT},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            Path cloud = new Path();
+            int[] cols = {Color.argb(92, 66, 20, 62), Color.argb(118, 36, 14, 46)};
+            for (int rIdx = 0; rIdx < 2; rIdx++) {
+                float baseY = height * (0.52f + rIdx * 0.15f);
+                float amp = height * (0.06f + rIdx * 0.02f);
+                double wph = (rIdx == 0 ? ph : -ph) + rIdx * 2.0;
+                cloud.rewind();
+                cloud.moveTo(0, height);
+                for (int i = 0; i <= 20; i++) {
+                    double u = i / 20.0;
+                    cloud.lineTo((float) (width * u), (float) (baseY + Math.sin(u * Math.PI * 2.0 + wph) * amp));
+                }
+                cloud.lineTo(width, height);
+                cloud.close();
+                p.setColor(cols[rIdx]);
+                canvas.drawPath(cloud, p);
+            }
+            for (int i = 0; i < 14; i++) {
+                float sx = ((i * 73 + 11) % 97) / 97f * width;
+                float sy = ((i * 31 + 7) % 42) / 100f * height;
+                double tw = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.4));
+                p.setColor(Color.argb((int) (180 * tw), 255, 244, 224));
+                canvas.drawCircle(sx, sy, (i % 4 == 0 ? 1.8f : 1.0f) * d, p);
+            }
+            if (host != null) host.postInvalidateOnAnimation();
+        } else if ("pattern".equals(info.bannerType) && "free_ocean".equals(info.bannerPattern)) {
+            // Free animated banner #2: Midnight Wave — deep indigo-teal ocean waves with glowing crests & water glints (seamless 13s)
+            double ph = seamlessPhase(13000L);
+            float d = AndroidUtilities.density;
+            p.setShader(new LinearGradient(0, 0, width, height,
+                    new int[]{0xFF061124, 0xFF0C2A4B, 0xFF093E4F},
+                    new float[]{0f, 0.52f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(new RadialGradient(width * (0.5f + 0.16f * (float) Math.sin(ph)), height * 0.20f, Math.max(width * 0.65f, 1f),
+                    new int[]{Color.argb(95, 56, 189, 248), Color.argb(38, 45, 212, 191), Color.TRANSPARENT},
+                    new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP));
+            canvas.drawRect(0, 0, width, height, p);
+            p.setShader(null);
+            Path wave = new Path();
+            Path crest = new Path();
+            int[] cols = {Color.argb(120, 14, 116, 144), Color.argb(135, 8, 145, 178), Color.argb(148, 13, 148, 136)};
+            for (int rIdx = 0; rIdx < 3; rIdx++) {
+                float baseY = height * (0.36f + rIdx * 0.15f);
+                float amp = height * (0.06f + rIdx * 0.015f);
+                double wph = (rIdx == 1 ? -ph : ph) + rIdx * 1.9;
+                wave.rewind();
+                crest.rewind();
+                float y0 = (float) (baseY + Math.sin(wph) * amp);
+                wave.moveTo(0, height);
+                wave.lineTo(0, y0);
+                crest.moveTo(0, y0);
+                for (int i = 1; i <= 22; i++) {
+                    double u = i / 22.0;
+                    float x = (float) (width * u);
+                    float y = (float) (baseY + Math.sin(u * Math.PI * 2.0 + wph) * amp);
+                    wave.lineTo(x, y);
+                    crest.lineTo(x, y);
+                }
+                wave.lineTo(width, height);
+                wave.close();
+                p.setColor(cols[rIdx]);
+                canvas.drawPath(wave, p);
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.5f * d);
+                p.setColor(Color.argb(145, 186, 230, 253));
+                canvas.drawPath(crest, p);
+                p.setStyle(Paint.Style.FILL);
+            }
+            for (int i = 0; i < 16; i++) {
+                float gx = ((i * 61 + 19) % 97) / 97f * width;
+                float gy = ((i * 37 + 13) % 72) / 100f * height;
+                double tw = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(ph * 2.0 + i * 1.6));
+                p.setColor(Color.argb((int) (175 * tw), 224, 242, 254));
+                canvas.drawCircle(gx, gy, (i % 3 == 0 ? 1.8f : 1.0f) * d, p);
+            }
+            if (host != null) host.postInvalidateOnAnimation();
         } else if ("solid".equals(info.bannerType)) {
             p.setColor(c1);
             canvas.drawRect(0, 0, width, height, p);
@@ -1853,6 +1954,41 @@ public final class PixelGramProfileManager {
                     src = new Rect(0, sy, bmp.getWidth(), sy + sh);
                 }
                 canvas.drawBitmap(bmp, src, new Rect(0, 0, width, height), p);
+            } else {
+                p.setColor(c1);
+                canvas.drawRect(0, 0, width, height, p);
+            }
+        } else if ("mp4".equals(info.bannerType) && !TextUtils.isEmpty(info.bannerMediaPath)) {
+            AnimatedFileDrawable afd = MP4_CACHE.get(info.bannerMediaPath);
+            if (afd == null) {
+                File f = new File(info.bannerMediaPath);
+                if (f.isFile() && f.length() > 0) {
+                    try {
+                        afd = new AnimatedFileDrawable(f, true, 0, 0, null, null, null, 0,
+                                UserConfig.selectedAccount, false, 0, 0, null, 0, true);
+                        afd.setUseSharedQueue(true);
+                        afd.setAllowDecodeSingleFrame(true);
+                        if (host != null) afd.setParentView(host);
+                        afd.start();
+                        MP4_CACHE.put(info.bannerMediaPath, afd);
+                    } catch (Throwable ignored) {
+                        afd = null;
+                    }
+                }
+            }
+            if (afd != null && afd.getIntrinsicWidth() > 0 && afd.getIntrinsicHeight() > 0) {
+                if (host != null) afd.setParentView(host);
+                if (!afd.isRunning()) afd.start();
+                int iw = afd.getIntrinsicWidth();
+                int ih = afd.getIntrinsicHeight();
+                float scale = Math.max(width / (float) iw, height / (float) ih);
+                float dw = iw * scale;
+                float dh = ih * scale;
+                int dx = Math.round((width - dw) / 2f);
+                int dy = Math.round((height - dh) / 2f);
+                afd.setBounds(dx, dy, dx + Math.round(dw), dy + Math.round(dh));
+                afd.draw(canvas);
+                if (host != null) host.postInvalidateOnAnimation();
             } else {
                 p.setColor(c1);
                 canvas.drawRect(0, 0, width, height, p);
@@ -2261,12 +2397,15 @@ public final class PixelGramProfileManager {
             PixelHaptics.click(v);
             String[] keys = isDev
                     ? new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient",
+                    "free_sunset", "free_ocean",
                     "donor_gold", "donor_velvet", "donor_emerald", "donor_pearl",
                     "dev_aurora", "dev_blueprint", "dev_prism", "dev_matrix", "dev_galaxy", "dev_ember", "dev_blackhole"}
                     : (isDonorOrDev
                     ? new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient",
+                    "free_sunset", "free_ocean",
                     "donor_gold", "donor_velvet", "donor_emerald", "donor_pearl"}
-                    : new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient"});
+                    : new String[]{"grid", "dots", "diagonal", "waves", "circles", "gradient",
+                    "free_sunset", "free_ocean"});
             showPatternPickerDialog(ctx, keys, draftPat[0], draftC1[0], draftC2[0], isDev, isDonorOrDev, ru, chosen -> {
                 draftPat[0] = chosen;
                 draftType[0] = "pattern";
@@ -2307,7 +2446,7 @@ public final class PixelGramProfileManager {
                 PixelHaptics.tick(v);
                 draftC1[0] = pal[0];
                 draftC2[0] = pal[1];
-                if ("none".equals(draftType[0]) || "image".equals(draftType[0]) || "gif".equals(draftType[0])) {
+                if ("none".equals(draftType[0]) || "image".equals(draftType[0]) || "gif".equals(draftType[0]) || "mp4".equals(draftType[0])) {
                     draftType[0] = "pattern";
                     typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
                 }
@@ -2532,6 +2671,7 @@ public final class PixelGramProfileManager {
         if ("pattern".equals(type)) return ru ? "Узор / Градиент" : "Pattern";
         if ("image".equals(type)) return ru ? "Картинка" : "Image";
         if ("gif".equals(type)) return "GIF";
+        if ("mp4".equals(type)) return ru ? "Живая GIF (MP4)" : "Animated GIF (MP4)";
         return ru ? "Не задан" : "None";
     }
 
@@ -2657,10 +2797,12 @@ public final class PixelGramProfileManager {
                 cell.addView(img, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
                 TextView tag = new TextView(ctx);
-                tag.setText(isRealGif ? "GIF" : "MP4");
-                tag.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 9.5f);
+                String szTxt = AndroidUtilities.formatFileSize(doc.size);
+                boolean heavy = doc.size > MAX_BANNER_BYTES;
+                tag.setText((isRealGif ? "GIF · " : "MP4 · ") + szTxt);
+                tag.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 8.5f);
                 tag.setTypeface(AndroidUtilities.bold());
-                tag.setTextColor(Color.WHITE);
+                tag.setTextColor(heavy ? 0xFFFDE68A : Color.WHITE);
                 tag.setPadding(AndroidUtilities.dp(5), AndroidUtilities.dp(2), AndroidUtilities.dp(5), AndroidUtilities.dp(2));
                 tag.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(6), Color.argb(145, 0, 0, 0)));
                 FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
@@ -2773,73 +2915,47 @@ public final class PixelGramProfileManager {
                     MOVIE_CACHE.remove(outFile.getAbsolutePath());
                     newType = "gif";
                 } else {
-                    // Convert Telegram's MP4-backed saved GIF into a REAL looping animated GIF under 650 KB!
-                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                            ru ? "Конвертирую MP4 в живую GIF…" : "Converting MP4 to animated GIF…",
-                            Toast.LENGTH_SHORT).show());
-                    byte[] animatedGif = PixelGramGifEncoder.encodeMp4ToAnimatedGif(src);
-                    if (animatedGif != null && animatedGif.length > 0 && animatedGif.length <= MAX_BANNER_BYTES) {
-                        outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".gif");
-                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                            fos.write(animatedGif);
+                    // Native Telegram-smooth H.264 MP4 banner (30 fps, full length, zero GIF banding!)
+                    if (src.length() <= MAX_BANNER_BYTES) {
+                        outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".mp4");
+                        try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(outFile)) {
+                            byte[] buf = new byte[8192];
+                            int n;
+                            while ((n = fis.read(buf)) > 0) fos.write(buf, 0, n);
                         }
                         evictMediaCache(outFile.getAbsolutePath());
-                        newType = "gif";
+                        newType = "mp4";
                     } else {
-                        // Safe fallback to sharp static frame if video cannot be encoded under 650 KB
-                        android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
-                        Bitmap frame = null;
-                        try {
-                            mmr.setDataSource(src.getAbsolutePath());
-                            frame = mmr.getFrameAtTime(0);
-                        } finally {
-                            try { mmr.release(); } catch (Throwable ignored) {}
-                        }
-                        if (frame == null) {
-                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Не удалось прочитать MP4-GIF" : "Failed to decode MP4 GIF", Toast.LENGTH_SHORT).show());
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
+                                ru ? "Сжимаю MP4 до 650 КБ (без потери плавности)…" : "Compressing MP4 under 650 KB…",
+                                Toast.LENGTH_SHORT).show());
+                        outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".mp4");
+                        boolean compressed = PixelGramMp4Compressor.compressToBannerMp4(src, outFile);
+                        if (!compressed || !outFile.isFile() || outFile.length() == 0 || outFile.length() > MAX_BANNER_BYTES) {
+                            if (outFile.exists()) {
+                                //noinspection ResultOfMethodCallIgnored
+                                outFile.delete();
+                            }
+                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
+                                    ru ? "Гифка слишком тяжёлая (> 650 КБ даже после сжатия) — выберите покороче"
+                                       : "GIF is too large (> 650 KB after compression) — pick a shorter one",
+                                    Toast.LENGTH_LONG).show());
                             return;
                         }
-                        int maxW = 900;
-                        if (frame.getWidth() > maxW) {
-                            int nh = Math.round(frame.getHeight() * (maxW / (float) frame.getWidth()));
-                            Bitmap scaled = Bitmap.createScaledBitmap(frame, maxW, Math.max(1, nh), true);
-                            if (scaled != frame) frame.recycle();
-                            frame = scaled;
-                        }
-                        byte[] encoded = null;
-                        for (int q : new int[]{86, 76, 66, 54}) {
-                            ByteArrayOutputStream out = new ByteArrayOutputStream();
-                            frame.compress(Bitmap.CompressFormat.JPEG, q, out);
-                            encoded = out.toByteArray();
-                            if (encoded.length <= MAX_BANNER_BYTES) break;
-                        }
-                        frame.recycle();
-                        if (encoded == null || encoded.length > MAX_BANNER_BYTES) {
-                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Не удалось сжать кадр до 650 КБ" : "Could not compress frame under 650 KB", Toast.LENGTH_SHORT).show());
-                            return;
-                        }
-                        outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
-                        try (FileOutputStream fos = new FileOutputStream(outFile)) {
-                            fos.write(encoded);
-                        }
-                        BITMAP_CACHE.remove(outFile.getAbsolutePath());
-                        newType = "image";
+                        evictMediaCache(outFile.getAbsolutePath());
+                        newType = "mp4";
                     }
                 }
                 PixelGramConfig.profileBannerType = newType;
                 PixelGramConfig.profileBannerLocalPath = outFile.getAbsolutePath();
                 PixelGramConfig.save();
                 syncSelfProfileAsync(account);
-                final boolean convertedToGif = !isRealGif && "gif".equals(newType);
-                final boolean fallbackStatic = !isRealGif && "image".equals(newType);
+                final boolean isMp4 = "mp4".equals(newType);
                 AndroidUtilities.runOnUIThread(() -> {
                     PixelHaptics.success();
-                    String msg = fallbackStatic
-                            ? (ru ? "GIF слишком тяжёлая — сохранён чёткий кадр" : "GIF too large — saved crisp frame")
-                            : (convertedToGif
-                            ? (ru ? "Живая GIF-анимация установлена!" : "Animated GIF banner applied!")
-                            : (ru ? "GIF-баннер установлен!" : "GIF banner applied!"));
-                    Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(ctx, isMp4
+                            ? (ru ? "Живая MP4-GIF установлена в полном качестве!" : "Smooth MP4 GIF banner applied!")
+                            : (ru ? "GIF-баннер установлен!" : "GIF banner applied!"), Toast.LENGTH_SHORT).show();
                     if (onPicked != null) onPicked.run();
                 });
             } catch (Throwable t) {
@@ -2855,6 +2971,8 @@ public final class PixelGramProfileManager {
         if ("waves".equals(pat)) return ru ? "Волны" : "Waves";
         if ("circles".equals(pat)) return ru ? "Круги" : "Circles";
         if ("gradient".equals(pat)) return ru ? "Градиент" : "Gradient";
+        if ("free_sunset".equals(pat)) return ru ? "Закат" : "Sunset Drift";
+        if ("free_ocean".equals(pat)) return ru ? "Ночное море" : "Midnight Wave";
         if ("donor_gold".equals(pat)) return ru ? "✦ Донатер: Жидкое золото" : "✦ Supporter: Liquid Gold";
         if ("donor_velvet".equals(pat)) return ru ? "✦ Донатер: Королевский бархат" : "✦ Supporter: Royal Velvet";
         if ("donor_emerald".equals(pat)) return ru ? "✦ Донатер: Изумруд" : "✦ Supporter: Emerald Silk";
