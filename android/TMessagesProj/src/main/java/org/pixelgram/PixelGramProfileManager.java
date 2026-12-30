@@ -264,7 +264,40 @@ public final class PixelGramProfileManager {
     private static final ConcurrentHashMap<String, Bitmap> BITMAP_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Movie> MOVIE_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Drawable> ANIM_CACHE = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, AnimatedFileDrawable> MP4_CACHE = new ConcurrentHashMap<>();
+    private static final class BannerImageReceiver extends org.telegram.messenger.ImageReceiver {
+        volatile java.lang.ref.WeakReference<View> hostRef = new java.lang.ref.WeakReference<>(null);
+
+        void setHost(@Nullable View v) {
+            if (hostRef.get() != v) {
+                hostRef = new java.lang.ref.WeakReference<>(v);
+            }
+        }
+
+        @Override
+        public boolean isAttachedToWindow() {
+            return true;
+        }
+
+        @Override
+        public void invalidate() {
+            View v = hostRef.get();
+            if (v != null) {
+                v.invalidate();
+            }
+        }
+    }
+
+    private static final class Mp4BannerEntry {
+        final AnimatedFileDrawable afd;
+        final BannerImageReceiver parent;
+
+        Mp4BannerEntry(AnimatedFileDrawable afd, BannerImageReceiver parent) {
+            this.afd = afd;
+            this.parent = parent;
+        }
+    }
+
+    private static final ConcurrentHashMap<String, Mp4BannerEntry> MP4_CACHE = new ConcurrentHashMap<>();
     private static final CopyOnWriteArrayList<ProfileUpdateListener> LISTENERS = new CopyOnWriteArrayList<>();
 
     private static void evictMediaCache(String path) {
@@ -275,11 +308,13 @@ public final class PixelGramProfileManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && old instanceof AnimatedImageDrawable) {
             try { ((AnimatedImageDrawable) old).stop(); } catch (Throwable ignored) {}
         }
-        AnimatedFileDrawable oldMp4 = MP4_CACHE.remove(path);
+        Mp4BannerEntry oldMp4 = MP4_CACHE.remove(path);
         if (oldMp4 != null) {
             try {
-                oldMp4.stop();
-                oldMp4.recycle();
+                oldMp4.parent.setHost(null);
+                oldMp4.afd.removeParent(oldMp4.parent);
+                oldMp4.afd.stop();
+                oldMp4.afd.recycle();
             } catch (Throwable ignored) {}
         }
     }
@@ -2194,25 +2229,37 @@ public final class PixelGramProfileManager {
                 canvas.drawRect(0, 0, width, height, p);
             }
         } else if ("mp4".equals(info.bannerType) && !TextUtils.isEmpty(info.bannerMediaPath)) {
-            AnimatedFileDrawable afd = MP4_CACHE.get(info.bannerMediaPath);
-            if (afd == null) {
+            Mp4BannerEntry entry = MP4_CACHE.get(info.bannerMediaPath);
+            if (entry == null) {
                 File f = new File(info.bannerMediaPath);
                 if (f.isFile() && f.length() > 0) {
                     try {
-                        afd = new AnimatedFileDrawable(f, true, 0, 0, null, null, null, 0,
+                        AnimatedFileDrawable afd = new AnimatedFileDrawable(f, true, 0, 0, null, null, null, 0,
                                 UserConfig.selectedAccount, false, 0, 0, null, 0, true);
+                        BannerImageReceiver parent = new BannerImageReceiver();
+                        parent.setHost(host);
+                        // AnimatedFileDrawable refuses to start() or decode frames when parents is empty.
+                        afd.addParent(parent);
                         afd.setUseSharedQueue(true);
                         afd.setAllowDecodeSingleFrame(true);
                         if (host != null) afd.setParentView(host);
                         afd.start();
-                        MP4_CACHE.put(info.bannerMediaPath, afd);
-                    } catch (Throwable ignored) {
-                        afd = null;
+                        entry = new Mp4BannerEntry(afd, parent);
+                        MP4_CACHE.put(info.bannerMediaPath, entry);
+                    } catch (Throwable t) {
+                        android.util.Log.e("PixelGramProfile", "Failed to create MP4 banner decoder", t);
+                        entry = null;
                     }
                 }
             }
-            if (afd != null && afd.getIntrinsicWidth() > 0 && afd.getIntrinsicHeight() > 0) {
+            if (entry != null && entry.afd.getIntrinsicWidth() > 0 && entry.afd.getIntrinsicHeight() > 0
+                    && (entry.afd.getDurationMs() > 0 || entry.afd.hasBitmap())) {
+                AnimatedFileDrawable afd = entry.afd;
+                entry.parent.setHost(host);
                 if (host != null) afd.setParentView(host);
+                if (!afd.hasParents()) {
+                    afd.addParent(entry.parent);
+                }
                 if (!afd.isRunning()) afd.start();
                 int iw = afd.getIntrinsicWidth();
                 int ih = afd.getIntrinsicHeight();
@@ -2223,7 +2270,9 @@ public final class PixelGramProfileManager {
                 int dy = Math.round((height - dh) / 2f);
                 afd.setBounds(dx, dy, dx + Math.round(dw), dy + Math.round(dh));
                 afd.draw(canvas);
-                if (host != null) host.postInvalidateOnAnimation();
+                if (host != null && (!afd.hasBitmap() || afd.getFps() <= 0)) {
+                    host.postInvalidateOnAnimation();
+                }
             } else {
                 p.setColor(c1);
                 canvas.drawRect(0, 0, width, height, p);
@@ -2623,7 +2672,7 @@ public final class PixelGramProfileManager {
                     ru ? "Узор / Градиент" : "Pattern / Gradient",
                     ru ? "Картинка (PNG/JPG/WebP)" : "Image (PNG/JPG/WebP)",
                     ru ? "GIF из сохранённых в Telegram" : "Saved GIF from Telegram",
-                    ru ? "GIF из файла (до 650 КБ)" : "GIF from file (max 650 KB)"
+                    ru ? "GIF из файла (автосжатие)" : "GIF from file (auto-compress)"
             };
             new AlertDialog.Builder(ctx)
                     .setTitle(ru ? "Тип баннера" : "Banner type")
