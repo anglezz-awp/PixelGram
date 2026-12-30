@@ -1702,6 +1702,7 @@ public final class PixelGramUpdater {
 
     private static final int DOWNLOAD_THREADS = 4;
     private static final int IO_BUFFER_BYTES = 128 * 1024;
+    private static final long DYNAMIC_CHUNK_BYTES = 2L * 1024L * 1024L;
 
     private static long parseContentRangeTotal(String contentRange) {
         if (TextUtils.isEmpty(contentRange)) return -1L;
@@ -1756,78 +1757,90 @@ public final class PixelGramUpdater {
             return false;
         }
 
-        final int chunks = DOWNLOAD_THREADS;
-        final long chunkSize = (totalSize + chunks - 1L) / chunks;
+        // Work-stealing dynamic chunk queue (2 MB chunks) keeps all worker threads busy
+        // right up to the final megabytes — eliminates the slow single-thread tail at ~70 MB.
+        final long chunkSize = Math.max(512L * 1024L, Math.min(DYNAMIC_CHUNK_BYTES, totalSize));
+        final int numChunks = (int) ((totalSize + chunkSize - 1L) / chunkSize);
+        final int workers = Math.max(1, Math.min(DOWNLOAD_THREADS, numChunks));
+        final java.util.concurrent.atomic.AtomicInteger nextChunk = new java.util.concurrent.atomic.AtomicInteger(0);
+        final java.util.concurrent.atomic.AtomicInteger completedChunks = new java.util.concurrent.atomic.AtomicInteger(0);
         final AtomicBoolean failed = new AtomicBoolean(false);
-        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(chunks);
-        final java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>(chunks);
-
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(workers);
+        final java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>(workers);
         final java.util.concurrent.CopyOnWriteArrayList<HttpsURLConnection> rangeConns =
                 new java.util.concurrent.CopyOnWriteArrayList<>();
         try {
-            for (int i = 0; i < chunks; i++) {
-                final long start = i * chunkSize;
-                if (start >= totalSize) break;
-                final long end = Math.min(totalSize - 1L, start + chunkSize - 1L);
-                final long expectedLen = (end - start) + 1L;
-                final int partIdx = i;
+            for (int w = 0; w < workers; w++) {
                 futures.add(pool.submit(() -> {
-                    long written = 0L;
                     byte[] buf = new byte[IO_BUFFER_BYTES];
-                    for (int attempt = 0; attempt < 3 && written < expectedLen; attempt++) {
-                        if (cancelled.get() || failed.get()) return;
-                        String targetUrl = (attempt == 0) ? primaryUrl : fallbackUrl;
-                        long rangeStart = start + written;
-                        HttpsURLConnection conn = null;
-                        try {
-                            conn = openAllowedHttps(targetUrl, null, "bytes=" + rangeStart + "-" + end, cancelled, activeConns, rangeConns, failed);
-                            int code = conn.getResponseCode();
-                            if (code != HttpsURLConnection.HTTP_PARTIAL) {
-                                throw new IllegalStateException("Part " + partIdx + " HTTP " + code);
-                            }
-                            try (InputStream in = new java.io.BufferedInputStream(conn.getInputStream(), IO_BUFFER_BYTES);
-                                 java.io.RandomAccessFile raf = new java.io.RandomAccessFile(tmpFile, "rw")) {
-                                raf.seek(rangeStart);
-                                int n;
-                                while (written < expectedLen && (n = in.read(buf, 0, (int) Math.min(buf.length, expectedLen - written))) != -1) {
-                                    if (cancelled.get() || failed.get()) return;
-                                    raf.write(buf, 0, n);
-                                    written += n;
-                                    readTotal.addAndGet(n);
-                                    updateUi.run();
-                                }
-                            }
-                        } catch (Throwable e) {
+                    while (!cancelled.get() && !failed.get()) {
+                        final int chunkIdx = nextChunk.getAndIncrement();
+                        if (chunkIdx >= numChunks) return;
+                        final long start = chunkIdx * chunkSize;
+                        final long end = Math.min(totalSize - 1L, start + chunkSize - 1L);
+                        final long expectedLen = (end - start) + 1L;
+                        long written = 0L;
+
+                        for (int attempt = 0; attempt < 3 && written < expectedLen; attempt++) {
                             if (cancelled.get() || failed.get()) return;
-                            android.util.Log.w(LOG_TAG, "Part " + partIdx + " attempt " + (attempt + 1) + " failed: " + e.getMessage());
-                            if (attempt == 2) {
-                                if (failed.compareAndSet(false, true)) {
-                                    for (HttpsURLConnection rc : rangeConns) {
-                                        try { rc.disconnect(); } catch (Throwable ignored) {}
+                            // Prefer primaryUrl on attempts 0 & 1; only fall back to mirror on final retry
+                            String targetUrl = (attempt < 2) ? primaryUrl : fallbackUrl;
+                            if (TextUtils.isEmpty(targetUrl)) targetUrl = primaryUrl;
+                            long rangeStart = start + written;
+                            HttpsURLConnection conn = null;
+                            try {
+                                conn = openAllowedHttps(targetUrl, null, "bytes=" + rangeStart + "-" + end, cancelled, activeConns, rangeConns, failed);
+                                int code = conn.getResponseCode();
+                                if (code != HttpsURLConnection.HTTP_PARTIAL) {
+                                    throw new IllegalStateException("Chunk " + chunkIdx + " HTTP " + code);
+                                }
+                                try (InputStream in = new java.io.BufferedInputStream(conn.getInputStream(), IO_BUFFER_BYTES);
+                                     java.io.RandomAccessFile raf = new java.io.RandomAccessFile(tmpFile, "rw")) {
+                                    raf.seek(rangeStart);
+                                    int n;
+                                    while (written < expectedLen && (n = in.read(buf, 0, (int) Math.min(buf.length, expectedLen - written))) != -1) {
+                                        if (cancelled.get() || failed.get()) return;
+                                        raf.write(buf, 0, n);
+                                        written += n;
+                                        readTotal.addAndGet(n);
+                                        updateUi.run();
                                     }
                                 }
-                                return;
-                            }
-                            try { Thread.sleep(300L * (attempt + 1)); } catch (InterruptedException ie) {
-                                Thread.currentThread().interrupt();
-                                if (failed.compareAndSet(false, true)) {
-                                    for (HttpsURLConnection rc : rangeConns) {
-                                        try { rc.disconnect(); } catch (Throwable ignored) {}
+                            } catch (Throwable e) {
+                                if (cancelled.get() || failed.get()) return;
+                                android.util.Log.w(LOG_TAG, "Chunk " + chunkIdx + " attempt " + (attempt + 1) + " failed: " + e.getMessage());
+                                if (attempt == 2) {
+                                    if (failed.compareAndSet(false, true)) {
+                                        for (HttpsURLConnection rc : rangeConns) {
+                                            try { rc.disconnect(); } catch (Throwable ignored) {}
+                                        }
                                     }
+                                    return;
                                 }
-                                return;
-                            }
-                        } finally {
-                            if (conn != null) {
-                                rangeConns.remove(conn);
-                                activeConns.remove(conn);
-                                try { conn.disconnect(); } catch (Throwable ignored) {}
+                                try { Thread.sleep(250L * (attempt + 1)); } catch (InterruptedException ie) {
+                                    Thread.currentThread().interrupt();
+                                    if (failed.compareAndSet(false, true)) {
+                                        for (HttpsURLConnection rc : rangeConns) {
+                                            try { rc.disconnect(); } catch (Throwable ignored) {}
+                                        }
+                                    }
+                                    return;
+                                }
+                            } finally {
+                                if (conn != null) {
+                                    rangeConns.remove(conn);
+                                    activeConns.remove(conn);
+                                    try { conn.disconnect(); } catch (Throwable ignored) {}
+                                }
                             }
                         }
-                    }
-                    if (written != expectedLen && failed.compareAndSet(false, true)) {
-                        for (HttpsURLConnection rc : rangeConns) {
-                            try { rc.disconnect(); } catch (Throwable ignored) {}
+                        if (written == expectedLen) {
+                            completedChunks.incrementAndGet();
+                        } else if (failed.compareAndSet(false, true)) {
+                            for (HttpsURLConnection rc : rangeConns) {
+                                try { rc.disconnect(); } catch (Throwable ignored) {}
+                            }
+                            return;
                         }
                     }
                 }));
@@ -1842,7 +1855,9 @@ public final class PixelGramUpdater {
         } finally {
             pool.shutdownNow();
         }
-        return !failed.get() && !cancelled.get() && readTotal.get() == totalSize;
+        return !failed.get() && !cancelled.get()
+                && completedChunks.get() == numChunks
+                && readTotal.get() == totalSize;
     }
 
     private static void downloadSingleStream(
