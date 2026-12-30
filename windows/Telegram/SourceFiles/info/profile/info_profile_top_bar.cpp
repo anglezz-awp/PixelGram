@@ -3076,7 +3076,8 @@ void TopBar::paintEvent(QPaintEvent *e) {
 				frame,
 				std::clamp(_progress.current(), 0.0, 1.0),
 				st::windowBg->c,
-				PixelGram::IsPixelGramDeveloper(_peer->asUser()));
+				PixelGram::IsPixelGramDeveloper(_peer->asUser()),
+				PixelGram::CanUseDonorExclusive(_peer->asUser()));
 		} else {
 			PixelGram::PaintFallbackProfileBackdrop(
 				p,
@@ -3457,13 +3458,8 @@ void TopBar::refreshPixelGramProfile(
 				PixelGram::Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q));
 			_pixelgramBadge->paintRequest() | rpl::on_next([raw = _pixelgramBadge.get(), user, this] {
 				Painter p(raw);
-				const auto isDev = PixelGram::IsPixelGramDeveloper(user);
-				auto st = _pixelgramProfile ? _pixelgramProfile->badgeStyle : u"cherry"_q;
-				if (st == u"dev"_q && !isDev) {
-					st = u"cherry"_q;
-				} else if (isDev && st == u"cherry"_q) {
-					st = u"dev"_q;
-				}
+				const auto rawStyle = _pixelgramProfile ? _pixelgramProfile->badgeStyle : u"cherry"_q;
+				const auto st = PixelGram::ResolveEffectiveBadgeStyle(user, rawStyle);
 				PixelGram::PaintPixelGramBadge(p, QRectF(raw->rect()), st, raw->isOver());
 			}, _pixelgramBadge->lifetime());
 			_pixelgramBadge->setClickedCallback([controller, user, this] {
@@ -3501,11 +3497,13 @@ void TopBar::refreshPixelGramProfile(
 		}
 	}
 
-	const auto wantDevAnim = infoOpt
+	const auto wantExclusiveAnim = infoOpt
 		&& infoOpt->bannerType == u"pattern"_q
-		&& PixelGram::IsDevBannerPattern(infoOpt->bannerPattern)
-		&& PixelGram::IsPixelGramDeveloper(user);
-	if (wantDevAnim) {
+		&& ((PixelGram::IsDevBannerPattern(infoOpt->bannerPattern)
+				&& PixelGram::IsPixelGramDeveloper(user))
+			|| (PixelGram::IsDonorBannerPattern(infoOpt->bannerPattern)
+				&& PixelGram::CanUseDonorExclusive(user)));
+	if (wantExclusiveAnim) {
 		if (!_pixelgramDevAnimTimer) {
 			_pixelgramDevAnimTimer = std::make_unique<QTimer>();
 			_pixelgramDevAnimTimer->setInterval(33);

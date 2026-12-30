@@ -221,11 +221,11 @@ struct Config {
 
 	// PixelGram Profile Banner & Exclusive User Badge (local + Firebase sync)
 	bool pixelgramBadgeEnabled = true;
-	QString pixelgramBadgeStyle = u"cherry"_q; // "cherry" | "accent" | "mono"
+	QString pixelgramBadgeStyle = u"cherry"_q; // "cherry" | "accent" | "mono" | "donor" | "dev"
 	QString profileBannerType = u"none"_q; // "none" | "solid" | "pattern" | "image" | "gif"
 	uint32 profileBannerColor = 0xFF98264E;
 	uint32 profileBannerColor2 = 0xFF3E0019;
-	QString profileBannerPattern = u"grid"_q; // "none"|"grid"|"dots"|"diagonal"|"waves"|"circles"|"gradient"
+	QString profileBannerPattern = u"grid"_q; // base + donor_* + dev_* patterns
 	QString profileBannerLocalPath;
 	int64 profileBannerUpdatedAt = 0;
 	QString firebaseRefreshToken;
@@ -378,7 +378,15 @@ struct RemoteProfileInfo {
 };
 
 [[nodiscard]] bool IsPixelGramDeveloper(const UserData *user);
+[[nodiscard]] bool IsPixelGramDonor(const UserData *user);
+[[nodiscard]] bool CanUseDonorExclusive(const UserData *user);
 [[nodiscard]] bool IsDevBannerPattern(const QString &pattern);
+[[nodiscard]] bool IsDonorBannerPattern(const QString &pattern);
+[[nodiscard]] bool IsAnimatedExclusiveBannerPattern(const QString &pattern);
+[[nodiscard]] QString ResolveEffectiveBadgeStyle(
+	const UserData *user,
+	const QString &rawStyle);
+void SyncDonorsIfNeeded(bool force = false);
 void SyncSelfProfileToCloud(uint64 selfUserId);
 void PullOrSyncSelfProfile(uint64 selfUserId, bool force = false);
 void RequestRemoteProfile(uint64 userId, bool force = false);
@@ -403,7 +411,8 @@ void PaintProfileBanner(
 	const QImage &mediaFrame = QImage(),
 	float64 opacity = 1.0,
 	QColor fadeBgColor = QColor(),
-	bool allowDevExclusive = false);
+	bool allowDevExclusive = false,
+	bool allowDonorExclusive = false);
 void PaintFallbackProfileBackdrop(
 	QPainter &p,
 	QRect rect,
@@ -417,6 +426,8 @@ void ShowProfileBannerBox(
 	not_null<Window::SessionController*> controller,
 	uint64 selfUserId,
 	Fn<void()> onSaved = nullptr);
+void ShowSupportProjectBox(
+	not_null<Window::SessionController*> controller);
 
 // Auto-Reply engine
 void HandleIncomingAutoReply(HistoryItem *item);

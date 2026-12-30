@@ -1829,6 +1829,14 @@ private:
 				? u"v%1"_q.arg(availUpdate->version)
 				: u"v%1"_q.arg(PixelGram::CurrentDesktopVersion()),
 			[=] { PixelGram::CheckForUpdatesInteractive(controller(), true); },
+			12);
+
+		toolsGroup->addRow(
+			st::menuIconInfo,
+			Tr(u"Поддержать PixelGram"_q, u"Support PixelGram"_q),
+			Tr(u"Добровольная поддержка проекта • значок и баннеры саппортера"_q, u"Optional project support • supporter badge & exclusive banners"_q),
+			u"✦"_q,
+			[=] { PixelGram::ShowSupportProjectBox(controller()); },
 			4);
 
 		toolsGroup->finish();
