@@ -1851,6 +1851,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     canvas.save();
                     canvas.clipRect(0, 0, getMeasuredWidth(), y1);
                     final int fadeBg = getThemedColor(Theme.key_windowBackgroundGray);
+                    final TLRPC.User pgUser = getMessagesController().getUser(userId);
                     final boolean drewCustomBanner = org.pixelgram.PixelGramProfileManager.drawProfileBanner(
                             canvas,
                             this,
@@ -1858,7 +1859,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             y1,
                             userId,
                             myProfile || userId == getUserConfig().getClientUserId(),
-                            fadeBg);
+                            fadeBg,
+                            org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(pgUser));
                     if (!drewCustomBanner && !hasColorById && progressToGradient < 0.05f && org.pixelgram.PixelGramConfig.usesMaterialColors()) {
                         org.pixelgram.PixelGramProfileManager.drawFallbackProfileBackdrop(
                                 canvas,
@@ -12633,8 +12635,12 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         ? org.pixelgram.PixelGramProfileManager.getCachedProfile(user.id, UserObject.isUserSelf(user))
                         : null;
                 if (pgInfo != null && pgInfo.badgeEnabled) {
+                    final boolean isPgDev = org.pixelgram.PixelGramProfileManager.isPixelGramDeveloper(user);
+                    final String effStyle = ("dev".equals(pgInfo.badgeStyle) && !isPgDev)
+                            ? "cherry"
+                            : (isPgDev && "cherry".equals(pgInfo.badgeStyle) ? "dev" : pgInfo.badgeStyle);
                     final org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable pgBadge =
-                            new org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable(pgInfo.badgeStyle, 20);
+                            new org.pixelgram.PixelGramProfileManager.PixelGramBadgeDrawable(effStyle, 20);
                     if (!rightIconIsStatus && !rightIconIsPremium) {
                         nameTextView.setRightDrawable(pgBadge);
                         nameTextView.setRightDrawableOutside(true);

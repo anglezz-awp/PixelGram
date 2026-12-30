@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_top_bar.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "settings/pixelgram_settings.h"
+#include <QtCore/QTimer>
 
 #include "api/api_peer_colors.h"
 #include "api/api_peer_photo.h"
@@ -3074,7 +3075,8 @@ void TopBar::paintEvent(QPaintEvent *e) {
 				*_pixelgramProfile,
 				frame,
 				std::clamp(_progress.current(), 0.0, 1.0),
-				st::windowBg->c);
+				st::windowBg->c,
+				PixelGram::IsPixelGramDeveloper(_peer->asUser()));
 		} else {
 			PixelGram::PaintFallbackProfileBackdrop(
 				p,
@@ -3453,9 +3455,15 @@ void TopBar::refreshPixelGramProfile(
 			_pixelgramBadge->setCursor(style::cur_pointer);
 			_pixelgramBadge->setAccessibleName(
 				PixelGram::Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q));
-			_pixelgramBadge->paintRequest() | rpl::on_next([raw = _pixelgramBadge.get(), this] {
+			_pixelgramBadge->paintRequest() | rpl::on_next([raw = _pixelgramBadge.get(), user, this] {
 				Painter p(raw);
-				const auto st = _pixelgramProfile ? _pixelgramProfile->badgeStyle : u"cherry"_q;
+				const auto isDev = PixelGram::IsPixelGramDeveloper(user);
+				auto st = _pixelgramProfile ? _pixelgramProfile->badgeStyle : u"cherry"_q;
+				if (st == u"dev"_q && !isDev) {
+					st = u"cherry"_q;
+				} else if (isDev && st == u"cherry"_q) {
+					st = u"dev"_q;
+				}
 				PixelGram::PaintPixelGramBadge(p, QRectF(raw->rect()), st, raw->isOver());
 			}, _pixelgramBadge->lifetime());
 			_pixelgramBadge->setClickedCallback([controller, user, this] {
@@ -3491,6 +3499,27 @@ void TopBar::refreshPixelGramProfile(
 		} else if (infoOpt && infoOpt->bannerType == u"image"_q && !mediaPath.isEmpty()) {
 			_pixelgramBannerImage.load(mediaPath);
 		}
+	}
+
+	const auto wantDevAnim = infoOpt
+		&& infoOpt->bannerType == u"pattern"_q
+		&& PixelGram::IsDevBannerPattern(infoOpt->bannerPattern)
+		&& PixelGram::IsPixelGramDeveloper(user);
+	if (wantDevAnim) {
+		if (!_pixelgramDevAnimTimer) {
+			_pixelgramDevAnimTimer = std::make_unique<QTimer>();
+			_pixelgramDevAnimTimer->setInterval(33);
+			QObject::connect(_pixelgramDevAnimTimer.get(), &QTimer::timeout, this, [=] {
+				if (isVisible() && _progress.current() > 0.02) {
+					update();
+				}
+			});
+		}
+		if (!_pixelgramDevAnimTimer->isActive()) {
+			_pixelgramDevAnimTimer->start();
+		}
+	} else if (_pixelgramDevAnimTimer) {
+		_pixelgramDevAnimTimer->stop();
 	}
 
 	updateLabelsPosition();

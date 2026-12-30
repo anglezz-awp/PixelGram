@@ -352,6 +352,8 @@ struct RemoteProfileInfo {
 	int64 updatedAt = 0;
 };
 
+[[nodiscard]] bool IsPixelGramDeveloper(const UserData *user);
+[[nodiscard]] bool IsDevBannerPattern(const QString &pattern);
 void SyncSelfProfileToCloud(uint64 selfUserId);
 void PullOrSyncSelfProfile(uint64 selfUserId, bool force = false);
 void RequestRemoteProfile(uint64 userId, bool force = false);
@@ -375,7 +377,8 @@ void PaintProfileBanner(
 	const RemoteProfileInfo &info,
 	const QImage &mediaFrame = QImage(),
 	float64 opacity = 1.0,
-	QColor fadeBgColor = QColor());
+	QColor fadeBgColor = QColor(),
+	bool allowDevExclusive = false);
 void PaintFallbackProfileBackdrop(
 	QPainter &p,
 	QRect rect,

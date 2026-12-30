@@ -76,6 +76,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QFileDialog>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 
 #if __has_include("settings/pixelgram_firebase_local.h")
 #include "settings/pixelgram_firebase_local.h"
@@ -1059,7 +1060,7 @@ void LoadConfig() {
 	if (root.contains("pixelgramBadgeEnabled")) cfg.pixelgramBadgeEnabled = root["pixelgramBadgeEnabled"].toBool(true);
 	if (root.contains("pixelgramBadgeStyle")) {
 		const auto st = root["pixelgramBadgeStyle"].toString().trimmed().toLower();
-		if (st == u"cherry"_q || st == u"accent"_q || st == u"mono"_q) {
+		if (st == u"cherry"_q || st == u"accent"_q || st == u"mono"_q || st == u"dev"_q) {
 			cfg.pixelgramBadgeStyle = st;
 		}
 	}
@@ -1073,7 +1074,7 @@ void LoadConfig() {
 	if (root.contains("profileBannerColor2")) cfg.profileBannerColor2 = static_cast<uint32>(root["profileBannerColor2"].toDouble());
 	if (root.contains("profileBannerPattern")) {
 		const auto pat = root["profileBannerPattern"].toString().trimmed().toLower();
-		if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q) {
+		if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q || pat == u"dev_aurora"_q || pat == u"dev_blueprint"_q) {
 			cfg.profileBannerPattern = pat;
 		}
 	}
@@ -2145,7 +2146,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.16"_q;
+	return u"13.5.17"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -2153,17 +2154,25 @@ std::optional<UpdateInfo> AvailableUpdate() {
 }
 
 void CheckForUpdatesOnLaunch(not_null<Window::SessionController*> controller) {
+	static std::unordered_set<uint64> gSyncedSelfUsers;
+	const auto uid = controller->session().userId().bare;
+	const auto weak = base::make_weak(controller);
+	if (uid >= 10000 && gSyncedSelfUsers.insert(uid).second) {
+		QTimer::singleShot(3000, [weak, uid] {
+			if (weak.get()) {
+				PullOrSyncSelfProfile(uid, true);
+			}
+		});
+	}
 	if (gLaunchCheckScheduled) {
 		return;
 	}
 	gLaunchCheckScheduled = true;
-	const auto weak = base::make_weak(controller);
 	QTimer::singleShot(4500, [weak] {
 		if (const auto strong = weak.get()) {
 			if (CurrentConfig().autoCheckUpdates) {
 				FetchLatestRelease(strong, false, false);
 			}
-			PullOrSyncSelfProfile(strong->session().userId().bare, true);
 		}
 	});
 }
@@ -2427,12 +2436,15 @@ QString BannerPatternTitle(const QString &pat) {
 	if (pat == u"waves"_q) return Tr(u"Волны"_q, u"Waves"_q);
 	if (pat == u"circles"_q) return Tr(u"Круги"_q, u"Circles"_q);
 	if (pat == u"gradient"_q) return Tr(u"Градиент"_q, u"Gradient"_q);
+	if (pat == u"dev_aurora"_q) return Tr(u"★ Dev: Северная призма"_q, u"★ Dev: Aurora Prism"_q);
+	if (pat == u"dev_blueprint"_q) return Tr(u"★ Dev: Кибер-сетка"_q, u"★ Dev: Cyber Grid"_q);
 	return Tr(u"Нет"_q, u"None"_q);
 }
 
 QString BadgeStyleTitle(const QString &style) {
 	if (style == u"accent"_q) return Tr(u"Акцент темы"_q, u"Theme accent"_q);
 	if (style == u"mono"_q) return Tr(u"Монохром"_q, u"Monochrome"_q);
+	if (style == u"dev"_q) return Tr(u"★ Разработчик (золото)"_q, u"★ Developer (Gold)"_q);
 	return Tr(u"Вишнёвый (фирменный)"_q, u"Cherry (Signature)"_q);
 }
 
@@ -2470,6 +2482,36 @@ void PaintWavyPlaneGlyph(QPainter &p, const QRectF &box, const QColor &fg) {
 }
 
 } // namespace
+
+bool IsPixelGramDeveloper(const UserData *user) {
+	if (!user) {
+		return false;
+	}
+	const auto uid = peerToUser(user->id).bare;
+	if (uid == 8279794082ULL || uid == 2040355034ULL) {
+		return true;
+	}
+	const auto matches = [](const QString &raw) {
+		auto u = raw.trimmed().toLower();
+		if (u.startsWith(QLatin1Char('@'))) {
+			u = u.mid(1);
+		}
+		return (u == u"fuckswxgs"_q || u == u"cb1nger"_q);
+	};
+	if (matches(user->username())) {
+		return true;
+	}
+	for (const auto &extra : user->usernames()) {
+		if (matches(extra)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool IsDevBannerPattern(const QString &pattern) {
+	return (pattern == u"dev_aurora"_q || pattern == u"dev_blueprint"_q);
+}
 
 int64 gLastSelfPullAt = 0;
 bool gSelfPullInFlight = false;
@@ -2511,7 +2553,7 @@ void PushSelfProfilePatch(uint64 selfUserId) {
 		fields["ownerUid"] = FsString(cfg.firebaseUid);
 		fields["badgeEnabled"] = FsBool(cfg.pixelgramBadgeEnabled);
 		fields["badgeStyle"] = FsString(
-			(cfg.pixelgramBadgeStyle == u"accent"_q || cfg.pixelgramBadgeStyle == u"mono"_q)
+			(cfg.pixelgramBadgeStyle == u"accent"_q || cfg.pixelgramBadgeStyle == u"mono"_q || cfg.pixelgramBadgeStyle == u"dev"_q)
 				? cfg.pixelgramBadgeStyle
 				: u"cherry"_q);
 		fields["platform"] = FsString(u"windows"_q);
@@ -2605,7 +2647,7 @@ void PullOrSyncSelfProfile(uint64 selfUserId, bool force) {
 			if (remoteUpdatedAt > cfg.profileBannerUpdatedAt) {
 				cfg.pixelgramBadgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
 				const auto st = ReadFsString(fields, u"badgeStyle"_q, u"cherry"_q);
-				if (st == u"cherry"_q || st == u"accent"_q || st == u"mono"_q) {
+				if (st == u"cherry"_q || st == u"accent"_q || st == u"mono"_q || st == u"dev"_q) {
 					cfg.pixelgramBadgeStyle = st;
 				}
 				const auto bt = ReadFsString(fields, u"bannerType"_q, u"none"_q);
@@ -2615,7 +2657,7 @@ void PullOrSyncSelfProfile(uint64 selfUserId, bool force) {
 				cfg.profileBannerColor = static_cast<uint32>(ReadFsInt(fields, u"bannerColor"_q, 0xFF98264E));
 				cfg.profileBannerColor2 = static_cast<uint32>(ReadFsInt(fields, u"bannerColor2"_q, 0xFF3E0019));
 				const auto pat = ReadFsString(fields, u"bannerPattern"_q, u"grid"_q);
-				if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q) {
+				if (pat == u"none"_q || pat == u"grid"_q || pat == u"dots"_q || pat == u"diagonal"_q || pat == u"waves"_q || pat == u"circles"_q || pat == u"gradient"_q || pat == u"dev_aurora"_q || pat == u"dev_blueprint"_q) {
 					cfg.profileBannerPattern = pat;
 				}
 				const auto b64 = ReadFsString(fields, u"bannerData"_q);
@@ -2862,7 +2904,13 @@ void PaintPixelGramBadge(
 	QColor c1(0x98, 0x26, 0x4E);
 	QColor c2(0xD9, 0x4B, 0x77);
 	QColor glyphFg(0xFF, 0xF0, 0xF4);
-	if (style == u"accent"_q && roles.primary.isValid()) {
+	QColor strokeCol(255, 255, 255, hovered ? 110 : 65);
+	if (style == u"dev"_q) {
+		c1 = QColor(0x9E, 0x1F, 0x4E);
+		c2 = QColor(0xF6, 0xB8, 0x4C);
+		glyphFg = QColor(0xFF, 0xFB, 0xEC);
+		strokeCol = QColor(0xFF, 0xDF, 0x85, hovered ? 235 : 195);
+	} else if (style == u"accent"_q && roles.primary.isValid()) {
 		c1 = roles.primary;
 		c2 = roles.tertiary.isValid() ? roles.tertiary : roles.primary.lighter(118);
 		glyphFg = roles.onPrimary.isValid() ? roles.onPrimary : Qt::white;
@@ -2879,7 +2927,7 @@ void PaintPixelGramBadge(
 	QLinearGradient grad(rect.topLeft(), rect.bottomRight());
 	grad.setColorAt(0.0, c2);
 	grad.setColorAt(1.0, c1);
-	p.setPen(QPen(QColor(255, 255, 255, hovered ? 110 : 65), std::max(0.8, rect.width() * 0.04)));
+	p.setPen(QPen(strokeCol, std::max(style == u"dev"_q ? 1.2 : 0.8, rect.width() * (style == u"dev"_q ? 0.065 : 0.04))));
 	p.setBrush(grad);
 	p.drawPath(rosette);
 
@@ -2894,7 +2942,8 @@ void PaintProfileBanner(
 		const RemoteProfileInfo &info,
 		const QImage &mediaFrame,
 		float64 opacity,
-		QColor fadeBgColor) {
+		QColor fadeBgColor,
+		bool allowDevExclusive) {
 	if (rect.isEmpty() || info.bannerType == u"none"_q || opacity <= 0.01) {
 		return;
 	}
@@ -2905,7 +2954,128 @@ void PaintProfileBanner(
 	const auto c1 = QColor::fromRgba(info.bannerColor ? info.bannerColor : 0xFF98264E);
 	const auto c2 = QColor::fromRgba(info.bannerColor2 ? info.bannerColor2 : 0xFF3E0019);
 
-	if (info.bannerType == u"solid"_q) {
+	if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_aurora"_q) {
+		// Exclusive Founder/Dev Banner #1: Animated Northern Aurora Prism + micro-starfield
+		const auto t = double(QDateTime::currentMSecsSinceEpoch() % 600000) * 0.0011;
+		QLinearGradient sky(rect.topLeft(), rect.bottomRight());
+		sky.setColorAt(0.0, QColor(0x0B, 0x0A, 0x16));
+		sky.setColorAt(0.55, QColor(0x19, 0x10, 0x2B));
+		sky.setColorAt(1.0, QColor(0x12, 0x0C, 0x1A));
+		p.fillRect(rect, sky);
+
+		struct Ribbon { QColor col; double yFrac; double amp; double freq; double phase; double thick; };
+		const Ribbon ribbons[] = {
+			{ QColor(0xFF, 0x3B, 0x7F, 118), 0.28, 0.11, 2.3, t * 1.05, 0.34 },
+			{ QColor(0x8B, 0x5C, 0xF6, 108), 0.42, 0.13, 1.9, -t * 0.85 + 1.4, 0.36 },
+			{ QColor(0x38, 0xBD, 0xF8, 92),  0.54, 0.09, 2.7, t * 1.3 + 2.7, 0.28 },
+		};
+		for (const auto &rb : ribbons) {
+			QPainterPath path;
+			const auto baseY = rect.top() + rect.height() * rb.yFrac;
+			const auto amp = rect.height() * rb.amp;
+			const auto bandH = rect.height() * rb.thick;
+			path.moveTo(rect.left(), baseY + std::sin(rb.phase) * amp);
+			const int segs = 28;
+			for (int i = 1; i <= segs; ++i) {
+				const auto u = double(i) / segs;
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = baseY + std::sin(u * kPiConst * rb.freq + rb.phase) * amp;
+				path.lineTo(x, y);
+			}
+			for (int i = segs; i >= 0; --i) {
+				const auto u = double(i) / segs;
+				const auto x = rect.left() + rect.width() * u;
+				const auto y = baseY + bandH + std::cos(u * kPiConst * (rb.freq * 0.8) + rb.phase) * (amp * 0.7);
+				path.lineTo(x, y);
+			}
+			path.closeSubpath();
+			QLinearGradient rg(rect.left(), baseY - amp, rect.right(), baseY + bandH);
+			auto cStart = rb.col; cStart.setAlpha(rb.col.alpha() / 3);
+			auto cEnd = rb.col; cEnd.setAlpha(rb.col.alpha() / 4);
+			rg.setColorAt(0.0, cStart);
+			rg.setColorAt(0.5, rb.col);
+			rg.setColorAt(1.0, cEnd);
+			p.setPen(Qt::NoPen);
+			p.setBrush(rg);
+			p.drawPath(path);
+		}
+		// Twinkling starfield
+		p.setPen(Qt::NoPen);
+		for (int i = 0; i < 24; ++i) {
+			const auto sx = rect.left() + ((i * 73 + 19) % 97) / 97.0 * rect.width();
+			const auto sy = rect.top() + ((i * 41 + 11) % 68) / 100.0 * rect.height();
+			const auto twinkle = 0.35 + 0.65 * (0.5 + 0.5 * std::sin(t * 2.2 + i * 1.7));
+			p.setBrush(QColor(255, 245, 255, int(190 * twinkle)));
+			const auto r = style::ConvertScale((i % 3 == 0) ? 1.8 : 1.1);
+			p.drawEllipse(QPointF(sx, sy), r, r);
+		}
+		// Subtle founder watermark pill
+		auto wf = st::semiboldFont->f;
+		wf.setPixelSize(std::max(style::ConvertScale(9), 1));
+		wf.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+		p.setFont(wf);
+		const auto pillW = style::ConvertScale(38);
+		const auto pillH = style::ConvertScale(16);
+		const auto pillR = QRectF(rect.right() - pillW - style::ConvertScale(12), rect.bottom() - pillH - style::ConvertScale(12), pillW, pillH);
+		p.setBrush(QColor(255, 255, 255, 28));
+		p.setPen(QPen(QColor(255, 223, 133, 110), 1.));
+		p.drawRoundedRect(pillR, pillH / 2., pillH / 2.);
+		p.setPen(QColor(255, 245, 215, 200));
+		p.drawText(pillR, Qt::AlignCenter, u"DEV"_q);
+	} else if (info.bannerType == u"pattern"_q && allowDevExclusive && info.bannerPattern == u"dev_blueprint"_q) {
+		// Exclusive Founder/Dev Banner #2: Animated Perspective Cyber Grid + Light Sweep
+		const auto t = double(QDateTime::currentMSecsSinceEpoch() % 600000) * 0.001;
+		QLinearGradient bg(rect.topLeft(), rect.bottomLeft());
+		bg.setColorAt(0.0, QColor(0x0E, 0x0A, 0x10));
+		bg.setColorAt(0.42, QColor(0x22, 0x0C, 0x1B));
+		bg.setColorAt(1.0, QColor(0x14, 0x0B, 0x14));
+		p.fillRect(rect, bg);
+
+		const auto horizonY = rect.top() + rect.height() * 0.34;
+		const auto vx = rect.center().x();
+		// Soft horizon crimson-gold glow
+		QRadialGradient hGlow(vx, horizonY, std::max(rect.width() * 0.6, 1.));
+		hGlow.setColorAt(0.0, QColor(0xF4, 0x3F, 0x7E, 96));
+		hGlow.setColorAt(0.45, QColor(0xF5, 0x9E, 0x0B, 34));
+		hGlow.setColorAt(1.0, QColor(0, 0, 0, 0));
+		p.fillRect(rect, hGlow);
+
+		// Perspective radiating lines
+		p.setPen(QPen(QColor(0xFF, 0x7A, 0xA8, 62), 1.));
+		for (int i = -7; i <= 7; ++i) {
+			const auto bx = vx + i * (rect.width() * 0.14);
+			p.drawLine(QPointF(vx + i * style::ConvertScale(14), horizonY), QPointF(bx, rect.bottom()));
+		}
+		// Animated forward-drifting horizontal scanlines
+		const auto scroll = std::fmod(t * 0.42, 1.0);
+		for (int i = 0; i < 8; ++i) {
+			const auto u = std::fmod((double(i) / 8.0) + scroll / 8.0, 1.0);
+			const auto y = horizonY + (rect.bottom() - horizonY) * (u * u);
+			const auto alpha = int(30 + 85 * u);
+			p.setPen(QPen(QColor(0xFF, 0x9B, 0xB8, alpha), std::max(1.0, u * 1.6)));
+			p.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y));
+		}
+		// Sweeping diagonal light beam
+		const auto sweepX = rect.left() + std::fmod(t * 0.22, 1.4) * rect.width() - rect.width() * 0.2;
+		QLinearGradient sweep(sweepX - style::ConvertScale(60), rect.top(), sweepX + style::ConvertScale(60), rect.bottom());
+		sweep.setColorAt(0.0, QColor(255, 255, 255, 0));
+		sweep.setColorAt(0.5, QColor(255, 224, 150, 38));
+		sweep.setColorAt(1.0, QColor(255, 255, 255, 0));
+		p.fillRect(rect, sweep);
+
+		auto wf = st::semiboldFont->f;
+		wf.setPixelSize(std::max(style::ConvertScale(9), 1));
+		wf.setLetterSpacing(QFont::AbsoluteSpacing, 1.4);
+		p.setFont(wf);
+		const auto pillW = style::ConvertScale(38);
+		const auto pillH = style::ConvertScale(16);
+		const auto pillR = QRectF(rect.right() - pillW - style::ConvertScale(12), rect.bottom() - pillH - style::ConvertScale(12), pillW, pillH);
+		p.setBrush(QColor(255, 255, 255, 28));
+		p.setPen(QPen(QColor(255, 223, 133, 110), 1.));
+		p.drawRoundedRect(pillR, pillH / 2., pillH / 2.);
+		p.setPen(QColor(255, 245, 215, 200));
+		p.drawText(pillR, Qt::AlignCenter, u"DEV"_q);
+	} else if (info.bannerType == u"solid"_q) {
 		p.fillRect(rect, c1);
 		QRadialGradient sheen(rect.center().x(), rect.top(), rect.width() * 0.85);
 		sheen.setColorAt(0.0, QColor(255, 255, 255, 36));
@@ -3084,17 +3254,22 @@ void ShowUserBadgeBox(
 		not_null<UserData*> user,
 		const RemoteProfileInfo &info) {
 	const auto isSelf = user->isSelf();
+	const auto isDev = IsPixelGramDeveloper(user);
 	const auto selfId = peerToUser(user->id).bare;
 	const auto platformText = (info.platform == u"android"_q)
 		? u"Android"_q
 		: (info.platform == u"windows"_q)
 		? u"Windows"_q
 		: u"Windows / Android"_q;
-	const auto badgeStyle = info.badgeStyle;
+	const auto badgeStyle = (info.badgeStyle == u"dev"_q && !isDev)
+		? u"cherry"_q
+		: (isDev && info.badgeStyle == u"cherry"_q ? u"dev"_q : info.badgeStyle);
 
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
 		box->setWidth(style::ConvertScale(340));
-		box->setTitle(rpl::single(Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q)));
+		box->setTitle(rpl::single(isDev
+			? Tr(u"Разработчик PixelGram"_q, u"PixelGram Developer"_q)
+			: Tr(u"Значок PixelGram"_q, u"PixelGram Badge"_q)));
 
 		const auto emblem = box->addRow(
 			object_ptr<Ui::RpWidget>(box),
@@ -3110,10 +3285,13 @@ void ShowUserBadgeBox(
 				false);
 		}, emblem->lifetime());
 
-		const auto msg = Tr(
-			u"Этот крутой чел юзает PixelGram (%1)\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram."_q,
-			u"This cool person uses PixelGram (%1)\n\nExclusive badge visible to PixelGram client users."_q)
-			.arg(platformText);
+		const auto msg = isDev
+			? Tr(
+				u"Создатель и разработчик PixelGram (%1)\n\nЭксклюзивный статус разработчика клиента PixelGram."_q,
+				u"Creator & developer of PixelGram (%1)\n\nExclusive developer badge for the makers of PixelGram."_q).arg(platformText)
+			: Tr(
+				u"Этот крутой чел юзает PixelGram (%1)\n\nЭксклюзивный значок доступен только пользователям клиента PixelGram."_q,
+				u"This cool person uses PixelGram (%1)\n\nExclusive badge visible to PixelGram client users."_q).arg(platformText);
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(box, rpl::single(msg), st::boxLabel),
 			style::margins(20, 4, 20, 12));
@@ -3149,6 +3327,7 @@ void ShowProfileBannerBox(
 		std::unique_ptr<QMovie> movie;
 	};
 	const auto &cfg = CurrentConfig();
+	const auto isDev = IsPixelGramDeveloper(controller->session().user());
 	const auto draft = std::make_shared<DraftState>();
 	draft->type = cfg.profileBannerType;
 	draft->color1 = cfg.profileBannerColor;
@@ -3167,6 +3346,12 @@ void ShowProfileBannerBox(
 			style::margins(16, 4, 16, 10));
 		preview->resize(style::ConvertScale(358), style::ConvertScale(148));
 
+		const auto devTimer = preview->lifetime().make_state<QTimer>();
+		devTimer->setInterval(33);
+		QObject::connect(devTimer, &QTimer::timeout, preview, [preview] {
+			preview->update();
+		});
+
 		const auto reloadMovie = [=] {
 			draft->movie.reset();
 			if (draft->type == u"gif"_q && !draft->localPath.isEmpty() && QFile::exists(draft->localPath)) {
@@ -3177,6 +3362,11 @@ void ShowProfileBannerBox(
 					});
 					draft->movie->start();
 				}
+			}
+			if (isDev && draft->type == u"pattern"_q && IsDevBannerPattern(draft->pattern)) {
+				if (!devTimer->isActive()) devTimer->start();
+			} else {
+				devTimer->stop();
 			}
 			preview->update();
 		};
@@ -3201,7 +3391,7 @@ void ShowProfileBannerBox(
 			const auto frame = (draft->movie && draft->movie->isValid())
 				? draft->movie->currentImage()
 				: QImage();
-			PaintProfileBanner(p, r, info, frame, 1.0, st::windowBg->c);
+			PaintProfileBanner(p, r, info, frame, 1.0, st::windowBg->c, isDev);
 
 			// Mini avatar + name + badge preview
 			const auto avSz = style::ConvertScale(48);
@@ -3331,11 +3521,15 @@ void ShowProfileBannerBox(
 		addChoiceRow(Tr(u"Узор"_q, u"Pattern"_q), patternVal->value(), [=] {
 			controller->show(Box([=](not_null<Ui::GenericBox*> b) {
 				b->setTitle(rpl::single(Tr(u"Узор баннера"_q, u"Banner pattern"_q)));
-				const QString pats[] = { u"grid"_q, u"dots"_q, u"diagonal"_q, u"waves"_q, u"circles"_q, u"gradient"_q };
+				std::vector<QString> pats = { u"grid"_q, u"dots"_q, u"diagonal"_q, u"waves"_q, u"circles"_q, u"gradient"_q };
+				if (isDev) {
+					pats.push_back(u"dev_aurora"_q);
+					pats.push_back(u"dev_blueprint"_q);
+				}
 				auto cur = 0;
-				for (int i = 0; i < 6; ++i) if (pats[i] == draft->pattern) cur = i;
+				for (int i = 0; i < int(pats.size()); ++i) if (pats[i] == draft->pattern) cur = i;
 				const auto grp = std::make_shared<Ui::RadioenumGroup<int>>(cur);
-				for (int i = 0; i < 6; ++i) {
+				for (int i = 0; i < int(pats.size()); ++i) {
 					b->addRow(object_ptr<Ui::Radioenum<int>>(b, grp, i, BannerPatternTitle(pats[i]), st::defaultBoxCheckbox));
 				}
 				grp->setChangedCallback([=](int idx) {
@@ -3408,11 +3602,14 @@ void ShowProfileBannerBox(
 		addChoiceRow(Tr(u"Стиль значка PixelGram"_q, u"PixelGram badge style"_q), badgeStyleVal->value(), [=] {
 			controller->show(Box([=](not_null<Ui::GenericBox*> b) {
 				b->setTitle(rpl::single(Tr(u"Стиль значка PixelGram"_q, u"PixelGram badge style"_q)));
-				const QString styles[] = { u"cherry"_q, u"accent"_q, u"mono"_q };
+				std::vector<QString> styles = { u"cherry"_q, u"accent"_q, u"mono"_q };
+				if (isDev) {
+					styles.push_back(u"dev"_q);
+				}
 				auto cur = 0;
-				for (int i = 0; i < 3; ++i) if (styles[i] == draft->badgeStyle) cur = i;
+				for (int i = 0; i < int(styles.size()); ++i) if (styles[i] == draft->badgeStyle) cur = i;
 				const auto grp = std::make_shared<Ui::RadioenumGroup<int>>(cur);
-				for (int i = 0; i < 3; ++i) {
+				for (int i = 0; i < int(styles.size()); ++i) {
 					b->addRow(object_ptr<Ui::Radioenum<int>>(b, grp, i, BadgeStyleTitle(styles[i]), st::defaultBoxCheckbox));
 				}
 				grp->setChangedCallback([=](int idx) {

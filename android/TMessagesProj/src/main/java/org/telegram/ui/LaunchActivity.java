@@ -7389,6 +7389,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         checkAppUpdate(false, null);
         org.pixelgram.PixelGramUpdater.onHostResume(this);
         org.pixelgram.PixelGramUpdater.checkOnLaunch(this);
+        org.pixelgram.PixelGramProfileManager.syncOnLaunch();
         org.pixelgram.pixel.PixelSoundEngine.onHostResume();
         if (snowOverlayView != null && org.pixelgram.PixelGramConfig.snowEverywhere && snowOverlayView.getVisibility() == View.VISIBLE) {
             snowOverlayView.postInvalidateOnAnimation();

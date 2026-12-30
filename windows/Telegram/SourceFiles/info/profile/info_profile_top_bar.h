@@ -408,6 +408,7 @@ private:
 	base::unique_qptr<Ui::AbstractButton> _pixelgramBannerButton;
 	std::optional<PixelGram::RemoteProfileInfo> _pixelgramProfile;
 	std::unique_ptr<QMovie> _pixelgramBannerMovie;
+	std::unique_ptr<QTimer> _pixelgramDevAnimTimer;
 	QImage _pixelgramBannerImage;
 	QString _pixelgramBannerLoadedPath;
 
