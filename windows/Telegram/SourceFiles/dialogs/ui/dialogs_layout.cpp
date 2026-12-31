@@ -662,8 +662,8 @@ void PaintDialogDate(
 	const auto countW = st::dialogsDateFont->width(countText);
 	const auto emoji = Ui::Emoji::Find(
 		streak->activeToday
-			? u"\xF0\x9F\x94\xA5"_q
-			: u"\xE2\x8F\xB3"_q);
+			? u"\U0001F525"_q
+			: u"\u23F3"_q);
 	const auto esize = Ui::Emoji::GetSizeNormal();
 	const auto dpr = std::max(1, style::DevicePixelRatio());
 	const auto emojiW = emoji ? (esize / dpr) : 0;

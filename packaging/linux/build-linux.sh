@@ -36,13 +36,16 @@ fi
 
 echo "==> Syncing tdesktop source tree to native ext4 (${SRC_LINUX})..."
 mkdir -p "${SRC_LINUX}" "${OUT_LINUX}" "${CCACHE_LINUX}" "${RELEASE_OUT}"
-rsync -a --delete \
-  --exclude='/out' \
-  --exclude='/out/' \
-  --exclude='/.vs' \
-  --exclude='*.pdb' \
-  --exclude='*.obj' \
-  "${SRC_WIN}/" "${SRC_LINUX}/"
+if [ "${SKIP_RSYNC:-0}" != "1" ]; then
+  rsync -a --delete \
+    --exclude='.git' \
+    --exclude='/out' \
+    --exclude='/out/' \
+    --exclude='/.vs' \
+    --exclude='*.pdb' \
+    --exclude='*.obj' \
+    "${SRC_WIN}/" "${SRC_LINUX}/"
+fi
 
 # Restore git POSIX symlinks that Windows git checked out as 1-line target path text files
 python3 - "${SRC_LINUX}" <<'PY'
