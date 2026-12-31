@@ -45,6 +45,7 @@ namespace WsProxy {
 namespace {
 
 std::atomic<uint64> g_sessionCounter = 0;
+std::atomic<bool> g_preferPlainWs = false;
 rpl::variable<QString> g_status = QString();
 
 // Proxy traffic and secrets must never be written to disk by release builds.
@@ -92,17 +93,39 @@ static const QStringList kCfDomains = {
 
 struct MirrorTarget {
 	QString host;
-	bool forceTls = true;
+	bool useTls = true;
 };
 
 std::vector<MirrorTarget> BuildMirrors(int dc) {
 	std::vector<MirrorTarget> mirrors;
-	const auto custom = CurrentConfig().wsProxyCustomDomain.trimmed().toLower();
+	const auto &cfg = CurrentConfig();
+	const auto custom = cfg.wsProxyCustomDomain.trimmed().toLower();
 	if (!custom.isEmpty() && IsValidWsProxyCustomDomain(custom)) {
 		mirrors.push_back({ custom, true });
 	}
-	for (const auto &dom : kCfDomains) {
-		mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(dom), false });
+	const auto plainFirst = cfg.wsProxyDisableTls || g_preferPlainWs.load();
+	if (plainFirst) {
+		for (const auto &dom : kCfDomains) {
+			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(dom), false });
+		}
+		if (!cfg.wsProxyDisableTls) {
+			for (int i = 0; i < std::min(int(kCfDomains.size()), 4); ++i) {
+				mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(kCfDomains[i]), true });
+			}
+		}
+	} else {
+		// Try 2 fast WSS (443) mirrors first, then automatically fall back to WS (80)
+		// to bypass ISP/TSPU TLS-SNI drops without requiring manual settings changes.
+		const auto tlsProbeCount = std::min(int(kCfDomains.size()), 2);
+		for (int i = 0; i < tlsProbeCount; ++i) {
+			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(kCfDomains[i]), true });
+		}
+		for (const auto &dom : kCfDomains) {
+			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(dom), false });
+		}
+		for (int i = tlsProbeCount; i < int(kCfDomains.size()); ++i) {
+			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(kCfDomains[i]), true });
+		}
 	}
 	mirrors.push_back({ u"kws%1.web.telegram.org"_q.arg(dc), true });
 	return mirrors;
@@ -461,7 +484,9 @@ private:
 
 	void startWebSocket() {
 		if (_closed) return;
-		_mirrors = BuildMirrors(_targetDc);
+		if (_mirrors.empty()) {
+			_mirrors = BuildMirrors(_targetDc);
+		}
 		if (_mirrorIndex >= int(_mirrors.size())) {
 			close();
 			return;
@@ -469,10 +494,14 @@ private:
 		_ws = std::make_unique<Core::WebSocketClient>(this);
 		const auto &target = _mirrors[_mirrorIndex];
 		const auto domain = target.host;
-		const auto disableTls = !target.forceTls && CurrentConfig().wsProxyDisableTls;
-		const auto port = disableTls ? 80 : 443;
-		const auto scheme = disableTls ? u"ws"_q : u"wss"_q;
-		const auto timeoutMs = std::clamp(CurrentConfig().wsProxyConnectTimeoutMs, 2000, 30000);
+		const auto useTls = target.useTls;
+		const auto port = useTls ? 443 : 80;
+		const auto scheme = useTls ? u"wss"_q : u"ws"_q;
+		const auto configuredTimeout = std::clamp(CurrentConfig().wsProxyConnectTimeoutMs, 2000, 30000);
+		// Keep initial TLS probes snappy (<=3.5s) so blocked port 443 falls back to port 80 quickly.
+		const auto timeoutMs = (useTls && _mirrorIndex < 2 && !CurrentConfig().wsProxyDisableTls)
+			? std::min(configuredTimeout, 3500)
+			: configuredTimeout;
 
 		LogProxy(u"[%1] Connecting upstream WebSocket: %2://%3:%4/apiws (attempt %5)"_q
 			.arg(_id)
@@ -481,9 +510,12 @@ private:
 			.arg(port)
 			.arg(_mirrorIndex + 1));
 
-		_ws->onConnected = [this, domain] {
+		_ws->onConnected = [this, domain, useTls] {
 			if (_closed) return;
 			_wsConnected = true;
+			if (!useTls) {
+				g_preferPlainWs.store(true);
+			}
 			LogProxy(u"[%1] Upstream WebSocket connected to %2! 101 Switching Protocols. Sending relay_init (64 bytes)..."_q
 				.arg(_id).arg(domain));
 
@@ -538,7 +570,7 @@ private:
 			close();
 		};
 
-		_ws->connectTo(domain, port, u"/apiws"_q, u"binary"_q, !disableTls, timeoutMs);
+		_ws->connectTo(domain, port, u"/apiws"_q, u"binary"_q, useTls, timeoutMs);
 	}
 
 	bool tryNextMirror() {
@@ -751,6 +783,7 @@ void Stop() {
 }
 
 void Restart() {
+	g_preferPlainWs.store(false);
 	Stop();
 	Start();
 }

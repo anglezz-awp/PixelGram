@@ -26,6 +26,6 @@ pkgbase = pixelgram-bin
 	options = !strip
 	options = !debug
 	source = PixelGram-Linux-x64-13.5.30.tar.xz::https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.30/PixelGram-Linux-x64.tar.xz
-	sha256sums = 7ae464e9c75d1284a8ae5fb9a62f4140f23f5be00f48cee9c254179243002c33
+	sha256sums = 5dd12e93eab7acfd305c3a19d6ac1144be548c4b0188ea20f2f2d89789e1d907
 
 pkgname = pixelgram-bin

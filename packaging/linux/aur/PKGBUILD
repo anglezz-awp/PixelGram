@@ -17,7 +17,7 @@ provides=('pixelgram')
 conflicts=('pixelgram')
 options=('!strip' '!debug')
 source=("PixelGram-Linux-x64-${pkgver}.tar.xz::https://github.com/anglezz-awp/PixelGram/releases/download/v${pkgver}/PixelGram-Linux-x64.tar.xz")
-sha256sums=('7ae464e9c75d1284a8ae5fb9a62f4140f23f5be00f48cee9c254179243002c33')
+sha256sums=('5dd12e93eab7acfd305c3a19d6ac1144be548c4b0188ea20f2f2d89789e1d907')
 
 package() {
     local _bin
