@@ -761,7 +761,8 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
                 ? (int) Math.ceil(-menu.getTranslationX()) : 0;
         int occupied = menu != null && menu.getVisibility() != GONE
                 ? menu.getVisibleItemsMeasuredWidthWithAlpha() + menuShift : 0;
-        int right = getMeasuredWidth() - occupied - dp(4) - titleRightMargin;
+        int effectiveOccupied = occupied > 0 ? Math.max(0, occupied - dp(12)) : 0;
+        int right = getMeasuredWidth() - effectiveOccupied - titleRightMargin;
         boolean centeredGravity = isCenterTitle || centerTitleAndGlass || org.pixelgram.PixelGramConfig.centerActionBarTitle;
         int textOffsetInsideView = centeredGravity ? Math.max(0, (viewWidth - textWidth) / 2) : tv.getPaddingLeft();
         int centeredVisibleLeft = (getMeasuredWidth() - visualWidth) / 2;

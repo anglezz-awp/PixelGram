@@ -3187,8 +3187,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         topPanelLayout = null;
 
         ActionBarMenu menu = actionBar.createMenu();
-        menu.setTranslationX(-dp(5));
+        menu.setTranslationX(org.pixelgram.PixelGramConfig.centerActionBarTitle ? 0 : -dp(5));
         searchItem = menu.addItem(0, R.drawable.outline_header_search).setIsSearchField(true, false);
+        if (org.pixelgram.PixelGramConfig.centerActionBarTitle && searchItem.getLayoutParams() != null) {
+            searchItem.getLayoutParams().width = dp(42);
+        }
         searchItem.setOnClickListener(v -> {
             showSearch(true, false, true);
             fragmentSearchFieldWatcher.toggleSearch(true);
@@ -3253,8 +3256,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         actionBar.actionBarMenuOnItemClick.onItemClick(48);
                     }
                 });
-                FrameLayout.LayoutParams ghostLp = new FrameLayout.LayoutParams(dp(48), ActionBar.getCurrentActionBarHeight(), Gravity.BOTTOM | Gravity.LEFT);
-                ghostLp.leftMargin = hasStories ? dp(60) : dp(12);
+                FrameLayout.LayoutParams ghostLp = new FrameLayout.LayoutParams(dp(44), ActionBar.getCurrentActionBarHeight(), Gravity.BOTTOM | Gravity.LEFT);
+                ghostLp.leftMargin = hasStories ? dp(54) : dp(10);
                 ghostLp.bottomMargin = 0;
                 actionBar.addView(ghostHeaderItem, ghostLp);
             } else {
@@ -14256,7 +14259,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (ghostHeaderItem.getParent() == actionBar && ghostHeaderItem.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) ghostHeaderItem.getLayoutParams();
                 int expectedH = ActionBar.getCurrentActionBarHeight();
-                int expectedLeft = hasStories ? dp(60) : dp(12);
+                int expectedLeft = hasStories ? dp(54) : dp(10);
                 if (glp.height != expectedH || glp.leftMargin != expectedLeft || glp.gravity != (Gravity.BOTTOM | Gravity.LEFT)) {
                     glp.height = expectedH;
                     glp.leftMargin = expectedLeft;
