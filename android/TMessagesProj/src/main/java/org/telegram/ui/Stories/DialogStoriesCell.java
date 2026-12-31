@@ -130,6 +130,14 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     ArrayList<Item> oldMiniItems = new ArrayList<>();
     ArrayList<Item> items = new ArrayList<>();
     ArrayList<Item> miniItems = new ArrayList<>();
+
+    public int getCollapsedRightPx() {
+        int count = Math.min(3, miniItems.size());
+        if (count <= 0) {
+            return 0;
+        }
+        return dp(52 + (count - 1) * 16);
+    }
     Adapter adapter = new Adapter(false);
     Adapter miniAdapter = new Adapter(true);
     Paint grayPaint = new Paint();

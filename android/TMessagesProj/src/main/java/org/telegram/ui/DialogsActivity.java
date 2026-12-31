@@ -1661,6 +1661,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             actionBar.setTranslationY(0);
         }
         containersAlpha *= (1f - factorSearch);
+        if (ghostHeaderItem != null && ghostHeaderItem.getParent() == actionBar) {
+            float storiesCollapsed = 0f;
+            if (hasStories || animateToHasStories) {
+                float pCollapse = (!hasStories && animateToHasStories) ? 1f : Utilities.clamp(-scrollYOffset / dp(DialogStoriesCell.HEIGHT_IN_DP), 1f, 0f);
+                storiesCollapsed = pCollapse * progressToDialogStoriesCell;
+            } else if (hasOnlySlefStories) {
+                storiesCollapsed = progressToDialogStoriesCell;
+            }
+            int storiesRight = (dialogStoriesCell != null) ? dialogStoriesCell.getCollapsedRightPx() : 0;
+            float targetShift = storiesRight > dp(10) ? (storiesRight - dp(10)) * storiesCollapsed : 0f;
+            ghostHeaderItem.setTranslationX(targetShift);
+        }
         // The centered main title stays visible while the stories area expands or collapses.
         if (org.pixelgram.PixelGramConfig.centerActionBarTitle && !onlySelect && folderId == 0 && communityId == 0 && searchString == null) {
             containersAlpha = 1f - factorSearch;
@@ -3257,7 +3269,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 });
                 FrameLayout.LayoutParams ghostLp = new FrameLayout.LayoutParams(dp(44), ActionBar.getCurrentActionBarHeight(), Gravity.BOTTOM | Gravity.LEFT);
-                ghostLp.leftMargin = hasStories ? dp(54) : dp(10);
+                ghostLp.leftMargin = dp(10);
                 ghostLp.bottomMargin = 0;
                 actionBar.addView(ghostHeaderItem, ghostLp);
             } else {
@@ -14259,10 +14271,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (ghostHeaderItem.getParent() == actionBar && ghostHeaderItem.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) ghostHeaderItem.getLayoutParams();
                 int expectedH = ActionBar.getCurrentActionBarHeight();
-                int expectedLeft = hasStories ? dp(54) : dp(10);
-                if (glp.height != expectedH || glp.leftMargin != expectedLeft || glp.gravity != (Gravity.BOTTOM | Gravity.LEFT)) {
+                if (glp.height != expectedH || glp.leftMargin != dp(10) || glp.gravity != (Gravity.BOTTOM | Gravity.LEFT)) {
                     glp.height = expectedH;
-                    glp.leftMargin = expectedLeft;
+                    glp.leftMargin = dp(10);
                     glp.topMargin = 0;
                     glp.bottomMargin = 0;
                     glp.gravity = Gravity.BOTTOM | Gravity.LEFT;
