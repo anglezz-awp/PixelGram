@@ -3244,7 +3244,22 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
 
             ghostHeaderDrawable = new org.pixelgram.ui.PixelGramUiHelper.GhostHeaderDrawable(org.pixelgram.PixelGramConfig.activeGhostCount() > 0);
-            ghostHeaderItem = menu.addItem(48, ghostHeaderDrawable);
+            if (org.pixelgram.PixelGramConfig.centerActionBarTitle) {
+                ghostHeaderItem = new ActionBarMenuItem(context, null, getThemedColor(Theme.key_actionBarDefaultSelector), getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                ghostHeaderItem.setIcon(ghostHeaderDrawable);
+                ghostHeaderItem.setTag(48);
+                ghostHeaderItem.setOnClickListener(v -> {
+                    if (actionBar.actionBarMenuOnItemClick != null) {
+                        actionBar.actionBarMenuOnItemClick.onItemClick(48);
+                    }
+                });
+                FrameLayout.LayoutParams ghostLp = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.LEFT);
+                ghostLp.leftMargin = dp(56);
+                ghostLp.topMargin = (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + (ActionBar.getCurrentActionBarHeight() - dp(44)) / 2;
+                actionBar.addView(ghostHeaderItem, ghostLp);
+            } else {
+                ghostHeaderItem = menu.addItem(48, ghostHeaderDrawable);
+            }
             ghostHeaderItem.setContentDescription(org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Режим призрака" : "Ghost Mode");
             ghostHeaderItem.setVisibility(org.pixelgram.PixelGramConfig.ghostHeaderIcon ? View.VISIBLE : View.GONE);
             updateGhostHeaderIconState();
@@ -14236,8 +14251,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor = factor0 * factor1 * factor2 * factor3;
         FragmentFloatingButton.setAnimatedVisibility(passcodeItem, factor);
         if (ghostHeaderItem != null) {
-            float ghostFactor = (org.pixelgram.PixelGramConfig.ghostHeaderIcon ? 1f : 0f) * factor1 * factor2 * factor3;
+            float ghostFactor = (org.pixelgram.PixelGramConfig.ghostHeaderIcon ? 1f : 0f) * factor1 * factor2 * factor3 * (1f - progressToActionMode);
             FragmentFloatingButton.setAnimatedVisibility(ghostHeaderItem, ghostFactor);
+            if (ghostHeaderItem.getParent() == actionBar && ghostHeaderItem.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+                FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) ghostHeaderItem.getLayoutParams();
+                int expectedTop = (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + (ActionBar.getCurrentActionBarHeight() - dp(44)) / 2;
+                if (glp.topMargin != expectedTop) {
+                    glp.topMargin = expectedTop;
+                    ghostHeaderItem.setLayoutParams(glp);
+                }
+            }
             updateGhostHeaderIconState();
         }
     }
@@ -14268,7 +14291,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         final float factor2 = 1f - getRightSlidingProgress();
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
         final float factor = factor0 * factor1 * factor2 * factor3;
+        final int prevVis = searchItem != null ? searchItem.getVisibility() : View.GONE;
         FragmentFloatingButton.setAnimatedVisibility(searchItem, factor);
+        if (searchItem != null && searchItem.getVisibility() != prevVis && actionBar != null && org.pixelgram.PixelGramConfig.centerActionBarTitle) {
+            actionBar.requestLayout();
+        }
         if (dialogStoriesCell != null) {
             dialogStoriesCell.invalidate();
         }
