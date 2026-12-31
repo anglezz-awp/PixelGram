@@ -1345,6 +1345,14 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
             useOnlineColor = true;
             setTypingAnimation(true);
         }
+        if (printString == null && user != null && parentFragment != null
+                && parentFragment.getDialogId() > 0 && org.pixelgram.PixelGramConfig.dmStreaksEnabled
+                && !TextUtils.isEmpty(newSubtitle)) {
+            String streakBadge = org.pixelgram.PixelGramStreakManager.formatBadge(currentAccount, parentFragment.getDialogId());
+            if (streakBadge != null) {
+                newSubtitle = newSubtitle + " · " + streakBadge;
+            }
+        }
         lastSubtitleColorKey = useOnlineColor ? Theme.key_chat_status : Theme.key_actionBarDefaultSubtitle;
         if (lastSubtitle == null) {
             if (subtitleTextView != null) {

@@ -242,7 +242,8 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             protected void dispatchDraw(Canvas canvas) {
                 updateAvatarHide();
                 super.dispatchDraw(canvas);
-                if (org.pixelgram.PixelGramConfig.yougramSnowfall && !animatorSearchPageVisible.getValue()) {
+                final boolean pgSearchOpen = searchItem != null && searchItem.isSearchFieldVisible2();
+                if (org.pixelgram.PixelGramConfig.yougramSnowfall && !pgSearchOpen) {
                     drawYougramHeaderSnow(canvas);
                 }
                 glassEngine.invalidate();
@@ -297,7 +298,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             @Override
             public void onSearchCollapse() {
                 animatorSearchPageVisible.setValue(false, true);
+                avatarHideShown = -1f;
                 updateActionBarVisible();
+                updateAvatarHide();
                 listView.adapter.update(false);
             }
 
@@ -703,14 +706,22 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             }
             return;
         }
-        boolean inSearch = (searchItem != null && searchItem.isSearchFieldVisible2()) || animatorSearchPageVisible.getValue();
+        boolean inSearch = searchItem != null && searchItem.isSearchFieldVisible2();
+        if (!inSearch && animatorSearchPageVisible.getValue()) {
+            animatorSearchPageVisible.setValue(false, false);
+        }
         if (inSearch) {
+            avatarHiddenBySearch = true;
             avatarGooey.setVisibility(View.GONE);
             avatarContainer.setVisibility(View.GONE);
             if (cameraButton != null) {
                 cameraButton.setVisibility(View.GONE);
             }
             return;
+        }
+        if (avatarHiddenBySearch) {
+            avatarHiddenBySearch = false;
+            avatarHideShown = -1f;
         }
         if (avatarGooey.getVisibility() != View.VISIBLE) {
             avatarGooey.setVisibility(View.VISIBLE);
@@ -773,6 +784,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private float avatarHideCenterY, avatarHideScale, avatarHideShown = -1;
+    private boolean avatarHiddenBySearch;
     /** The center of the avatar in the list, at the top of the list and in the cutout, from the last update. */
     private float avatarListY, avatarShownY, avatarHiddenY;
 
@@ -1938,7 +1950,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
-        return !animatorSearchPageVisible.getValue();
+        return !(searchItem != null && searchItem.isSearchFieldVisible2());
     }
 
     @Override

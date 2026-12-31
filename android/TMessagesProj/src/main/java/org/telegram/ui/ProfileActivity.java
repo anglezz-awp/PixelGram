@@ -12582,6 +12582,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             } else {
                 isOnline[0] = false;
                 newString2 = LocaleController.formatUserStatus(currentAccount, user, isOnline, shortStatus ? new boolean[1] : null);
+                if (userId > 0 && userId != getUserConfig().getClientUserId()
+                        && org.pixelgram.PixelGramConfig.dmStreaksEnabled
+                        && !TextUtils.isEmpty(newString2)) {
+                    String streakBadge = org.pixelgram.PixelGramStreakManager.formatBadge(currentAccount, userId);
+                    if (streakBadge != null) {
+                        newString2 = newString2 + " · " + streakBadge;
+                    }
+                }
                 hiddenStatusButton = user != null && !isOnline[0] && !getUserConfig().isPremium() && user.status != null && (user.status instanceof TLRPC.TL_userStatusRecently || user.status instanceof TLRPC.TL_userStatusLastMonth || user.status instanceof TLRPC.TL_userStatusLastWeek) && user.status.by_me;
                 if (onlineTextView != null && !mediaHeaderVisible) {
                     int key = isOnline[0] && peerColor == null ? Theme.key_profile_status : Theme.key_actionBarDefaultSubtitle;
@@ -16123,6 +16131,19 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(9085, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Расшифровка речи (ГС)" : "Speech Transcription", "PixelGram", R.drawable.msg_voice_unmuted, () -> f.presentFragment(new org.telegram.ui.Dictation.SpeechSettingsActivity())),
                     new SearchResult(9086, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Уведомления PixelGram" : "PixelGram Notifications", "notificationsRow", "PixelGram", R.drawable.msg_notifications, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSettingsActivity())),
                     new SearchResult(9087, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Конфигурации (Экспорт/Импорт)" : "Configs (Export/Import)", "PixelGram", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramConfigsActivity())),
+                    new SearchResult(9088, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Огоньки в ЛС (стрики 🔥)" : "DM Chat Streaks (🔥)", "dmStreaksRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Прочие настройки" : "Other Settings", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramOtherSettingsActivity())),
+                    new SearchResult(9089, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Автораскрытие скрытых сообщений (спойлеры)" : "Auto-reveal hidden messages (spoilers)", "autoRevealSpoilersRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Прочие настройки" : "Other Settings", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramOtherSettingsActivity())),
+                    new SearchResult(9090, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Бесконечные закрепы" : "Unlimited pinned chats", "unlimitedPinsRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Прочие настройки" : "Other Settings", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramOtherSettingsActivity())),
+                    new SearchResult(9091, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Подтверждение перед звонком" : "Confirm before call", "confirmCallsRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Прочие настройки" : "Other Settings", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramOtherSettingsActivity())),
+                    new SearchResult(9092, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Автоответчик" : "Auto-Reply", "PixelGram", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramAutoReplyActivity())),
+                    new SearchResult(9093, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Поддержать проект (донат)" : "Support project (donate)", "PixelGram", R.drawable.msg_customize, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSettingsActivity())),
+                    new SearchResult(9094, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Отключить TLS для CF-зеркал (ws://)" : "Disable TLS for CF mirrors (ws://)", "tlsRow", "PixelGram", "WS-Proxy", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramProxyActivity())),
+                    new SearchResult(9095, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Приоритет kws*.web.telegram.org" : "Prefer direct kws*.web.telegram.org", "preferKwsRow", "PixelGram", "WS-Proxy", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramProxyActivity())),
+                    new SearchResult(9096, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Сохранять таймерные медиа (TTL)" : "Capture TTL photos & videos", "saveSecretMediaRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Шпион" : "Spy", R.drawable.msg_viewchats, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSpyActivity())),
+                    new SearchResult(9097, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Автоочистка базы шпиона" : "Spy database auto-clean", "spyAutoCleanRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Шпион" : "Spy", R.drawable.msg_viewchats, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSpyActivity())),
+                    new SearchResult(9098, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Антискам и скам-базы (ГИД)" : "Anti-scam & scam bases (GID)", "PixelGram", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9099, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Блокировать опасные файлы и APK" : "Block dangerous redirects & APK", "PixelGram", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9100, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Экспорт и поделиться конфигом (.json)" : "Export & share config (.json)", "PixelGram", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramConfigsActivity())),
             };
         }
 
@@ -16399,13 +16420,27 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             return 0;
         }
 
+        private static String normalizeForSearch(String s) {
+            if (s == null) return "";
+            char[] chars = s.toLowerCase(Locale.getDefault()).toCharArray();
+            for (int i = 0; i < chars.length; i++) {
+                char c = chars[i];
+                if (c == 'ё') {
+                    chars[i] = 'е';
+                } else if (c == '(' || c == ')' || c == '[' || c == ']' || c == '/' || c == '\\' || c == ':' || c == ',' || c == '.' || c == '«' || c == '»' || c == '-' || c == '—') {
+                    chars[i] = ' ';
+                }
+            }
+            return new String(chars);
+        }
+
         public void search(String text) {
             lastSearchString = text;
             if (searchRunnable != null) {
                 Utilities.searchQueue.cancelRunnable(searchRunnable);
                 searchRunnable = null;
             }
-            if (TextUtils.isEmpty(text)) {
+            if (text == null || TextUtils.isEmpty(text.trim())) {
                 searchWas = false;
                 searchResults.clear();
                 faqSearchResults.clear();
@@ -16423,7 +16458,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 ArrayList<SearchResult> results = new ArrayList<>();
                 ArrayList<MessagesController.FaqSearchResult> faqResults = new ArrayList<>();
                 ArrayList<CharSequence> names = new ArrayList<>();
-                String[] searchArgs = text.split(" ");
+                String[] searchArgs = normalizeForSearch(text).trim().split("\\s+");
                 String[] translitArgs = new String[searchArgs.length];
                 for (int a = 0; a < searchArgs.length; a++) {
                     translitArgs[a] = LocaleController.getInstance().getTranslitString(searchArgs[a]);
@@ -16437,7 +16472,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (result == null) {
                         continue;
                     }
-                    String title = " " + result.searchTitle.toLowerCase();
+                    String title = " " + normalizeForSearch(result.searchTitle);
                     SpannableStringBuilder stringBuilder = null;
                     for (int i = 0; i < searchArgs.length; i++) {
                         if (searchArgs[i].length() != 0) {
@@ -16451,7 +16486,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                 if (stringBuilder == null) {
                                     stringBuilder = new SpannableStringBuilder(result.searchTitle);
                                 }
-                                stringBuilder.setSpan(new ForegroundColorSpan(fragment.getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), index, index + searchString.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                int spanStart = Math.min(index, result.searchTitle.length());
+                                int spanEnd = Math.min(index + searchString.length(), result.searchTitle.length());
+                                if (spanEnd > spanStart) {
+                                    stringBuilder.setSpan(new ForegroundColorSpan(fragment.getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), spanStart, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                }
                             } else {
                                 break;
                             }
@@ -16480,7 +16519,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (faqWebPage != null) {
                     for (int a = 0, N = faqSearchArray.size(); a < N; a++) {
                         MessagesController.FaqSearchResult result = faqSearchArray.get(a);
-                        String title = " " + result.title.toLowerCase();
+                        String title = " " + normalizeForSearch(result.title);
                         SpannableStringBuilder stringBuilder = null;
                         for (int i = 0; i < searchArgs.length; i++) {
                             if (searchArgs[i].length() != 0) {
@@ -16494,7 +16533,11 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                                     if (stringBuilder == null) {
                                         stringBuilder = new SpannableStringBuilder(result.title);
                                     }
-                                    stringBuilder.setSpan(new ForegroundColorSpan(fragment.getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), index, index + searchString.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                    int spanStart = Math.min(index, result.title.length());
+                                    int spanEnd = Math.min(index + searchString.length(), result.title.length());
+                                    if (spanEnd > spanStart) {
+                                        stringBuilder.setSpan(new ForegroundColorSpan(fragment.getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), spanStart, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                    }
                                 } else {
                                     break;
                                 }
