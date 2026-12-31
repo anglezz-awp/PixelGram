@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
 #include <QtGui/QClipboard>
+#include <QtGui/QDesktopServices>
 #include <QtWidgets/QApplication>
 #include "main/main_account.h"
 #include "main/main_domain.h"
@@ -1769,9 +1770,38 @@ bool IsTrustedGitHubUrl(const QUrl &url) {
 }
 
 bool IsInstalledViaSetup() {
+#ifdef Q_OS_WIN
 	const auto appDir = QCoreApplication::applicationDirPath();
 	return QFile::exists(appDir + u"/unins000.exe"_q);
+#else
+	return false;
+#endif
 }
+
+#ifdef Q_OS_LINUX
+bool IsRunningAsAppImage() {
+	return qEnvironmentVariableIsSet("APPIMAGE")
+		&& !qEnvironmentVariable("APPIMAGE").trimmed().isEmpty();
+}
+
+QString LinuxUpdateTargetPath() {
+	if (IsRunningAsAppImage()) {
+		return qEnvironmentVariable("APPIMAGE").trimmed();
+	}
+	return QCoreApplication::applicationFilePath();
+}
+
+bool IsLinuxSelfUpdateWritable() {
+	const auto target = LinuxUpdateTargetPath();
+	if (target.isEmpty()) {
+		return false;
+	}
+	const QFileInfo targetInfo(target);
+	const QFileInfo dirInfo(targetInfo.absolutePath());
+	return dirInfo.exists() && dirInfo.isWritable()
+		&& (!targetInfo.exists() || targetInfo.isWritable());
+}
+#endif
 
 QString FormatBytesShort(int64 bytes) {
 	if (bytes <= 0) {
@@ -1915,6 +1945,7 @@ void StartUpdateDownloadAndInstall(
 				SaveConfig();
 
 				bool launched = false;
+#ifdef Q_OS_WIN
 				if (!info.isPortable) {
 					launched = QProcess::startDetached(
 						dstPath,
@@ -1954,6 +1985,71 @@ Remove-Item '%3' -Force -ErrorAction SilentlyContinue
 							{ u"-NoProfile"_q, u"-ExecutionPolicy"_q, u"Bypass"_q, u"-WindowStyle"_q, u"Hidden"_q, u"-File"_q, QDir::toNativeSeparators(scriptPath) });
 					}
 				}
+#elif defined(Q_OS_LINUX)
+				const auto shellQuote = [](QString s) {
+					s.replace(QLatin1Char('\''), u"'\\''"_q);
+					return QLatin1Char('\'') + s + QLatin1Char('\'');
+				};
+				const auto pid = QCoreApplication::applicationPid();
+				const auto targetPath = LinuxUpdateTargetPath();
+				const auto scriptPath = updateDir + u"/apply_update.sh"_q;
+				const auto extractDir = updateDir + u"/extracted"_q;
+				QString sh;
+				if (info.assetName.endsWith(u".AppImage"_q, Qt::CaseInsensitive) && IsRunningAsAppImage()) {
+					sh = uR"PGSH(#!/bin/sh
+PID=%1
+NEW_FILE=%2
+TARGET=%3
+i=0
+while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 60 ]; do
+  sleep 0.5
+  i=$((i + 1))
+done
+chmod +x "$NEW_FILE"
+mv -f "$NEW_FILE" "$TARGET"
+chmod +x "$TARGET"
+nohup "$TARGET" >/dev/null 2>&1 &
+rm -f "$0"
+)PGSH"_q.arg(
+						QString::number(pid),
+						shellQuote(dstPath),
+						shellQuote(targetPath));
+				} else {
+					sh = uR"PGSH(#!/bin/sh
+PID=%1
+ARCHIVE=%2
+EXTRACT_DIR=%3
+TARGET=%4
+i=0
+while kill -0 "$PID" 2>/dev/null && [ "$i" -lt 60 ]; do
+  sleep 0.5
+  i=$((i + 1))
+done
+rm -rf "$EXTRACT_DIR"
+mkdir -p "$EXTRACT_DIR"
+tar -xJf "$ARCHIVE" -C "$EXTRACT_DIR"
+NEW_BIN="$(find "$EXTRACT_DIR" -maxdepth 3 -type f \( -name 'PixelGram' -o -name 'Telegram' \) | head -n 1)"
+if [ -n "$NEW_BIN" ]; then
+  chmod +x "$NEW_BIN"
+  mv -f "$NEW_BIN" "$TARGET"
+  chmod +x "$TARGET"
+  nohup "$TARGET" >/dev/null 2>&1 &
+fi
+rm -rf "$EXTRACT_DIR" "$ARCHIVE" "$0"
+)PGSH"_q.arg(
+						QString::number(pid),
+						shellQuote(dstPath),
+						shellQuote(extractDir),
+						shellQuote(targetPath));
+				}
+				QFile sf(scriptPath);
+				if (sf.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+					sf.write(sh.toUtf8());
+					sf.close();
+					sf.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+					launched = QProcess::startDetached(u"/bin/sh"_q, { scriptPath });
+				}
+#endif
 
 				if (const auto b = boxWeak->data()) {
 					b->closeBox();
@@ -2106,6 +2202,15 @@ void FetchLatestRelease(
 			return;
 		}
 
+#ifdef Q_OS_LINUX
+		const auto preferAppImage = IsRunningAsAppImage();
+		const auto wantName = preferAppImage
+			? u"PixelGram-Linux-x64.AppImage"_q
+			: u"PixelGram-Linux-x64.tar.xz"_q;
+		const auto fallbackName = preferAppImage
+			? u"PixelGram-Linux-x64.tar.xz"_q
+			: u"PixelGram-Linux-x64.AppImage"_q;
+#else
 		const auto preferSetup = IsInstalledViaSetup();
 		const auto wantName = preferSetup
 			? u"PixelGram-Windows-x64-setup.exe"_q
@@ -2113,6 +2218,7 @@ void FetchLatestRelease(
 		const auto fallbackName = preferSetup
 			? u"PixelGram-Windows-x64-portable.zip"_q
 			: u"PixelGram-Windows-x64-setup.exe"_q;
+#endif
 
 		UpdateInfo found;
 		found.tagName = tagName;
@@ -2129,7 +2235,9 @@ void FetchLatestRelease(
 				found.assetName = name;
 				found.assetUrl = dl;
 				found.assetSize = sz;
-				found.isPortable = name.endsWith(u".zip"_q, Qt::CaseInsensitive);
+				found.isPortable = name.endsWith(u".zip"_q, Qt::CaseInsensitive)
+					|| name.endsWith(u".tar.xz"_q, Qt::CaseInsensitive)
+					|| name.endsWith(u".AppImage"_q, Qt::CaseInsensitive);
 			} else if (name.compare(fallbackName, Qt::CaseInsensitive) == 0) {
 				fallbackUrl = dl;
 				fallbackSize = sz;
@@ -2142,7 +2250,9 @@ void FetchLatestRelease(
 			found.assetName = fallbackName;
 			found.assetUrl = fallbackUrl;
 			found.assetSize = fallbackSize;
-			found.isPortable = fallbackName.endsWith(u".zip"_q, Qt::CaseInsensitive);
+			found.isPortable = fallbackName.endsWith(u".zip"_q, Qt::CaseInsensitive)
+				|| fallbackName.endsWith(u".tar.xz"_q, Qt::CaseInsensitive)
+				|| fallbackName.endsWith(u".AppImage"_q, Qt::CaseInsensitive);
 		}
 
 		const auto alreadyUpToDate = [&] {
@@ -2225,7 +2335,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.29"_q;
+	return u"13.5.30"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -2271,22 +2381,39 @@ void CheckForUpdatesInteractive(
 void ShowUpdateDialog(
 		not_null<Window::SessionController*> controller,
 		const UpdateInfo &info) {
+#ifdef Q_OS_LINUX
+	const auto canSelfUpdate = IsLinuxSelfUpdateWritable();
+	const auto modeLabel = info.assetName.endsWith(u".AppImage"_q, Qt::CaseInsensitive)
+		? u"Linux AppImage"_q
+		: u"Linux Portable (.tar.xz)"_q;
+#else
+	const auto canSelfUpdate = true;
 	const auto modeLabel = info.isPortable
 		? u"Portable ZIP"_q
 		: Tr(u"Установщик Setup"_q, u"Setup Installer"_q);
+#endif
 	const auto sizeStr = FormatBytesShort(info.assetSize);
-	const auto text = Tr(
-		u"Доступна новая версия PixelGram %1 (установлена %2).\n\n"
-		"Пакет: %3%4\n"
-		"Контрольная сумма SHA-256 будет проверена автоматически перед установкой."_q,
-		u"PixelGram %1 is available (installed: %2).\n\n"
-		"Package: %3%4\n"
-		"SHA-256 checksum will be verified automatically before installing."_q)
-		.arg(
-			info.version,
-			CurrentDesktopVersion(),
-			modeLabel,
-			sizeStr.isEmpty() ? QString() : (u" • "_q + sizeStr));
+	const auto text = canSelfUpdate
+		? Tr(
+			u"Доступна новая версия PixelGram %1 (установлена %2).\n\n"
+			"Пакет: %3%4\n"
+			"Контрольная сумма SHA-256 будет проверена автоматически перед установкой."_q,
+			u"PixelGram %1 is available (installed: %2).\n\n"
+			"Package: %3%4\n"
+			"SHA-256 checksum will be verified automatically before installing."_q)
+			.arg(
+				info.version,
+				CurrentDesktopVersion(),
+				modeLabel,
+				sizeStr.isEmpty() ? QString() : (u" • "_q + sizeStr))
+		: Tr(
+			u"Доступна новая версия PixelGram %1 (установлена %2).\n\n"
+			"PixelGram установлен системно (через пакетный менеджер .deb / AUR). "
+			"Обновите его через ваш пакетный менеджер или скачайте новый релиз на GitHub."_q,
+			u"PixelGram %1 is available (installed: %2).\n\n"
+			"PixelGram is installed system-wide (.deb / AUR). "
+			"Please update via your package manager or download the latest release on GitHub."_q)
+			.arg(info.version, CurrentDesktopVersion());
 
 	const auto weak = base::make_weak(controller);
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
@@ -2297,12 +2424,20 @@ void ShowUpdateDialog(
 				box,
 				rpl::single(text),
 				st::boxLabel));
-		box->addButton(rpl::single(Tr(u"Обновить"_q, u"Update"_q)), [=] {
-			box->closeBox();
-			if (const auto strong = weak.get()) {
-				StartUpdateDownloadAndInstall(strong, info);
-			}
-		});
+		box->addButton(
+			rpl::single(canSelfUpdate
+				? Tr(u"Обновить"_q, u"Update"_q)
+				: Tr(u"Открыть релизы"_q, u"Open Releases"_q)),
+			[=] {
+				box->closeBox();
+				if (canSelfUpdate) {
+					if (const auto strong = weak.get()) {
+						StartUpdateDownloadAndInstall(strong, info);
+					}
+				} else {
+					QDesktopServices::openUrl(QUrl(u"https://github.com/anglezz-awp/PixelGram/releases/latest"_q));
+				}
+			});
 		box->addButton(rpl::single(Tr(u"Не сейчас"_q, u"Later"_q)), [=] {
 			auto &cfg = CurrentConfig();
 			cfg.snoozedUpdateTag = info.tagName;
@@ -4654,6 +4789,8 @@ void ShowUserBadgeBox(
 	const auto selfId = peerToUser(user->id).bare;
 	const auto platformSuffix = (info.platform == u"android"_q)
 		? u" (Android)"_q
+		: (info.platform == u"linux"_q)
+		? u" (Linux)"_q
 		: (info.platform == u"windows"_q)
 		? u" (Windows)"_q
 		: QString();

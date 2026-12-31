@@ -1,0 +1,40 @@
+# Maintainer: anglezz <https://github.com/anglezz-awp/PixelGram>
+pkgname=pixelgram-bin
+pkgver=13.5.30
+pkgrel=1
+pkgdesc="PixelGram — Material 3 Expressive Telegram Desktop client with Ghost Mode, Anti-Delete & WS-Proxy"
+arch=('x86_64')
+url="https://github.com/anglezz-awp/PixelGram"
+license=('GPL-3.0-or-later')
+depends=('glibc' 'glib2' 'dbus' 'fontconfig' 'freetype2' 'cairo' 'pango' 'libx11' 'libxcb' 'wayland' 'mesa' 'alsa-lib')
+optdepends=(
+    'pipewire: modern audio and screen sharing support'
+    'pulseaudio: PulseAudio sound support'
+    'xdg-desktop-portal: native file picker and screen sharing on Wayland'
+    'libappindicator-gtk3: system tray icon support'
+)
+provides=('pixelgram')
+conflicts=('pixelgram')
+options=('!strip' '!debug')
+source=("PixelGram-Linux-x64-${pkgver}.tar.xz::https://github.com/anglezz-awp/PixelGram/releases/download/v${pkgver}/PixelGram-Linux-x64.tar.xz")
+sha256sums=('7ae464e9c75d1284a8ae5fb9a62f4140f23f5be00f48cee9c254179243002c33')
+
+package() {
+    local _bin
+    _bin="$(find "${srcdir}" -maxdepth 3 -type f \( -name 'PixelGram' -o -name 'Telegram' \) | head -n 1)"
+    install -Dm755 "${_bin}" "${pkgdir}/opt/pixelgram/PixelGram"
+    install -dm755 "${pkgdir}/usr/bin"
+    ln -sf "/opt/pixelgram/PixelGram" "${pkgdir}/usr/bin/pixelgram"
+
+    local _desktop
+    _desktop="$(find "${srcdir}" -maxdepth 3 -type f -name 'org.pixelgram.desktop.desktop' | head -n 1)"
+    if [ -n "${_desktop}" ]; then
+        install -Dm644 "${_desktop}" "${pkgdir}/usr/share/applications/org.pixelgram.desktop.desktop"
+    fi
+
+    local _icon
+    _icon="$(find "${srcdir}" -maxdepth 3 -type f \( -name 'org.pixelgram.desktop.png' -o -name 'icon256.png' \) | head -n 1)"
+    if [ -n "${_icon}" ]; then
+        install -Dm644 "${_icon}" "${pkgdir}/usr/share/icons/hicolor/256x256/apps/org.pixelgram.desktop.png"
+    fi
+}

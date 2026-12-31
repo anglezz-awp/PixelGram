@@ -91,6 +91,9 @@ jobs:
           win_setup_url = None
           win_portable_url = None
           android_apk_url = None
+          linux_tar_url = None
+          linux_appimage_url = None
+          linux_deb_url = None
           for a in assets:
               name = (a.get('name') or '').lower()
               dl = a.get('browser_download_url')
@@ -102,13 +105,26 @@ jobs:
                   win_portable_url = dl
               elif name.endswith('.apk'):
                   android_apk_url = dl
+              elif name.endswith('.tar.xz') and 'linux' in name:
+                  linux_tar_url = dl
+              elif name.endswith('.appimage'):
+                  linux_appimage_url = dl
+              elif name.endswith('.deb'):
+                  linux_deb_url = dl
 
           platforms = []
           if win_setup_url or win_portable_url:
               platforms.append('Windows')
           if android_apk_url:
               platforms.append('Android')
-          platform_str = ' & '.join(platforms) if platforms else 'Windows & Android'
+          if linux_tar_url or linux_appimage_url or linux_deb_url:
+              platforms.append('Linux')
+          if len(platforms) >= 2:
+              platform_str = ', '.join(platforms[:-1]) + ' & ' + platforms[-1]
+          elif platforms:
+              platform_str = platforms[0]
+          else:
+              platform_str = 'Windows & Android'
 
           def clean_md(line):
               # Strip markdown links [text](url) -> text
@@ -236,6 +252,15 @@ jobs:
               row1.append({'text': '📱 Android (.apk)', 'url': android_apk_url})
           if row1:
               keyboard.append(row1)
+          row_linux = []
+          if linux_tar_url:
+              row_linux.append({'text': '🐧 Linux (.tar.xz)', 'url': linux_tar_url})
+          if linux_appimage_url:
+              row_linux.append({'text': '🐧 AppImage', 'url': linux_appimage_url})
+          elif linux_deb_url:
+              row_linux.append({'text': '🐧 Debian/Ubuntu (.deb)', 'url': linux_deb_url})
+          if row_linux:
+              keyboard.append(row_linux)
           row2 = [{'text': '📦 Все файлы (GitHub)', 'url': html_url}]
           if win_portable_url:
               row2.insert(0, {'text': '🎒 Portable (.zip)', 'url': win_portable_url})

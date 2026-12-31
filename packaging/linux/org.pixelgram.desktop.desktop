@@ -1,0 +1,22 @@
+[Desktop Entry]
+Name=PixelGram
+Comment=PixelGram — Material 3 Expressive Telegram Client
+TryExec=pixelgram
+Exec=pixelgram -- %U
+Icon=org.pixelgram.desktop
+Terminal=false
+StartupWMClass=PixelGram
+Type=Application
+Categories=Chat;Network;InstantMessaging;Qt;
+MimeType=x-scheme-handler/tg;x-scheme-handler/tonsite;x-scheme-handler/ton;
+Keywords=pixelgram;tg;chat;im;messaging;messenger;telegram;
+Actions=quit;
+DBusActivatable=false
+SingleMainWindow=true
+X-GNOME-UsesNotifications=true
+X-GNOME-SingleWindow=true
+
+[Desktop Action quit]
+Exec=pixelgram -quit
+Name=Quit PixelGram
+Icon=application-exit

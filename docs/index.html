@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>PixelGram — Material 3 Expressive Telegram Client for Windows &amp; Android</title>
-  <meta name="description" content="Official PixelGram (13.5.x, github.com/anglezz-awp/PixelGram) — open-source Telegram client for Windows and Android with Material 3 Expressive design, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited pinned chats, cloud profile banners, and LinkGuard security.">
-  <meta name="keywords" content="PixelGram, Telegram mod, Material You Telegram client, Material 3 Expressive Telegram, ghost mode, anti-delete Telegram, auto-reply Telegram, unlimited pinned chats, Windows Telegram client, Android Telegram mod, LinkGuard, open source Telegram">
+  <title>PixelGram — Material 3 Expressive Telegram Client for Windows, Linux &amp; Android</title>
+  <meta name="description" content="Official PixelGram (13.5.x, github.com/anglezz-awp/PixelGram) — open-source Telegram client for Windows, Linux, and Android with Material 3 Expressive design, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited pinned chats, cloud profile banners, and LinkGuard security.">
+  <meta name="keywords" content="PixelGram, Telegram mod, Material You Telegram client, Material 3 Expressive Telegram, ghost mode, anti-delete Telegram, auto-reply Telegram, unlimited pinned chats, Windows Telegram client, Linux Telegram client, AppImage Telegram, Android Telegram mod, LinkGuard, open source Telegram">
   <meta name="author" content="anglezz">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#151113" media="(prefers-color-scheme: dark)">
@@ -18,16 +18,16 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PixelGram">
-  <meta property="og:title" content="PixelGram — Material 3 Expressive Telegram Client for Windows &amp; Android">
-  <meta property="og:description" content="Open-source Telegram client for Windows &amp; Android (v13.5.x) with Material 3 Expressive palettes, Ghost Mode, deleted-message archive, Auto-Reply, unlimited pins, and LinkGuard.">
+  <meta property="og:title" content="PixelGram — Material 3 Expressive Telegram Client for Windows, Linux &amp; Android">
+  <meta property="og:description" content="Open-source Telegram client for Windows, Linux &amp; Android (v13.5.x) with Material 3 Expressive palettes, Ghost Mode, deleted-message archive, Auto-Reply, unlimited pins, and LinkGuard.">
   <meta property="og:url" content="https://anglezz-awp.github.io/PixelGram/">
   <meta property="og:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero_en.jpg">
   <meta property="og:image:alt" content="PixelGram interface preview with Material You theme and settings">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="PixelGram — Material 3 Expressive Telegram Client for Windows &amp; Android">
-  <meta name="twitter:description" content="Open-source Telegram client for Windows and Android with Material 3 Expressive design, Ghost Mode, Auto-Reply, unlimited pins, and local deleted-message archive.">
+  <meta name="twitter:title" content="PixelGram — Material 3 Expressive Telegram Client for Windows, Linux &amp; Android">
+  <meta name="twitter:description" content="Open-source Telegram client for Windows, Linux, and Android with Material 3 Expressive design, Ghost Mode, Auto-Reply, unlimited pins, and local deleted-message archive.">
   <meta name="twitter:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero_en.jpg">
 
   <link rel="icon" type="image/png" href="./media/pixelgram-icon.png">
@@ -45,7 +45,7 @@
     "@type": "SoftwareApplication",
     "name": "PixelGram",
     "applicationCategory": "CommunicationApplication",
-    "operatingSystem": "Windows, Android",
+    "operatingSystem": "Windows, Linux, Android",
     "softwareVersion": "13.5.18",
     "license": "https://www.gnu.org/licenses/gpl-3.0.html",
     "url": "https://anglezz-awp.github.io/PixelGram/",
@@ -1589,6 +1589,52 @@
     .dl-name { font-size: 14px; font-weight: 500; }
     .dl-size { font-size: 12px; color: var(--text-muted); }
 
+    .platform-card-wide {
+      grid-column: 1 / -1;
+    }
+
+    .linux-dl-layout {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .linux-cmd-box {
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: var(--surface-low);
+      border: 1px solid var(--hairline);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .linux-cmd-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .linux-cmd-code {
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      color: var(--text);
+      overflow-x: auto;
+      white-space: nowrap;
+      user-select: all;
+    }
+
+    @media (max-width: 820px) {
+      .linux-dl-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
     .verify-banner {
       margin-top: 24px;
       padding: 18px 22px;
@@ -1917,7 +1963,7 @@
             <span class="status-dot" aria-hidden="true"></span>
             <span id="version-badge">v13.5.18</span>
             <span>&middot;</span>
-            <span>Windows x64 &amp; Android</span>
+            <span>Windows, Linux &amp; Android</span>
             <span>&middot;</span>
             <span>GPLv3</span>
           </div>
@@ -2519,14 +2565,47 @@
               <span class="platform-tag mono">arm64-v8a / armeabi-v7a</span>
             </div>
             <div class="dl-list">
-              <a class="dl-row" id="dl-android-apk" href="https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.18/PixelGram-Android-13.5.18.apk" target="_blank" rel="noopener noreferrer">
+              <a class="dl-row" id="dl-android-apk" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span class="dl-name" data-i18n="dl_android_apk">Android Signed APK (.apk)</span>
-                <span class="dl-size mono" id="size-android-apk">81.2 MB</span>
+                <span class="dl-size mono" id="size-android-apk">APK</span>
               </a>
               <a class="dl-row" id="dl-checksums" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span class="dl-name" data-i18n="dl_checksums">Release notes &amp; SHA-256 checksums</span>
-                <span class="dl-size mono" id="release-tag-inline">v13.5.18</span>
+                <span class="dl-size mono" id="release-tag-inline">latest</span>
               </a>
+            </div>
+          </article>
+
+          <article class="platform-card platform-card-wide reveal" style="--reveal-delay: 140ms">
+            <div class="platform-top">
+              <h3>Linux</h3>
+              <span class="platform-tag mono">Universal x86_64 &middot; Ubuntu / Debian / Fedora / Arch / CachyOS</span>
+            </div>
+            <div class="linux-dl-layout">
+              <div class="dl-list">
+                <a class="dl-row" id="dl-linux-tar" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
+                  <span class="dl-name" data-i18n="dl_linux_tar">Linux Universal Portable (.tar.xz)</span>
+                  <span class="dl-size mono" id="size-linux-tar">.tar.xz</span>
+                </a>
+                <a class="dl-row" id="dl-linux-appimage" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
+                  <span class="dl-name" data-i18n="dl_linux_appimage">Linux Universal AppImage (.AppImage)</span>
+                  <span class="dl-size mono" id="size-linux-appimage">.AppImage</span>
+                </a>
+                <a class="dl-row" id="dl-linux-deb" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
+                  <span class="dl-name" data-i18n="dl_linux_deb">Debian / Ubuntu / Mint Package (.deb)</span>
+                  <span class="dl-size mono" id="size-linux-deb">.deb</span>
+                </a>
+              </div>
+              <div class="dl-list">
+                <div class="linux-cmd-box">
+                  <span class="linux-cmd-label" data-i18n="dl_linux_cmd_any">One-line universal installer (any distro)</span>
+                  <code class="linux-cmd-code mono">curl -fsSL https://raw.githubusercontent.com/anglezz-awp/PixelGram/main/packaging/linux/install.sh | bash</code>
+                </div>
+                <div class="linux-cmd-box">
+                  <span class="linux-cmd-label" data-i18n="dl_linux_cmd_arch">Arch Linux / CachyOS / SteamOS (PKGBUILD)</span>
+                  <code class="linux-cmd-code mono">git clone https://github.com/anglezz-awp/PixelGram.git &amp;&amp; cd PixelGram/packaging/linux/aur &amp;&amp; makepkg -si</code>
+                </div>
+              </div>
             </div>
           </article>
         </div>
@@ -3050,6 +3129,11 @@
           dl_win_setup: 'Установщик Windows x64 (.exe)',
           dl_win_portable: 'Портативная версия Windows x64 (.zip)',
           dl_android_apk: 'Подписанный APK для Android (.apk)',
+          dl_linux_tar: 'Универсальный Linux Portable (.tar.xz)',
+          dl_linux_appimage: 'Универсальный Linux AppImage (.AppImage)',
+          dl_linux_deb: 'Пакет для Debian / Ubuntu / Mint (.deb)',
+          dl_linux_cmd_any: 'Установка одной командой (любой дистрибутив)',
+          dl_linux_cmd_arch: 'Arch Linux / CachyOS / SteamOS (PKGBUILD)',
           dl_checksums: 'Описание релиза и SHA-256 суммы',
           comm_title: 'Следите за обновлениями',
           comm_desc: 'Анонсы релизов, списки изменений и новые сборки для Windows и Android.',
@@ -3134,6 +3218,21 @@
             var sz3 = document.getElementById('size-android-apk');
             if (el3) el3.href = a.browser_download_url;
             if (sz3 && a.size) sz3.textContent = fmtMB(a.size);
+          } else if (n.endsWith('.tar.xz') && n.indexOf('linux') !== -1) {
+            var el4 = document.getElementById('dl-linux-tar');
+            var sz4 = document.getElementById('size-linux-tar');
+            if (el4) el4.href = a.browser_download_url;
+            if (sz4 && a.size) sz4.textContent = fmtMB(a.size);
+          } else if (n.endsWith('.appimage')) {
+            var el5 = document.getElementById('dl-linux-appimage');
+            var sz5 = document.getElementById('size-linux-appimage');
+            if (el5) el5.href = a.browser_download_url;
+            if (sz5 && a.size) sz5.textContent = fmtMB(a.size);
+          } else if (n.endsWith('.deb')) {
+            var el6 = document.getElementById('dl-linux-deb');
+            var sz6 = document.getElementById('size-linux-deb');
+            if (el6) el6.href = a.browser_download_url;
+            if (sz6 && a.size) sz6.textContent = fmtMB(a.size);
           }
         });
       }).catch(function () {});
