@@ -3245,7 +3245,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
             ghostHeaderDrawable = new org.pixelgram.ui.PixelGramUiHelper.GhostHeaderDrawable(org.pixelgram.PixelGramConfig.activeGhostCount() > 0);
             if (org.pixelgram.PixelGramConfig.centerActionBarTitle) {
-                ghostHeaderItem = new ActionBarMenuItem(context, null, getThemedColor(Theme.key_actionBarDefaultSelector), getThemedColor(Theme.key_actionBarDefaultIcon), false);
+                ghostHeaderItem = new ActionBarMenuItem(context, null, getThemedColor(Theme.key_actionBarDefaultSelector), getThemedColor(Theme.key_actionBarDefaultIcon), false, resourceProvider);
                 ghostHeaderItem.setIcon(ghostHeaderDrawable);
                 ghostHeaderItem.setTag(48);
                 ghostHeaderItem.setOnClickListener(v -> {
@@ -3253,9 +3253,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         actionBar.actionBarMenuOnItemClick.onItemClick(48);
                     }
                 });
-                FrameLayout.LayoutParams ghostLp = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.LEFT);
-                ghostLp.leftMargin = dp(56);
-                ghostLp.topMargin = (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + (ActionBar.getCurrentActionBarHeight() - dp(44)) / 2;
+                FrameLayout.LayoutParams ghostLp = new FrameLayout.LayoutParams(dp(48), ActionBar.getCurrentActionBarHeight(), Gravity.BOTTOM | Gravity.LEFT);
+                ghostLp.leftMargin = hasStories ? dp(60) : dp(12);
+                ghostLp.bottomMargin = 0;
                 actionBar.addView(ghostHeaderItem, ghostLp);
             } else {
                 ghostHeaderItem = menu.addItem(48, ghostHeaderDrawable);
@@ -14255,9 +14255,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             FragmentFloatingButton.setAnimatedVisibility(ghostHeaderItem, ghostFactor);
             if (ghostHeaderItem.getParent() == actionBar && ghostHeaderItem.getLayoutParams() instanceof FrameLayout.LayoutParams) {
                 FrameLayout.LayoutParams glp = (FrameLayout.LayoutParams) ghostHeaderItem.getLayoutParams();
-                int expectedTop = (actionBar.getOccupyStatusBar() ? AndroidUtilities.statusBarHeight : 0) + (ActionBar.getCurrentActionBarHeight() - dp(44)) / 2;
-                if (glp.topMargin != expectedTop) {
-                    glp.topMargin = expectedTop;
+                int expectedH = ActionBar.getCurrentActionBarHeight();
+                int expectedLeft = hasStories ? dp(60) : dp(12);
+                if (glp.height != expectedH || glp.leftMargin != expectedLeft || glp.gravity != (Gravity.BOTTOM | Gravity.LEFT)) {
+                    glp.height = expectedH;
+                    glp.leftMargin = expectedLeft;
+                    glp.topMargin = 0;
+                    glp.bottomMargin = 0;
+                    glp.gravity = Gravity.BOTTOM | Gravity.LEFT;
                     ghostHeaderItem.setLayoutParams(glp);
                 }
             }
