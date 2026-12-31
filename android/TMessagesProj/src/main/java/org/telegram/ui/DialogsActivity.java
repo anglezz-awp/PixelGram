@@ -298,6 +298,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public static final int SEARCH_TABS_HEIGHT = 36 + 7 + 7;
     public static final int SEARCH_FIELD_HEIGHT = 48;
 
+    private int getSearchFieldHeightDp() {
+        return org.pixelgram.PixelGramConfig.hideSearchBar ? 0 : SEARCH_FIELD_HEIGHT;
+    }
+
     private static final int ANIMATOR_ID_SEARCH_VISIBLE = 1;
     private static final int ANIMATOR_ID_DONE_BUTTON_VISIBLE = 2;
     private static final int ANIMATOR_ID_SPEED_BUTTON_VISIBLE = 3;
@@ -869,7 +873,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 h += storiesHeight * (1f - searchAnimationProgress) * (1f - rightSlidingProgress) * (1f - progressToActionMode);
             }
             h += storiesOverscroll;
-            h += dp(SEARCH_FIELD_HEIGHT) * (1f - progressToActionMode) * (1f - searchAnimationProgress) * (1f - rightSlidingProgress);
+            h += dp(getSearchFieldHeightDp()) * (1f - progressToActionMode) * (1f - searchAnimationProgress) * (1f - rightSlidingProgress);
 
             return (int) h;
         }
@@ -1311,7 +1315,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         childTop = getMeasuredHeight() - height - bottomOffset;
                     } else {
                         childTop += actionBar.getMeasuredHeight();
-                        childTop += dp(SEARCH_FIELD_HEIGHT);
+                        childTop += dp(getSearchFieldHeightDp());
                     }
                 } else if (dialogStoriesCell != null && dialogStoriesCell.getPremiumHint() == child) {
                     continue;
@@ -2071,7 +2075,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 t += dp(DialogStoriesCell.HEIGHT_IN_DP);
             }
             if (!actionModeFullyShowed) {
-                t += dp(SEARCH_FIELD_HEIGHT);
+                t += dp(getSearchFieldHeightDp());
             }
             additionalPadding = 0;
 
@@ -4207,13 +4211,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 }
                                 int canScrollDy = -(view.getTop() - pTop) + viewsH;
                                 if (!rightSlidingDialogContainer.hasFragment() && !(actionBar != null && actionBar.isActionModeShowed())) {
-                                    canScrollDy -= dp(SEARCH_FIELD_HEIGHT);
+                                    canScrollDy -= dp(getSearchFieldHeightDp());
                                 }
                                 if (hasStories && (viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened) {
                                     canScrollDy += dp(DialogStoriesCell.HEIGHT_IN_DP);
                                 }
                                 if ((viewPage.scroller.isRunning() || dialogStoriesCell.isExpanded()) && !rightSlidingDialogContainer.hasFragment() && !fixScrollYAfterArchiveOpened && !(actionBar != null && actionBar.isActionModeShowed())) {
-                                    canScrollDy += dp(SEARCH_FIELD_HEIGHT);
+                                    canScrollDy += dp(getSearchFieldHeightDp());
                                 }
                                 int positiveDy = Math.abs(dy);
                                 if (canScrollDy < positiveDy) {
@@ -4500,7 +4504,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                                 && hasHiddenArchive()
                                 && viewPage.archivePullViewState == ARCHIVE_ITEM_STATE_HIDDEN
                                 && viewPage.layoutManager != null
-                                && viewPage.layoutManager.findFirstVisibleItemPosition() == 0) {
+                                && viewPage.layoutManager.findFirstVisibleItemPosition() <= 1) {
                             DialogCell archiveView = findArchiveDialogCell(viewPage);
                             if (archiveView != null) {
                                 int pTop = viewPage.listView.getPaddingTop();
@@ -5784,9 +5788,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private int getMaxScrollYOffset() {
         if (hasStories) {
-            return dp(DialogStoriesCell.HEIGHT_IN_DP) + dp(SEARCH_FIELD_HEIGHT);
+            return dp(DialogStoriesCell.HEIGHT_IN_DP) + dp(getSearchFieldHeightDp());
         } else {
-            return dp(SEARCH_FIELD_HEIGHT);
+            return dp(getSearchFieldHeightDp());
         }
     }
 
@@ -14149,20 +14153,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         final int maxScrollWithoutSearch = getMaxScrollYOffsetWithoutSearch();
-        final float alphaByScrollOffset = 1f - MathUtils.clamp((-scrollYOffset - maxScrollWithoutSearch) / dp(SEARCH_FIELD_HEIGHT), 0, 1);
+        final int searchH = dp(getSearchFieldHeightDp());
+        final float alphaByScrollOffset = searchH > 0
+                ? (1f - MathUtils.clamp((-scrollYOffset - maxScrollWithoutSearch) / searchH, 0, 1))
+                : 0f;
 
         final float actionModeVisible = Math.max(progressToActionMode, animatorActionModeVisible.getFloatValue());
         final float searchFieldVisible = animatorSearchVisible.getFloatValue();
+        final boolean hideBar = org.pixelgram.PixelGramConfig.hideSearchBar;
 
-        final float factor0 = (isSupportSearch() && !org.pixelgram.PixelGramConfig.hideSearchBar) ? 1 : 0;
+        final float factor0 = isSupportSearch() ? 1 : 0;
         final float factor1 = (1f - actionModeVisible) * (1f - animatorDoneButtonVisible.getFloatValue());
-        final float factor2 = Math.max(searchFieldVisible, alphaByScrollOffset * (1f - getRightSlidingProgress()));
+        final float factor2 = hideBar
+                ? searchFieldVisible
+                : Math.max(searchFieldVisible, alphaByScrollOffset * (1f - getRightSlidingProgress()));
 
         final float alpha = factor0 * factor1 * factor2;
 
         fragmentSearchField.setAlpha(alpha);
         fragmentSearchField.setVisibility(alpha > 0 ? View.VISIBLE : View.GONE);
-        animatorSearchButtonVisible.setValue(alpha <= 0.01f, true);
+        animatorSearchButtonVisible.setValue(hideBar ? (searchFieldVisible <= 0.01f) : (alpha <= 0.01f), true);
     }
 
     private void checkUi_searchFieldStyle() {
@@ -14251,8 +14261,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void checkUi_itemSearchVisibility() {
-        final float factor0 = (isSupportSearch() && !org.pixelgram.PixelGramConfig.hideSearchBar) ? 1 : 0;
-        final float factor1 = animatorSearchButtonVisible.getFloatValue();
+        final float factor0 = isSupportSearch() ? 1 : 0;
+        final float factor1 = org.pixelgram.PixelGramConfig.hideSearchBar
+                ? (1f - animatorSearchVisible.getFloatValue())
+                : animatorSearchButtonVisible.getFloatValue();
         final float factor2 = 1f - getRightSlidingProgress();
         final float factor3 = 1f - animatorDoneButtonVisible.getFloatValue();
         final float factor = factor0 * factor1 * factor2 * factor3;
@@ -14303,7 +14315,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             final int mainTabTop = mainTabBottom - dp(DialogsActivity.MAIN_TABS_HEIGHT);
 
             final int actionBarHeight = actionBar.getMeasuredHeight()
-                + dp(DialogsActivity.SEARCH_FIELD_HEIGHT)
+                + dp(getSearchFieldHeightDp())
                 + dp(hasStories ? DialogStoriesCell.HEIGHT_IN_DP : 0)
                 + (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE ? filterTabsView.getMeasuredHeight() : 0)
                 + (topPanelLayout != null && topPanelLayout.getVisibility() == View.VISIBLE ? topPanelLayout.getSumHeightOfAllVisibleChild() : 0)
