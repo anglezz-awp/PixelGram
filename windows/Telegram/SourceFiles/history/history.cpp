@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history.h"
+#include "settings/pixelgram_settings.h"
 
 #include "history/view/history_view_element.h"
 #include "history/view/history_view_item_preview.h"
@@ -708,6 +709,19 @@ not_null<HistoryItem*> History::insertItem(
 
 	const auto result = i->get();
 	owner().registerMessage(result);
+
+	if (const auto user = peer->asUser()) {
+		if (!user->isSelf()
+			&& !user->isBot()
+			&& !user->isInaccessible()
+			&& !user->isServiceUser()
+			&& result->isRegular()) {
+			PixelGram::RecordDmStreakMessage(
+				session().userId().bare,
+				peerToUser(user->id).bare,
+				int64(result->date()));
+		}
+	}
 
 	Ensures(ok);
 	return result;

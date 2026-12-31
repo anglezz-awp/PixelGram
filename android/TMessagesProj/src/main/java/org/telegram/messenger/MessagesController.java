@@ -1667,6 +1667,9 @@ public class MessagesController extends BaseController implements NotificationCe
         promoDialogId = mainPreferences.getLong("proxy_dialog", 0);
         nextPromoInfoCheckTime = mainPreferences.getInt("nextPromoInfoCheckTime", 0);
         promoDialogType = mainPreferences.getInt("promo_dialog_type", 0);
+        if (org.pixelgram.PixelGramConfig.disableAds && promoDialogType == PROMO_TYPE_PROXY) {
+            promoDialogId = 0;
+        }
         promoPsaMessage = mainPreferences.getString("promo_psa_message", null);
         promoPsaType = mainPreferences.getString("promo_psa_type", null);
         proxyDialogAddress = mainPreferences.getString("proxyDialogAddress", null);
@@ -9152,7 +9155,11 @@ public class MessagesController extends BaseController implements NotificationCe
                         }
                     }
                 }
-                promoDialogId = did;
+                final boolean hideProxySponsor = res.proxy && org.pixelgram.PixelGramConfig.disableAds;
+                if (hideProxySponsor) {
+                    noDialog = true;
+                }
+                promoDialogId = hideProxySponsor ? 0 : did;
                 if (res.proxy) {
                     promoDialogType = PROMO_TYPE_PROXY;
                 } else if (!TextUtils.isEmpty(res.psa_type)) {
@@ -9181,7 +9188,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 editor.putInt("nextPromoInfoCheckTime", nextPromoInfoCheckTime);
                 editor.commit();
 
-                AndroidUtilities.runOnUIThread(() -> applyServerSuggestions(res.pending_suggestions, res.dismissed_suggestions, res.custom_pending_suggestion));
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (hideProxySponsor) {
+                        removePromoDialog();
+                    }
+                    applyServerSuggestions(res.pending_suggestions, res.dismissed_suggestions, res.custom_pending_suggestion);
+                });
                 if (!noDialog) {
                     AndroidUtilities.runOnUIThread(() -> {
                         lastCheckPromoInfoTime = getConnectionsManager().getCurrentTime();
@@ -9385,6 +9397,18 @@ public class MessagesController extends BaseController implements NotificationCe
         editor.putStringSet("pendingSuggestions", pendingSuggestions);
         editor.putStringSet("dismissedSuggestions", dismissedSuggestions);
         editor.apply();
+    }
+
+    public void updateProxyPromoVisibility() {
+        if (org.pixelgram.PixelGramConfig.disableAds) {
+            if (promoDialogType == PROMO_TYPE_PROXY && (promoDialog != null || promoDialogId != 0)) {
+                promoDialogId = 0;
+                getGlobalMainSettings().edit().putLong("proxy_dialog", 0).apply();
+                AndroidUtilities.runOnUIThread(this::removePromoDialog);
+            }
+        } else {
+            checkPromoInfo(true);
+        }
     }
 
     private void removePromoDialog() {

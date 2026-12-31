@@ -135,6 +135,7 @@ struct Config {
 	bool translucentDeletedMessages = true;
 	bool autoRevealSpoilers = false;
 	bool unlimitedPinnedChats = true;
+	bool dmStreaksEnabled = true;
 	int messageBubbleRadius = 16;
 	ContextMenuDisplay menuReactions = ContextMenuDisplay::Shown;
 	ContextMenuDisplay menuViews = ContextMenuDisplay::Shown;
@@ -446,5 +447,14 @@ void HandleIncomingAutoReply(HistoryItem *item);
 [[nodiscard]] bool IsLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId);
 void SetLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId, bool pinned);
 [[nodiscard]] QVector<uint64> GetLocalPinnedChats(uint64 selfUid, int folderId);
+
+// DM Chat Streaks (consecutive active days in private chats, 100% local)
+struct DmStreakInfo {
+	int days = 0;
+	bool activeToday = false;
+};
+void RecordDmStreakMessage(uint64 selfUid, uint64 peerUid, int64 dateSec);
+[[nodiscard]] std::optional<DmStreakInfo> GetDmStreak(uint64 selfUid, uint64 peerUid);
+[[nodiscard]] QString FormatDmStreakBadge(uint64 selfUid, uint64 peerUid);
 
 } // namespace PixelGram

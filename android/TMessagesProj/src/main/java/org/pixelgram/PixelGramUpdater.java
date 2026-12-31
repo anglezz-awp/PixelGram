@@ -356,6 +356,69 @@ public final class PixelGramUpdater {
         }
     }
 
+    public static void checkNowInteractive(Activity activity) {
+        if (!isActivityAlive(activity)) {
+            activity = hostActivityRef.get();
+        }
+        if (!isActivityAlive(activity)) {
+            return;
+        }
+        final boolean ru = PixelGramUiHelper.isRu();
+        if (currentStage == STAGE_PREPARING || currentStage == STAGE_DOWNLOADING || currentStage == STAGE_VERIFYING || currentStage == STAGE_READY) {
+            handleBannerClick(activity);
+            return;
+        }
+        final Activity act = activity;
+        final WeakReference<Activity> actRef = new WeakReference<>(act);
+        android.widget.Toast.makeText(act, ru ? "Проверка обновлений PixelGram..." : "Checking PixelGram updates...", android.widget.Toast.LENGTH_SHORT).show();
+        UPDATER_EXEC.execute(() -> {
+            ReleaseInfo found = null;
+            boolean ok = false;
+            try {
+                FetchResult fr = fetchLatestRelease();
+                ok = fr.ok;
+                if (fr.ok) {
+                    found = fr.info;
+                    SharedPreferences.Editor ed = prefs().edit().putLong(KEY_LAST_CHECK_MS, System.currentTimeMillis());
+                    if (found != null && isNewerVersion(found.version, getCurrentVersion())) {
+                        availableUpdate = found;
+                        ed.putString(KEY_CACHED_TAG, found.tagName)
+                                .putString(KEY_CACHED_APK_URL, found.apkUrl)
+                                .putString(KEY_CACHED_APK_NAME, found.apkName)
+                                .putLong(KEY_CACHED_APK_SIZE, found.apkSize)
+                                .putString(KEY_CACHED_SUMS_URL, found.sumsUrl != null ? found.sumsUrl : "");
+                    } else {
+                        availableUpdate = null;
+                        ed.remove(KEY_CACHED_TAG).remove(KEY_CACHED_APK_URL);
+                        found = null;
+                    }
+                    ed.apply();
+                }
+            } catch (Throwable ignored) {
+            }
+            final ReleaseInfo finalFound = found;
+            final boolean finalOk = ok;
+            AndroidUtilities.runOnUIThread(() -> {
+                Activity host = actRef.get();
+                if (!isActivityAlive(host)) {
+                    return;
+                }
+                if (finalFound != null) {
+                    downloadAndInstall(host, finalFound);
+                } else if (finalOk) {
+                    android.widget.Toast.makeText(host,
+                            ru ? ("Установлена последняя версия PixelGram " + getCurrentVersion())
+                                    : ("PixelGram " + getCurrentVersion() + " is up to date"),
+                            android.widget.Toast.LENGTH_SHORT).show();
+                } else {
+                    android.widget.Toast.makeText(host,
+                            ru ? "Не удалось проверить обновления" : "Failed to check for updates",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                }
+            });
+        });
+    }
+
     public static void checkInBackground(Runnable onDone) {
         if (ApplicationLoader.applicationContext == null) {
             return;

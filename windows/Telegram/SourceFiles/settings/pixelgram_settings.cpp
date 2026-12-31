@@ -19,9 +19,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/launcher.h"
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QDateTime>
+#include <QtCore/QMutex>
 #include <QtCore/QProcess>
 #include <QtCore/QStorageInfo>
 #include <QtCore/QUrl>
+#include <set>
+#include <unordered_map>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
@@ -635,6 +639,7 @@ void SaveConfig() {
 	root["translucentDeletedMessages"] = cfg.translucentDeletedMessages;
 	root["autoRevealSpoilers"] = cfg.autoRevealSpoilers;
 	root["unlimitedPinnedChats"] = cfg.unlimitedPinnedChats;
+	root["dmStreaksEnabled"] = cfg.dmStreaksEnabled;
 	root["messageBubbleRadius"] = cfg.messageBubbleRadius;
 	root["menuReactions"] = static_cast<int>(cfg.menuReactions);
 	root["menuViews"] = static_cast<int>(cfg.menuViews);
@@ -992,6 +997,7 @@ void LoadConfig() {
 	if (root.contains("translucentDeletedMessages")) cfg.translucentDeletedMessages = root["translucentDeletedMessages"].toBool();
 	if (root.contains("autoRevealSpoilers")) cfg.autoRevealSpoilers = root["autoRevealSpoilers"].toBool();
 	if (root.contains("unlimitedPinnedChats")) cfg.unlimitedPinnedChats = root["unlimitedPinnedChats"].toBool(true);
+	if (root.contains("dmStreaksEnabled")) cfg.dmStreaksEnabled = root["dmStreaksEnabled"].toBool(true);
 	if (root.contains("messageBubbleRadius")) cfg.messageBubbleRadius = root["messageBubbleRadius"].toInt();
 	if (root.contains("menuReactions")) cfg.menuReactions = static_cast<ContextMenuDisplay>(root["menuReactions"].toInt());
 	if (root.contains("menuViews")) cfg.menuViews = static_cast<ContextMenuDisplay>(root["menuViews"].toInt());
@@ -2335,7 +2341,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.30"_q;
+	return u"13.5.33"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -5787,6 +5793,193 @@ void SetLocalPinnedChat(uint64 selfUid, int folderId, uint64 peerId, bool pinned
 QVector<uint64> GetLocalPinnedChats(uint64 selfUid, int folderId) {
 	EnsureLocalPinnedLoaded();
 	return gLocalPinnedMap.value(LocalPinnedKey(selfUid, folderId));
+}
+
+namespace {
+
+constexpr int kDmStreakMaxDaysKeep = 420;
+constexpr int64 kDmStreakMinTimestampSec = 1400000000LL;
+
+QMutex gDmStreakMutex;
+bool gDmStreakLoaded = false;
+bool gDmStreakSaveScheduled = false;
+std::unordered_map<QString, std::set<int>> gDmStreakDays;
+
+[[nodiscard]] QString DmStreaksFilePath() {
+	return cWorkingDir() + u"tdata/pixelgram_streaks.json"_q;
+}
+
+[[nodiscard]] bool IsStreakExcludedPeer(uint64 peerUid) {
+	return (peerUid == 0)
+		|| (peerUid == 777000ULL)
+		|| (peerUid == 42777ULL)
+		|| (peerUid == 333000ULL);
+}
+
+[[nodiscard]] int LocalEpochDayFromUnix(int64 dateSec) {
+	static const qint64 kEpochJulianDay = QDate(1970, 1, 1).toJulianDay();
+	const auto localDate = QDateTime::fromSecsSinceEpoch(dateSec).date();
+	return int(localDate.toJulianDay() - kEpochJulianDay);
+}
+
+[[nodiscard]] int TodayLocalEpochDay() {
+	static const qint64 kEpochJulianDay = QDate(1970, 1, 1).toJulianDay();
+	return int(QDate::currentDate().toJulianDay() - kEpochJulianDay);
+}
+
+void EnsureDmStreaksLoadedLocked() {
+	if (gDmStreakLoaded) {
+		return;
+	}
+	gDmStreakLoaded = true;
+	QFile f(DmStreaksFilePath());
+	if (!f.open(QIODevice::ReadOnly)) {
+		return;
+	}
+	const auto doc = QJsonDocument::fromJson(f.readAll());
+	f.close();
+	if (!doc.isObject()) {
+		return;
+	}
+	const auto minDay = TodayLocalEpochDay() - kDmStreakMaxDaysKeep;
+	const auto obj = doc.object();
+	for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
+		if (!it.value().isArray()) {
+			continue;
+		}
+		std::set<int> days;
+		for (const auto &v : it.value().toArray()) {
+			const auto d = v.toInt(0);
+			if (d >= minDay) {
+				days.insert(d);
+			}
+		}
+		if (!days.empty()) {
+			gDmStreakDays.emplace(it.key(), std::move(days));
+		}
+	}
+}
+
+void FlushDmStreaksNow() {
+	QJsonObject obj;
+	{
+		QMutexLocker lock(&gDmStreakMutex);
+		gDmStreakSaveScheduled = false;
+		const auto minDay = TodayLocalEpochDay() - kDmStreakMaxDaysKeep;
+		for (auto it = gDmStreakDays.begin(); it != gDmStreakDays.end(); ) {
+			auto &days = it->second;
+			while (!days.empty() && *days.begin() < minDay) {
+				days.erase(days.begin());
+			}
+			if (days.empty()) {
+				it = gDmStreakDays.erase(it);
+				continue;
+			}
+			QJsonArray arr;
+			for (const auto d : days) {
+				arr.append(d);
+			}
+			obj.insert(it->first, arr);
+			++it;
+		}
+	}
+	QSaveFile f(DmStreaksFilePath());
+	if (f.open(QIODevice::WriteOnly)) {
+		const auto data = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+		if (f.write(data) == data.size()) {
+			f.commit();
+		}
+	}
+}
+
+void ScheduleDmStreaksSaveLocked() {
+	if (gDmStreakSaveScheduled || !qApp) {
+		return;
+	}
+	gDmStreakSaveScheduled = true;
+	QMetaObject::invokeMethod(qApp, [] {
+		QTimer::singleShot(2500, [] {
+			FlushDmStreaksNow();
+		});
+	}, Qt::QueuedConnection);
+}
+
+[[nodiscard]] QString DmStreakKey(uint64 selfUid, uint64 peerUid) {
+	return u"%1_%2"_q.arg(selfUid).arg(peerUid);
+}
+
+} // namespace
+
+void RecordDmStreakMessage(uint64 selfUid, uint64 peerUid, int64 dateSec) {
+	if (selfUid == 0
+		|| peerUid == 0
+		|| selfUid == peerUid
+		|| IsStreakExcludedPeer(peerUid)
+		|| dateSec < kDmStreakMinTimestampSec) {
+		return;
+	}
+	const auto day = LocalEpochDayFromUnix(dateSec);
+	const auto today = TodayLocalEpochDay();
+	if (day < today - kDmStreakMaxDaysKeep || day > today + 1) {
+		return;
+	}
+	QMutexLocker lock(&gDmStreakMutex);
+	EnsureDmStreaksLoadedLocked();
+	auto &days = gDmStreakDays[DmStreakKey(selfUid, peerUid)];
+	if (days.insert(day).second) {
+		const auto minDay = today - kDmStreakMaxDaysKeep;
+		while (!days.empty() && *days.begin() < minDay) {
+			days.erase(days.begin());
+		}
+		ScheduleDmStreaksSaveLocked();
+	}
+}
+
+std::optional<DmStreakInfo> GetDmStreak(uint64 selfUid, uint64 peerUid) {
+	if (!CurrentConfig().dmStreaksEnabled
+		|| selfUid == 0
+		|| peerUid == 0
+		|| selfUid == peerUid
+		|| IsStreakExcludedPeer(peerUid)) {
+		return std::nullopt;
+	}
+	QMutexLocker lock(&gDmStreakMutex);
+	EnsureDmStreaksLoadedLocked();
+	const auto it = gDmStreakDays.find(DmStreakKey(selfUid, peerUid));
+	if (it == gDmStreakDays.end() || it->second.size() < 2) {
+		return std::nullopt;
+	}
+	const auto &days = it->second;
+	const auto today = TodayLocalEpochDay();
+	const auto hasToday = days.contains(today);
+	const auto hasYesterday = days.contains(today - 1);
+	if (!hasToday && !hasYesterday) {
+		return std::nullopt;
+	}
+	auto cursor = hasToday ? today : (today - 1);
+	auto streak = 0;
+	while (days.contains(cursor)) {
+		++streak;
+		--cursor;
+	}
+	if (streak < 2) {
+		return std::nullopt;
+	}
+	return DmStreakInfo{
+		.days = streak,
+		.activeToday = hasToday,
+	};
+}
+
+QString FormatDmStreakBadge(uint64 selfUid, uint64 peerUid) {
+	const auto info = GetDmStreak(selfUid, peerUid);
+	if (!info) {
+		return QString();
+	}
+	const auto prefix = info->activeToday
+		? QString::fromUtf8("\xF0\x9F\x94\xA5")
+		: QString::fromUtf8("\xE2\x8F\xB3");
+	return prefix + QString::number(info->days);
 }
 
 } // namespace PixelGram

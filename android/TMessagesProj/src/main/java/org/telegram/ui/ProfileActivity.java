@@ -16144,6 +16144,23 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(9098, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Антискам и скам-базы (ГИД)" : "Anti-scam & scam bases (GID)", "PixelGram", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
                     new SearchResult(9099, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Блокировать опасные файлы и APK" : "Block dangerous redirects & APK", "PixelGram", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
                     new SearchResult(9100, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Экспорт и поделиться конфигом (.json)" : "Export & share config (.json)", "PixelGram", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramConfigsActivity())),
+                    new SearchResult(9101, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Обновить базу угроз LGDB (фишинг)" : "Update LGDB threat database (phishing)", "lgUpdateDbRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9102, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Обновить скам-базы (GiD, Скамоед, GSNS)" : "Refresh scam bases (GiD, Scamoed, GSNS)", "scamBasesRefreshRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9103, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Обновить PixelGram (проверить обновления)" : "Update PixelGram (check for updates)", "PixelGram", R.drawable.msg_download, () -> org.pixelgram.PixelGramUpdater.checkNowInteractive(f.getParentActivity())),
+                    new SearchResult(9104, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Проверять ссылки перед открытием (LinkGuard)" : "Check links before opening (LinkGuard)", "lgEnableRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9105, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Показывать разбор ссылки (LinkGuard)" : "Show link analysis card (LinkGuard)", "lgShowModeRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9106, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Раскрывать короткие ссылки" : "Expand short URLs", "lgExpandShortRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9107, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Проверка возраста домена (RDAP)" : "Check domain age (RDAP)", "lgRdapRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9108, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Чистить метки при переходе (трекеры)" : "Strip trackers on open", "lgCleanTrackersRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9109, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Чистить метки в моих сообщениях" : "Strip trackers in outgoing messages", "lgCleanOutgoingRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9110, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Агрессивная чистка меток (ref, utm)" : "Aggressive tracker cleaning (ref, utm)", "lgAggressiveCleanRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9111, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Исключения LinkGuard (домены)" : "LinkGuard exceptions (domains)", "lgWhitelistRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9112, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Открывать ссылки во встроенном браузере" : "Open links in in-app browser", "forceInAppRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9113, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Антивирус и защита файлов" : "File Safety & Antivirus", "fileShieldRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9114, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Антискам-баннер в ЛС" : "DM Anti-Scam Banner", "antiScamBannerRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9115, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Основная скам-база GiD" : "Primary GiD Scam Base", "gidScamBaseRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9116, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Доп. открытые скам-базы" : "Extra Public Scam Bases", "extraScamBasesRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Браузер и защита" : "Browser & Security", R.drawable.msg_secret, () -> f.presentFragment(new org.pixelgram.ui.PixelGramSecurityActivity())),
+                    new SearchResult(9117, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Скрыть спонсор прокси (отключить рекламу)" : "Hide proxy sponsor (disable ads)", "disableAdsRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Прочие настройки" : "Other Settings", R.drawable.msg_settings, () -> f.presentFragment(new org.pixelgram.ui.PixelGramOtherSettingsActivity())),
             };
         }
 
@@ -16472,30 +16489,56 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     if (result == null) {
                         continue;
                     }
-                    String title = " " + normalizeForSearch(result.searchTitle);
+                    String normalizedTitle = normalizeForSearch(result.searchTitle);
+                    String title = " " + normalizedTitle;
+                    StringBuilder pathBuf = new StringBuilder();
+                    if (result.path != null) {
+                        for (String p : result.path) {
+                            if (p != null && !p.isEmpty()) {
+                                pathBuf.append(' ').append(normalizeForSearch(p));
+                            }
+                        }
+                    }
+                    String normalizedPath = pathBuf.toString();
                     SpannableStringBuilder stringBuilder = null;
+                    boolean matchedAll = true;
                     for (int i = 0; i < searchArgs.length; i++) {
                         if (searchArgs[i].length() != 0) {
                             String searchString = searchArgs[i];
+                            int spanStart = -1;
+                            int spanLen = searchString.length();
                             int index = title.indexOf(" " + searchString);
-                            if (index < 0 && translitArgs[i] != null) {
-                                searchString = translitArgs[i];
-                                index = title.indexOf(" " + searchString);
-                            }
                             if (index >= 0) {
+                                spanStart = index;
+                            } else if (translitArgs[i] != null && (index = title.indexOf(" " + translitArgs[i])) >= 0) {
+                                spanStart = index;
+                                spanLen = translitArgs[i].length();
+                            } else if (searchString.length() >= 3 && (index = normalizedTitle.indexOf(searchString)) >= 0) {
+                                spanStart = index;
+                            } else if (translitArgs[i] != null && translitArgs[i].length() >= 3 && (index = normalizedTitle.indexOf(translitArgs[i])) >= 0) {
+                                spanStart = index;
+                                spanLen = translitArgs[i].length();
+                            } else if (normalizedPath.indexOf(" " + searchString) >= 0
+                                    || (translitArgs[i] != null && normalizedPath.indexOf(" " + translitArgs[i]) >= 0)) {
                                 if (stringBuilder == null) {
                                     stringBuilder = new SpannableStringBuilder(result.searchTitle);
                                 }
-                                int spanStart = Math.min(index, result.searchTitle.length());
-                                int spanEnd = Math.min(index + searchString.length(), result.searchTitle.length());
-                                if (spanEnd > spanStart) {
-                                    stringBuilder.setSpan(new ForegroundColorSpan(fragment.getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), spanStart, spanEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                                }
                             } else {
+                                matchedAll = false;
                                 break;
                             }
+                            if (spanStart >= 0) {
+                                if (stringBuilder == null) {
+                                    stringBuilder = new SpannableStringBuilder(result.searchTitle);
+                                }
+                                int clampedStart = Math.min(spanStart, result.searchTitle.length());
+                                int clampedEnd = Math.min(spanStart + spanLen, result.searchTitle.length());
+                                if (clampedEnd > clampedStart) {
+                                    stringBuilder.setSpan(new ForegroundColorSpan(fragment.getThemedColor(Theme.key_windowBackgroundWhiteBlueText4)), clampedStart, clampedEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                                }
+                            }
                         }
-                        if (stringBuilder != null && i == searchArgs.length - 1) {
+                        if (matchedAll && stringBuilder != null && i == searchArgs.length - 1) {
                             if (!isSearchResultAvailable(currentAccount, result.guid)) {
                                 continue;
                             }

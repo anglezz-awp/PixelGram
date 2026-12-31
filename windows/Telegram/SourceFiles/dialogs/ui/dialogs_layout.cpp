@@ -40,6 +40,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/localstorage.h"
 #include "support/support_helper.h"
 #include "ui/empty_userpic.h"
+#include "ui/emoji_config.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/power_saving.h"
@@ -638,6 +639,103 @@ void PaintDialogDate(
 		? fakeRow->dateText(date, context.now)
 		: entry->chatListTimestampText(date, context.now);
 	PaintRowTopRight(p, resolved.text, rectForName, context, resolved.width);
+
+	if (fakeRow) {
+		return;
+	}
+	const auto history = entry->asHistory();
+	const auto user = history ? history->peer->asUser() : nullptr;
+	if (!user
+		|| user->isSelf()
+		|| user->isBot()
+		|| user->isInaccessible()
+		|| user->isServiceUser()) {
+		return;
+	}
+	const auto streak = PixelGram::GetDmStreak(
+		entry->session().userId().bare,
+		peerToUser(user->id).bare);
+	if (!streak) {
+		return;
+	}
+	const auto countText = QString::number(streak->days);
+	const auto countW = st::dialogsDateFont->width(countText);
+	const auto emoji = Ui::Emoji::Find(
+		streak->activeToday
+			? u"\xF0\x9F\x94\xA5"_q
+			: u"\xE2\x8F\xB3"_q);
+	const auto esize = Ui::Emoji::GetSizeNormal();
+	const auto dpr = std::max(1, style::DevicePixelRatio());
+	const auto emojiW = emoji ? (esize / dpr) : 0;
+	const auto iconGap = emoji ? style::ConvertScale(1) : 0;
+	const auto contentW = emojiW + iconGap + countW;
+	const auto isMaterial = PixelGram::CurrentConfig().materialChatList;
+	const auto padH = isMaterial ? style::ConvertScale(6) : 0;
+	const auto totalW = contentW + padH * 2;
+	if (rectForName.width() <= totalW + st::dialogsDateSkip + style::ConvertScale(20)) {
+		return;
+	}
+
+	const auto badgeRight = rectForName.left() + rectForName.width();
+	const auto badgeLeft = badgeRight - totalW;
+	rectForName.setWidth(std::max(0, badgeLeft - rectForName.left() - st::dialogsDateSkip));
+
+	const auto textTop = rectForName.top() + st::semiboldFont->height - st::normalFont->descent;
+	const auto &roles = PixelGram::CurrentM3Roles();
+	const auto isDark = roles.surface.isValid()
+		? (roles.surface.lightness() < 128)
+		: (st::windowBg->c.lightness() < 128);
+
+	if (isMaterial && roles.surface.isValid()) {
+		const auto pillHeight = st::dialogsDateFont->height + style::ConvertScale(4);
+		const auto pillTop = textTop - st::dialogsDateFont->ascent - style::ConvertScale(2);
+		PainterHighQualityEnabler hq(p);
+		auto pillBg = context.active
+			? roles.onSecondaryContainer
+			: streak->activeToday
+			? QColor(0xFF, 0x6D, 0x00)
+			: roles.onSurface;
+		pillBg.setAlpha(context.active
+			? 34
+			: streak->activeToday
+			? (isDark ? 42 : 28)
+			: (isDark ? 22 : 16));
+		p.setPen(Qt::NoPen);
+		p.setBrush(pillBg);
+		p.drawRoundedRect(
+			QRectF(badgeLeft, pillTop, totalW, pillHeight),
+			pillHeight * 0.5,
+			pillHeight * 0.5);
+	}
+
+	auto drawX = badgeLeft + padH;
+	if (emoji) {
+		const auto emojiY = textTop
+			- st::dialogsDateFont->ascent
+			+ (st::dialogsDateFont->height - emojiW) / 2;
+		Ui::Emoji::Draw(p, emoji, esize, drawX, emojiY);
+		drawX += emojiW + iconGap;
+	}
+
+	p.setFont(st::dialogsDateFont);
+	if (context.active) {
+		if (isMaterial && roles.surface.isValid()) {
+			auto fg = roles.onSecondaryContainer;
+			fg.setAlpha(235);
+			p.setPen(fg);
+		} else {
+			p.setPen(st::dialogsDateFgActive);
+		}
+	} else if (streak->activeToday) {
+		p.setPen(isDark ? QColor(0xFF, 0x8F, 0x3A) : QColor(0xD8, 0x50, 0x00));
+	} else if (isMaterial && roles.surface.isValid()) {
+		auto fg = roles.onSurface;
+		fg.setAlpha(200);
+		p.setPen(fg);
+	} else {
+		p.setPen(context.selected ? st::dialogsDateFgOver : st::dialogsDateFg);
+	}
+	p.drawText(drawX, textTop, countText);
 }
 
 template <typename PaintItemCallback>

@@ -205,7 +205,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             desc = ru ? "Как в TikTok: считает дни переписки подряд в личных чатах и показывает 🔥 рядом с временем (или ⏳, если сегодня ещё не писали). Работает полностью локально." : "Counts consecutive active days in DMs and displays 🔥 next to timestamps (or ⏳ if today has no message yet). 100% local.";
         } else if (position == disableAdsRow) {
             title = ru ? "Отключить рекламу" : "Disable ads";
-            desc = ru ? "Скрывает рекламные сообщения Telegram в каналах и поиске." : "Hides sponsored ads in channels and search.";
+            desc = ru ? "Скрывает рекламные сообщения Telegram в каналах, поиске и каналы «Спонсор прокси»." : "Hides sponsored ads in channels, search, and Proxy Sponsor channels.";
         } else if (position == localPremiumRow) {
             title = ru ? "Локальный Premium" : "Local Premium";
             desc = ru ? "Локально разблокирует клиентские функции интерфейса Telegram Premium (без серверной подписки)." : "Unlocks client-side Premium UI features locally.";
@@ -756,6 +756,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.disableAds = !PixelGramConfig.disableAds;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.disableAds);
+            org.telegram.messenger.MessagesController.getInstance(currentAccount).updateProxyPromoVisibility();
         } else if (position == localPremiumRow) {
             PixelGramConfig.localPremium = !PixelGramConfig.localPremium;
             PixelGramConfig.save();

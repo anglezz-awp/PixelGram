@@ -104,6 +104,85 @@ bool ApplyBotVerifierSettings(
 	};
 }
 
+[[nodiscard]] bool IsAlwaysInvisibleNameChar(char32_t cp) {
+	return (cp == 0x00AD) // Soft hyphen
+		|| (cp == 0x034F) // Combining grapheme joiner
+		|| (cp == 0x061C) // Arabic letter mark
+		|| (cp == 0x06DD) // Arabic end of ayah
+		|| (cp == 0x070F) // Syriac abbreviation mark
+		|| (cp == 0x08E2) // Arabic disputed end of ayah
+		|| (cp == 0x115F) || (cp == 0x1160) // Hangul Choseong/Jungseong filler
+		|| (cp == 0x17B4) || (cp == 0x17B5) // Khmer vowel inherent AQ/AA
+		|| (cp == 0x180E) // Mongolian vowel separator
+		|| (cp == 0x200B) || (cp == 0x200C) // ZWSP, ZWNJ
+		|| (cp == 0x200E) || (cp == 0x200F) // LRM, RLM
+		|| (cp >= 0x2028 && cp <= 0x202F) // Line/Para/Bidi/NNBSP
+		|| (cp >= 0x2060 && cp <= 0x206F) // Word Joiner, Invisible ops, Bidi isolates
+		|| (cp == 0x2800) // Braille pattern blank
+		|| (cp == 0x3164) // Hangul filler
+		|| (cp == 0xFEFF) // BOM / ZWNBSP
+		|| (cp == 0xFFA0) // Halfwidth Hangul filler
+		|| (cp >= 0xFFF9 && cp <= 0xFFFB) // Interlinear annotation
+		|| (cp >= 0x1BC9D && cp <= 0x1BCA3) // Shorthand format controls
+		|| (cp == 0x1D159)
+		|| (cp >= 0x1D173 && cp <= 0x1D17A) // Musical format controls
+		|| (cp >= 0xE0000 && cp <= 0xE007F); // Tag characters
+}
+
+[[nodiscard]] bool IsNonVisibleNameCharWhenAlone(char32_t cp) {
+	if (IsAlwaysInvisibleNameChar(cp)
+		|| cp == 0x200D // ZWJ
+		|| (cp >= 0xFE00 && cp <= 0xFE0F)
+		|| (cp >= 0xE0100 && cp <= 0xE01EF)) {
+		return true;
+	}
+	if (QChar::isSpace(cp)) {
+		return true;
+	}
+	const auto cat = QChar::category(cp);
+	return (cat == QChar::Separator_Space)
+		|| (cat == QChar::Separator_Line)
+		|| (cat == QChar::Separator_Paragraph)
+		|| (cat == QChar::Other_Format)
+		|| (cat == QChar::Other_Control)
+		|| (cat == QChar::Mark_NonSpacing)
+		|| (cat == QChar::Mark_Enclosing)
+		|| (cat == QChar::Mark_SpacingCombining);
+}
+
+[[nodiscard]] QString SanitizeInvisibleNameComponent(const QString &raw) {
+	if (raw.isEmpty()) {
+		return QString();
+	}
+	const auto ucs4 = raw.toUcs4();
+	auto hasVisibleBase = false;
+	auto hasStripChar = false;
+	for (const auto cp : ucs4) {
+		if (IsAlwaysInvisibleNameChar(cp)) {
+			hasStripChar = true;
+		}
+		if (!IsNonVisibleNameCharWhenAlone(cp)) {
+			hasVisibleBase = true;
+		}
+	}
+	if (!hasVisibleBase) {
+		return QString();
+	}
+	if (!hasStripChar) {
+		return raw;
+	}
+	QList<uint> cleaned;
+	cleaned.reserve(ucs4.size());
+	for (const auto cp : ucs4) {
+		if (!IsAlwaysInvisibleNameChar(cp)) {
+			cleaned.push_back(cp);
+		}
+	}
+	return QString::fromUcs4(
+		reinterpret_cast<const char32_t*>(cleaned.constData()),
+		cleaned.size()).trimmed();
+}
+
 } // namespace
 
 BotInfo::BotInfo() = default;
@@ -411,15 +490,17 @@ void UserData::setName(
 		const QString &newLastName,
 		const QString &newPhoneName,
 		const QString &newUsername) {
-	bool changeName = !newFirstName.isEmpty() || !newLastName.isEmpty();
+	const auto changeName = !newFirstName.isEmpty() || !newLastName.isEmpty();
+	const auto cleanFirst = SanitizeInvisibleNameComponent(newFirstName);
+	const auto cleanLast = SanitizeInvisibleNameComponent(newLastName);
 
-	if (changeName && newFirstName.trimmed().isEmpty()) {
-		firstName = newLastName;
+	if (changeName && cleanFirst.trimmed().isEmpty()) {
+		firstName = cleanLast;
 		lastName = QString();
 	} else {
 		if (changeName) {
-			firstName = newFirstName;
-			lastName = newLastName;
+			firstName = cleanFirst;
+			lastName = cleanLast;
 		}
 	}
 	const auto newFullName = langFullName(firstName, lastName);

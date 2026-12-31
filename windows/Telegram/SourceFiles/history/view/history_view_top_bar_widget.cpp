@@ -2132,6 +2132,19 @@ void TopBarWidget::updateOnlineDisplay() {
 		} else {
 			text = Data::OnlineText(user, now);
 			titlePeerTextOnline = Data::OnlineTextActive(user, now);
+			if (!user->isSelf()
+				&& !user->isBot()
+				&& !user->isInaccessible()
+				&& !user->isServiceUser()) {
+				const auto streakBadge = PixelGram::FormatDmStreakBadge(
+					session().userId().bare,
+					peerToUser(user->id).bare);
+				if (!streakBadge.isEmpty()) {
+					text = text.isEmpty()
+						? streakBadge
+						: (text + u" \u00B7 "_q + streakBadge);
+				}
+			}
 		}
 	} else if (const auto chat = peer->asChat()) {
 		if (!chat->amIn()) {

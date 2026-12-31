@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/text/text_utilities.h"
 #include "ui/basic_click_handlers.h"
 #include "base/unixtime.h"
+#include "settings/pixelgram_settings.h"
 
 #include "styles/style_info.h"
 
@@ -138,7 +139,20 @@ void StatusLabel::refresh() {
 		using namespace Ui::Text;
 		auto currentTime = base::unixtime::now();
 		if (auto user = _peer->asUser()) {
-			const auto result = Data::OnlineTextFull(user, currentTime);
+			auto result = Data::OnlineTextFull(user, currentTime);
+			if (!user->isSelf()
+				&& !user->isBot()
+				&& !user->isInaccessible()
+				&& !user->isServiceUser()) {
+				const auto streakBadge = PixelGram::FormatDmStreakBadge(
+					user->session().userId().bare,
+					peerToUser(user->id).bare);
+				if (!streakBadge.isEmpty()) {
+					result = result.isEmpty()
+						? streakBadge
+						: (result + u" \u00B7 "_q + streakBadge);
+				}
+			}
 			const auto showOnline = Data::OnlineTextActive(
 				user,
 				currentTime);

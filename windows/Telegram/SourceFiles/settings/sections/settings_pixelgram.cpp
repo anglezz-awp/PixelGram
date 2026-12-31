@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "settings/pixelgram_settings.h"
+#include "data/components/promo_suggestions.h"
 #include "ui/style/style_core_font.h"
 #include "ui/pixelgram_avatar_shapes.h"
 #include "ui/pixelgram_m3_scheme.h"
@@ -2754,6 +2755,12 @@ private:
 			SaveConfig();
 		});
 
+		AddToggle(content, rpl::single(Tr(u"Огоньки в ЛС (стрики)"_q, u"DM chat streaks"_q)), cfg.dmStreaksEnabled, [=](bool val) {
+			CurrentConfig().dmStreaksEnabled = val;
+			SaveConfig();
+			for (const auto w : QApplication::topLevelWidgets()) { if (w) w->update(); }
+		});
+
 		Ui::AddSkip(content, 8);
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);
@@ -2929,9 +2936,10 @@ private:
 			SaveConfig();
 		});
 
-		AddToggle(content, rpl::single(Tr(u"Отключить рекламу (Disable Ads)"_q, u"Disable ads"_q)), cfg.disableAds, [](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Отключить рекламу и спонсор прокси"_q, u"Disable ads & proxy sponsor"_q)), cfg.disableAds, [=](bool val) {
 			CurrentConfig().disableAds = val;
 			SaveConfig();
+			controller()->session().promoSuggestions().invalidate();
 		});
 
 		AddToggle(content, rpl::single(Tr(u"Размытие фона медиавьювера"_q, u"Blur media viewer background"_q)), cfg.blurMediaBackground, [](bool val) {
