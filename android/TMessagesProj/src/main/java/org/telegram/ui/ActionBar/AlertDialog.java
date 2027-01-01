@@ -1580,7 +1580,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialProfile()) {
             blurredBackground = blurredNativeBackground = blurBehind = false;
         }
         inflateContent(true);

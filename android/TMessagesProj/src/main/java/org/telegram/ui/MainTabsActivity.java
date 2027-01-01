@@ -438,9 +438,9 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         iBlur3FactoryGlass.setLiquidGlassEffectAllowed(true);
 
         tabsViewBackground = iBlur3FactoryGlass.create(tabsView, BlurredBackgroundProviderImpl.mainTabs(resourceProvider));
-        tabsViewBackground.setRadius(dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 20 : DialogsActivity.MAIN_TABS_HEIGHT / 2f));
+        tabsViewBackground.setRadius(dp(org.pixelgram.PixelGramConfig.useMaterialFolders() ? 20 : DialogsActivity.MAIN_TABS_HEIGHT / 2f));
         tabsViewBackground.setPadding(dp(DialogsActivity.MAIN_TABS_MARGIN - 0.334f));
-        if (!org.pixelgram.PixelGramConfig.fullMaterialDesign) tabsView.setBackground(tabsViewBackground);
+        if (!org.pixelgram.PixelGramConfig.useMaterialFolders()) tabsView.setBackground(tabsViewBackground);
 
         BlurredBackgroundDrawableViewFactory iBlur3FactoryFade = new BlurredBackgroundDrawableViewFactory(iBlur3SourceColor);
         iBlur3FactoryFade.setSourceRootView(viewPositionWatcher, contentView);
@@ -448,18 +448,18 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         fadeView = new FadeView(context);
         BlurredBackgroundWithFadeDrawable fadeDrawable = new BlurredBackgroundWithFadeDrawable(iBlur3FactoryFade.create(fadeView, null));
         fadeDrawable.setFadeHeight(dp(60), true);
-        if (!org.pixelgram.PixelGramConfig.fullMaterialDesign) fadeView.setBackground(fadeDrawable);
+        if (!org.pixelgram.PixelGramConfig.useMaterialFolders()) fadeView.setBackground(fadeDrawable);
 
         contentView.addView(fadeView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 0, Gravity.BOTTOM));
 
         tabsViewWrapper = new FrameLayout(context) {
             @Override
             protected void dispatchDraw(Canvas canvas) {
-                if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+                if (org.pixelgram.PixelGramConfig.useMaterialFolders()) {
                     canvas.drawRect(0, 0, getWidth(), getHeight(), Theme.fillingPaint(Theme.multAlpha(getThemedColor(Theme.key_glass_targetMainTabs), tabsView.getAlpha())));
                 }
                 super.dispatchDraw(canvas);
-                if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+                if (org.pixelgram.PixelGramConfig.useMaterialFolders()) {
                     canvas.drawRect(0, 0, getWidth(), dp(1), Theme.fillingPaint(getThemedColor(Theme.key_divider)));
                 }
             }

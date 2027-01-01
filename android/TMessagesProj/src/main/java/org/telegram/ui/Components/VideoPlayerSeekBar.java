@@ -371,7 +371,7 @@ public class VideoPlayerSeekBar {
             loopBack = 0;
         }
 
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && transitionProgress == 0f && width > thumbWidth) {
+        if (org.pixelgram.PixelGramConfig.useMaterialMedia() && transitionProgress == 0f && width > thumbWidth) {
             float left = rect.left;
             float right = horizontalPadding + width - thumbWidth / 2f;
             float x = horizontalPadding + thumbWidth / 2f + (pressed ? draggingThumbX : currentThumbX);

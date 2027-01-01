@@ -2133,7 +2133,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        if (chatAvatarContainer != null && glassMode && !org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (chatAvatarContainer != null && glassMode && !org.pixelgram.PixelGramConfig.useMaterialChats()) {
             if (ev.getAction() == MotionEvent.ACTION_DOWN) {
                 final int x = (int) ev.getX();
                 final int y = (int) ev.getY();
@@ -2390,7 +2390,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
     }
 
     boolean hasMaterialChatHeader() {
-        return org.pixelgram.PixelGramConfig.fullMaterialDesign && parentFragment instanceof org.telegram.ui.ChatActivity
+        return org.pixelgram.PixelGramConfig.useMaterialChats() && parentFragment instanceof org.telegram.ui.ChatActivity
                 && glassDrawable != null && !glassOnlyBack;
     }
 
@@ -2574,7 +2574,7 @@ public class ActionBar extends FrameLayout implements FactorAnimator.Target, The
         final int t = getHeight() - extraHeight - (getCurrentActionBarHeight() + s) / 2 - p;
         final int b = t + s + p * 2;
 
-        boolean solidHeader = org.pixelgram.PixelGramConfig.fullMaterialDesign && glassDrawable != null && !glassOnlyBack;
+        boolean solidHeader = org.pixelgram.PixelGramConfig.useMaterialChats() && glassDrawable != null && !glassOnlyBack;
         if (solidHeader) {
             if (hasMaterialChatHeader()) {
                 org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());

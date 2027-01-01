@@ -293,7 +293,7 @@ public final class M3SchemeGenerator {
         r.onInBubble = r.onSurface;
         r.outBubble = r.primaryContainer;
         r.onOutBubble = r.onPrimaryContainer;
-        r.composer = PixelGramConfig.fullMaterialDesign ? r.surfaceContainerHigh : r.surfaceContainer;
+        r.composer = PixelGramConfig.useMaterialChats() ? r.surfaceContainerHigh : r.surfaceContainer;
         r.composerIcon = r.onSurfaceVariant;
         r.composerSend = r.primary;
         r.badge = r.accentFill;
@@ -366,7 +366,7 @@ public final class M3SchemeGenerator {
         r.outBubble = custom(PixelGramConfig.customColorOutBubble, r.primaryContainer);
         r.onOutBubble = custom(PixelGramConfig.customColorOutBubbleText,
                 r.outBubble == r.primaryContainer ? r.onPrimaryContainer : contrastInkFor(r.outBubble));
-        r.composer = custom(PixelGramConfig.customColorComposerBg, PixelGramConfig.fullMaterialDesign ? r.surfaceContainerHigh : r.surfaceContainer);
+        r.composer = custom(PixelGramConfig.customColorComposerBg, PixelGramConfig.useMaterialChats() ? r.surfaceContainerHigh : r.surfaceContainer);
         r.composerIcon = custom(PixelGramConfig.customColorComposerBtn, r.onSurfaceVariant);
         r.composerSend = custom(PixelGramConfig.customColorComposerBtn, r.primary);
         r.badge = custom(PixelGramConfig.customColorBadge, r.accentFill);
@@ -469,7 +469,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_windowBackgroundWhiteGrayIcon, r.onSurfaceVariant);
         colors.put(Theme.key_windowBackgroundWhiteBlueIcon, r.primary);
         colors.put(Theme.key_windowBackgroundWhiteInputFieldActivated, r.primary);
-        colors.put(Theme.key_divider, withAlpha(r.outlineVariant, PixelGramConfig.fullMaterialDesign ? 205 : 96));
+        colors.put(Theme.key_divider, withAlpha(r.outlineVariant, PixelGramConfig.useMaterialChats() ? 205 : 96));
         colors.put(Theme.key_listSelector, withAlpha(r.onSurface, 22));
 
         // TopAppBar & Native Navigation Bars
@@ -580,7 +580,7 @@ public final class M3SchemeGenerator {
             wall2 = blend(r.surfaceContainerLowest, r.secondaryContainer, tone * 0.85f);
             wall3 = blend(r.surfaceDim, r.primary, isDark ? 0.22f : 0.14f);
         }
-        if (PixelGramConfig.fullMaterialDesign) {
+        if (PixelGramConfig.useMaterialChats()) {
             wallBg = r.surface;
             wall1 = wall2 = wall3 = 0;
         }
@@ -827,7 +827,7 @@ public final class M3SchemeGenerator {
         colors.put(Theme.key_chat_recordedVoiceDarkerBackground, r.secondary);
         colors.put(Theme.key_chat_recordedVoicePlayPause, r.onPrimary);
 
-        colors.put(Theme.key_chat_topPanelBackground, PixelGramConfig.fullMaterialDesign ? r.surfaceContainerHighest : mainSurface);
+        colors.put(Theme.key_chat_topPanelBackground, PixelGramConfig.useMaterialChats() ? r.surfaceContainerHighest : mainSurface);
         colors.put(Theme.key_chat_topPanelTitle, r.primary);
         colors.put(Theme.key_chat_topPanelMessage, r.onSurfaceVariant);
         colors.put(Theme.key_chat_topPanelLine, r.primary);

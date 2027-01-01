@@ -911,6 +911,9 @@ auto OverlayWidget::RendererGL::controlMeta(Over control) const -> Control {
 	case Over::More: return { 5, &st::mediaviewMore };
 	case Over::Draw: return { 6, &st::mediaviewDraw };
 	case Over::Recognize: return { 7, &st::mediaviewRecognize };
+	case Over::Loop: return _owner->videoLoopEnabled()
+		? Control{ 9, &st::mediaviewLoopActive }
+		: Control{ 8, &st::mediaviewLoop };
 	}
 	Unexpected("Control value in OverlayWidget::RendererGL::ControlIndex.");
 }
@@ -928,6 +931,8 @@ void OverlayWidget::RendererGL::validateControls() {
 		controlMeta(Over::More),
 		controlMeta(Over::Draw),
 		controlMeta(Over::Recognize),
+		Control{ 8, &st::mediaviewLoop },
+		Control{ 9, &st::mediaviewLoopActive },
 	};
 	auto maxWidth = 0;
 	auto fullHeight = 0;

@@ -912,7 +912,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             items.add(UItem.asShadow(null));
         }
 
-        final boolean mono = (org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.monochromeUiIcons);
+        final boolean mono = (org.pixelgram.PixelGramConfig.useMaterialSettings() || org.pixelgram.PixelGramConfig.monochromeUiIcons);
         final int monoBg = roles.primary;
         final int ygBlue = roles.primary;
         final int ygSlate = mono ? monoBg : roles.secondaryContainer;
@@ -1505,7 +1505,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
                 ivLp.height = targetIcon;
                 iconView.setLayoutParams(ivLp);
             }
-            if ((org.pixelgram.PixelGramConfig.fullMaterialDesign || org.pixelgram.PixelGramConfig.monochromeUiIcons)) {
+            if ((org.pixelgram.PixelGramConfig.useMaterialSettings() || org.pixelgram.PixelGramConfig.monochromeUiIcons)) {
                 org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
                 if (hasBackground) {
                     iconBackground.setColor(roles.primary, roles.primary);

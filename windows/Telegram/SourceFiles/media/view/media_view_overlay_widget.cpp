@@ -1806,6 +1806,11 @@ void OverlayWidget::updateControls() {
 	_saveVisible = computeSaveButtonVisible();
 	_shareVisible = story && story->canShare();
 	_rotateVisible = !_themePreviewShown && !story;
+	_loopVisible = !_themePreviewShown
+		&& !story
+		&& _document
+		&& (_document->isVideoFile() || _document->isVideoMessage())
+		&& !_document->isGifv();
 	_drawVisible = _drawButtonEnabled
 		&& !_themePreviewShown
 		&& !story
@@ -1843,6 +1848,12 @@ void OverlayWidget::updateControls() {
 	_saveNavOver = style::centerrect(_saveNav, overRect);
 	_saveNavIcon = style::centerrect(_saveNav, st::mediaviewSave);
 	if (_saveVisible) {
+		++index;
+	}
+	_loopNav = navRect(index);
+	_loopNavOver = style::centerrect(_loopNav, overRect);
+	_loopNavIcon = style::centerrect(_loopNav, st::mediaviewLoop);
+	if (_loopVisible) {
 		++index;
 	}
 	_drawNav = navRect(index);
@@ -2645,6 +2656,9 @@ bool OverlayWidget::updateControlsAnimation(crl::time now) {
 		+ (_over == Over::Save ? _saveNavOver : _saveNavIcon)
 		+ (_over == Over::Share ? _shareNavOver : _shareNavIcon)
 		+ (_over == Over::Rotate ? _rotateNavOver : _rotateNavIcon)
+		+ ((_over == Over::Loop || videoLoopEnabled())
+			? _loopNavOver
+			: _loopNavIcon)
 		+ (_over == Over::More ? _moreNavOver : _moreNavIcon)
 		+ (_over == Over::Draw ? _drawNavOver : _drawNavIcon)
 		+ (_over == Over::Recognize
@@ -5550,6 +5564,22 @@ void OverlayWidget::handleStreamingUpdate(Streaming::Update &&update) {
 		updatePlaybackState();
 		if (base::take(_ttlDeferredClose) == _displayGeneration) {
 			close();
+		} else if (_loopVisible
+			&& videoLoopEnabled()
+			&& _streamed
+			&& !_stories) {
+			const auto generation = _displayGeneration;
+			InvokeQueued(_widget, [=] {
+				if (_displayGeneration == generation
+					&& _loopVisible
+					&& videoLoopEnabled()
+					&& _streamed
+					&& !_stories
+					&& _streamed->instance.player().finished()) {
+					_streamingStartPaused = false;
+					restartAtSeekPosition(0);
+				}
+			});
 		}
 	});
 }
@@ -5860,7 +5890,8 @@ void OverlayWidget::restartAtSeekPosition(crl::time position) {
 	};
 	if (!_streamed->withSound) {
 		options.mode = Streaming::Mode::Video;
-		options.loop = !_stories;
+		options.loop = !_stories
+			&& ((_document && _document->isGifv()) || videoLoopEnabled());
 	} else {
 		Assert(_document != nullptr);
 		const auto messageId = _message ? _message->fullId() : FullMsgId();
@@ -7326,6 +7357,42 @@ bool OverlayWidget::saveControlLocked() const {
 		&& !story->canDownloadChecked();
 }
 
+bool OverlayWidget::videoLoopEnabled() const {
+	return PixelGram::CurrentConfig().videoLoopEnabled;
+}
+
+void OverlayWidget::toggleVideoLoop() {
+	auto &cfg = PixelGram::ModifyConfig();
+	cfg.videoLoopEnabled = !cfg.videoLoopEnabled;
+	const auto enabled = cfg.videoLoopEnabled;
+	PixelGram::SaveConfig();
+	showSaveMsgToastWith(
+		QString(),
+		{ enabled
+			? PixelGram::Tr(u"Повтор видео: вкл", u"Video loop: on")
+			: PixelGram::Tr(u"Повтор видео: выкл", u"Video loop: off") },
+		1200);
+	if (enabled
+		&& _streamed
+		&& !_stories
+		&& _streamed->instance.player().finished()) {
+		_streamingStartPaused = false;
+		restartAtSeekPosition(0);
+	} else if (_streamed
+		&& !_stories
+		&& !_streamed->withSound
+		&& _document
+		&& !_document->isGifv()) {
+		const auto &state = _streamed->instance.info().video.state;
+		const auto pos = (state.position != kTimeUnknown)
+			? state.position
+			: crl::time(0);
+		_streamingStartPaused = _streamed->instance.player().paused();
+		restartAtSeekPosition(pos);
+	}
+	update(_loopNavOver);
+}
+
 void OverlayWidget::paintControls(
 		not_null<Renderer*> renderer,
 		float64 opacity) {
@@ -7374,6 +7441,14 @@ void OverlayWidget::paintControls(
 			_rotateNavIcon,
 			st::mediaviewRotate },
 		{
+			Over::Loop,
+			_loopVisible,
+			_loopNavOver,
+			_loopNavIcon,
+			(videoLoopEnabled()
+				? st::mediaviewLoopActive
+				: st::mediaviewLoop) },
+		{
 			Over::More,
 			true,
 			_moreNavOver,
@@ -7398,9 +7473,13 @@ void OverlayWidget::paintControls(
 		if (!control.visible) {
 			continue;
 		}
+		const auto activeLoop = (control.state == Over::Loop)
+			&& videoLoopEnabled();
 		const auto progress = overLevel(control.state);
-		const auto bg = progress;
-		const auto icon = controlOpacity(progress, control.nonbright);
+		const auto bg = activeLoop ? std::max(progress, 0.55) : progress;
+		const auto icon = activeLoop
+			? 1.
+			: controlOpacity(progress, control.nonbright);
 		renderer->paintControl(
 			control.state,
 			control.over,
@@ -8299,6 +8378,7 @@ void OverlayWidget::handleMousePress(
 				|| _over == Over::Save
 				|| _over == Over::Share
 				|| _over == Over::Rotate
+				|| _over == Over::Loop
 				|| _over == Over::Draw
 				|| _over == Over::Recognize
 				|| _over == Over::Icon
@@ -8553,6 +8633,7 @@ void OverlayWidget::updateOverRect(Over state) {
 	case Over::Save: update(_saveNavOver); break;
 	case Over::Share: update(_shareNavOver); break;
 	case Over::Rotate: update(_rotateNavOver); break;
+	case Over::Loop: update(_loopNavOver); break;
 	case Over::Draw: update(_drawNavOver); break;
 	case Over::Icon: update(_docIconRect); break;
 	case Over::Header: update(_headerNav); break;
@@ -8690,6 +8771,8 @@ void OverlayWidget::updateOver(QPoint pos) {
 		updateOverState(Over::Share);
 	} else if (_rotateVisible && _rotateNav.contains(pos)) {
 		updateOverState(Over::Rotate);
+	} else if (_loopVisible && _loopNav.contains(pos)) {
+		updateOverState(Over::Loop);
 	} else if (_document
 		&& documentBubbleShown()
 		&& _docIconRect.contains(pos)) {
@@ -8806,6 +8889,8 @@ void OverlayWidget::handleMouseRelease(
 		_stories->shareRequested();
 	} else if (_over == Over::Rotate && _down == Over::Rotate) {
 		playbackControlsRotate();
+	} else if (_over == Over::Loop && _down == Over::Loop) {
+		toggleVideoLoop();
 	} else if (_over == Over::Icon && _down == Over::Icon) {
 		handleDocumentClick();
 	} else if (_over == Over::More && _down == Over::More) {

@@ -152,22 +152,22 @@ public final class PixelGramUiHelper {
                     androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM,
                     androidx.dynamicanimation.animation.SpringForce.DAMPING_RATIO_NO_BOUNCY);
         }
-        boolean useClassicLayout = !PixelGramConfig.usesMaterialColors();
+        boolean useClassicLayout = !PixelGramConfig.usesMaterialColors() && !PixelGramConfig.useMaterialSettings();
         if (useClassicLayout) {
             view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
         } else {
             ThemeBind.updateTree(view, false);
             M3SchemeGenerator.Roles roles = getRoles();
-            float large = AndroidUtilities.dp(PixelGramConfig.fullMaterialDesign ? 20 : Math.max(4, Math.min(32, PixelGramConfig.uiCardRadiusDp)));
+            float large = AndroidUtilities.dp(PixelGramConfig.useMaterialSettings() ? 20 : Math.max(4, Math.min(32, PixelGramConfig.uiCardRadiusDp)));
             float inner = AndroidUtilities.dp(Math.min(4, PixelGramConfig.uiCardRadiusDp));
             float top = isFirst ? large : inner;
             float bottom = isLast ? large : inner;
 
-            float alphaFactor = PixelGramConfig.fullMaterialDesign ? 1f : 1f - (Math.max(0, Math.min(100, PixelGramConfig.uiTransparency)) / 100f) * 0.30f;
+            float alphaFactor = PixelGramConfig.useMaterialSettings() ? 1f : 1f - (Math.max(0, Math.min(100, PixelGramConfig.uiTransparency)) / 100f) * 0.30f;
             int cardBg = Theme.multAlpha(roles.cardBg, alphaFactor);
             GradientDrawable gd = new GradientDrawable();
             gd.setColor(cardBg);
-            if (!PixelGramConfig.fullMaterialDesign && PixelGramConfig.uiTransparency >= 35) {
+            if (!PixelGramConfig.useMaterialSettings() && PixelGramConfig.uiTransparency >= 35) {
                 int borderColor = Theme.isCurrentThemeDark()
                         ? ((roles.outlineVariant & 0x00FFFFFF) | 0x44000000)
                         : ((roles.outlineVariant & 0x00FFFFFF) | 0x55000000);
@@ -183,7 +183,7 @@ public final class PixelGramUiHelper {
             view.setMinimumHeight(AndroidUtilities.dp(52));
         }
         if (view instanceof TextCheckCell || view instanceof TextSettingsCell) {
-            boolean material = PixelGramConfig.fullMaterialDesign;
+            boolean material = PixelGramConfig.useMaterialSettings();
             if (material) view.setMinimumHeight(AndroidUtilities.dp(PixelGramConfig.uiCompactRows ? 50 : 56));
             if (view instanceof TextCheckCell) {
                 ((TextCheckCell) view).setTwoLineTitle(material);

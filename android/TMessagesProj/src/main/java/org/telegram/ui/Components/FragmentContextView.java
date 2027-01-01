@@ -2671,7 +2671,7 @@ public class FragmentContextView extends FrameLayout implements NotificationCent
     }
 
     private boolean materialPlayer() {
-        return org.pixelgram.PixelGramConfig.fullMaterialDesign && currentStyle == STYLE_AUDIO_PLAYER;
+        return org.pixelgram.PixelGramConfig.useMaterialMedia() && currentStyle == STYLE_AUDIO_PLAYER;
     }
 
     private View rewind, forward;

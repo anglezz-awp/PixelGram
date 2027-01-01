@@ -71,7 +71,7 @@ public class RadialProgressView extends View implements Theme.Colorable {
         progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         progressPaint.setStyle(Paint.Style.STROKE);
         progressPaint.setStrokeCap(Paint.Cap.ROUND);
-        progressPaint.setStrokeWidth(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 4 : 3));
+        progressPaint.setStrokeWidth(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.useMaterialControls() ? 4 : 3));
         progressPaint.setColor(progressColor);
         themedProgressColor = progressColor;
     }
@@ -287,7 +287,7 @@ public class RadialProgressView extends View implements Theme.Colorable {
 
     private void drawProgressArc(Canvas canvas) {
         drawingCircleLenght = currentCircleLength;
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && !noProgress && size > 0) {
+        if (org.pixelgram.PixelGramConfig.useMaterialControls() && !noProgress && size > 0) {
             float gap = Math.min(20f, 360f * (progressPaint.getStrokeWidth() + AndroidUtilities.dp(3)) / (float) (Math.PI * size));
             float remaining = 360f - Math.abs(currentCircleLength) - 2 * gap;
             if (remaining > 0) {

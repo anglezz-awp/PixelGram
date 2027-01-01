@@ -520,7 +520,7 @@ public class SimpleActionBar extends FrameLayout implements FactorAnimator.Targe
     @Override
     protected void dispatchDraw(@NonNull Canvas canvas) {
         animationsAllowed = attached;
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialProfile()) {
             // The profile draws its own expanding header and does not clip child canvases.
             if (titlesAlpha > 0f) {
                 if (roundedSettingsHeader) {

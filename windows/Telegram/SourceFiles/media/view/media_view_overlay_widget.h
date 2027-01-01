@@ -167,6 +167,7 @@ private:
 		Save,
 		Share,
 		Rotate,
+		Loop,
 		More,
 		Draw,
 		Recognize,
@@ -616,6 +617,8 @@ private:
 	void clearStreaming(bool savePosition = true);
 	[[nodiscard]] bool canInitStreaming() const;
 	[[nodiscard]] bool saveControlLocked() const;
+	[[nodiscard]] bool videoLoopEnabled() const;
+	void toggleVideoLoop();
 	void applyVideoQuality(VideoQuality value);
 
 	[[nodiscard]] bool topShadowOnTheRight() const;
@@ -673,6 +676,7 @@ private:
 	QRect _rightNav, _rightNavOver, _rightNavIcon;
 	QRect _headerNav, _nameNav, _dateNav, _separatorNav;
 	QRect _rotateNav, _rotateNavOver, _rotateNavIcon;
+	QRect _loopNav, _loopNavOver, _loopNavIcon;
 	QRect _shareNav, _shareNavOver, _shareNavIcon;
 	QRect _drawNav, _drawNavOver, _drawNavIcon;
 	QRect _recognizeNav, _recognizeNavOver, _recognizeNavIcon;
@@ -683,6 +687,7 @@ private:
 	bool _saveVisible = false;
 	bool _shareVisible = false;
 	bool _rotateVisible = false;
+	bool _loopVisible = false;
 	bool _drawButtonEnabled = true;
 	bool _drawVisible = false;
 	bool _recognizeVisible = false;

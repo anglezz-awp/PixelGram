@@ -720,6 +720,10 @@ not_null<HistoryItem*> History::insertItem(
 				session().userId().bare,
 				peerToUser(user->id).bare,
 				int64(result->date()));
+			PixelGram::MaybeResolveDmStreak(
+				&session(),
+				user,
+				int64(result->date()));
 		}
 	}
 

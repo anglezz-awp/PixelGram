@@ -4773,7 +4773,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                         }
                     }
 
-                    final boolean isYougram = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 && !org.pixelgram.PixelGramConfig.fullMaterialDesign;
+                    final boolean isYougram = org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 && !org.pixelgram.PixelGramConfig.useMaterialChats();
                     final float r = dpf2(19);
                     paint.setColor(getThemedColor(Theme.key_chat_messagePanelSend));
                     final float margin = isYougram ? 0f : dpf2(3);
@@ -8568,7 +8568,7 @@ public class ChatActivityEnterView extends FrameLayout implements
         updateFieldHint(false);
         messageEditText.setSingleLine(false);
         messageEditText.setMaxLines(6);
-        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.pixelgram.PixelGramConfig.fullMaterialDesign ? 16 : 18);
+        messageEditText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, org.pixelgram.PixelGramConfig.useMaterialChats() ? 16 : 18);
         messageEditText.setGravity(Gravity.BOTTOM);
         messageEditText.setPadding(0, dp(9), 0, dp(10));
         messageEditText.setBackgroundDrawable(null);
@@ -19693,7 +19693,7 @@ public class ChatActivityEnterView extends FrameLayout implements
     int botCommandLastTop;
 
     private boolean isYougramSplitLayout() {
-        return (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 || org.pixelgram.PixelGramConfig.fullMaterialDesign)
+        return (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 || org.pixelgram.PixelGramConfig.useMaterialChats())
                 && isChat
                 && !isLiveComment
                 && !recordingAudioVideo
@@ -19713,13 +19713,13 @@ public class ChatActivityEnterView extends FrameLayout implements
         final boolean splitLeft = isYougramSplitLayout();
         final org.telegram.ui.Components.chat.ChatInputViewsContainer ic = findInputViewsContainer();
         if (ic != null) {
-            final boolean rightSplit = (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 || (org.pixelgram.PixelGramConfig.fullMaterialDesign && !recordingAudioVideo && !dictTypingIntoField())) && isChat && !audioVideoButtonContainerForbidden && !isLiveComment && !isStories;
-            ic.setYougramComposerSplit(rightSplit, splitLeft && !org.pixelgram.PixelGramConfig.fullMaterialDesign);
+            final boolean rightSplit = (org.pixelgram.PixelGramConfig.uiInterfaceStyle == 1 || (org.pixelgram.PixelGramConfig.useMaterialChats() && !recordingAudioVideo && !dictTypingIntoField())) && isChat && !audioVideoButtonContainerForbidden && !isLiveComment && !isStories;
+            ic.setYougramComposerSplit(rightSplit, splitLeft && !org.pixelgram.PixelGramConfig.useMaterialChats());
         }
         if (attachButton != null && attachButton.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams alp = (FrameLayout.LayoutParams) attachButton.getLayoutParams();
             int targetGravity = splitLeft ? (Gravity.BOTTOM | Gravity.LEFT) : (Gravity.BOTTOM | Gravity.RIGHT);
-            int attachWidth = dp(splitLeft && org.pixelgram.PixelGramConfig.fullMaterialDesign ? 38 : DEFAULT_HEIGHT);
+            int attachWidth = dp(splitLeft && org.pixelgram.PixelGramConfig.useMaterialChats() ? 38 : DEFAULT_HEIGHT);
             if (alp.gravity != targetGravity || alp.width != attachWidth) {
                 alp.width = attachWidth;
                 alp.gravity = targetGravity;
@@ -19752,7 +19752,7 @@ public class ChatActivityEnterView extends FrameLayout implements
                 ((MarginLayoutParams) richDraftPreview.getLayoutParams()).leftMargin = dp(54) + width;
             }
         } else if (splitLeft) {
-            boolean material = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+            boolean material = org.pixelgram.PixelGramConfig.useMaterialChats();
             ((MarginLayoutParams) emojiButton.getLayoutParams()).leftMargin = dp(material ? 31 : 50);
             if (deleteRichDraftButton != null) {
                 ((MarginLayoutParams) deleteRichDraftButton.getLayoutParams()).leftMargin = dp(material ? 31 : 50);

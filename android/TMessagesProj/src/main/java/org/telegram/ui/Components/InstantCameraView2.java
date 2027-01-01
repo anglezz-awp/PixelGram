@@ -1411,7 +1411,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     private boolean shouldShowZoomBar() {
-        return (PixelGramConfig.customCameraEnabled || PixelGramConfig.fullMaterialDesign)
+        return (PixelGramConfig.customCameraEnabled || PixelGramConfig.useMaterialChats())
                 && capabilities != null
                 && capabilities.isZoomSupported()
                 && stateInfo != null

@@ -69,7 +69,7 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
         clipRectF.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getPaddingTop() + bgHeight);
 
         final float m3R = dp(org.pixelgram.ui.M3Tokens.CHAT_PANEL_RADIUS);
-        final float r = Math.min(org.pixelgram.PixelGramConfig.fullMaterialDesign ? m3R : dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
+        final float r = Math.min(org.pixelgram.PixelGramConfig.useMaterialChats() ? m3R : dp(18), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
         clipPath.rewind();
         clipPath.addRoundRect(clipRectF, r, r, Path.Direction.CW);
 
@@ -107,7 +107,7 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (getMetadata().getTotalVisibility() == 0) return;
 
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
+        if (org.pixelgram.PixelGramConfig.useMaterialChats() && clipRectF.height() >= 2) {
             org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
             float totalVis = getMetadata().getTotalVisibility();
             float r = Math.min(dp(org.pixelgram.ui.M3Tokens.CHAT_PANEL_RADIUS), Math.min(clipRectF.width(), clipRectF.height()) / 2f);
@@ -167,7 +167,7 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
                 continue;
             }
 
-            if (org.pixelgram.PixelGramConfig.fullMaterialDesign) continue;
+            if (org.pixelgram.PixelGramConfig.useMaterialChats()) continue;
             final int wasAlpha = Theme.dividerPaint.getAlpha();
             Theme.dividerPaint.setAlpha((int) (wasAlpha * alpha));
             final float offsetL = getPaddingLeft() + dp(16) * (1f - alpha);
@@ -177,7 +177,7 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
         }
 
         super.dispatchDraw(canvas);
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
+        if (org.pixelgram.PixelGramConfig.useMaterialChats() && clipRectF.height() >= 2) {
             org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
             float totalVis = getMetadata().getTotalVisibility();
             int divider = org.pixelgram.ui.M3Tokens.withAlpha(roles.outlineVariant, Math.round(44 * totalVis));
@@ -191,7 +191,7 @@ public class ChatActivityTopPanelLayout extends AnimatedLinearLayout {
             }
         }
         canvas.restore();
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign && clipRectF.height() >= 2) {
+        if (org.pixelgram.PixelGramConfig.useMaterialChats() && clipRectF.height() >= 2) {
             org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.M3SchemeGenerator.getCurrentRoles(Theme.isCurrentThemeDark());
             float totalVis = getMetadata().getTotalVisibility();
             float r = Math.min(dp(org.pixelgram.ui.M3Tokens.CHAT_PANEL_RADIUS), Math.min(clipRectF.width(), clipRectF.height()) / 2f);

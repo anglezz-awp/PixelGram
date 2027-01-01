@@ -1040,6 +1040,13 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
                     cell.isHiddenInCommunity = communityId != 0 && ChatObject.isHiddenInCommunity(currentAccount, dialog.id);
                     cell.useSeparator = false; // nextDialog != null;
                     cell.fullSeparator = false; // dialog.pinned && nextDialog != null && !nextDialog.pinned;
+                    Object prevObj = (i > 0) ? getItem(i - 1) : null;
+                    TLRPC.Dialog prevDialog = (prevObj instanceof TLRPC.Dialog) ? (TLRPC.Dialog) prevObj : null;
+                    if (prevDialog instanceof TLRPC.TL_dialogFolder && SharedConfig.archiveHidden) {
+                        prevDialog = null;
+                    }
+                    cell.m3CardFirst = (prevDialog == null) || (prevDialog.pinned != dialog.pinned);
+                    cell.m3CardLast = (nextDialog == null) || (nextDialog.pinned != dialog.pinned);
                     if (dialogsType == DialogsActivity.DIALOGS_TYPE_DEFAULT) {
                         if (AndroidUtilities.isTablet()) {
                             cell.setDialogSelected(dialog.id == openedDialogId);

@@ -43,7 +43,7 @@ public class SearchField extends FrameLayout implements Theme.Colorable {
 
         FrameLayout.LayoutParams lp;
 
-        final boolean material = org.pixelgram.PixelGramConfig.fullMaterialDesign;
+        final boolean material = org.pixelgram.PixelGramConfig.useMaterialControls();
         final int fieldHeight = material ? 48 : 36;
         final int fieldTop = material ? 5 : 11;
         searchBackground = new View(context);

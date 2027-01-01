@@ -383,7 +383,7 @@ public class Switch extends View implements Theme.Colorable {
         }
 
         // Some compact Telegram controls have a fixed 37x20 slot. Only expand in a full-size row.
-        boolean material = org.pixelgram.PixelGramConfig.fullMaterialDesign
+        boolean material = org.pixelgram.PixelGramConfig.useMaterialControls()
                 && getMeasuredWidth() >= AndroidUtilities.dp(52) && getMeasuredHeight() >= AndroidUtilities.dp(32)
                 && (trackCheckedColorKey == Theme.key_switchTrackChecked || trackCheckedColorKey == Theme.key_switchTrackBlueChecked);
         int width = AndroidUtilities.dp(material ? 52 : 31);

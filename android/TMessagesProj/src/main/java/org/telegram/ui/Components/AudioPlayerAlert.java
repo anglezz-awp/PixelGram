@@ -660,7 +660,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
             }
         };
         seekBarView.setLineWidth(4);
-        seekBarView.setMaterialWaveform(org.pixelgram.PixelGramConfig.fullMaterialDesign);
+        seekBarView.setMaterialWaveform(org.pixelgram.PixelGramConfig.useMaterialMedia());
         seekBarView.setDelegate(new SeekBarView.SeekBarViewDelegate() {
             @Override
             public void onSeekBarDrag(boolean stop, float progress) {
@@ -981,7 +981,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         prevButton.setLayerColor("Triangle 4", iconColor);
         prevButton.setLayerColor("Rectangle 4", iconColor);
         ThemeBind.selectorBackground(prevButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialMedia()) {
             prevButton.setBackground(createMaterialTransportBackground(org.pixelgram.ui.PixelGramUiHelper.getRoles().surfaceContainer));
         }
         bottomView.addView(prevButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
@@ -993,7 +993,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         playPauseDrawable.setPause(!MediaController.getInstance().isMessagePaused(), false);
         ThemeBind.colorFilter(playButton, Theme.key_player_button, resourcesProvider, PorterDuff.Mode.MULTIPLY);
         ThemeBind.selectorBackground(playButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(24)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialMedia()) {
             org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
             playButton.setBackground(createMaterialTransportBackground(roles.primaryContainer));
             playPauseDrawable.setColor(roles.onPrimaryContainer);
@@ -1109,7 +1109,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         nextButton.setLayerColor("Rectangle 4", iconColor);
         nextButton.setRotation(180f);
         ThemeBind.selectorBackground(nextButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(22)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialMedia()) {
             nextButton.setBackground(createMaterialTransportBackground(org.pixelgram.ui.PixelGramUiHelper.getRoles().surfaceContainer));
         }
         bottomView.addView(nextButton, LayoutHelper.createFrame(48, 48, Gravity.LEFT | Gravity.TOP));
@@ -1120,7 +1120,7 @@ public class AudioPlayerAlert extends BottomSheet implements NotificationCenter.
         optionsButton.setLongClickEnabled(false);
         optionsButton.setAdditionalYOffset(-dp(157 + 40));
         ThemeBind.selectorBackground(optionsButton, Theme.createSelectorDrawable(getThemedColor(Theme.key_listSelector), 1, dp(18)), null, ThemeBind.of(Theme.key_listSelector), resourcesProvider);
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialMedia()) {
             optionsButton.setBackground(createMaterialTransportBackground(org.pixelgram.ui.PixelGramUiHelper.getRoles().surfaceContainer));
         }
         optionsButton.setOnClickListener(this::showMenuOptions);

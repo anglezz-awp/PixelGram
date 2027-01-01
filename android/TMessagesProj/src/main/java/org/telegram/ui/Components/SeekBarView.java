@@ -531,8 +531,8 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
         float centerY = getMeasuredHeight() / 2f;
         float left = selectorWidth / 2f, right = getMeasuredWidth() - selectorWidth / 2;
-        boolean material = android.os.Build.VERSION.SDK_INT >= 26 && org.pixelgram.PixelGramConfig.fullMaterialDesign && !twoSided && lineWidthDp == 3 && (timestamps == null || timestamps.isEmpty());
-        boolean drawWaveform = materialWaveform && org.pixelgram.PixelGramConfig.fullMaterialDesign && !twoSided;
+        boolean material = android.os.Build.VERSION.SDK_INT >= 26 && org.pixelgram.PixelGramConfig.useMaterialControls() && !twoSided && lineWidthDp == 3 && (timestamps == null || timestamps.isEmpty());
+        boolean drawWaveform = materialWaveform && org.pixelgram.PixelGramConfig.useMaterialControls() && !twoSided;
         float halfTrack = AndroidUtilities.dp(material ? 8 : lineWidthDp) / 2f;
         float top = centerY - halfTrack, bottom = centerY + halfTrack;
         if (material) {

@@ -340,7 +340,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         } else if (defaultShadowRadius >= 0) {
             setShadowParams(defaultShadowRadius, defaultShadowDx, defaultShadowDy);
         }
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if ((org.pixelgram.PixelGramConfig.useMaterialFolders() || org.pixelgram.PixelGramConfig.useMaterialChats())) {
             if (Color.alpha(backgroundColor) != 0) backgroundColor |= 0xff000000;
             shadowColor = strokeColorTop = strokeColorBottom = outlineShadowColor = outlineColor = 0;
             outlineWidth = 0;
@@ -834,7 +834,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             impl = directImpl(drawn);
         }
         impl.draw(canvas, drawn);
-        if (!org.pixelgram.PixelGramConfig.fullMaterialDesign) drawRim(canvas, getAlpha() / 255f);
+        if (!(org.pixelgram.PixelGramConfig.useMaterialFolders() || org.pixelgram.PixelGramConfig.useMaterialChats())) drawRim(canvas, getAlpha() / 255f);
     }
 
     private static GlassSource softwareSource(GlassSource source) {

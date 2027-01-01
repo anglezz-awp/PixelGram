@@ -85,7 +85,18 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     private int m3HeaderRow;
     private int customPresetRow;
     private int darkModeRow;
-    private int designRow, settingsLayoutRow, systemColorRow;
+    private int designRow, materialComponentsToggleRow, settingsLayoutRow, systemColorRow;
+    private int matSettingsRow, matChatListRow, matChatsRow, matProfileRow, matFoldersRow, matControlsRow, matMediaRow;
+    private boolean materialComponentsExpanded = false;
+
+    public PixelGramThemesActivity() {
+        super();
+    }
+
+    public PixelGramThemesActivity(boolean expandComponents) {
+        super();
+        this.materialComponentsExpanded = expandComponents;
+    }
     private int m3EnableRow;
     private int m3VariantRow;
     private int m3ContrastRow;
@@ -177,13 +188,25 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         customPresetRow = rowCount++;
         darkModeRow = rowCount++;
         designRow = rowCount++;
+        materialComponentsToggleRow = rowCount++;
+        if (materialComponentsExpanded) {
+            matSettingsRow = rowCount++;
+            matChatListRow = rowCount++;
+            matChatsRow = rowCount++;
+            matProfileRow = rowCount++;
+            matFoldersRow = rowCount++;
+            matControlsRow = rowCount++;
+            matMediaRow = rowCount++;
+        } else {
+            matSettingsRow = matChatListRow = matChatsRow = matProfileRow = matFoldersRow = matControlsRow = matMediaRow = -1;
+        }
         settingsLayoutRow = rowCount++;
         m3EnableRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
         m3VariantRow = rowCount++;
         m3ContrastRow = rowCount++;
         m3SeedRow = rowCount++;
         systemColorRow = android.os.Build.VERSION.SDK_INT >= 31 ? rowCount++ : -1;
-        transparencyRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
+        transparencyRow = PixelGramConfig.useMaterialSettings() ? -1 : rowCount++;
         elementColorsRow = rowCount++;
         profileBannerRow = rowCount++;
         profileBadgeRow = rowCount++;
@@ -197,8 +220,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         snowEverywhereRow = rowCount++;
         avatarShapeRow = rowCount++;
         avatarRadiusRow = rowCount++;
-        bubbleRadiusRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
-        cardRadiusRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
+        bubbleRadiusRow = PixelGramConfig.useMaterialChats() ? -1 : rowCount++;
+        cardRadiusRow = PixelGramConfig.useMaterialSettings() ? -1 : rowCount++;
         cardMarginRow = rowCount++;
         shapeSpacerRow = rowCount++;
 
@@ -220,7 +243,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         foldersSpacerRow = rowCount++;
 
         chatsHeaderRow = rowCount++;
-        hideBubbleTailRow = PixelGramConfig.fullMaterialDesign ? -1 : rowCount++;
+        hideBubbleTailRow = PixelGramConfig.useMaterialChats() ? -1 : rowCount++;
         timeWithSecondsRow = rowCount++;
         onlineStatusRow = rowCount++;
         dontRoundNumbersRow = rowCount++;
@@ -1542,9 +1565,17 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             String[] options = ru ? new String[]{"Обычный дизайн", "Полный Material Design"}
                     : new String[]{"Regular design", "Full Material Design"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(), ru ? "Дизайн" : "Design", options,
-                    PixelGramConfig.fullMaterialDesign ? 1 : 0, index -> {
-                        if (PixelGramConfig.fullMaterialDesign == (index == 1)) return;
-                        PixelGramConfig.fullMaterialDesign = index == 1;
+                    PixelGramConfig.hasAllMaterialComponents() ? 1 : 0, index -> {
+                        boolean target = (index == 1);
+                        if (PixelGramConfig.fullMaterialDesign == target
+                                && PixelGramConfig.materialSettings == target
+                                && PixelGramConfig.materialChatList == target
+                                && PixelGramConfig.materialChats == target
+                                && PixelGramConfig.materialProfile == target
+                                && PixelGramConfig.materialFolders == target
+                                && PixelGramConfig.materialControls == target
+                                && PixelGramConfig.materialMedia == target) return;
+                        PixelGramConfig.applyFullMaterialPreset(target);
                         PixelGramConfig.save();
                         org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
                         updateRows();
@@ -1555,6 +1586,40 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                             else syncThemeUi();
                         });
                     });
+        } else if (position == materialComponentsToggleRow) {
+            PixelGramUiHelper.tapFeedback(view);
+            materialComponentsExpanded = !materialComponentsExpanded;
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
+        } else if (position == matSettingsRow || position == matChatListRow
+                || position == matChatsRow || position == matProfileRow
+                || position == matFoldersRow || position == matControlsRow
+                || position == matMediaRow) {
+            boolean newVal;
+            if (position == matSettingsRow) {
+                newVal = PixelGramConfig.materialSettings = !PixelGramConfig.materialSettings;
+            } else if (position == matChatListRow) {
+                newVal = PixelGramConfig.materialChatList = !PixelGramConfig.materialChatList;
+            } else if (position == matChatsRow) {
+                newVal = PixelGramConfig.materialChats = !PixelGramConfig.materialChats;
+            } else if (position == matProfileRow) {
+                newVal = PixelGramConfig.materialProfile = !PixelGramConfig.materialProfile;
+            } else if (position == matFoldersRow) {
+                newVal = PixelGramConfig.materialFolders = !PixelGramConfig.materialFolders;
+            } else if (position == matControlsRow) {
+                newVal = PixelGramConfig.materialControls = !PixelGramConfig.materialControls;
+            } else {
+                newVal = PixelGramConfig.materialMedia = !PixelGramConfig.materialMedia;
+            }
+            PixelGramConfig.syncFullMaterialFlag();
+            PixelGramConfig.save();
+            org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
+            PixelGramUiHelper.animateSwitch(view, newVal);
+            Theme.refreshThemeColors(true, false);
+            AndroidUtilities.runOnUIThread(() -> {
+                if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
+                else syncThemeUi();
+            }, 140);
         } else if (position == systemColorRow) {
             PixelGramConfig.m3UseSystemAccent = !PixelGramConfig.useSystemColor();
             if (PixelGramConfig.m3UseSystemAccent) PixelGramConfig.m3Enabled = true;
@@ -3021,7 +3086,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     || position == cardRadiusRow || position == cardMarginRow) {
                 return TYPE_SLIDER;
             }
-            if (position == darkModeRow || position == systemColorRow || position == m3EnableRow || position == profileBadgeRow || position == monochromeIconsRow || position == themedIconRow
+            if (position == darkModeRow || position == systemColorRow || position == m3EnableRow
+                    || position == matSettingsRow || position == matChatListRow
+                    || position == matChatsRow || position == matProfileRow
+                    || position == matFoldersRow || position == matControlsRow || position == matMediaRow
+                    || position == profileBadgeRow || position == monochromeIconsRow || position == themedIconRow
                     || position == yougramSnowRow || position == snowEverywhereRow
                     || position == pixelSoundsRow || position == pixelMotionRow
                     || position == folderStrokeRow || position == folderHideUnreadRow || position == hideAllChatsRow
@@ -3106,6 +3175,27 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == m3EnableRow) {
                     cell.setTextAndCheck(ru ? "Палитра Material You" : "Material You Palette",
                             PixelGramConfig.m3Enabled, div);
+                } else if (position == matSettingsRow) {
+                    cell.setTextAndCheck(ru ? "Настройки (карточки Material)" : "Settings (Material cards)",
+                            PixelGramConfig.materialSettings, div);
+                } else if (position == matChatListRow) {
+                    cell.setTextAndCheck(ru ? "Список чатов (карточки Material)" : "Chat list (Material cards)",
+                            PixelGramConfig.materialChatList, div);
+                } else if (position == matChatsRow) {
+                    cell.setTextAndCheck(ru ? "Чаты и поле ввода (Material)" : "Chats & input bar (Material)",
+                            PixelGramConfig.materialChats, div);
+                } else if (position == matProfileRow) {
+                    cell.setTextAndCheck(ru ? "Профиль и диалоги (Material)" : "Profile & dialogs (Material)",
+                            PixelGramConfig.materialProfile, div);
+                } else if (position == matFoldersRow) {
+                    cell.setTextAndCheck(ru ? "Папки и нижняя панель (Material)" : "Folders & bottom bar (Material)",
+                            PixelGramConfig.materialFolders, div);
+                } else if (position == matControlsRow) {
+                    cell.setTextAndCheck(ru ? "Переключатели и элементы (Material)" : "Switches & controls (Material)",
+                            PixelGramConfig.materialControls, div);
+                } else if (position == matMediaRow) {
+                    cell.setTextAndCheck(ru ? "Медиаплеер и просмотр (Material)" : "Media viewer & player (Material)",
+                            PixelGramConfig.materialMedia, div);
                 } else if (position == monochromeIconsRow) {
                     cell.setTextAndCheck(ru ? "Однотон интерфейса" : "Monochrome UI icons",
                             PixelGramConfig.monochromeUiIcons, div);
@@ -3187,9 +3277,22 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     cell.setTextAndValue(ru ? "Вид настроек" : "Settings layout",
                             PixelGramConfig.classicTelegramSettings ? "Telegram" : "PixelGram", div);
                 } else if (position == designRow) {
-                    cell.setTextAndValue(ru ? "Дизайн" : "Design", PixelGramConfig.fullMaterialDesign
-                            ? (ru ? "Полный Material Design" : "Full Material Design")
-                            : (ru ? "Обычный дизайн" : "Regular design"), div);
+                    String designVal;
+                    if (PixelGramConfig.hasAllMaterialComponents()) {
+                        designVal = ru ? "Полный Material Design" : "Full Material Design";
+                    } else if (PixelGramConfig.hasAnyMaterialComponent()) {
+                        designVal = ru ? "Свой (Material)" : "Custom (Material)";
+                    } else {
+                        designVal = ru ? "Обычный дизайн" : "Regular design";
+                    }
+                    cell.setTextAndValue(ru ? "Дизайн" : "Design", designVal, div);
+                } else if (position == materialComponentsToggleRow) {
+                    cell.setTextAndValue(
+                            ru ? "Настроить компоненты отдельно" : "Customize components separately",
+                            materialComponentsExpanded
+                                    ? (ru ? "Свернуть ▲" : "Collapse ▲")
+                                    : (ru ? "Развернуть ▼" : "Expand ▼"),
+                            div);
                 } else if (position == m3SeedRow) {
                     String hex = String.format("#%06X", M3SchemeGenerator.resolveEffectiveSeed() & 0xFFFFFF);
                     cell.setTextAndValue(ru ? "Акцент" : "Accent", hex, div);

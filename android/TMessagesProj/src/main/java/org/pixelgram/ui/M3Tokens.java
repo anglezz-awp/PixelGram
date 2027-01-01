@@ -64,11 +64,11 @@ public final class M3Tokens {
     public static final int GCAM_STOP_RADIUS = CORNER_SMALL; // 8dp
 
     public static int size(int material, int classic) {
-        return PixelGramConfig.fullMaterialDesign ? material : classic;
+        return PixelGramConfig.useMaterialControls() ? material : classic;
     }
 
     public static float size(int material, float classic) {
-        return PixelGramConfig.fullMaterialDesign ? material : classic;
+        return PixelGramConfig.useMaterialControls() ? material : classic;
     }
 
     public static int withAlpha(int color, int alpha) {

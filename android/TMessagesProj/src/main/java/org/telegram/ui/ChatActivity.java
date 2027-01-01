@@ -7940,7 +7940,7 @@ public class ChatActivity extends BaseFragment implements
             };
             fragmentContextViewWrapper = new FrameLayout(context);
             topPanelLayout.addView(fragmentContextViewWrapper);
-            topPanelLayout.setPriority(fragmentContextViewWrapper, org.pixelgram.PixelGramConfig.fullMaterialDesign ? 1 : 5);
+            topPanelLayout.setPriority(fragmentContextViewWrapper, org.pixelgram.PixelGramConfig.useMaterialChats() ? 1 : 5);
             topPanelLayout.setDebugName(fragmentContextViewWrapper, "fragment context");
             topPanelLayout.setViewVisible(fragmentContextViewWrapper, true, false);
             fragmentContextView = new FragmentContextView(context, this, null, false, themeDelegate) {
@@ -12345,7 +12345,7 @@ public class ChatActivity extends BaseFragment implements
         };
         pinnedMessageView.setTag(1);
         topPanelLayout.addView(pinnedMessageView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-        topPanelLayout.setPriority(pinnedMessageView, org.pixelgram.PixelGramConfig.fullMaterialDesign ? 0 : 1);
+        topPanelLayout.setPriority(pinnedMessageView, org.pixelgram.PixelGramConfig.useMaterialChats() ? 0 : 1);
         topPanelLayout.setDebugName(pinnedMessageView, "pinned message view");
         pinnedMessageView.setOnClickListener(v -> {
             wasManualScroll = true;
@@ -12447,7 +12447,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             };
             pinnedMessageImageView[a].setBlurAllowed(true);
-            pinnedMessageImageView[a].setRoundRadius(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? org.pixelgram.ui.M3Tokens.CORNER_SMALL : 2));
+            pinnedMessageImageView[a].setRoundRadius(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.useMaterialChats() ? org.pixelgram.ui.M3Tokens.CORNER_SMALL : 2));
             pinnedMessageView.addView(pinnedMessageImageView[a], LayoutHelper.createFrame(32, 32, Gravity.TOP | Gravity.LEFT, 22, 8, 0, 0));
             if (a == 1) {
                 pinnedNameTextView[a].setVisibility(View.INVISIBLE);
@@ -13024,7 +13024,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         if (topPanelLayout != null) {
-            topPanelLayout.setTranslationY(ty - dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? 2 : 5) - getTopicTabsSideSize(TopicsTabsView.Position.TOP) * getHashtagTabsShownT());
+            topPanelLayout.setTranslationY(ty - dp(org.pixelgram.PixelGramConfig.useMaterialChats() ? 2 : 5) - getTopicTabsSideSize(TopicsTabsView.Position.TOP) * getHashtagTabsShownT());
         }
     }
 
@@ -30533,7 +30533,7 @@ public class ChatActivity extends BaseFragment implements
                     if (pinnedMessageObject.isRoundVideo()) {
                         pinnedMessageImageView[1].setRoundRadius(AndroidUtilities.dp(16));
                     } else {
-                        pinnedMessageImageView[1].setRoundRadius(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.fullMaterialDesign ? org.pixelgram.ui.M3Tokens.CORNER_SMALL : 2));
+                        pinnedMessageImageView[1].setRoundRadius(AndroidUtilities.dp(org.pixelgram.PixelGramConfig.useMaterialChats() ? org.pixelgram.ui.M3Tokens.CORNER_SMALL : 2));
                     }
                     pinnedImageHasBlur = pinnedMessageObject.hasMediaSpoilers();
                     pinnedImageSize = size;
@@ -48776,7 +48776,7 @@ public class ChatActivity extends BaseFragment implements
                 * (1f - animatorSearchResultAsListVisibility.getFloatValue())
                 * (1f - getHashtagTabsShownT());
 
-            int inset = org.pixelgram.PixelGramConfig.fullMaterialDesign
+            int inset = org.pixelgram.PixelGramConfig.useMaterialChats()
                 ? dp(org.pixelgram.ui.M3Tokens.CHAT_BAR_HORIZONTAL_INSET)
                 : dp(7);
             topPanelLayout.setPadding(inset + (int) sideMenu, dp(4), inset, dp(6));

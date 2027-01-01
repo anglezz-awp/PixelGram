@@ -157,7 +157,7 @@ public class GlassTabView extends FrameLayout implements MainTabsLayout.Tab, Fac
         if (selectedFactor > 0 && !skipDrawSelector) {
             final float alpha = AnimatorUtils.DECELERATE_INTERPOLATOR.getInterpolation(selectedFactor);
 
-            boolean material = isMainNavTab && org.pixelgram.PixelGramConfig.fullMaterialDesign;
+            boolean material = isMainNavTab && org.pixelgram.PixelGramConfig.useMaterialFolders();
             paintCounterBackground.setColor(Theme.multAlpha(colorSelected, (material ? 0.16f : 0.09f) * alpha));
             if (material) {
                 float halfWidth = org.pixelgram.PixelGramConfig.tabViewMode == 2 ? viewWidth / 2f : Math.min(dp(32), viewWidth / 2f);

@@ -2577,7 +2577,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             playPauseDrawable.setDuration(200);
 
             Drawable circleDrawable = ContextCompat.getDrawable(parentActivity, R.drawable.circle_big);
-            if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+            if (org.pixelgram.PixelGramConfig.useMaterialMedia()) {
                 org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
                 circleDrawable = circleDrawable.mutate();
                 circleDrawable.setColorFilter(roles.primaryContainer, android.graphics.PorterDuff.Mode.SRC_IN);
@@ -9724,7 +9724,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         videoPlayerSeekbar = new VideoPlayerSeekBar(videoPlayerSeekbarView);
         videoPlayerSeekbar.setHorizontalPadding(dp(2));
-        if (org.pixelgram.PixelGramConfig.fullMaterialDesign) {
+        if (org.pixelgram.PixelGramConfig.useMaterialMedia()) {
             org.pixelgram.ui.M3SchemeGenerator.Roles roles = org.pixelgram.ui.PixelGramUiHelper.getRoles();
             videoPlayerSeekbar.setColors(
                     androidx.core.graphics.ColorUtils.setAlphaComponent(roles.onSurface, 72),
@@ -9759,7 +9759,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         containerView.addView(videoPreviewFrame, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 48 + 10));
 
         videoPlayerTime = new SimpleTextView(containerView.getContext());
-        videoPlayerTime.setTextColor(org.pixelgram.PixelGramConfig.fullMaterialDesign
+        videoPlayerTime.setTextColor(org.pixelgram.PixelGramConfig.useMaterialMedia()
                 ? org.pixelgram.ui.PixelGramUiHelper.getRoles().onSurface : 0xffffffff);
         videoPlayerTime.setGravity(Gravity.RIGHT | Gravity.TOP);
         videoPlayerTime.setTextSize(14);

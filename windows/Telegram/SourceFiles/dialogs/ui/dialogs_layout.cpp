@@ -652,6 +652,10 @@ void PaintDialogDate(
 		|| user->isServiceUser()) {
 		return;
 	}
+	PixelGram::MaybeResolveDmStreak(
+		&entry->session(),
+		user,
+		int64(history->chatListTimeId()));
 	const auto streak = PixelGram::GetDmStreak(
 		entry->session().userId().bare,
 		peerToUser(user->id).bare);

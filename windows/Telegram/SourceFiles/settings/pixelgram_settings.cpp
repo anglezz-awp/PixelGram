@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "data/data_changes.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "data/data_chat_filters.h"
@@ -24,8 +25,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QProcess>
 #include <QtCore/QStorageInfo>
 #include <QtCore/QUrl>
+#include <deque>
+#include <limits>
 #include <set>
 #include <unordered_map>
+#include <unordered_set>
 #include <QtNetwork/QNetworkAccessManager>
 #include <QtNetwork/QNetworkReply>
 #include <QtNetwork/QNetworkRequest>
@@ -640,6 +644,7 @@ void SaveConfig() {
 	root["autoRevealSpoilers"] = cfg.autoRevealSpoilers;
 	root["unlimitedPinnedChats"] = cfg.unlimitedPinnedChats;
 	root["dmStreaksEnabled"] = cfg.dmStreaksEnabled;
+	root["videoLoopEnabled"] = cfg.videoLoopEnabled;
 	root["messageBubbleRadius"] = cfg.messageBubbleRadius;
 	root["menuReactions"] = static_cast<int>(cfg.menuReactions);
 	root["menuViews"] = static_cast<int>(cfg.menuViews);
@@ -998,6 +1003,7 @@ void LoadConfig() {
 	if (root.contains("autoRevealSpoilers")) cfg.autoRevealSpoilers = root["autoRevealSpoilers"].toBool();
 	if (root.contains("unlimitedPinnedChats")) cfg.unlimitedPinnedChats = root["unlimitedPinnedChats"].toBool(true);
 	if (root.contains("dmStreaksEnabled")) cfg.dmStreaksEnabled = root["dmStreaksEnabled"].toBool(true);
+	if (root.contains("videoLoopEnabled")) cfg.videoLoopEnabled = root["videoLoopEnabled"].toBool(false);
 	if (root.contains("messageBubbleRadius")) cfg.messageBubbleRadius = root["messageBubbleRadius"].toInt();
 	if (root.contains("menuReactions")) cfg.menuReactions = static_cast<ContextMenuDisplay>(root["menuReactions"].toInt());
 	if (root.contains("menuViews")) cfg.menuViews = static_cast<ContextMenuDisplay>(root["menuViews"].toInt());
@@ -2341,7 +2347,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.34"_q;
+	return u"13.5.35"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -5799,14 +5805,36 @@ namespace {
 
 constexpr int kDmStreakMaxDaysKeep = 420;
 constexpr int64 kDmStreakMinTimestampSec = 1400000000LL;
+constexpr int kDmStreakFetchLimit = 100;
+constexpr int kDmStreakMaxStepsPerPeer = 420;
+constexpr int kDmStreakMaxQueuePeers = 40;
+constexpr int kDmStreakStepDelayMs = 300;
+
+struct DmStreakRecord {
+	std::set<int> days;
+	int resolvedAtDay = 0;
+};
+
+struct DmStreakResolveTask {
+	base::weak_ptr<Main::Session> session;
+	PeerId peerId;
+	uint64 selfUid = 0;
+	uint64 peerUid = 0;
+	QString key;
+};
 
 QMutex gDmStreakMutex;
 bool gDmStreakLoaded = false;
 bool gDmStreakSaveScheduled = false;
-std::unordered_map<QString, std::set<int>> gDmStreakDays;
+std::unordered_map<QString, DmStreakRecord> gDmStreakRecords;
+
+std::deque<DmStreakResolveTask> gDmStreakQueue;
+std::unordered_set<QString> gDmStreakQueuedKeys;
+bool gDmStreakResolverRunning = false;
+bool gDmStreakFloodStopped = false;
 
 [[nodiscard]] QString DmStreaksFilePath() {
-	return cWorkingDir() + u"tdata/pixelgram_streaks.json"_q;
+	return cWorkingDir() + u"tdata/pixelgram_streaks_v3.json"_q;
 }
 
 [[nodiscard]] bool IsStreakExcludedPeer(uint64 peerUid) {
@@ -5827,6 +5855,12 @@ std::unordered_map<QString, std::set<int>> gDmStreakDays;
 	return int(QDate::currentDate().toJulianDay() - kEpochJulianDay);
 }
 
+[[nodiscard]] int64 UnixStartOfLocalDay(int epochDay) {
+	static const qint64 kEpochJulianDay = QDate(1970, 1, 1).toJulianDay();
+	const auto d = QDate::fromJulianDay(kEpochJulianDay + epochDay);
+	return QDateTime(d, QTime(0, 0, 0)).toSecsSinceEpoch();
+}
+
 void EnsureDmStreaksLoadedLocked() {
 	if (gDmStreakLoaded) {
 		return;
@@ -5844,18 +5878,20 @@ void EnsureDmStreaksLoadedLocked() {
 	const auto minDay = TodayLocalEpochDay() - kDmStreakMaxDaysKeep;
 	const auto obj = doc.object();
 	for (auto it = obj.constBegin(); it != obj.constEnd(); ++it) {
-		if (!it.value().isArray()) {
+		if (!it.value().isObject()) {
 			continue;
 		}
-		std::set<int> days;
-		for (const auto &v : it.value().toArray()) {
+		const auto recObj = it.value().toObject();
+		DmStreakRecord rec;
+		rec.resolvedAtDay = recObj.value(u"r"_q).toInt(0);
+		for (const auto &v : recObj.value(u"d"_q).toArray()) {
 			const auto d = v.toInt(0);
 			if (d >= minDay) {
-				days.insert(d);
+				rec.days.insert(d);
 			}
 		}
-		if (!days.empty()) {
-			gDmStreakDays.emplace(it.key(), std::move(days));
+		if (!rec.days.empty() || rec.resolvedAtDay >= minDay) {
+			gDmStreakRecords.emplace(it.key(), std::move(rec));
 		}
 	}
 }
@@ -5866,20 +5902,25 @@ void FlushDmStreaksNow() {
 		QMutexLocker lock(&gDmStreakMutex);
 		gDmStreakSaveScheduled = false;
 		const auto minDay = TodayLocalEpochDay() - kDmStreakMaxDaysKeep;
-		for (auto it = gDmStreakDays.begin(); it != gDmStreakDays.end(); ) {
-			auto &days = it->second;
+		for (auto it = gDmStreakRecords.begin(); it != gDmStreakRecords.end(); ) {
+			auto &days = it->second.days;
 			while (!days.empty() && *days.begin() < minDay) {
 				days.erase(days.begin());
 			}
-			if (days.empty()) {
-				it = gDmStreakDays.erase(it);
+			if (days.empty() && it->second.resolvedAtDay < minDay) {
+				it = gDmStreakRecords.erase(it);
 				continue;
 			}
 			QJsonArray arr;
 			for (const auto d : days) {
 				arr.append(d);
 			}
-			obj.insert(it->first, arr);
+			QJsonObject recObj;
+			recObj.insert(u"d"_q, arr);
+			if (it->second.resolvedAtDay > 0) {
+				recObj.insert(u"r"_q, it->second.resolvedAtDay);
+			}
+			obj.insert(it->first, recObj);
 			++it;
 		}
 	}
@@ -5908,6 +5949,245 @@ void ScheduleDmStreaksSaveLocked() {
 	return u"%1_%2"_q.arg(selfUid).arg(peerUid);
 }
 
+void NotifyDmStreakPeerUi(Main::Session *session, PeerId peerId) {
+	if (!session) {
+		return;
+	}
+	if (const auto history = session->data().historyLoaded(peerId)) {
+		history->updateChatListEntryPostponed();
+	}
+	if (const auto user = session->data().userLoaded(peerToUser(peerId))) {
+		session->changes().peerUpdated(user, Data::PeerUpdate::Flag::OnlineStatus);
+	}
+}
+
+void RunNextDmStreakResolve();
+
+void FinishDmStreakTask(const QString &key, bool markResolved, int resolvedDay) {
+	{
+		QMutexLocker lock(&gDmStreakMutex);
+		if (markResolved) {
+			EnsureDmStreaksLoadedLocked();
+			gDmStreakRecords[key].resolvedAtDay = resolvedDay;
+			ScheduleDmStreaksSaveLocked();
+		}
+	}
+	QTimer::singleShot(kDmStreakStepDelayMs, [] {
+		RunNextDmStreakResolve();
+	});
+}
+
+void ContinueDmStreakResolve(
+		DmStreakResolveTask task,
+		int step,
+		int fallbackOffsetId) {
+	if (gDmStreakFloodStopped) {
+		gDmStreakResolverRunning = false;
+		return;
+	}
+	const auto session = task.session.get();
+	if (!session) {
+		FinishDmStreakTask(task.key, false, 0);
+		return;
+	}
+	const auto user = session->data().userLoaded(peerToUser(task.peerId));
+	if (!user
+		|| user->isSelf()
+		|| user->isBot()
+		|| user->isInaccessible()
+		|| user->isServiceUser()) {
+		FinishDmStreakTask(task.key, false, 0);
+		return;
+	}
+	const auto today = TodayLocalEpochDay();
+	int prevCursor = today;
+	int offsetId = 0;
+	int offsetDate = 0;
+	auto alreadyResolved = false;
+	{
+		QMutexLocker lock(&gDmStreakMutex);
+		EnsureDmStreaksLoadedLocked();
+		const auto &rec = gDmStreakRecords[task.key];
+		if (rec.resolvedAtDay >= today - 1) {
+			alreadyResolved = true;
+		} else {
+			const auto hasToday = rec.days.contains(today);
+			const auto hasYesterday = rec.days.contains(today - 1);
+			if (fallbackOffsetId > 0) {
+				prevCursor = hasToday ? today : (hasYesterday ? (today - 1) : today);
+				while (rec.days.contains(prevCursor)) {
+					--prevCursor;
+				}
+				offsetId = fallbackOffsetId;
+				offsetDate = 0;
+			} else if (hasToday) {
+				prevCursor = today;
+				while (rec.days.contains(prevCursor)) {
+					--prevCursor;
+				}
+				offsetDate = int(UnixStartOfLocalDay(prevCursor + 1));
+			} else if (hasYesterday && step > 0) {
+				prevCursor = today - 1;
+				while (rec.days.contains(prevCursor)) {
+					--prevCursor;
+				}
+				offsetDate = int(UnixStartOfLocalDay(prevCursor + 1));
+			} else {
+				// Probe latest messages first to verify today / yesterday.
+				prevCursor = today;
+				offsetId = 0;
+				offsetDate = 0;
+			}
+		}
+	}
+	if (alreadyResolved) {
+		FinishDmStreakTask(task.key, false, 0);
+		return;
+	}
+
+	if (prevCursor < today - kDmStreakMaxDaysKeep || step >= kDmStreakMaxStepsPerPeer) {
+		FinishDmStreakTask(task.key, true, today);
+		return;
+	}
+
+	session->api().request(MTPmessages_GetHistory(
+		user->input(),
+		MTP_int(offsetId),
+		MTP_int(offsetDate),
+		MTP_int(0),
+		MTP_int(kDmStreakFetchLimit),
+		MTP_int(0),
+		MTP_int(0),
+		MTP_long(0)
+	)).done([=](const MTPmessages_Messages &result) {
+		const QVector<MTPMessage> *msgs = nullptr;
+		result.match([&](const MTPDmessages_messages &d) {
+			msgs = &d.vmessages().v;
+		}, [&](const MTPDmessages_messagesSlice &d) {
+			msgs = &d.vmessages().v;
+		}, [&](const MTPDmessages_channelMessages &d) {
+			msgs = &d.vmessages().v;
+		}, [&](const MTPDmessages_messagesNotModified &) {
+		});
+
+		const auto msgCount = msgs ? int(msgs->size()) : 0;
+		auto oldestId = 0;
+		auto oldestDay = std::numeric_limits<int>::max();
+		auto anyNewDays = false;
+		const auto minDay = today - kDmStreakMaxDaysKeep;
+		auto newCursor = today;
+		auto hasActive = false;
+
+		{
+			QMutexLocker lock(&gDmStreakMutex);
+			EnsureDmStreaksLoadedLocked();
+			auto &rec = gDmStreakRecords[task.key];
+			if (msgs) {
+				for (const auto &m : *msgs) {
+					if (m.type() == mtpc_message) {
+						const auto &md = m.c_message();
+						const auto mid = md.vid().v;
+						const auto dateSec = int64(md.vdate().v);
+						if (dateSec >= kDmStreakMinTimestampSec) {
+							const auto day = LocalEpochDayFromUnix(dateSec);
+							if (day < oldestDay) {
+								oldestDay = day;
+							}
+							if (oldestId == 0 || mid < oldestId) {
+								oldestId = mid;
+							}
+							if (day >= minDay && day <= today + 1) {
+								if (rec.days.insert(day).second) {
+									anyNewDays = true;
+								}
+							}
+						}
+					} else if (m.type() == mtpc_messageService) {
+						const auto &md = m.c_messageService();
+						const auto mid = md.vid().v;
+						const auto dateSec = int64(md.vdate().v);
+						if (dateSec >= kDmStreakMinTimestampSec) {
+							const auto day = LocalEpochDayFromUnix(dateSec);
+							if (day < oldestDay) {
+								oldestDay = day;
+							}
+							if (oldestId == 0 || mid < oldestId) {
+								oldestId = mid;
+							}
+						}
+					}
+				}
+			}
+			const auto hasToday = rec.days.contains(today);
+			const auto hasYesterday = rec.days.contains(today - 1);
+			hasActive = hasToday || hasYesterday;
+			if (hasActive) {
+				newCursor = hasToday ? today : (today - 1);
+				while (rec.days.contains(newCursor)) {
+					--newCursor;
+				}
+			}
+			if (anyNewDays) {
+				while (!rec.days.empty() && *rec.days.begin() < minDay) {
+					rec.days.erase(rec.days.begin());
+				}
+				ScheduleDmStreaksSaveLocked();
+			}
+		}
+
+		if (anyNewDays) {
+			NotifyDmStreakPeerUi(task.session.get(), task.peerId);
+		}
+
+		const auto confirmedGap = (oldestDay < newCursor) || (msgCount < kDmStreakFetchLimit);
+		const auto done = (msgCount == 0)
+			|| !hasActive
+			|| (newCursor < minDay)
+			|| (step + 1 >= kDmStreakMaxStepsPerPeer)
+			|| ((offsetDate > 0 || step > 0) && newCursor >= prevCursor && confirmedGap)
+			|| (step == 0 && offsetDate == 0 && confirmedGap);
+
+		if (done) {
+			NotifyDmStreakPeerUi(task.session.get(), task.peerId);
+			FinishDmStreakTask(task.key, true, today);
+			return;
+		}
+
+		auto nextFallbackId = 0;
+		if (newCursor >= prevCursor) {
+			if (oldestId > 0 && oldestId != fallbackOffsetId) {
+				nextFallbackId = oldestId;
+			} else {
+				FinishDmStreakTask(task.key, true, today);
+				return;
+			}
+		}
+
+		QTimer::singleShot(kDmStreakStepDelayMs, [=] {
+			ContinueDmStreakResolve(task, step + 1, nextFallbackId);
+		});
+	}).fail([=](const MTP::Error &error) {
+		if (error.type().startsWith(u"FLOOD_WAIT_"_q)) {
+			gDmStreakFloodStopped = true;
+			gDmStreakQueue.clear();
+			gDmStreakResolverRunning = false;
+			return;
+		}
+		FinishDmStreakTask(task.key, false, 0);
+	}).send();
+}
+
+void RunNextDmStreakResolve() {
+	if (gDmStreakFloodStopped || gDmStreakQueue.empty()) {
+		gDmStreakResolverRunning = false;
+		return;
+	}
+	gDmStreakResolverRunning = true;
+	auto task = std::move(gDmStreakQueue.front());
+	gDmStreakQueue.pop_front();
+	ContinueDmStreakResolve(std::move(task), 0, 0);
+}
+
 } // namespace
 
 void RecordDmStreakMessage(uint64 selfUid, uint64 peerUid, int64 dateSec) {
@@ -5925,13 +6205,74 @@ void RecordDmStreakMessage(uint64 selfUid, uint64 peerUid, int64 dateSec) {
 	}
 	QMutexLocker lock(&gDmStreakMutex);
 	EnsureDmStreaksLoadedLocked();
-	auto &days = gDmStreakDays[DmStreakKey(selfUid, peerUid)];
+	auto &days = gDmStreakRecords[DmStreakKey(selfUid, peerUid)].days;
 	if (days.insert(day).second) {
 		const auto minDay = today - kDmStreakMaxDaysKeep;
 		while (!days.empty() && *days.begin() < minDay) {
 			days.erase(days.begin());
 		}
 		ScheduleDmStreaksSaveLocked();
+	}
+}
+
+void MaybeResolveDmStreak(
+		not_null<Main::Session*> session,
+		not_null<UserData*> user,
+		int64 hintDateSec) {
+	if (!CurrentConfig().dmStreaksEnabled
+		|| gDmStreakFloodStopped
+		|| user->isSelf()
+		|| user->isBot()
+		|| user->isInaccessible()
+		|| user->isServiceUser()) {
+		return;
+	}
+	const auto selfUid = session->userId().bare;
+	const auto peerUid = peerToUser(user->id).bare;
+	if (selfUid == 0
+		|| peerUid == 0
+		|| selfUid == peerUid
+		|| IsStreakExcludedPeer(peerUid)) {
+		return;
+	}
+	const auto key = DmStreakKey(selfUid, peerUid);
+	if (gDmStreakQueuedKeys.contains(key)) {
+		return;
+	}
+	const auto today = TodayLocalEpochDay();
+	{
+		QMutexLocker lock(&gDmStreakMutex);
+		EnsureDmStreaksLoadedLocked();
+		const auto it = gDmStreakRecords.find(key);
+		if (it != gDmStreakRecords.end() && it->second.resolvedAtDay >= today - 1) {
+			return;
+		}
+		auto active = (it != gDmStreakRecords.end())
+			&& (it->second.days.contains(today) || it->second.days.contains(today - 1));
+		if (!active && hintDateSec >= kDmStreakMinTimestampSec) {
+			const auto hintDay = LocalEpochDayFromUnix(hintDateSec);
+			active = (hintDay >= today - 1 && hintDay <= today + 1);
+		}
+		if (!active) {
+			return;
+		}
+	}
+	if (int(gDmStreakQueuedKeys.size()) >= kDmStreakMaxQueuePeers) {
+		return;
+	}
+	gDmStreakQueuedKeys.insert(key);
+	gDmStreakQueue.push_back(DmStreakResolveTask{
+		.session = base::make_weak(session.get()),
+		.peerId = user->id,
+		.selfUid = selfUid,
+		.peerUid = peerUid,
+		.key = key,
+	});
+	if (!gDmStreakResolverRunning && qApp) {
+		gDmStreakResolverRunning = true;
+		QTimer::singleShot(150, [] {
+			RunNextDmStreakResolve();
+		});
 	}
 }
 
@@ -5945,11 +6286,11 @@ std::optional<DmStreakInfo> GetDmStreak(uint64 selfUid, uint64 peerUid) {
 	}
 	QMutexLocker lock(&gDmStreakMutex);
 	EnsureDmStreaksLoadedLocked();
-	const auto it = gDmStreakDays.find(DmStreakKey(selfUid, peerUid));
-	if (it == gDmStreakDays.end() || it->second.size() < 2) {
+	const auto it = gDmStreakRecords.find(DmStreakKey(selfUid, peerUid));
+	if (it == gDmStreakRecords.end() || it->second.days.size() < 2) {
 		return std::nullopt;
 	}
-	const auto &days = it->second;
+	const auto &days = it->second.days;
 	const auto today = TodayLocalEpochDay();
 	const auto hasToday = days.contains(today);
 	const auto hasYesterday = days.contains(today - 1);

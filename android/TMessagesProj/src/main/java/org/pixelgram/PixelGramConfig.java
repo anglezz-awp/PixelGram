@@ -91,6 +91,40 @@ public final class PixelGramConfig {
     public static boolean classicTelegramSettings = true;
     // Layout is global. Pixel and Yougram keep their own saved palette and background.
     public static volatile boolean fullMaterialDesign;
+    public static volatile boolean materialSettings = false;
+    public static volatile boolean materialChatList = false;
+    public static volatile boolean materialChats = false;
+    public static volatile boolean materialProfile = false;
+    public static volatile boolean materialFolders = false;
+    public static volatile boolean materialControls = false;
+    public static volatile boolean materialMedia = false;
+    public static boolean useMaterialSettings() { return materialSettings; }
+    public static boolean useMaterialChatList() { return materialChatList; }
+    public static boolean useMaterialChats() { return materialChats; }
+    public static boolean useMaterialProfile() { return materialProfile; }
+    public static boolean useMaterialFolders() { return materialFolders; }
+    public static boolean useMaterialControls() { return materialControls; }
+    public static boolean useMaterialMedia() { return materialMedia; }
+    public static boolean hasAnyMaterialComponent() {
+        return materialSettings || materialChatList || materialChats || materialProfile || materialFolders || materialControls || materialMedia;
+    }
+    public static boolean hasAllMaterialComponents() {
+        return materialSettings && materialChatList && materialChats && materialProfile && materialFolders && materialControls && materialMedia;
+    }
+    public static void applyFullMaterialPreset(boolean enabled) {
+        fullMaterialDesign = enabled;
+        materialSettings = enabled;
+        materialChatList = enabled;
+        materialChats = enabled;
+        materialProfile = enabled;
+        materialFolders = enabled;
+        materialControls = enabled;
+        materialMedia = enabled;
+        if (enabled) m3Enabled = true;
+    }
+    public static void syncFullMaterialFlag() {
+        fullMaterialDesign = hasAllMaterialComponents();
+    }
     public static boolean usesMaterialColors() { return fullMaterialDesign || m3Enabled; }
     public static boolean useSystemColor() {
         return usesMaterialColors() && m3UseSystemAccent && android.os.Build.VERSION.SDK_INT >= 31;
@@ -531,7 +565,7 @@ public final class PixelGramConfig {
     }
 
     private static void applyCustomPresetToLive(CustomPreset cp) {
-        fullMaterialDesign = cp.fullMaterialDesign;
+        applyFullMaterialPreset(cp.fullMaterialDesign);
         classicTelegramSettings = cp.classicTelegramSettings;
         m3Enabled = cp.m3Enabled;
         m3UseSystemAccent = cp.m3UseSystemAccent;
@@ -863,7 +897,7 @@ public final class PixelGramConfig {
     }
 
     public static float getGlassAlpha() {
-        if (fullMaterialDesign) return 1f;
+        if (useMaterialSettings()) return 1f;
         int t = Math.max(0, Math.min(100, uiTransparency));
         return 1.0f - (t / 100.0f) * 0.74f;
     }
@@ -1014,6 +1048,13 @@ public final class PixelGramConfig {
         confirmRound = p.getBoolean("confirmRound", false);
 
         fullMaterialDesign = p.getBoolean("fullMaterialDesign", false);
+        materialSettings = p.getBoolean("materialSettings", fullMaterialDesign);
+        materialChatList = p.getBoolean("materialChatList", fullMaterialDesign);
+        materialChats = p.getBoolean("materialChats", fullMaterialDesign);
+        materialProfile = p.getBoolean("materialProfile", fullMaterialDesign);
+        materialFolders = p.getBoolean("materialFolders", fullMaterialDesign);
+        materialControls = p.getBoolean("materialControls", fullMaterialDesign || materialSettings);
+        materialMedia = p.getBoolean("materialMedia", fullMaterialDesign);
         classicTelegramSettings = p.getBoolean("classicTelegramSettings", true);
         uiInterfaceStyle = (p.getInt("uiInterfaceStyle", 0) == 1) ? 1 : 0;
         liquidGlassEnabled = false;
@@ -1226,6 +1267,13 @@ public final class PixelGramConfig {
                 .putBoolean("confirmVoice", confirmVoice)
                 .putBoolean("confirmRound", confirmRound)
                 .putBoolean("fullMaterialDesign", fullMaterialDesign)
+                .putBoolean("materialSettings", materialSettings)
+                .putBoolean("materialChatList", materialChatList)
+                .putBoolean("materialChats", materialChats)
+                .putBoolean("materialProfile", materialProfile)
+                .putBoolean("materialFolders", materialFolders)
+                .putBoolean("materialControls", materialControls)
+                .putBoolean("materialMedia", materialMedia)
                 .putBoolean("classicTelegramSettings", classicTelegramSettings)
                 .putInt("uiInterfaceStyle", uiInterfaceStyle)
                 .putBoolean("liquidGlassEnabled", liquidGlassEnabled)
@@ -1437,7 +1485,7 @@ public final class PixelGramConfig {
         copyProfile(defPixel, pixelProfile);
         copyProfile(defYougram, yougramProfile);
 
-        fullMaterialDesign = false;
+        applyFullMaterialPreset(false);
         classicTelegramSettings = true;
         chatSnowfall = false;
         chatBgMode = 0;
@@ -1639,6 +1687,13 @@ public final class PixelGramConfig {
             JSONObject visual = new JSONObject();
             visual.put("classicTelegramSettings", classicTelegramSettings);
             visual.put("fullMaterialDesign", fullMaterialDesign);
+            visual.put("materialSettings", materialSettings);
+            visual.put("materialChatList", materialChatList);
+            visual.put("materialChats", materialChats);
+            visual.put("materialProfile", materialProfile);
+            visual.put("materialFolders", materialFolders);
+            visual.put("materialControls", materialControls);
+            visual.put("materialMedia", materialMedia);
             visual.put("uiInterfaceStyle", uiInterfaceStyle);
             visual.put("liquidGlassEnabled", liquidGlassEnabled);
             visual.put("m3Enabled", m3Enabled);
@@ -1896,6 +1951,13 @@ public final class PixelGramConfig {
             if (visual != null) {
                 classicTelegramSettings = visual.optBoolean("classicTelegramSettings", classicTelegramSettings);
                 fullMaterialDesign = visual.optBoolean("fullMaterialDesign", fullMaterialDesign);
+                materialSettings = visual.optBoolean("materialSettings", fullMaterialDesign);
+                materialChatList = visual.optBoolean("materialChatList", fullMaterialDesign);
+                materialChats = visual.optBoolean("materialChats", fullMaterialDesign);
+                materialProfile = visual.optBoolean("materialProfile", fullMaterialDesign);
+                materialFolders = visual.optBoolean("materialFolders", fullMaterialDesign);
+                materialControls = visual.optBoolean("materialControls", fullMaterialDesign || materialSettings);
+                materialMedia = visual.optBoolean("materialMedia", fullMaterialDesign);
                 uiInterfaceStyle = Math.max(0, Math.min(1, visual.optInt("uiInterfaceStyle", uiInterfaceStyle)));
                 liquidGlassEnabled = false;
                 m3Enabled = visual.optBoolean("m3Enabled", m3Enabled);
