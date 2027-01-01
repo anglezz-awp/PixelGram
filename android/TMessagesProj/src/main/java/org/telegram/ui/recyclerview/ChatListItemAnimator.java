@@ -344,8 +344,19 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         final ViewPropertyAnimator animation = view.animate();
         mAddAnimations.add(holder);
         view.setTranslationY(addedItemsHeight);
-        holder.itemView.setScaleX(1);
-        holder.itemView.setScaleY(1);
+        final boolean springMsg = org.pixelgram.PixelGramConfig.animSpringMessages
+                && org.pixelgram.PixelGramConfig.pixelMotionEnabled;
+        if (springMsg && view instanceof ChatMessageCell) {
+            view.setScaleX(0.94f);
+            view.setScaleY(0.94f);
+            org.pixelgram.pixel.PixelMotion.springScale(
+                    view, 1f,
+                    androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM,
+                    0.70f);
+        } else {
+            holder.itemView.setScaleX(1);
+            holder.itemView.setScaleY(1);
+        }
         ChatMessageCell chatMessageCell = holder.itemView instanceof ChatMessageCell ? (ChatMessageCell) holder.itemView : null;
         if (!(chatMessageCell != null && chatMessageCell.getTransitionParams().ignoreAlpha)) {
             holder.itemView.setAlpha(1);
@@ -1509,8 +1520,11 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         view.setAlpha(0f);
         animatorSet.playTogether(ObjectAnimator.ofFloat(view, View.ALPHA, view.getAlpha(), 1f));
         if (useScale) {
-            view.setScaleX(0.9f);
-            view.setScaleY(0.9f);
+            final boolean springMsg = org.pixelgram.PixelGramConfig.animSpringMessages
+                    && org.pixelgram.PixelGramConfig.pixelMotionEnabled;
+            float startScale = springMsg ? 0.92f : 0.9f;
+            view.setScaleX(startScale);
+            view.setScaleY(startScale);
             animatorSet.playTogether(ObjectAnimator.ofFloat(view, View.SCALE_Y, view.getScaleY(), 1f));
             animatorSet.playTogether(ObjectAnimator.ofFloat(view, View.SCALE_X, view.getScaleX(), 1f));
         } else {
@@ -1521,6 +1535,11 @@ public class ChatListItemAnimator extends DefaultItemAnimator {
         if (holder == greetingsSticker) {
             animatorSet.setDuration(350);
             animatorSet.setInterpolator(new OvershootInterpolator());
+        } else if (org.pixelgram.PixelGramConfig.animSpringMessages
+                && org.pixelgram.PixelGramConfig.pixelMotionEnabled) {
+            animatorSet.setStartDelay(currentDelay);
+            animatorSet.setDuration(org.pixelgram.pixel.PixelMotion.scaleDuration(280L));
+            animatorSet.setInterpolator(new OvershootInterpolator(0.95f));
         } else {
             animatorSet.setStartDelay(currentDelay);
             animatorSet.setDuration(DEFAULT_DURATION);

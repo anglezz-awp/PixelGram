@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_corner_buttons.h"
+#include "settings/pixelgram_settings.h"
 
 #include "ui/chat/chat_style.h"
 #include "ui/controls/jump_down_button.h"
@@ -448,11 +449,17 @@ void CornerButtons::updateVisibility(Type type, bool shown) {
 				shown,
 				button.animation.value(shown ? 0. : 1.));
 		}
+		const auto springy = PixelGram::CurrentConfig().animChatTransitions;
 		button.animation.start(
 			[=] { updatePositions(); },
 			shown ? 0. : 1.,
 			shown ? 1. : 0.,
-			st::historyToDownDuration);
+			springy
+				? (shown ? crl::time(250) : crl::time(160))
+				: st::historyToDownDuration,
+			springy
+				? (shown ? anim::easeOutBack : anim::easeOutCubic)
+				: anim::linear);
 	}
 }
 

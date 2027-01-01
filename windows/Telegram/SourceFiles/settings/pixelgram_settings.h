@@ -154,6 +154,12 @@ struct Config {
 	bool dynamicVoiceMorph = true;
 	bool typingAnimation = true;
 	bool animTouRipples = true;
+	bool smoothInertialScroll = false;
+	bool animSlidingPill = true;
+	bool animSpringMessages = true;
+	bool animReactionBounce = true;
+	bool animSoftReveal = true;
+	bool animChatTransitions = true;
 	bool openAttachOnHover = false;
 	bool openEmojiOnHover = false;
 

@@ -1846,6 +1846,10 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
         }
         if (currentAlpha != 1) {
             if (!skip) {
+                final float effDuration = (org.pixelgram.PixelGramConfig.animSoftReveal
+                        && org.pixelgram.PixelGramConfig.pixelMotionEnabled)
+                        ? Math.max(crossfadeDuration, 230)
+                        : crossfadeDuration;
                 if (backgroundThreadDrawHolder != null) {
                     long currentTime = System.currentTimeMillis();
                     long dt = currentTime - lastUpdateAlphaTime;
@@ -1855,9 +1859,9 @@ public class ImageReceiver implements NotificationCenter.NotificationCenterDeleg
                     if (dt > 30 && AndroidUtilities.screenRefreshRate > 60) {
                         dt = 30;
                     }
-                    currentAlpha += dt / (float) crossfadeDuration;
+                    currentAlpha += dt / effDuration;
                 } else {
-                    currentAlpha += 16f / (float) crossfadeDuration;
+                    currentAlpha += 16f / effDuration;
                 }
                 if (currentAlpha > 1) {
                     currentAlpha = 1;

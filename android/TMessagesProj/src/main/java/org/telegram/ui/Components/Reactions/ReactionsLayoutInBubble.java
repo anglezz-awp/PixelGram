@@ -465,10 +465,22 @@ public class ReactionsLayoutInBubble {
                 y = reactionButton.y * animationProgress + reactionButton.animateFromY * (1f - animationProgress);
             }
             float alpha = 1f;
+            final boolean bouncy = org.pixelgram.PixelGramConfig.animReactionBounce
+                    && org.pixelgram.PixelGramConfig.pixelMotionEnabled;
             if (animationProgress != 1f && reactionButton.animationType == ANIMATION_TYPE_IN) {
-                float s = 0.5f + 0.5f * animationProgress;
+                float s;
+                if (bouncy) {
+                    float eased = 1f - (float) Math.pow(1f - animationProgress, 3);
+                    float bump = 0.13f * (float) Math.sin(Math.PI * Math.min(1f, animationProgress * 1.1f));
+                    s = 0.48f + 0.52f * eased + bump * eased;
+                } else {
+                    s = 0.5f + 0.5f * animationProgress;
+                }
                 alpha = animationProgress;
                 canvas.scale(s, s, totalX + x + reactionButton.width / 2f, totalY + y + reactionButton.height / 2f);
+            } else if (bouncy && animationProgress != 1f && reactionButton.animationType == ANIMATION_TYPE_MOVE) {
+                float pulse = 1f + 0.055f * (float) Math.sin(Math.PI * animationProgress);
+                canvas.scale(pulse, pulse, totalX + x + reactionButton.width / 2f, totalY + y + reactionButton.height / 2f);
             }
             reactionButton.draw(canvas, totalX + x, totalY + y, reactionButton.animationType == ANIMATION_TYPE_MOVE ? animationProgress : 1f, alpha, drawOnlyReaction != null, scrimDirection, scrimProgress);
             canvas.restore();
@@ -515,10 +527,22 @@ public class ReactionsLayoutInBubble {
                 y = reactionButton.y * animationProgress + reactionButton.animateFromY * (1f - animationProgress);
             }
             float alpha = 1f;
+            final boolean bouncy = org.pixelgram.PixelGramConfig.animReactionBounce
+                    && org.pixelgram.PixelGramConfig.pixelMotionEnabled;
             if (animationProgress != 1f && reactionButton.animationType == ANIMATION_TYPE_IN) {
-                float s = 0.5f + 0.5f * animationProgress;
+                float s;
+                if (bouncy) {
+                    float eased = 1f - (float) Math.pow(1f - animationProgress, 3);
+                    float bump = 0.13f * (float) Math.sin(Math.PI * Math.min(1f, animationProgress * 1.1f));
+                    s = 0.48f + 0.52f * eased + bump * eased;
+                } else {
+                    s = 0.5f + 0.5f * animationProgress;
+                }
                 alpha = animationProgress;
                 canvas.scale(s, s, totalX + x + reactionButton.width / 2f, totalY + y + reactionButton.height / 2f);
+            } else if (bouncy && animationProgress != 1f && reactionButton.animationType == ANIMATION_TYPE_MOVE) {
+                float pulse = 1f + 0.055f * (float) Math.sin(Math.PI * animationProgress);
+                canvas.scale(pulse, pulse, totalX + x + reactionButton.width / 2f, totalY + y + reactionButton.height / 2f);
             }
             needsInvalidate = needsInvalidate || reactionButton.drawOverlay(canvas, totalX + x, totalY + y, reactionButton.animationType == ANIMATION_TYPE_MOVE ? animationProgress : 1f, alpha, false);
             canvas.restore();

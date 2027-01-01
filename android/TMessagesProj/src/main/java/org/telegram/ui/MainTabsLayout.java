@@ -266,12 +266,38 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
 
 
 
+    private float pgSlideTargetX;
+    private float pgSlideDistance;
+    private final Paint pgStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
     public void setTabSelected(View tab, boolean animated) {
+        final View prevTab = (animated && !isInLongPress
+                && org.pixelgram.PixelGramConfig.animSlidingPill
+                && org.pixelgram.PixelGramConfig.pixelMotionEnabled)
+                ? findSelectedTab()
+                : null;
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
             if (child instanceof GlassTabView) {
                 ((GlassTabView) child).setSelected(child == tab, animated);
             }
+        }
+        if (prevTab != null && prevTab != tab && tab != null
+                && prevTab.getWidth() > 0 && tab.getWidth() > 0) {
+            final float fromX = drawCustomSelector
+                    ? (animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX)
+                    : (prevTab.getX() + prevTab.getWidth() / 2f);
+            final float toX = tab.getX() + tab.getWidth() / 2f;
+            animatedLongSelectedViewCenterX = fromX;
+            animatedLongSelectedViewOffsetX = 0f;
+            pgSlideTargetX = toX;
+            pgSlideDistance = Math.max(1f, Math.abs(toX - fromX));
+            AndroidUtilities.cancelRunOnUIThread(restoreDrawSelector);
+            setSkipDrawSelector(true);
+            selectedTabPositionX.setStartValue(fromX);
+            selectedTabPositionX.animateToFinalPosition(toX);
+            AndroidUtilities.runOnUIThread(restoreDrawSelector, 340);
+            org.pixelgram.pixel.PixelMotion.popView(tab);
         }
     }
 
@@ -297,7 +323,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     private void setSkipDrawSelector(boolean skipDrawSelector) {
         drawCustomSelector = skipDrawSelector;
         if (drawCustomSelector) {
-            selectorPaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.09f));
+            final boolean material = org.pixelgram.PixelGramConfig.useMaterialFolders();
+            selectorPaint.setColor(Theme.multAlpha(
+                    Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider),
+                    material ? 0.16f : 0.09f));
         }
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
@@ -322,13 +351,38 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
     protected void dispatchDraw(@NonNull Canvas canvas) {
         if (drawCustomSelector) {
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
-            final float sWidth = getInterpolatedWidthByX(x, this);
-            final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
-
-            canvas.drawRoundRect(
-                    x - sWidth / 2f, (getHeight() - sHeight) / 2f,
-                    x + sWidth / 2f, (getHeight() + sHeight) / 2f,
-                    sHeight / 2f, sHeight / 2f, selectorPaint);
+            final boolean material = org.pixelgram.PixelGramConfig.useMaterialFolders();
+            final float tabWidth = getInterpolatedWidthByX(x, this);
+            float stretch = 0f;
+            if (!isInLongPress && pgSlideDistance > 1f) {
+                float p = Math.max(0f, Math.min(1f, Math.abs(pgSlideTargetX - x) / pgSlideDistance));
+                stretch = (float) Math.sin(Math.PI * p) * dp(12);
+            }
+            final float left, top, right, bottom;
+            if (material) {
+                float halfW = (org.pixelgram.PixelGramConfig.tabViewMode == 2 ? tabWidth / 2f : Math.min(dp(32), tabWidth / 2f)) + stretch * 0.5f;
+                float cy = getPaddingTop() + (org.pixelgram.PixelGramConfig.tabViewMode == 0 ? dp(16) : (getHeight() - getPaddingTop() - getPaddingBottom()) / 2f);
+                float halfH = org.pixelgram.PixelGramConfig.tabViewMode == 1 ? Math.min(dp(19), (getHeight() - getPaddingTop() - getPaddingBottom()) / 2f) : dp(16);
+                left = x - halfW;
+                top = cy - halfH;
+                right = x + halfW;
+                bottom = cy + halfH;
+            } else {
+                final float sWidth = tabWidth + stretch;
+                final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
+                left = x - sWidth / 2f;
+                top = (getHeight() - sHeight) / 2f;
+                right = x + sWidth / 2f;
+                bottom = (getHeight() + sHeight) / 2f;
+            }
+            final float r = Math.min(right - left, bottom - top) / 2f;
+            canvas.drawRoundRect(left, top, right, bottom, r, r, selectorPaint);
+            if (org.pixelgram.PixelGramConfig.tabIndicatorStroke) {
+                pgStrokePaint.setStyle(Paint.Style.STROKE);
+                pgStrokePaint.setStrokeWidth(dp(1.5f));
+                pgStrokePaint.setColor(Theme.multAlpha(Theme.getColor(Theme.key_glass_tabSelected, resourcesProvider), 0.85f));
+                canvas.drawRoundRect(left + dp(0.75f), top + dp(0.75f), right - dp(0.75f), bottom - dp(0.75f), r, r, pgStrokePaint);
+            }
         }
 
         super.dispatchDraw(canvas);

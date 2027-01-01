@@ -71,6 +71,7 @@ private:
 	[[nodiscard]] bool listFocused() const;
 	void openFiltersSettings();
 	void setupDragAndDrop();
+	void syncActivePill(bool animated);
 
 	const not_null<SessionController*> _session;
 	const not_null<Ui::RpWidget*> _parent;
@@ -100,6 +101,11 @@ private:
 	} _drag;
 
 	Ui::Animations::Simple _scrollToAnimation;
+	Ui::Animations::Simple _pgPillAnim;
+	base::weak_qptr<Ui::RpWidget> _pgPillOverlay;
+	int _pgPillFromY = 0;
+	int _pgPillToY = 0;
+	int _pgPillHeight = 0;
 
 };
 

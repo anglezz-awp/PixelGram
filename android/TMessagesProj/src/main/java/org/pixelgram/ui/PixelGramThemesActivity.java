@@ -127,6 +127,13 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     private int pixelSoundVolRow;
     private int pixelMotionRow;
     private int pixelMotionSpeedRow;
+    private int scrollMotionBlurRow;
+    private int scrollMotionBlurStrengthRow;
+    private int animSlidingPillRow;
+    private int animSpringMessagesRow;
+    private int animReactionBounceRow;
+    private int animSoftRevealRow;
+    private int animSpringPageDownRow;
     private int pixelSpacerRow;
 
     private int foldersHeaderRow;
@@ -232,6 +239,13 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         pixelSoundVolRow = rowCount++;
         pixelMotionRow = rowCount++;
         pixelMotionSpeedRow = rowCount++;
+        scrollMotionBlurRow = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S ? rowCount++ : -1;
+        scrollMotionBlurStrengthRow = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S ? rowCount++ : -1;
+        animSlidingPillRow = rowCount++;
+        animSpringMessagesRow = rowCount++;
+        animReactionBounceRow = rowCount++;
+        animSoftRevealRow = rowCount++;
+        animSpringPageDownRow = rowCount++;
         pixelSpacerRow = rowCount++;
 
         foldersHeaderRow = rowCount++;
@@ -384,6 +398,25 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == pixelMotionRow || position == pixelMotionSpeedRow) {
             title = ru ? "Пружинные анимации" : "Spring Motion";
             desc = ru ? "Добавляет плавные пружинные анимации нажатий и регулирует их скорость." : "Configures spring animations and speed.";
+        } else if (position == scrollMotionBlurRow || position == scrollMotionBlurStrengthRow) {
+            title = ru ? "Моушен-блюр при скролле" : "Scroll motion blur";
+            desc = ru ? "Добавляет мягкое вертикальное размытие при быстром инерционном пролистывании списков (Android 12+) и регулирует его силу (2–16 px)."
+                    : "Adds vertical motion blur during fast inertial list flings (Android 12+) and adjusts peak blur strength (2–16 px).";
+        } else if (position == animSlidingPillRow) {
+            title = ru ? "Плавный переезд вкладок и папок" : "Sliding M3 tab & folder pill";
+            desc = ru ? "Капсула активной вкладки и папки плавно переезжает с лёгким эластичным растяжением." : "Active tab and folder pill slides smoothly with elastic stretch.";
+        } else if (position == animSpringMessagesRow) {
+            title = ru ? "Пружинное появление сообщений" : "Spring message pop-in";
+            desc = ru ? "Новые сообщения мягко выпрыгивают с пружинным масштабированием." : "Incoming and sent messages pop in with a soft spring bounce.";
+        } else if (position == animReactionBounceRow) {
+            title = ru ? "Живые реакции (micro-bounce)" : "Bouncy reaction micro-motion";
+            desc = ru ? "Пилюли реакций подпрыгивают с мягким overshoot-откликом при появлении и обновлении." : "Reaction pills bounce with subtle spring overshoot when added or updated.";
+        } else if (position == animSoftRevealRow) {
+            title = ru ? "Плавное проявление медиа" : "Soft media reveal";
+            desc = ru ? "Фото, стикеры и аватары проявляются мягким fade-in вместо резкого щелчка." : "Photos, stickers, and avatars fade in softly when loaded.";
+        } else if (position == animSpringPageDownRow) {
+            title = ru ? "Пружинная кнопка «Вниз»" : "Spring scroll-down button";
+            desc = ru ? "Кнопка прокрутки вниз и кнопки упоминаний появляются с пружинным отскоком и нажатием." : "Scroll-down and jump buttons appear with spring overshoot and tactile press.";
         } else if (position == hideBubbleTailRow) {
             title = ru ? "Убрать хвостик пузыря сообщения" : "Hide message bubble tail";
             desc = ru ? "Убирает нижний треугольный хвостик у пузырей сообщений, делая углы симметричными." : "Removes the corner tail from message bubbles.";
@@ -1816,6 +1849,36 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                                 ru ? "Скорость анимаций" : "Animation Speed", vals[idx] + "%", !isLastInCard(pixelMotionSpeedRow));
                         if (previewView != null) PixelMotion.popView(previewView);
                     });
+        } else if (position == scrollMotionBlurRow) {
+            PixelGramConfig.scrollMotionBlurEnabled = !PixelGramConfig.scrollMotionBlurEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.scrollMotionBlurEnabled);
+            if (PixelGramConfig.scrollMotionBlurEnabled) {
+                ScrollMotionBlurController.attach(listView);
+            } else {
+                ScrollMotionBlurController.clearAllAttached();
+            }
+            applyUiRefresh();
+        } else if (position == animSlidingPillRow) {
+            PixelGramConfig.animSlidingPill = !PixelGramConfig.animSlidingPill;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.animSlidingPill);
+        } else if (position == animSpringMessagesRow) {
+            PixelGramConfig.animSpringMessages = !PixelGramConfig.animSpringMessages;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.animSpringMessages);
+        } else if (position == animReactionBounceRow) {
+            PixelGramConfig.animReactionBounce = !PixelGramConfig.animReactionBounce;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.animReactionBounce);
+        } else if (position == animSoftRevealRow) {
+            PixelGramConfig.animSoftReveal = !PixelGramConfig.animSoftReveal;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.animSoftReveal);
+        } else if (position == animSpringPageDownRow) {
+            PixelGramConfig.animSpringPageDown = !PixelGramConfig.animSpringPageDown;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, PixelGramConfig.animSpringPageDown);
         } else if (position == hideBubbleTailRow) {
             PixelGramConfig.hideBubbleTail = !PixelGramConfig.hideBubbleTail;
             PixelGramConfig.save();
@@ -1935,6 +1998,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                             : "Only the active preset will be restored to defaults. All other presets stay untouched.")
                     .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
                         PixelGramConfig.resetCurrentCustomPreset();
+                        ScrollMotionBlurController.clearAllAttached();
                         org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
                         LocaleController.getInstance().recreateFormatters();
                         org.telegram.ui.LauncherIconController.applyThemedIcon(Theme.isCurrentThemeDark(), M3SchemeGenerator.resolveEffectiveSeed());
@@ -2999,6 +3063,13 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     PixelGramConfig.save();
                     refreshColorsAndPreview();
                 }
+            } else if (boundPosition == scrollMotionBlurStrengthRow) {
+                int px = 2 + Math.max(0, Math.min(14, progress));
+                PixelGramConfig.scrollMotionBlurRadiusPx = px;
+                valueView.setText(px + " px");
+                if (commit) {
+                    PixelGramConfig.save();
+                }
             }
         }
 
@@ -3044,6 +3115,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 int cm = Math.max(0, Math.min(20, PixelGramConfig.uiCardMarginDp));
                 seekBar.setProgress(cm);
                 valueView.setText(cm + " dp");
+            } else if (position == scrollMotionBlurStrengthRow) {
+                titleView.setText(ru ? "Сила моушен-блюра" : "Motion blur intensity");
+                seekBar.setMax(14);
+                int px = Math.max(2, Math.min(16, PixelGramConfig.scrollMotionBlurRadiusPx));
+                seekBar.setProgress(px - 2);
+                valueView.setText(px + " px");
             }
             updating = false;
         }
@@ -3083,7 +3160,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 return TYPE_TRANSPARENCY;
             }
             if (position == avatarRadiusRow || position == bubbleRadiusRow
-                    || position == cardRadiusRow || position == cardMarginRow) {
+                    || position == cardRadiusRow || position == cardMarginRow
+                    || position == scrollMotionBlurStrengthRow) {
                 return TYPE_SLIDER;
             }
             if (position == darkModeRow || position == systemColorRow || position == m3EnableRow
@@ -3092,7 +3170,10 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     || position == matFoldersRow || position == matControlsRow || position == matMediaRow
                     || position == profileBadgeRow || position == monochromeIconsRow || position == themedIconRow
                     || position == yougramSnowRow || position == snowEverywhereRow
-                    || position == pixelSoundsRow || position == pixelMotionRow
+                    || position == pixelSoundsRow || position == pixelMotionRow || position == scrollMotionBlurRow
+                    || position == animSlidingPillRow || position == animSpringMessagesRow
+                    || position == animReactionBounceRow || position == animSoftRevealRow
+                    || position == animSpringPageDownRow
                     || position == folderStrokeRow || position == folderHideUnreadRow || position == hideAllChatsRow
                     || position == hideBubbleTailRow || position == timeWithSecondsRow
                     || position == centerTitleRow || position == hideFabRow
@@ -3217,6 +3298,24 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == pixelMotionRow) {
                     cell.setTextAndCheck(ru ? "Пружинные анимации" : "Spring Motion",
                             PixelGramConfig.pixelMotionEnabled, div);
+                } else if (position == scrollMotionBlurRow) {
+                    cell.setTextAndCheck(ru ? "Моушен-блюр при скролле" : "Scroll motion blur",
+                            PixelGramConfig.scrollMotionBlurEnabled, div);
+                } else if (position == animSlidingPillRow) {
+                    cell.setTextAndCheck(ru ? "Плавный переезд вкладок и папок" : "Sliding M3 tab & folder pill",
+                            PixelGramConfig.animSlidingPill, div);
+                } else if (position == animSpringMessagesRow) {
+                    cell.setTextAndCheck(ru ? "Пружинное появление сообщений" : "Spring message pop-in",
+                            PixelGramConfig.animSpringMessages, div);
+                } else if (position == animReactionBounceRow) {
+                    cell.setTextAndCheck(ru ? "Живые реакции (micro-bounce)" : "Bouncy reaction micro-motion",
+                            PixelGramConfig.animReactionBounce, div);
+                } else if (position == animSoftRevealRow) {
+                    cell.setTextAndCheck(ru ? "Плавное проявление медиа" : "Soft media reveal",
+                            PixelGramConfig.animSoftReveal, div);
+                } else if (position == animSpringPageDownRow) {
+                    cell.setTextAndCheck(ru ? "Пружинная кнопка «Вниз»" : "Spring scroll-down button",
+                            PixelGramConfig.animSpringPageDown, div);
                 } else if (position == folderStrokeRow) {
                     cell.setTextAndCheck(ru ? "Обводка индикатора папок" : "Folder indicator outline",
                             PixelGramConfig.folderIndicatorStroke, div);

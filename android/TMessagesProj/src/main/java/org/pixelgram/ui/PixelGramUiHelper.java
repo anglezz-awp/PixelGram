@@ -90,6 +90,7 @@ public final class PixelGramUiHelper {
     public static void configureListView(RecyclerListView listView) {
         if (listView == null) return;
         listView.setVerticalScrollBarEnabled(false);
+        ScrollMotionBlurController.attach(listView);
         RecyclerView.ItemAnimator animator = listView.getItemAnimator();
         if (animator instanceof DefaultItemAnimator) {
             DefaultItemAnimator dia = (DefaultItemAnimator) animator;

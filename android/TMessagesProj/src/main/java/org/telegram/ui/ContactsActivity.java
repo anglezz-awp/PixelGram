@@ -350,6 +350,7 @@ public class ContactsActivity extends BaseFragment implements FactorAnimator.Tar
         }
 
         listView = new RecyclerListView(context);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(listView);
         searchListViewAdapter = new SearchAdapter(listView, context, ignoreUsers, selectedContacts, allowUsernameSearch, false, false, allowBots, allowSelf, true, 0, resourceProvider) {
             @Override
             protected void onSearchProgressChanged() {

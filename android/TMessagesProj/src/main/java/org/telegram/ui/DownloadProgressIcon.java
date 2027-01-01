@@ -51,9 +51,15 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
         downloadImageReceiver.setImageBitmap(downloadDrawable);
         downloadCompleteImageReceiver.setImageBitmap(downloadCompleteDrawable);
 
-        downloadImageReceiver.setAutoRepeat(1);
-        downloadDrawable.setAutoRepeat(1);
-        downloadDrawable.start();
+        downloadImageReceiver.setAllowStartLottieAnimation(false);
+        downloadCompleteImageReceiver.setAllowStartLottieAnimation(false);
+        downloadImageReceiver.setAutoRepeat(0);
+        downloadDrawable.setAutoRepeat(0);
+        downloadCompleteDrawable.setAutoRepeat(0);
+        downloadDrawable.stop();
+        downloadDrawable.setCurrentFrame(0, false);
+        downloadCompleteDrawable.stop();
+        downloadCompleteDrawable.setCurrentFrame(0, false);
     }
 
     @Override
@@ -131,11 +137,20 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
         }
 
         if (progress == 1f && !showCompletedIcon) {
-            if (downloadDrawable.getCurrentFrame() == 0) {
+            if (downloadDrawable.getCurrentFrame() == 0 || !downloadDrawable.isRunning()) {
+                downloadImageReceiver.setAllowStartLottieAnimation(false);
+                downloadDrawable.setAutoRepeat(0);
+                downloadDrawable.stop();
+                downloadDrawable.setCurrentFrame(0, false);
                 downloadCompleteDrawable.setCurrentFrame(0, false);
                 downloadCompleteDrawable.start();
                 showCompletedIcon = true;
             }
+        } else if (currentListeners.isEmpty() && !showCompletedIcon && downloadDrawable.isRunning()) {
+            downloadImageReceiver.setAllowStartLottieAnimation(false);
+            downloadDrawable.setAutoRepeat(0);
+            downloadDrawable.stop();
+            downloadDrawable.setCurrentFrame(0, false);
         }
         canvas.restore();
         if (getAlpha() != 0) {
@@ -146,10 +161,12 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        updateDownloadingListeners();
         NotificationCenter.getInstance(currentAccount).addWeakObserver(this, NotificationCenter.onDownloadingFilesChanged);
+        downloadImageReceiver.setAllowStartLottieAnimation(false);
+        downloadCompleteImageReceiver.setAllowStartLottieAnimation(false);
         downloadImageReceiver.onAttachedToWindow();
         downloadCompleteImageReceiver.onAttachedToWindow();
+        updateDownloadingListeners();
     }
 
     @Override
@@ -181,21 +198,70 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
                 currentListeners.add(progressObserver);
             }
         }
-        if (currentListeners.size() == 0 && !wasDrawn) {
-            if (DownloadController.getInstance(currentAccount).hasUnviewedDownloads()) {
+        final boolean hasActive = !currentListeners.isEmpty();
+        final boolean hasUnviewed = downloadController.hasUnviewedDownloads();
+        if (hasActive) {
+            showCompletedIcon = false;
+            downloadImageReceiver.setAllowStartLottieAnimation(true);
+            downloadImageReceiver.setAutoRepeat(1);
+            downloadDrawable.setAutoRepeat(1);
+            if (!downloadDrawable.isRunning()) {
+                downloadDrawable.start();
+            }
+        } else if (hasUnviewed) {
+            downloadImageReceiver.setAllowStartLottieAnimation(false);
+            downloadImageReceiver.setAutoRepeat(0);
+            downloadDrawable.setAutoRepeat(0);
+            if (!wasDrawn || !downloadDrawable.isRunning()) {
+                downloadDrawable.stop();
+                downloadDrawable.setCurrentFrame(0, false);
                 progress = 1f;
                 currentProgress = 1f;
                 showCompletedIcon = true;
-            } else {
-                progress = 0;
-                currentProgress = 0;
-                showCompletedIcon = false;
             }
+        } else {
+            downloadImageReceiver.setAllowStartLottieAnimation(false);
+            downloadImageReceiver.setAutoRepeat(0);
+            downloadDrawable.setAutoRepeat(0);
+            downloadDrawable.stop();
+            downloadDrawable.setCurrentFrame(0, false);
+            downloadCompleteDrawable.stop();
+            downloadCompleteDrawable.setCurrentFrame(0, false);
+            progress = 0f;
+            currentProgress = 0f;
+            progressDt = 0f;
+            showCompletedIcon = false;
         }
+        invalidate();
     }
 
     public void updateProgress() {
-        MessagesStorage messagesStorage = MessagesStorage.getInstance(currentAccount);
+        final boolean hasActive = !currentListeners.isEmpty();
+        if (!hasActive) {
+            final boolean hasUnviewed = DownloadController.getInstance(currentAccount).hasUnviewedDownloads();
+            downloadImageReceiver.setAllowStartLottieAnimation(false);
+            downloadImageReceiver.setAutoRepeat(0);
+            downloadDrawable.setAutoRepeat(0);
+            if (hasUnviewed) {
+                progress = 1f;
+                progressDt = (progress - currentProgress) * 16f / 150f;
+            } else {
+                downloadDrawable.stop();
+                downloadDrawable.setCurrentFrame(0, false);
+                progress = 0f;
+                currentProgress = 0f;
+                progressDt = 0f;
+                showCompletedIcon = false;
+            }
+            invalidate();
+            return;
+        }
+        downloadImageReceiver.setAllowStartLottieAnimation(true);
+        downloadImageReceiver.setAutoRepeat(1);
+        downloadDrawable.setAutoRepeat(1);
+        if (!downloadDrawable.isRunning()) {
+            downloadDrawable.start();
+        }
         long total = 0;
         long downloaded = 0;
         for (int i = 0; i < currentListeners.size(); i++) {
@@ -203,7 +269,7 @@ public class DownloadProgressIcon extends View implements NotificationCenter.Not
             downloaded += currentListeners.get(i).downloaded;
         }
         if (total == 0) {
-            progress = 1f;
+            progress = 0f;
         } else {
             progress = downloaded / (float) total;
         }

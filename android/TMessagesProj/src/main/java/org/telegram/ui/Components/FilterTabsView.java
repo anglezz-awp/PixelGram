@@ -1671,6 +1671,12 @@ public class FilterTabsView extends FrameLayout {
                         indicatorX = lerp(prevX, newX, animatingIndicatorProgress) - (x - holder.itemView.getLeft()) + dp(TAB_PADDING_WIDTH / 2f);
                     }
                     indicatorWidth = lerp(prevW, newW, animatingIndicatorProgress);
+                    if (org.pixelgram.PixelGramConfig.animSlidingPill && org.pixelgram.PixelGramConfig.pixelMotionEnabled) {
+                        float p = Math.max(0f, Math.min(1f, animatingIndicatorProgress));
+                        float stretch = (float) Math.sin(Math.PI * p) * dp(11);
+                        indicatorWidth += stretch;
+                        indicatorX -= stretch * 0.5f;
+                    }
                     counterVisible = lerp(prevH, newH, animatingIndicatorProgress);
                 }
             }

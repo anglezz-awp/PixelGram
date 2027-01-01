@@ -336,9 +336,11 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
         });
         searchListView.addEdgeEffectListener(this::invalidateBlur);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(searchListView);
 
         noMediaFiltersSearchView = new FilteredSearchView(parent);
         noMediaFiltersSearchView.recyclerListView.setClipToPadding(false);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(noMediaFiltersSearchView.recyclerListView);
         noMediaFiltersSearchView.recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
@@ -398,6 +400,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         channelsSearchListView.setLayoutManager(channelsSearchLayoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         channelsSearchListView.setAnimateEmptyView(true, RecyclerListView.EMPTY_VIEW_ANIMATION_TYPE_ALPHA);
         channelsSearchListView.setClipToPadding(false);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(channelsSearchListView);
 
         loadingView = new FlickerLoadingView(context);
         loadingView.setViewType(1);
@@ -527,6 +530,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
             }
         });
         botsSearchListView.addEdgeEffectListener(this::invalidateBlur);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(botsSearchListView);
 
         hashtagSearchContainer = new FrameLayout(context);
 
@@ -551,6 +555,7 @@ public class SearchViewPager extends ViewPagerFixed implements FilteredSearchVie
         hashtagSearchListView.setLayoutManager(hashtagSearchLayoutManager = new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         hashtagSearchListView.setAnimateEmptyView(true, RecyclerListView.EMPTY_VIEW_ANIMATION_TYPE_ALPHA);
         hashtagSearchListView.setClipToPadding(false);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(hashtagSearchListView);
 
         loadingView = new FlickerLoadingView(context);
         loadingView.setViewType(1);

@@ -2843,6 +2843,36 @@ private:
 			SaveConfig();
 		});
 
+		AddToggle(content, rpl::single(Tr(u"Плавный инерционный скролл колёсиком"_q, u"Smooth inertial mouse-wheel scroll"_q)), cfg.smoothInertialScroll, [](bool val) {
+			CurrentConfig().smoothInertialScroll = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Плавный переезд индикатора папок"_q, u"Sliding folder pill indicator"_q)), cfg.animSlidingPill, [](bool val) {
+			CurrentConfig().animSlidingPill = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Пружинное появление сообщений"_q, u"Spring message pop-in"_q)), cfg.animSpringMessages, [](bool val) {
+			CurrentConfig().animSpringMessages = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Живые реакции и отклик карточек"_q, u"Bouncy reactions & card hover motion"_q)), cfg.animReactionBounce, [](bool val) {
+			CurrentConfig().animReactionBounce = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Плавное проявление медиа и баннеров"_q, u"Soft media & banner reveal"_q)), cfg.animSoftReveal, [](bool val) {
+			CurrentConfig().animSoftReveal = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Пружинная кнопка «Вниз» и переходы чатов"_q, u"Spring scroll-down & chat transitions"_q)), cfg.animChatTransitions, [](bool val) {
+			CurrentConfig().animChatTransitions = val;
+			SaveConfig();
+		});
+
 		Ui::AddSkip(content, 8);
 		Ui::AddDivider(content);
 		Ui::AddSkip(content, 8);

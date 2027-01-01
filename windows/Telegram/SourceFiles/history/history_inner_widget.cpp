@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/history_inner_widget.h"
 
+#include "settings/pixelgram_settings.h"
+#include <cmath>
+
 #include "api/api_polls.h"
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
@@ -1713,7 +1716,36 @@ void HistoryInner::paintEvent(QPaintEvent *e) {
 				context.fullMessageSelected = selection.fullMessageSelected;
 				context.messageSelection = selection.messageSelection;
 				context.highlight = _widget->itemHighlight(item);
-				view->draw(p, context);
+				const auto popIt = PixelGram::CurrentConfig().animSpringMessages
+					? _pgPopInItems.find(item->fullId())
+					: end(_pgPopInItems);
+				if (popIt != end(_pgPopInItems)) {
+					constexpr auto kPopDurationMs = 260.0;
+					const auto t = std::clamp(
+						double(context.now - popIt->second) / kPopDurationMs,
+						0.0,
+						1.0);
+					if (t < 1.0) {
+						const auto eased = 1.0 - std::pow(1.0 - t, 3.0);
+						const auto bump = 0.022 * std::sin(3.14159265358979323846 * t);
+						const auto scale = 0.93 + 0.07 * eased + bump;
+						const auto alpha = std::clamp(t * 2.2, 0.0, 1.0);
+						const auto dy = (1.0 - eased) * style::ConvertScale(10);
+						const auto cx = width() / 2.0;
+						const auto cy = height / 2.0;
+						p.save();
+						p.setOpacity(p.opacity() * alpha);
+						p.translate(cx, cy + dy);
+						p.scale(scale, scale);
+						p.translate(-cx, -cy);
+						view->draw(p, context);
+						p.restore();
+					} else {
+						view->draw(p, context);
+					}
+				} else {
+					view->draw(p, context);
+				}
 				processPainted(view, top, height);
 			}
 			top += height;
@@ -6541,6 +6573,32 @@ QPoint HistoryInner::tooltipPos() const {
 
 bool HistoryInner::tooltipWindowActive() const {
 	return Ui::AppInFocus() && Ui::InFocusChain(window());
+}
+
+void HistoryInner::pgTriggerMessagePopIn(FullMsgId itemId) {
+	if (!itemId || !PixelGram::CurrentConfig().animSpringMessages) {
+		return;
+	}
+	const auto now = crl::now();
+	if (_pgPopInItems.size() >= 8) {
+		_pgPopInItems.erase(_pgPopInItems.begin());
+	}
+	_pgPopInItems[itemId] = now;
+	if (!_pgPopInAnim.animating()) {
+		_pgPopInAnim.init([=](crl::time current) {
+			for (auto it = _pgPopInItems.begin(); it != _pgPopInItems.end();) {
+				if (current - it->second >= 280) {
+					it = _pgPopInItems.erase(it);
+				} else {
+					++it;
+				}
+			}
+			update();
+			return !_pgPopInItems.empty();
+		});
+		_pgPopInAnim.start();
+	}
+	update();
 }
 
 void HistoryInner::onParentGeometryChanged() {

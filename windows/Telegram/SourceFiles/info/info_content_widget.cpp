@@ -30,6 +30,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_send.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/widgets/scroll_area.h"
+#include "ui/pixelgram_fx.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/search_field_controller.h"
@@ -83,6 +84,8 @@ ContentWidget::ContentWidget(
 		: st::defaultScrollArea)) {
 	using namespace rpl::mappers;
 
+	PixelGram::AttachSmoothScroll(_scroll.data());
+	PixelGram::TriggerSoftReveal(_scroll.data());
 	setAttribute(Qt::WA_OpaquePaintEvent);
 	_controller->wrapValue(
 	) | rpl::on_next([this](Wrap value) {

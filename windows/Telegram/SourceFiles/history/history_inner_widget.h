@@ -289,6 +289,7 @@ public:
 
 	void onParentGeometryChanged();
 	bool consumeScrollAction(QPoint delta, Qt::ScrollPhase phase);
+	void pgTriggerMessagePopIn(FullMsgId itemId);
 
 	[[nodiscard]] Fn<HistoryView::ElementDelegate*()> elementDelegateFactory(
 		FullMsgId itemId) const;
@@ -745,6 +746,8 @@ private:
 	[[nodiscard]] const std::vector<CollapseGap> &collapseGaps() const;
 
 	std::unique_ptr<Ui::ThanosEffectController> _thanosController;
+	base::flat_map<FullMsgId, crl::time> _pgPopInItems;
+	Ui::Animations::Basic _pgPopInAnim;
 
 };
 

@@ -1349,7 +1349,17 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 							row->userpicView())
 						: std::pair<uint64, uint64>();
 					if (!cached.badge.isEmpty()) {
-						q.fillRect(cached.badge, st::dialogsBg);
+						auto badgeBg = st::dialogsBg->c;
+						if (PixelGram::CurrentConfig().materialChatList && !context.narrow) {
+							const auto &roles = PixelGram::CurrentM3Roles();
+							if (roles.surface.isValid()) {
+								const auto isDark = roles.surface.lightness() < 128;
+								badgeBg = isDark
+									? (roles.surfaceContainer.isValid() ? roles.surfaceContainer : roles.surfaceContainerLow)
+									: (roles.surfaceContainerLowest.isValid() ? roles.surfaceContainerLowest : roles.surface);
+							}
+						}
+						q.fillRect(cached.badge, badgeBg);
 					}
 					_cachedRows[cacheKey] = std::move(cached);
 				});
@@ -3964,7 +3974,17 @@ void InnerWidget::paintAnimatedPreview(
 	}
 	if (cached.bandDirty) {
 		cached.bandDirty = false;
-		cached.band.fill(st::dialogsBg->c);
+		auto bandBg = st::dialogsBg->c;
+		if (PixelGram::CurrentConfig().materialChatList && !context.narrow) {
+			const auto &roles = PixelGram::CurrentM3Roles();
+			if (roles.surface.isValid()) {
+				const auto isDark = roles.surface.lightness() < 128;
+				bandBg = isDark
+					? (roles.surfaceContainer.isValid() ? roles.surfaceContainer : roles.surfaceContainerLow)
+					: (roles.surfaceContainerLowest.isValid() ? roles.surfaceContainerLowest : roles.surface);
+			}
+		}
+		cached.band.fill(bandBg);
 		auto q = Painter(&cached.band);
 		q.setInactive(p.inactive());
 		q.translate(-geometry.topLeft());

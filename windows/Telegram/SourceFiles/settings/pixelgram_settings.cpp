@@ -662,6 +662,12 @@ void SaveConfig() {
 	root["dynamicVoiceMorph"] = cfg.dynamicVoiceMorph;
 	root["typingAnimation"] = cfg.typingAnimation;
 	root["animTouRipples"] = cfg.animTouRipples;
+	root["smoothInertialScroll"] = cfg.smoothInertialScroll;
+	root["animSlidingPill"] = cfg.animSlidingPill;
+	root["animSpringMessages"] = cfg.animSpringMessages;
+	root["animReactionBounce"] = cfg.animReactionBounce;
+	root["animSoftReveal"] = cfg.animSoftReveal;
+	root["animChatTransitions"] = cfg.animChatTransitions;
 	root["openAttachOnHover"] = cfg.openAttachOnHover;
 	root["openEmojiOnHover"] = cfg.openEmojiOnHover;
 
@@ -1021,6 +1027,12 @@ void LoadConfig() {
 	if (root.contains("dynamicVoiceMorph")) cfg.dynamicVoiceMorph = root["dynamicVoiceMorph"].toBool();
 	if (root.contains("typingAnimation")) cfg.typingAnimation = root["typingAnimation"].toBool();
 	if (root.contains("animTouRipples")) cfg.animTouRipples = root["animTouRipples"].toBool();
+	if (root.contains("smoothInertialScroll")) cfg.smoothInertialScroll = root["smoothInertialScroll"].toBool(false);
+	if (root.contains("animSlidingPill")) cfg.animSlidingPill = root["animSlidingPill"].toBool(true);
+	if (root.contains("animSpringMessages")) cfg.animSpringMessages = root["animSpringMessages"].toBool(true);
+	if (root.contains("animReactionBounce")) cfg.animReactionBounce = root["animReactionBounce"].toBool(true);
+	if (root.contains("animSoftReveal")) cfg.animSoftReveal = root["animSoftReveal"].toBool(true);
+	if (root.contains("animChatTransitions")) cfg.animChatTransitions = root["animChatTransitions"].toBool(true);
 	if (root.contains("openAttachOnHover")) cfg.openAttachOnHover = root["openAttachOnHover"].toBool();
 	if (root.contains("openEmojiOnHover")) cfg.openEmojiOnHover = root["openEmojiOnHover"].toBool();
 
@@ -2347,7 +2359,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.35"_q;
+	return u"13.5.36"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {

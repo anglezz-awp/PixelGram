@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_chat_section.h"
 
 #include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_fx.h"
 
 #include "history/admin_log/history_admin_log_section.h"
 #include "history/view/controls/history_view_top_controls.h"
@@ -474,6 +475,7 @@ ChatWidget::ChatWidget(
 	) | rpl::on_next([=] {
 		_scroll->updateBars();
 	}, _scroll->lifetime());
+	PixelGram::AttachSmoothScroll(_scroll.get());
 
 	Window::ChatThemeValueFromPeer(
 		controller,

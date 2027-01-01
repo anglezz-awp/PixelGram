@@ -1,6 +1,6 @@
 pkgbase = pixelgram-bin
 	pkgdesc = PixelGram — Material 3 Expressive Telegram Desktop client with Ghost Mode, Anti-Delete & WS-Proxy
-	pkgver = 13.5.35
+	pkgver = 13.5.36
 	pkgrel = 1
 	url = https://github.com/anglezz-awp/PixelGram
 	arch = x86_64
@@ -25,7 +25,7 @@ pkgbase = pixelgram-bin
 	conflicts = pixelgram
 	options = !strip
 	options = !debug
-	source = PixelGram-Linux-x64-13.5.35.tar.xz::https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.35/PixelGram-Linux-x64.tar.xz
-	sha256sums = 661225b315c133ee209e97b9e883f7574fea2c0bccf3b43b3cb448a8b8c8475a
+	source = PixelGram-Linux-x64-13.5.36.tar.xz::https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.36/PixelGram-Linux-x64.tar.xz
+	sha256sums = 30ed5d8e0cbe49642f2b967a2383f11dd8fdbf910aedfbbf7b5f305d3157c32d
 
 pkgname = pixelgram-bin

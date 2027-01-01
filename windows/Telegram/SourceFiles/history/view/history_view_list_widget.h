@@ -508,6 +508,7 @@ public:
 		QPoint position,
 		const TextState &replyState) const;
 	void toggleFavoriteReaction(not_null<Element*> view) const;
+	void pgTriggerMessagePopIn(FullMsgId itemId);
 
 
 	[[nodiscard]] auto scrollKeyEvents() const
@@ -1174,6 +1175,8 @@ private:
 
 	crl::time _firstContentDeadline = 0;
 	rpl::lifetime _viewerLifetime;
+	base::flat_map<FullMsgId, crl::time> _pgPopInItems;
+	Ui::Animations::Basic _pgPopInAnim;
 
 };
 

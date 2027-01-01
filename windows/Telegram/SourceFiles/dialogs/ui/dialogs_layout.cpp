@@ -905,6 +905,15 @@ void PaintRow(
 		p.setPen(Qt::NoPen);
 		p.setBrush(PgDialogsCardBg(context));
 		p.drawPath(cardPath);
+		if (context.selected && !context.active
+			&& PixelGram::CurrentConfig().animReactionBounce
+			&& roles.primary.isValid()) {
+			auto edge = roles.primary;
+			edge.setAlphaF(0.24);
+			p.setBrush(Qt::NoBrush);
+			p.setPen(QPen(edge, 1.0));
+			p.drawPath(cardPath);
+		}
 	}
 	if (!(flags & Flag::TopicJumpRipple)) {
 		auto ripple = context.active

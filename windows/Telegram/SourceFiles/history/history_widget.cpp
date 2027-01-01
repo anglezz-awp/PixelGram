@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_widget.h"
 
 #include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_fx.h"
 #include "ui/pixelgram_ui_feedback.h"
 #include "api/api_compose_with_ai.h"
 #include "api/api_editing.h"
@@ -407,6 +408,7 @@ HistoryWidget::HistoryWidget(
 
 	_scroll->setHandleTouch(false);
 	_scroll->lockWheelDirection();
+	PixelGram::AttachSmoothScroll(_scroll.data());
 	const auto crossAxis = [=](QPoint delta, Qt::ScrollPhase phase) {
 		return _list && _list->consumeScrollAction(delta, phase);
 	};
@@ -3574,6 +3576,9 @@ void HistoryWidget::showHistory(
 
 	if (_peer) {
 		setHistory(_peer->owner().history(_peer));
+		if (PixelGram::CurrentConfig().animChatTransitions) {
+			PixelGram::TriggerChatSwitchReveal(_scroll.data());
+		}
 		if (_migrated
 			&& !_migrated->isEmpty()
 			&& (!_history->loadedAtTop() || !_migrated->loadedAtBottom())) {
@@ -4760,6 +4765,9 @@ void HistoryWidget::newItemAdded(not_null<HistoryItem*> item) {
 		synteticScrollToY(_scroll->scrollTopMax());
 	} else if (_scroll->scrollTop() < _scroll->scrollTopMax()) {
 		return;
+	}
+	if (_list && PixelGram::CurrentConfig().animSpringMessages) {
+		_list->pgTriggerMessagePopIn(item->fullId());
 	}
 	if (item->showNotification()) {
 		destroyUnreadBar();

@@ -178,8 +178,16 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
 
             holder.button.setVisibility(visibility > 0 ? VISIBLE : GONE);
             holder.button.setAlpha(visibility);
-            holder.button.setScaleX(lerp(0.7f, 1f, visibility));
-            holder.button.setScaleY(lerp(0.7f, 1f, visibility));
+            float scale = lerp(0.7f, 1f, visibility);
+            if (org.pixelgram.PixelGramConfig.animSpringPageDown
+                    && org.pixelgram.PixelGramConfig.pixelMotionEnabled) {
+                scale = lerp(0.64f, 1f, visibility);
+                if (holder.visibilityAnimator.getValue() && visibility > 0f && visibility < 1f) {
+                    scale += 0.08f * (float) Math.sin(Math.PI * visibility);
+                }
+            }
+            holder.button.setScaleX(scale);
+            holder.button.setScaleY(scale);
             if (buttonId != BUTTON_ATTACH) {
                 holder.button.setTranslationY(dp(80) * (1f - visibility) - totalHeight);
             }
@@ -240,6 +248,10 @@ public class ChatActivitySideControlsButtonsLayout extends FrameLayout implement
             button.setPivotX(dp(size / 2f));
             button.setPivotY(dp(size / 2f + 8));
             button.setVisibility(GONE);
+            if (org.pixelgram.PixelGramConfig.animSpringPageDown
+                    && org.pixelgram.PixelGramConfig.pixelMotionEnabled) {
+                org.pixelgram.pixel.PixelMotion.attachPressSpring(button);
+            }
             button.setContentDescription(buttonDescriptions[buttonId]);
             button.setOnClickListener(v -> {
                 if (onClickListener != null) {

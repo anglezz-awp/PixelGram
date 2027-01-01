@@ -4750,6 +4750,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         listView.setSectionsBackgroundDrawer((canvas, rect, topRadius, bottomRadius, alpha) ->
             drawBackdropCard(canvas, listView, rect, topRadius, bottomRadius, alpha));
         listView.setVerticalScrollBarEnabled(false);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(listView);
         final IBlur3Capture listViewCapture = new ViewGroupPartRenderer(listView, (ViewGroup) fragmentView, (canvas, child, drawingTime) -> {
             if (child == sharedMediaLayout) {
                 return true;
@@ -5593,6 +5594,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
         if (searchItem != null) {
             searchListView = new RecyclerListView(context);
+            org.pixelgram.ui.ScrollMotionBlurController.attach(searchListView);
             searchListView.setVerticalScrollBarEnabled(false);
             searchListView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
             ThemeBind.listGlowColor(searchListView, Theme.key_avatar_backgroundActionBarBlue, resourcesProvider);
@@ -16068,6 +16070,13 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(9019, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Тест вибрации" : "Vibration Test", "pixelHapticTestRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
                     new SearchResult(9020, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Звуки интерфейса" : "UI Sounds", "pixelSoundsRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
                     new SearchResult(9021, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Пружинные анимации" : "Spring Motion", "pixelMotionRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9036, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Моушен-блюр при скролле" : "Scroll motion blur", "scrollMotionBlurRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9037, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Сила моушен-блюра" : "Motion blur intensity", "scrollMotionBlurStrengthRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9038, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Плавный переезд вкладок и папок" : "Sliding M3 tab & folder pill", "animSlidingPillRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9039, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Пружинное появление сообщений" : "Spring message pop-in", "animSpringMessagesRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9095, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Живые реакции (micro-bounce)" : "Bouncy reaction micro-motion", "animReactionBounceRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9096, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Плавное проявление медиа" : "Soft media reveal", "animSoftRevealRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
+                    new SearchResult(9097, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Пружинная кнопка «Вниз»" : "Spring scroll-down button", "animSpringPageDownRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
                     new SearchResult(9022, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Убрать хвостик пузыря сообщения" : "Hide message bubble tail", "hideBubbleTailRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
                     new SearchResult(9023, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Время с секундами" : "Show time with seconds", "timeWithSecondsRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),
                     new SearchResult(9024, org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Заголовок по центру" : "Center header title", "centerTitleRow", "PixelGram", org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Кастом" : "Custom", R.drawable.msg_theme, () -> f.presentFragment(new org.pixelgram.ui.PixelGramThemesActivity())),

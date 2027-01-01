@@ -156,6 +156,13 @@ public final class PixelGramConfig {
     public static int pixelSoundVolume = 75; // 10..100
     public static boolean pixelMotionEnabled = true;
     public static int pixelMotionSpeed = 100; // 70, 100, 135
+    public static volatile boolean scrollMotionBlurEnabled = false;
+    public static volatile int scrollMotionBlurRadiusPx = 8; // 2..16 px
+    public static volatile boolean animSlidingPill = true;
+    public static volatile boolean animSpringMessages = true;
+    public static volatile boolean animReactionBounce = true;
+    public static volatile boolean animSoftReveal = true;
+    public static volatile boolean animSpringPageDown = true;
     public static boolean customCameraEnabled = true;
     public static boolean roundKeepZoom = true;
     public static boolean uiThemedIcon = false;
@@ -1084,6 +1091,13 @@ public final class PixelGramConfig {
         pixelSoundVolume = Math.max(10, Math.min(100, p.getInt("pixelSoundVolume", 75)));
         pixelMotionEnabled = p.getBoolean("pixelMotionEnabled", true);
         pixelMotionSpeed = Math.max(50, Math.min(200, p.getInt("pixelMotionSpeed", 100)));
+        scrollMotionBlurEnabled = p.getBoolean("scrollMotionBlurEnabled", false);
+        scrollMotionBlurRadiusPx = Math.max(2, Math.min(16, p.getInt("scrollMotionBlurRadiusPx", 8)));
+        animSlidingPill = p.getBoolean("animSlidingPill", true);
+        animSpringMessages = p.getBoolean("animSpringMessages", true);
+        animReactionBounce = p.getBoolean("animReactionBounce", true);
+        animSoftReveal = p.getBoolean("animSoftReveal", true);
+        animSpringPageDown = p.getBoolean("animSpringPageDown", true);
         customCameraEnabled = p.getBoolean("customCameraEnabled", true);
         roundKeepZoom = p.getBoolean("roundKeepZoom", true);
         uiThemedIcon = p.getBoolean("uiThemedIcon", false);
@@ -1284,6 +1298,13 @@ public final class PixelGramConfig {
                 .putInt("pixelSoundVolume", pixelSoundVolume)
                 .putBoolean("pixelMotionEnabled", pixelMotionEnabled)
                 .putInt("pixelMotionSpeed", pixelMotionSpeed)
+                .putBoolean("scrollMotionBlurEnabled", scrollMotionBlurEnabled)
+                .putInt("scrollMotionBlurRadiusPx", scrollMotionBlurRadiusPx)
+                .putBoolean("animSlidingPill", animSlidingPill)
+                .putBoolean("animSpringMessages", animSpringMessages)
+                .putBoolean("animReactionBounce", animReactionBounce)
+                .putBoolean("animSoftReveal", animSoftReveal)
+                .putBoolean("animSpringPageDown", animSpringPageDown)
                 .putBoolean("customCameraEnabled", customCameraEnabled)
                 .putBoolean("roundKeepZoom", roundKeepZoom)
                 .putBoolean("uiThemedIcon", uiThemedIcon)
@@ -1507,6 +1528,13 @@ public final class PixelGramConfig {
         pixelSoundVolume = 75;
         pixelMotionEnabled = true;
         pixelMotionSpeed = 100;
+        scrollMotionBlurEnabled = false;
+        scrollMotionBlurRadiusPx = 8;
+        animSlidingPill = true;
+        animSpringMessages = true;
+        animReactionBounce = true;
+        animSoftReveal = true;
+        animSpringPageDown = true;
 
         linkGuardWhitelist.clear();
         linkGuardStatsCleaned = 0L;
@@ -1721,6 +1749,13 @@ public final class PixelGramConfig {
             visual.put("pixelSoundVolume", pixelSoundVolume);
             visual.put("pixelMotionEnabled", pixelMotionEnabled);
             visual.put("pixelMotionSpeed", pixelMotionSpeed);
+            visual.put("scrollMotionBlurEnabled", scrollMotionBlurEnabled);
+            visual.put("scrollMotionBlurRadiusPx", scrollMotionBlurRadiusPx);
+            visual.put("animSlidingPill", animSlidingPill);
+            visual.put("animSpringMessages", animSpringMessages);
+            visual.put("animReactionBounce", animReactionBounce);
+            visual.put("animSoftReveal", animSoftReveal);
+            visual.put("animSpringPageDown", animSpringPageDown);
             visual.put("customColorPrimary", customColorPrimary);
             visual.put("customColorActionBarBg", customColorActionBarBg);
             visual.put("customColorActionBarFg", customColorActionBarFg);
@@ -1996,6 +2031,13 @@ public final class PixelGramConfig {
                 pixelSoundVolume = Math.max(10, Math.min(100, visual.optInt("pixelSoundVolume", pixelSoundVolume)));
                 pixelMotionEnabled = visual.optBoolean("pixelMotionEnabled", pixelMotionEnabled);
                 pixelMotionSpeed = Math.max(50, Math.min(200, visual.optInt("pixelMotionSpeed", pixelMotionSpeed)));
+                scrollMotionBlurEnabled = visual.optBoolean("scrollMotionBlurEnabled", scrollMotionBlurEnabled);
+                scrollMotionBlurRadiusPx = Math.max(2, Math.min(16, visual.optInt("scrollMotionBlurRadiusPx", scrollMotionBlurRadiusPx)));
+                animSlidingPill = visual.optBoolean("animSlidingPill", animSlidingPill);
+                animSpringMessages = visual.optBoolean("animSpringMessages", animSpringMessages);
+                animReactionBounce = visual.optBoolean("animReactionBounce", animReactionBounce);
+                animSoftReveal = visual.optBoolean("animSoftReveal", animSoftReveal);
+                animSpringPageDown = visual.optBoolean("animSpringPageDown", animSpringPageDown);
                 customColorPrimary = visual.optInt("customColorPrimary", customColorPrimary);
                 customColorActionBarBg = visual.optInt("customColorActionBarBg", customColorActionBarBg);
                 customColorActionBarFg = visual.optInt("customColorActionBarFg", customColorActionBarFg);

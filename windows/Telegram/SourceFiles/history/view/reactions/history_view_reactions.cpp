@@ -7,6 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/reactions/history_view_reactions.h"
 
+#include "settings/pixelgram_settings.h"
+#include <cmath>
+
 #include "history/history_item.h"
 #include "history/history.h"
 #include "history/view/history_view_message.h"
@@ -524,7 +527,20 @@ void InlineList::paint(
 				flipped ? 0 : bubbleSkip,
 				0,
 			});
-			paintSingleBg(p, fill, color, opacity);
+			const auto bouncy = PixelGram::CurrentConfig().animReactionBounce
+				&& (bubbleProgress > 0. && bubbleProgress < 1.);
+			if (bouncy) {
+				const auto bounce = 1.0 + 0.12 * std::sin(3.14159265358979323846 * bubbleProgress);
+				const auto c = QRectF(fill).center();
+				p.save();
+				p.translate(c);
+				p.scale(bounce, bounce);
+				p.translate(-c);
+				paintSingleBg(p, fill, color, opacity);
+				p.restore();
+			} else {
+				paintSingleBg(p, fill, color, opacity);
+			}
 			if (inbubble && !chosen) {
 				p.setOpacity(bubbleProgress);
 			}

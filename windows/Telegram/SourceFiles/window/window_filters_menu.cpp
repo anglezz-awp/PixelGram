@@ -7,6 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "window/window_filters_menu.h"
 
+#include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_m3_scheme.h"
+#include "ui/painter.h"
+#include <cmath>
+
 #include "menu/menu_mark_as_read.h"
 #include "mainwindow.h"
 #include "window/window_session_controller.h"
@@ -185,14 +190,17 @@ void FiltersMenu::setup() {
 			return;
 		}
 		const auto i = _filters.find(_activeFilterId);
-		if (i != end(_filters)) {
-			i->second->setActive(false);
+		const auto prevBtn = (i != end(_filters)) ? i->second.get() : nullptr;
+		if (prevBtn) {
+			prevBtn->setActive(false);
 		}
 		_activeFilterId = id;
 		const auto j = _filters.find(_activeFilterId);
 		if (j != end(_filters)) {
-			j->second->setActive(true);
-			scrollToButton(j->second);
+			const auto nextBtn = j->second.get();
+			nextBtn->setActive(true);
+			scrollToButton(nextBtn);
+			syncActivePill(prevBtn && prevBtn != nextBtn);
 		}
 		_reorder->finishReordering();
 	}, _outer.lifetime());
@@ -434,6 +442,7 @@ void FiltersMenu::refresh() {
 	_reorder->start();
 
 	_container->resizeToWidth(_outer.width() - 1);
+	syncActivePill(false);
 	if (_divider) {
 		_divider->raise();
 	}
@@ -445,6 +454,103 @@ void FiltersMenu::refresh() {
 	if (refocus) {
 		refocus->setFocus();
 		scrollToButton(refocus);
+	}
+}
+
+void FiltersMenu::syncActivePill(bool animated) {
+	if (!_list) {
+		return;
+	}
+	if (!PixelGram::CurrentConfig().animSlidingPill) {
+		_pgPillAnim.stop();
+		if (_pgPillOverlay) {
+			_pgPillOverlay->hide();
+		}
+		return;
+	}
+	const auto j = _filters.find(_activeFilterId);
+	if (j == end(_filters) || !j->second) {
+		_pgPillAnim.stop();
+		if (_pgPillOverlay) {
+			_pgPillOverlay->hide();
+		}
+		return;
+	}
+	const auto activeBtn = j->second.get();
+	const auto targetY = activeBtn->y();
+	const auto targetH = std::max(activeBtn->height(), 28);
+	if (!_pgPillOverlay) {
+		auto overlay = Ui::CreateChild<Ui::RpWidget>(_list);
+		overlay->setAttribute(Qt::WA_TransparentForMouseEvents);
+		overlay->setAttribute(Qt::WA_NoSystemBackground);
+		_pgPillOverlay = overlay;
+		_list->sizeValue() | rpl::on_next([=](QSize s) {
+			if (_pgPillOverlay) {
+				_pgPillOverlay->setGeometry(QRect(QPoint(), s));
+				_pgPillOverlay->raise();
+			}
+		}, overlay->lifetime());
+		style::PaletteChanged() | rpl::on_next([=] {
+			if (_pgPillOverlay) {
+				_pgPillOverlay->update();
+			}
+		}, overlay->lifetime());
+		overlay->paintRequest() | rpl::on_next([=] {
+			if (!_pgPillOverlay || !PixelGram::CurrentConfig().animSlidingPill) {
+				return;
+			}
+			const auto it = _filters.find(_activeFilterId);
+			if (it == end(_filters) || !it->second) {
+				return;
+			}
+			const auto animating = _pgPillAnim.animating();
+			const auto curY = animating
+				? _pgPillAnim.value(_pgPillToY)
+				: double(it->second->y());
+			const auto curH = animating
+				? _pgPillHeight
+				: std::max(it->second->height(), 28);
+			auto stretch = 0.0;
+			if (animating) {
+				const auto dist = std::max(1.0, double(std::abs(_pgPillToY - _pgPillFromY)));
+				const auto frac = std::clamp(std::abs(_pgPillToY - curY) / dist, 0.0, 1.0);
+				stretch = std::sin(3.14159265358979323846 * frac) * style::ConvertScale(10);
+			}
+			auto p = QPainter(_pgPillOverlay.get());
+			PainterHighQualityEnabler hq(p);
+			const auto pillW = style::ConvertScale(4);
+			const auto pillH = std::max(style::ConvertScale(20), curH / 2) + int(std::lround(stretch));
+			const auto pillY = int(std::lround(curY + (curH - pillH) / 2.0));
+			const auto &roles = PixelGram::CurrentM3Roles();
+			auto color = roles.primary.isValid() ? roles.primary : st::windowActiveTextFg->c;
+			color.setAlphaF(0.95);
+			p.setPen(Qt::NoPen);
+			p.setBrush(color);
+			p.drawRoundedRect(
+				QRectF(style::ConvertScale(2), pillY, pillW, pillH),
+				pillW / 2.0,
+				pillW / 2.0);
+		}, overlay->lifetime());
+	}
+	const auto hadPill = _pgPillOverlay->isVisible();
+	const auto fromY = _pgPillAnim.animating()
+		? int(std::lround(_pgPillAnim.value(_pgPillToY)))
+		: (hadPill ? _pgPillToY : targetY);
+	_pgPillFromY = fromY;
+	_pgPillToY = targetY;
+	_pgPillHeight = targetH;
+	_pgPillOverlay->setGeometry(_list->rect());
+	_pgPillOverlay->raise();
+	_pgPillOverlay->show();
+	if (animated && hadPill && fromY != targetY) {
+		_pgPillAnim.start([=] {
+			if (_pgPillOverlay) {
+				_pgPillOverlay->update();
+			}
+		}, _pgPillFromY, _pgPillToY, 240, anim::easeOutQuint);
+	} else {
+		_pgPillAnim.stop();
+		_pgPillOverlay->update();
 	}
 }
 

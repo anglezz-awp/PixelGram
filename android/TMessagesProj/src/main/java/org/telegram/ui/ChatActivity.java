@@ -6840,6 +6840,7 @@ public class ChatActivity extends BaseFragment implements
         }
         chatListView.setAnimateEmptyView(true, RecyclerListView.EMPTY_VIEW_ANIMATION_TYPE_ALPHA_SCALE);
         chatListView.setScrollBarStyle(View.SCROLLBARS_OUTSIDE_OVERLAY);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(chatListView);
         chatListViewPaddingsAnimator = new ChatListViewPaddingsAnimator(chatListView);
         chatListViewPaddingTop = 0;
         paddingTopHeight = 0;
@@ -7998,6 +7999,7 @@ public class ChatActivity extends BaseFragment implements
         itemAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         itemAnimator.setDurations(350);
         messagesSearchListView.setItemAnimator(itemAnimator);
+        org.pixelgram.ui.ScrollMotionBlurController.attach(messagesSearchListView);
         messagesSearchListContainer.addView(messagesSearchListView, LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT);
         messagesSearchListView.setOnItemClickListener((view, position) -> {
             if (chatMode == MODE_SEARCH) {

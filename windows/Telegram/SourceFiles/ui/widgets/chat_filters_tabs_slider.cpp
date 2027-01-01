@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/widgets/chat_filters_tabs_slider.h"
 
+#include "settings/pixelgram_settings.h"
+#include "ui/pixelgram_m3_scheme.h"
+#include "ui/painter.h"
+
 #include "ui/effects/ripple_animation.h"
 #include "ui/widgets/side_bar_button.h"
 #include "styles/style_dialogs.h"
@@ -364,6 +368,22 @@ void ChatsFiltersTabs::paintEvent(QPaintEvent *e) {
 		const auto from = std::max(range.left - add, 0);
 		const auto till = std::min(range.left + range.width + add, width());
 		if (from < till) {
+			if (PixelGram::CurrentConfig().animSlidingPill) {
+				PainterHighQualityEnabler hq(p);
+				const auto &roles = PixelGram::CurrentM3Roles();
+				auto pillColor = (PixelGram::CurrentConfig().materialSidebar && roles.secondaryContainer.isValid())
+					? roles.secondaryContainer
+					: _st.barFgActive->c;
+				pillColor.setAlphaF(PixelGram::CurrentConfig().materialSidebar ? 0.24 : 0.13);
+				const auto pillRect = myrtlrect(
+					std::max(0, from - style::ConvertScale(8)),
+					style::ConvertScale(6),
+					std::min(width(), (till - from) + style::ConvertScale(16)),
+					std::max(height() - style::ConvertScale(12), 16)).translated(activeHorizontalShift, 0);
+				p.setPen(Qt::NoPen);
+				p.setBrush(pillColor);
+				p.drawRoundedRect(pillRect, pillRect.height() / 2.0, pillRect.height() / 2.0);
+			}
 			drawRect(
 				myrtlrect(
 					from,
