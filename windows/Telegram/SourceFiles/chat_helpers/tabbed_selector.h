@@ -8,15 +8,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "api/api_common.h"
+#include "base/object_ptr.h"
+#include "base/timer.h"
 #include "chat_helpers/compose/compose_features.h"
-#include "ui/rp_widget.h"
+#include "chat_helpers/tabbed_selector_keyboard.h"
+#include "data/data_message_reaction_id.h"
+#include "emoji.h"
+#include "mtproto/sender.h"
 #include "ui/controls/swipe_handler_data.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/message_sending_animation_common.h"
 #include "ui/effects/panel_animation.h"
 #include "ui/cached_round_corners.h"
-#include "mtproto/sender.h"
-#include "base/object_ptr.h"
+#include "ui/rp_widget.h"
+
+class QPainter;
 
 namespace InlineBots {
 struct ResultSelected;
@@ -33,6 +39,7 @@ class ScrollArea;
 class SettingsSlider;
 class FlatLabel;
 class BoxContent;
+class InputField;
 class TabbedSearch;
 } // namespace Ui
 
@@ -47,6 +54,7 @@ struct EmojiPan;
 namespace ChatHelpers {
 
 class Show;
+struct PanelKeyTargets;
 class EmojiListWidget;
 class StickersListWidget;
 class GifsListWidget;
@@ -74,7 +82,7 @@ struct PhotoChosen {
 };
 
 struct EmojiChosen {
-	EmojiPtr emoji;
+	EmojiPtr emoji = nullptr;
 	Ui::MessageSendingAnimationFrom messageSendingFrom;
 };
 
@@ -83,11 +91,14 @@ using InlineChosen = InlineBots::ResultSelected;
 enum class TabbedSelectorMode {
 	Full,
 	EmojiOnly,
+	UnicodeEmojiOnly,
 	CustomEmojiOnly,
 	CustomEmojiAndGifs,
 	StickersOnly,
 	StickersAndGifs,
+	GifsOnly,
 	MediaEditor,
+	StoriesEditor,
 	EmojiStatus,
 	ChannelStatus,
 	BackgroundEmoji,
@@ -141,18 +152,28 @@ public:
 		TabbedSelectorDescriptor &&descriptor);
 	~TabbedSelector();
 
+	void bindKeyboardShortcut(
+		not_null<Ui::InputField*> field,
+		Fn<void()> showPanel);
+
 	[[nodiscard]] const style::EmojiPan &st() const;
 	[[nodiscard]] Main::Session &session() const;
 	[[nodiscard]] PauseReason level() const;
 
+	[[nodiscard]] bool hasEmojiTab() const;
+	[[nodiscard]] bool hasGifsTab() const;
 	[[nodiscard]] rpl::producer<EmojiChosen> emojiChosen() const;
 	[[nodiscard]] rpl::producer<FileChosen> customEmojiChosen() const;
 	[[nodiscard]] rpl::producer<FileChosen> fileChosen() const;
 	[[nodiscard]] rpl::producer<PhotoChosen> photoChosen() const;
 	[[nodiscard]] rpl::producer<InlineChosen> inlineResultChosen() const;
 	[[nodiscard]] rpl::producer<> photoRequests() const;
+	[[nodiscard]] auto reactionRequests() const
+		-> rpl::producer<Data::ReactionId>;
 	[[nodiscard]] rpl::producer<> audioRequests() const;
 	[[nodiscard]] rpl::producer<> linkRequests() const;
+	[[nodiscard]] rpl::producer<> locationRequests() const;
+	[[nodiscard]] rpl::producer<> weatherRequests() const;
 
 	[[nodiscard]] rpl::producer<> cancelled() const;
 	[[nodiscard]] rpl::producer<> checkForHide() const;
@@ -215,6 +236,15 @@ protected:
 	void contextMenuEvent(QContextMenuEvent *e) override;
 
 private:
+	bool eventFilter(QObject *object, QEvent *event) override;
+	[[nodiscard]] PanelKeyTargets keyTargets();
+	bool handleKey(QKeyEvent *event, bool searchFocused);
+	void setupKeyboard();
+	void showTabHints();
+	void hideTabHints();
+	void finishKeyboardSlide();
+	void focusKeyboard();
+
 	class Tab {
 	public:
 		Tab(SelectorTab type, int index, object_ptr<Inner> widget);
@@ -259,9 +289,7 @@ private:
 	bool full() const;
 	bool mediaEditor() const;
 	bool tabbed() const;
-	bool hasEmojiTab() const;
 	bool hasStickersTab() const;
-	bool hasGifsTab() const;
 	bool hasMasksTab() const;
 	Tab createTab(SelectorTab type, int index);
 
@@ -294,6 +322,7 @@ private:
 	void updateTabsSliderGeometry();
 	[[nodiscard]] int tabsSliderHeight() const;
 	void switchTab();
+	void prepareForHiding(bool keepFocus);
 
 	not_null<Tab*> getTab(int index);
 	not_null<const Tab*> getTab(int index) const;
@@ -343,12 +372,17 @@ private:
 	const bool _hasMasksTab;
 	const bool _tabbed;
 	bool _dropDown = false;
+	bool _focusAfterShown = false;
+	base::Timer _tabHintsTimer;
+	Ui::Animations::Simple _tabHintsOpacity;
+	object_ptr<Ui::RpWidget> _tabHints = { nullptr };
 
 	base::unique_qptr<Ui::PopupMenu> _menu;
 
 	Fn<void(SelectorTab)> _afterShownCallback;
 	Fn<void(SelectorTab)> _beforeHidingCallback;
 
+	rpl::event_stream<> _keyboardCancelled;
 	rpl::event_stream<> _showRequests;
 	rpl::event_stream<> _slideFinished;
 
@@ -402,6 +436,12 @@ public:
 	void hideFinished();
 	void panelHideFinished();
 	virtual void clearSelection() = 0;
+	virtual Ui::TabbedSearch *searchField() = 0;
+	virtual QRect moveKeyboardSelection(int key) = 0;
+	virtual void activateKeyboardSelection() = 0;
+	[[nodiscard]] QRect keyboardTarget() const {
+		return _highlight.target;
+	}
 
 	virtual void afterShown() {
 	}
@@ -423,6 +463,15 @@ public:
 	virtual object_ptr<InnerFooter> createFooter() = 0;
 
 protected:
+	[[nodiscard]] QRect keyboardRect() const {
+		return _highlight.current();
+	}
+	void moveHighlight(QRect rect);
+	void clearHighlight();
+	void checkPointer(QMouseEvent *event);
+
+	bool _keyboardSelection = false;
+
 	void visibleTopBottomUpdated(
 		int visibleTop,
 		int visibleBottom) override;
@@ -444,12 +493,14 @@ protected:
 	void preventHideWithBox(base::weak_qptr<Ui::BoxContent> weak);
 
 	void paintEmptySearchResults(
-		Painter &p,
+		QPainter &p,
 		const style::icon &icon,
 		const QString &text,
 		bool skipIcon = false) const;
 
 private:
+	KeyboardHighlight _highlight;
+
 	const style::EmojiPan &_st;
 	const std::shared_ptr<Show> _show;
 	const not_null<Main::Session*> _session;

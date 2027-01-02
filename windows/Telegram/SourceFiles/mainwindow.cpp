@@ -10,47 +10,50 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/pixelgram_fx.h"
 #include "settings/pixelgram_settings.h"
 
-#include "data/data_document.h"
-#include "data/data_session.h"
-#include "data/data_document_media.h"
+#include "api/api_updates.h"
+#include "apiwrap.h"
+#include "base/options.h"
+#include "boxes/connection_box.h"
 #include "dialogs/ui/dialogs_layout.h"
 #include "history/history.h"
-#include "history/history_drag_area.h"
+#include "lang/lang_instance.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/shadow.h"
-#include "ui/widgets/tooltip.h"
-#include "ui/effects/layer_backdrop.h"
-#include "ui/emoji_config.h"
-#include "ui/ui_utility.h"
-#include "lang/lang_cloud_manager.h"
-#include "lang/lang_instance.h"
-#include "core/sandbox.h"
 #include "core/application.h"
+#include "core/launcher.h"
+#include "core/sandbox.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_session.h"
 #include "export/export_manager.h"
+#include "history/history_drag_area.h"
 #include "inline_bots/bot_attach_web_view.h" // AttachWebView::cancel.
 #include "intro/intro_widget.h"
-#include "main/main_session.h"
+#include "lang/lang_cloud_manager.h"
 #include "main/main_account.h" // Account::sessionValue.
 #include "main/main_domain.h"
+#include "main/main_session.h"
 #include "mainwidget.h"
-#include "ui/boxes/confirm_box.h"
-#include "boxes/connection_box.h"
-#include "storage/storage_account.h"
-#include "storage/localstorage.h"
-#include "apiwrap.h"
-#include "api/api_updates.h"
 #include "settings/settings_intro.h"
-#include "base/options.h"
+#include "storage/storage_account.h"
+#include "test/test_agent.h"
+#include "test/test_session_end.h"
+#include "ui/effects/layer_backdrop.h"
+#include "ui/widgets/tooltip.h"
+#include "ui/emoji_config.h"
+#include "ui/ui_utility.h"
 #include "wallet/wallet_panel.h"
-#include "window/notifications_manager.h"
 #include "window/themes/window_theme.h"
 #include "window/themes/window_theme_warning.h"
-#include "window/window_main_menu.h"
+#include "window/notifications_manager.h"
 #include "window/window_controller.h" // App::wnd.
+#include "window/window_lock_widgets.h"
+#include "window/window_main_menu.h"
+#include "window/window_media_preview.h"
 #include "window/window_session_controller.h"
 #include "window/window_setup_email.h"
-#include "window/window_media_preview.h"
+
 #include "styles/style_window.h"
 
 #include <QtGui/QWindow>
@@ -88,6 +91,7 @@ const char kOptionAutoScrollInactiveChat[]
 
 MainWindow::MainWindow(not_null<Window::Controller*> controller)
 : Platform::MainWindow(controller) {
+	Test::PrepareWindow(this);
 	resize(st::windowDefaultWidth, st::windowDefaultHeight);
 
 	setLocale(QLocale(QLocale::English, QLocale::UnitedStates));
@@ -126,8 +130,9 @@ void MainWindow::applyInitialWorkMode() {
 			DEBUG_LOG(("Window Pos: First show, setting maximized."));
 			setWindowState(Qt::WindowMaximized);
 		}
-		if (cStartInTray()
-			|| (cLaunchMode() == LaunchModeAutoStart
+		const auto &launch = Core::Launcher::Instance().launchRequest();
+		if (launch.options.startInTray
+			|| (launch.options.autoStart
 				&& cStartMinimized()
 				&& !Core::App().passcodeLocked())) {
 			DEBUG_LOG(("Window Pos: First show, setting minimized after."));
@@ -155,9 +160,9 @@ void MainWindow::finishFirstShow() {
 
 	setAttribute(Qt::WA_NoSystemBackground);
 
-	if (!_passcodeLock && !_setupEmailLock && _main) {
+	if (!_passcodeLock && !accountLock() && _main) {
 		_main->activate();
-	} else if (!_passcodeLock && !_setupEmailLock && _intro) {
+	} else if (!_passcodeLock && !accountLock() && _intro) {
 		_intro->setInnerFocus();
 	}
 }
@@ -170,6 +175,7 @@ void MainWindow::clearWidgetsHook() {
 		_passcodeLock.destroy();
 	}
 	_setupEmailLock.destroy();
+	_simLock.destroy();
 }
 
 QPixmap MainWindow::grabForSlideAnimation() {
@@ -184,10 +190,14 @@ void MainWindow::preventOrInvoke(Fn<void()> callback) {
 	callback();
 }
 
-void MainWindow::setupPasscodeLock() {
-	auto animated = (_main || _intro);
-	auto oldContentCache = animated ? grabForSlideAnimation() : QPixmap();
-	_passcodeLock.create(bodyWidget(), &controller());
+Window::LockWidget *MainWindow::accountLock() const {
+	if (_simLock) {
+		return _simLock.data();
+	}
+	return _setupEmailLock.data();
+}
+
+void MainWindow::hideContentUnderLock() {
 	updateControlsGeometry();
 
 	ui_hideSettingsAndLayer(anim::type::instant);
@@ -196,6 +206,34 @@ void MainWindow::setupPasscodeLock() {
 	}
 	if (_intro) {
 		_intro->hide();
+	}
+	checkActivation();
+}
+
+void MainWindow::revealUnderLock(QPixmap oldContentCache) {
+	if (const auto lock = accountLock()) {
+		lock->show();
+		updateControlsGeometry();
+		checkActivation();
+		setInnerFocus();
+	} else if (_intro) {
+		_intro->show();
+		updateControlsGeometry();
+		_intro->showAnimated(std::move(oldContentCache), true);
+	} else if (_main) {
+		_main->show();
+		updateControlsGeometry();
+		_main->showAnimated(std::move(oldContentCache), true);
+	}
+}
+
+void MainWindow::setupPasscodeLock() {
+	auto animated = (_main || _intro) && !_simLock;
+	auto oldContentCache = animated ? grabForSlideAnimation() : QPixmap();
+	_passcodeLock.create(bodyWidget(), &controller());
+	hideContentUnderLock();
+	if (const auto lock = accountLock()) {
+		lock->hide();
 	}
 	if (animated) {
 		_passcodeLock->showAnimated(std::move(oldContentCache));
@@ -209,20 +247,13 @@ void MainWindow::setupPasscodeLock() {
 }
 
 void MainWindow::setupSetupEmailLock() {
-	auto animated = (_main || _intro || _passcodeLock);
+	const auto covered = (_passcodeLock || _simLock);
+	auto animated = (_main || _intro) && !covered;
 	auto oldContentCache = animated ? grabForSlideAnimation() : QPixmap();
 	_setupEmailLock.create(bodyWidget(), &controller());
-	updateControlsGeometry();
-
-	ui_hideSettingsAndLayer(anim::type::instant);
-	if (_main) {
-		_main->hide();
-	}
-	if (_intro) {
-		_intro->hide();
-	}
-	if (_passcodeLock) {
-		_passcodeLock->hide();
+	hideContentUnderLock();
+	if (covered) {
+		_setupEmailLock->hide();
 	}
 	if (animated) {
 		_setupEmailLock->showAnimated(std::move(oldContentCache));
@@ -239,23 +270,46 @@ void MainWindow::setupSetupEmailLock() {
 void MainWindow::clearSetupEmailLock() {
 	if (!_setupEmailLock) {
 		return;
+	} else if (_passcodeLock || _simLock) {
+		_setupEmailLock.destroy();
+		return;
 	}
 
 	auto oldContentCache = grabForSlideAnimation();
 	_setupEmailLock.destroy();
-	if (_passcodeLock) {
-		_passcodeLock->show();
-		updateControlsGeometry();
-		_passcodeLock->showAnimated(std::move(oldContentCache));
-	} else if (_intro) {
-		_intro->show();
-		updateControlsGeometry();
-		_intro->showAnimated(std::move(oldContentCache), true);
-	} else if (_main) {
-		_main->show();
-		updateControlsGeometry();
-		_main->showAnimated(std::move(oldContentCache), true);
+	revealUnderLock(std::move(oldContentCache));
+}
+
+void MainWindow::setSimLock(bool locked) {
+	if (locked == simLocked()) {
+		return;
 	}
+	if (_main) {
+		_main->setEnabled(!locked);
+	}
+	if (locked) {
+		_simLock.create(bodyWidget(), &controller());
+		_mediaPreview.destroy();
+		hideContentUnderLock();
+		if (_setupEmailLock) {
+			_setupEmailLock->hide();
+		}
+		if (_passcodeLock) {
+			_simLock->hide();
+		}
+		_simLock->showFinished();
+		setInnerFocus();
+	} else if (_passcodeLock) {
+		_simLock.destroy();
+	} else {
+		auto oldContentCache = grabForSlideAnimation();
+		_simLock.destroy();
+		revealUnderLock(std::move(oldContentCache));
+	}
+}
+
+bool MainWindow::simLocked() const {
+	return _simLock != nullptr;
 }
 
 void MainWindow::clearPasscodeLock() {
@@ -267,18 +321,8 @@ void MainWindow::clearPasscodeLock() {
 
 	auto oldContentCache = grabForSlideAnimation();
 	_passcodeLock.destroy();
-	if (_setupEmailLock) {
-		_setupEmailLock->show();
-		updateControlsGeometry();
-		_setupEmailLock->showAnimated(std::move(oldContentCache));
-	} else if (_intro) {
-		_intro->show();
-		updateControlsGeometry();
-		_intro->showAnimated(std::move(oldContentCache), true);
-	} else if (_main) {
-		_main->show();
-		updateControlsGeometry();
-		_main->showAnimated(std::move(oldContentCache), true);
+	revealUnderLock(std::move(oldContentCache));
+	if (_simLock || (_main && !_setupEmailLock)) {
 		Core::App().checkStartUrls();
 	}
 }
@@ -287,7 +331,10 @@ void MainWindow::setupIntro(
 		Intro::EnterPoint point,
 		Main::Account *accountBeforeIntro,
 		QPixmap oldContentCache) {
-	auto animated = (_main || _passcodeLock || _setupEmailLock);
+	if (Test::BlockIntroAfterSessionEnd(this)) {
+		return;
+	}
+	auto animated = (_main || _passcodeLock || accountLock());
 
 	destroyLayer();
 	auto created = object_ptr<Intro::Widget>(
@@ -306,7 +353,7 @@ void MainWindow::setupIntro(
 	DragArea::SetupProxyDropArea(_intro.data(), [](const QString &localUrl) {
 		Core::App().openLocalUrl(localUrl, {});
 	});
-	if (_passcodeLock || _setupEmailLock) {
+	if (_passcodeLock || accountLock()) {
 		_intro->hide();
 	} else {
 		_intro->show();
@@ -322,16 +369,17 @@ void MainWindow::setupIntro(
 
 void MainWindow::setupMain(
 		MsgId singlePeerShowAtMsgId,
+		const MessageHighlightId &highlight,
 		QPixmap oldContentCache) {
 	Expects(account().sessionExists());
 
 	const auto animated = _intro
 		|| (_passcodeLock && !Core::App().passcodeLocked())
-		|| _setupEmailLock;
+		|| accountLock();
 	const auto weakAnimatedLayer = (_main
 			&& _layer
 			&& !_passcodeLock
-			&& !_setupEmailLock)
+			&& !accountLock())
 		? base::make_weak(_layer.get())
 		: nullptr;
 	if (weakAnimatedLayer) {
@@ -345,10 +393,10 @@ void MainWindow::setupMain(
 	_main = std::move(created);
 	updateControlsGeometry();
 	Ui::SendPendingMoveResizeEvents(_main);
-	_main->controller()->showByInitialId(
-		Window::SectionShow::Way::ClearStack,
-		singlePeerShowAtMsgId);
-	if (_passcodeLock || _setupEmailLock) {
+	auto params = Window::SectionShow(Window::SectionShow::Way::ClearStack);
+	params.highlight = highlight;
+	_main->controller()->showByInitialId(params, singlePeerShowAtMsgId);
+	if (_passcodeLock || accountLock()) {
 		_main->hide();
 	} else {
 		_main->show();
@@ -367,7 +415,7 @@ void MainWindow::setupMain(
 }
 
 void MainWindow::showSettings() {
-	if (_passcodeLock || _setupEmailLock) {
+	if (_passcodeLock || accountLock()) {
 		return;
 	}
 
@@ -384,7 +432,7 @@ void MainWindow::showSettings() {
 void MainWindow::showSpecialLayer(
 		object_ptr<Ui::LayerWidget> layer,
 		anim::type animated) {
-	if (_passcodeLock || _setupEmailLock) {
+	if (_passcodeLock || accountLock()) {
 		return;
 	}
 
@@ -406,7 +454,7 @@ bool MainWindow::showSectionInExistingLayer(
 }
 
 void MainWindow::showMainMenu() {
-	if (_passcodeLock || _setupEmailLock) return;
+	if (_passcodeLock || accountLock()) return;
 
 	if (isHidden()) showFromTray();
 
@@ -438,8 +486,12 @@ void MainWindow::ensureLayerCreated() {
 	}, _layer->lifetime());
 
 	if (const auto controller = sessionController()) {
-		controller->enableGifPauseReason(Window::GifPauseReason::Layer);
+		_layer->lifetime().add(
+			controller->pauseGifs(Window::GifPauseReason::Layer));
 	}
+	InvokeQueued(this, [=] {
+		checkActivation();
+	});
 }
 
 void MainWindow::destroyLayer() {
@@ -456,9 +508,6 @@ void MainWindow::destroyLayer() {
 	}
 	layer = nullptr;
 
-	if (const auto controller = sessionController()) {
-		controller->disableGifPauseReason(Window::GifPauseReason::Layer);
-	}
 	if (resetFocus) {
 		setInnerFocus();
 	}
@@ -606,15 +655,23 @@ void MainWindow::themeUpdated(const Window::Theme::BackgroundUpdate &data) {
 }
 
 bool MainWindow::markingAsRead() const {
+	return contentShown()
+		&& (AutoScrollInactiveChat.value()
+			|| (isActive() && !_main->session().updates().isIdle()));
+}
+
+bool MainWindow::countingReads() const {
+	return contentShown() && isActive();
+}
+
+bool MainWindow::contentShown() const {
 	return _main
 		&& !_main->isHidden()
 		&& !_main->animatingShow()
 		&& !_layer
 		&& !isHidden()
 		&& !isMinimized()
-		&& windowHandle()->isExposed()
-		&& (AutoScrollInactiveChat.value()
-			|| (isActive() && !_main->session().updates().isIdle()));
+		&& windowHandle()->isExposed();
 }
 
 void MainWindow::checkActivation() {
@@ -638,8 +695,8 @@ void MainWindow::setInnerFocus() {
 		_layer->setInnerFocus();
 	} else if (_passcodeLock) {
 		_passcodeLock->setInnerFocus();
-	} else if (_setupEmailLock) {
-		_setupEmailLock->setInnerFocus();
+	} else if (const auto lock = accountLock()) {
+		lock->setInnerFocus();
 	} else if (_main) {
 		_main->setInnerFocus();
 	} else if (_intro) {
@@ -730,7 +787,7 @@ bool MainWindow::takeThirdSectionFromLayer() {
 }
 
 void MainWindow::fixOrder() {
-	if (_setupEmailLock) _setupEmailLock->raise();
+	if (const auto lock = accountLock()) lock->raise();
 	if (_passcodeLock) _passcodeLock->raise();
 	if (_layer) _layer->raise();
 	raiseMediaPreview();
@@ -745,6 +802,12 @@ void MainWindow::closeEvent(QCloseEvent *e) {
 	if (Core::Sandbox::Instance().isSavingSession() || Core::Quitting()) {
 		e->accept();
 		Core::Quit();
+		return;
+	} else if (_main
+		&& _main->preventsCloseSection(
+			crl::guard(this, [=] { close(); }),
+			Window::SectionCloseReason::Window)) {
+		e->ignore();
 		return;
 	} else if (Core::App().closeNonLastAsync(&controller())) {
 		e->accept();
@@ -772,7 +835,7 @@ void MainWindow::updateControlsGeometry() {
 
 	auto body = bodyWidget()->rect();
 	if (_passcodeLock) _passcodeLock->setGeometry(body);
-	if (_setupEmailLock) _setupEmailLock->setGeometry(body);
+	if (const auto lock = accountLock()) lock->setGeometry(body);
 	auto mainLeft = 0;
 	auto mainWidth = body.width();
 	if (const auto session = sessionController()) {

@@ -7,27 +7,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/emoji_suggestions_widget.h"
 
-#include "chat_helpers/emoji_keywords.h"
-#include "core/core_settings.h"
-#include "core/application.h"
-#include "emoji_suggestions_helper.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/widgets/shadow.h"
-#include "ui/widgets/inner_dropdown.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/emoji_config.h"
-#include "ui/ui_utility.h"
-#include "ui/cached_round_corners.h"
-#include "ui/round_rect.h"
-#include "platform/platform_specific.h"
-#include "core/application.h"
 #include "base/event_filter.h"
 #include "base/integration.h"
-#include "main/main_session.h"
-#include "data/data_session.h"
-#include "data/data_document.h"
+#include "chat_helpers/emoji_keywords.h"
+#include "core/application.h"
+#include "core/application.h"
+#include "core/core_settings.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/stickers/data_stickers.h"
+#include "data/data_document.h"
+#include "data/data_session.h"
+#include "emoji_suggestions_helper.h"
+#include "main/main_session.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/inner_dropdown.h"
+#include "ui/emoji_config.h"
+#include "ui/round_rect.h"
+#include "ui/ui_utility.h"
+
 #include "styles/style_chat_helpers.h"
 
 #include <QtWidgets/QApplication>
@@ -118,7 +115,6 @@ private:
 
 	[[nodiscard]] int scrollCurrent() const;
 	void scrollTo(int value, anim::type animated = anim::type::instant);
-	void stopAnimations();
 
 	[[nodiscard]] not_null<Ui::Text::CustomEmoji*> resolveCustomEmoji(
 		not_null<DocumentData*> document);
@@ -568,11 +564,6 @@ void SuggestionsWidget::scrollTo(int value, anim::type animated) {
 	update();
 }
 
-void SuggestionsWidget::stopAnimations() {
-	_scrollValue = _scrollAnimation.value(_scrollValue);
-	_scrollAnimation.stop();
-}
-
 void SuggestionsWidget::setPressed(int pressed) {
 	if (pressed >= _rows.size()) {
 		pressed = -1;
@@ -957,7 +948,10 @@ SuggestionsQuery SuggestionsController::getEmojiQuery() {
 	for (auto i = length; i != 0;) {
 		if (text[--i] == ':') {
 			const auto previous = (i > 0) ? text[i - 1] : QChar(0);
-			if (i > 0 && (previous.isLetter() || previous.isDigit())) {
+			if (i > 0
+				&& (previous.isLetter()
+					|| previous.isDigit()
+					|| previous == ':')) {
 				return QString();
 			} else if (i + 1 == length || text[i + 1].isSpace()) {
 				return QString();

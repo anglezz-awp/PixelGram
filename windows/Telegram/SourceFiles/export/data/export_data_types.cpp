@@ -17,9 +17,11 @@ struct GeoPointLocation;
 #include "core/utils.h"
 #include "data/data_location.h"
 #include <QtCore/QDateTime>
+#include <QtCore/QLocale>
 #include <QtCore/QTimeZone>
 #include <QtCore/QRegularExpression>
 #include <QtGui/QImageReader>
+#include <range/v3/algorithm/contains.hpp>
 #include <range/v3/algorithm/max_element.hpp>
 #include <range/v3/view/all.hpp>
 #include <range/v3/view/transform.hpp>
@@ -276,7 +278,7 @@ std::vector<TextPart> ParseText(
 		const QVector<MTPMessageEntity> &entities) {
 	using Type = TextPart::Type;
 	const auto text = QString::fromUtf8(data.v);
-	const auto size = data.v.size();
+	const auto size = int(text.size());
 	const auto mid = [&](int offset, int length) {
 		return text.mid(offset, length).toUtf8();
 	};
@@ -797,6 +799,19 @@ RichRelatedArticle ParseRichRelatedArticle(
 	return result;
 }
 
+std::optional<Utf8String> ParseChannelUsername(const MTPDchannel &data) {
+	if (const auto usernames = data.vusernames()) {
+		for (const auto &name : usernames->v) {
+			if (name.data().is_active()) {
+				return ParseString(name.data().vusername());
+			}
+		}
+	} else if (const auto username = data.vusername()) {
+		return ParseString(*username);
+	}
+	return std::nullopt;
+}
+
 RichChannel ParseRichChannel(const MTPChat &chat) {
 	using Source = RichChannel::Source;
 	return chat.match([](const MTPDchatEmpty &data) {
@@ -827,9 +842,7 @@ RichChannel ParseRichChannel(const MTPChat &chat) {
 		if (const auto accessHash = data.vaccess_hash()) {
 			result.accessHash = int64(accessHash->v);
 		}
-		if (const auto username = data.vusername()) {
-			result.username = ParseString(*username);
-		}
+		result.username = ParseChannelUsername(data);
 		return result;
 	}, [](const MTPDchannelForbidden &data) {
 		auto result = RichChannel();
@@ -1475,18 +1488,18 @@ QString ComputeDocumentName(
 }
 
 QString DocumentFolder(const Document &data) {
-	if (data.isVideoFile) {
-		return "video_files";
-	} else if (data.isAnimated) {
-		return "animations";
-	} else if (data.isSticker) {
-		return "stickers";
-	} else if (data.isVoiceMessage) {
-		return "voice_messages";
+	if (data.isSticker) {
+		return u"stickers"_q;
 	} else if (data.isVideoMessage) {
-		return "round_video_messages";
+		return u"round_video_messages"_q;
+	} else if (data.isVoiceMessage) {
+		return u"voice_messages"_q;
+	} else if (data.isAnimated) {
+		return u"animations"_q;
+	} else if (data.isVideoFile) {
+		return u"video_files"_q;
 	}
-	return "files";
+	return u"files"_q;
 }
 
 Image ParseDocumentThumb(
@@ -1811,6 +1824,8 @@ UserpicsSlice ParseUserpicsSlice(
 	}, [&](const MTPDstarGiftUnique &gift) {
 		return ActionStarGift{
 			.giftId = uint64(gift.vid().v),
+			.title = ParseString(gift.vtitle()),
+			.num = gift.vnum().v,
 		};
 	});
 }
@@ -1909,9 +1924,19 @@ StoriesSlice ParseStoriesSlice(
 	return result;
 }
 
-bool IsSvgFormat(const QByteArray &format) {
-	const auto lower = format.toLower();
-	return (lower == "svg") || (lower == "svgz");
+bool IsSupportedFormat(const QByteArray &format) {
+	static const auto kFormats = std::array{
+		"jpeg"_q,
+		"webp"_q,
+		"png"_q,
+		"gif"_q,
+		"bmp"_q,
+		"avif"_q,
+		"heif"_q,
+		"jxl"_q,
+		"qoi"_q,
+	};
+	return ranges::contains(kFormats, format.toLower());
 }
 
 std::pair<QString, QSize> WriteImageThumb(
@@ -1926,7 +1951,7 @@ std::pair<QString, QSize> WriteImageThumb(
 	}
 	const auto path = basePath + largePath;
 	QImageReader reader(path);
-	if (!reader.canRead() || IsSvgFormat(reader.format())) {
+	if (!reader.canRead() || !IsSupportedFormat(reader.format())) {
 		return {};
 	}
 	const auto size = reader.size();
@@ -2112,9 +2137,7 @@ Chat ParseChat(const MTPChat &data) {
 		result.monoforumLinkId
 			= data.vlinked_monoforum_id().value_or_empty();
 		result.title = ParseString(data.vtitle());
-		if (const auto username = data.vusername()) {
-			result.username = ParseString(*username);
-		}
+		result.username = ParseChannelUsername(data).value_or(Utf8String());
 		result.input = MTP_inputPeerChannel(
 			MTP_long(result.bareId),
 			MTP_long(data.vaccess_hash().value_or_empty()));
@@ -2661,8 +2684,8 @@ ServiceAction ParseServiceAction(
 			data.vamount().v,
 			qs(data.vcurrency())).toUtf8();
 		content.amount = CreditsAmount(
-			data.vamount().v / uint64(1'000'000'000),
-			data.vamount().v % uint64(1'000'000'000),
+			data.vcrypto_amount().v / uint64(1'000'000'000),
+			data.vcrypto_amount().v % uint64(1'000'000'000),
 			CreditsType::Ton);
 		result.content = content;
 	}, [&](const MTPDmessageActionPrizeStars &data) {
@@ -2710,8 +2733,6 @@ ServiceAction ParseServiceAction(
 				| ranges::views::transform(ParseTodoListItem)
 				| ranges::to_vector,
 		};
-	}, [&](const MTPDmessageActionPollAppendAnswer &data) {
-		result.content = ActionPollAppendAnswer{};
 	}, [&](const MTPDmessageActionSuggestedPostApproval &data) {
 		result.content = ActionSuggestedPostApproval{
 			.rejectComment = data.vreject_comment().value_or_empty(),
@@ -2763,6 +2784,7 @@ ServiceAction ParseServiceAction(
 		auto content = ParseStarGift(data.vgift());
 		content.offer = true;
 		content.offerDeclined = true;
+		content.offerOutcome = true;
 		content.offerExpired = data.is_expired();
 		content.offerPrice = CreditsAmountFromTL(data.vprice());
 		result.content = content;
@@ -2816,6 +2838,9 @@ ServiceAction ParseServiceAction(
 			.peerAddress = data.vpeer_address().v,
 			.transactionId = data.vtransaction_id().v,
 			.comment = data.vcomment().value_or_empty(),
+			.onrampProviderName = QString::fromUtf8(
+				data.vonramp_provider_name().value_or_empty()
+			).trimmed().toUtf8(),
 			.commentEncrypted = data.is_comment_encrypted(),
 		};
 	}, [&](const MTPDmessageActionWalletTonConnectRequest &data) {
@@ -2829,6 +2854,11 @@ ServiceAction ParseServiceAction(
 		};
 	}, [&](const MTPDmessageActionNoPaidMessagesTokenUsed &data) {
 		result.content = ActionNoPaidMessagesTokenUsed();
+	}, [](const MTPDmessageActionStarGiftOnchainOffer &data) {
+	}, [&](const MTPDmessageActionBotInvite &data) {
+		auto content = ActionBotInvite();
+		content.inviterId = data.vinviter_id().v;
+		result.content = content;
 	}, [](const MTPDmessageActionEmpty &data) {});
 	return result;
 }
@@ -2942,20 +2972,6 @@ Message ParseMessage(
 		}
 		if (const auto postAuthor = data.vpost_author()) {
 			result.signature = ParseString(*postAuthor);
-		}
-		if (const auto replyTo = data.vreply_to()) {
-			replyTo->match([&](const MTPDmessageReplyHeader &data) {
-				if (const auto replyToMsg = data.vreply_to_msg_id()) {
-					result.replyToMsgId = replyToMsg->v;
-					result.replyToPeerId = data.vreply_to_peer_id()
-						? ParsePeerId(*data.vreply_to_peer_id())
-						: PeerId(0);
-				} else {
-					// #TODO export replies
-				}
-			}, [&](const MTPDmessageReplyStoryHeader &data) {
-				// #TODO export stories
-			});
 		}
 		if (const auto viaBotId = data.vvia_bot_id()) {
 			result.viaBotId = viaBotId->v;
@@ -3522,36 +3538,6 @@ MessagesSlice AdjustMigrateMessageIds(MessagesSlice slice) {
 	return slice;
 }
 
-TimeId SingleMessageDate(const MTPmessages_Messages &data) {
-	return data.match([&](const MTPDmessages_messagesNotModified &data) {
-		return 0;
-	}, [&](const auto &data) {
-		const auto &list = data.vmessages().v;
-		if (list.isEmpty()) {
-			return 0;
-		}
-		return list[0].match([](const MTPDmessageEmpty &data) {
-			return 0;
-		}, [](const auto &data) {
-			return data.vdate().v;
-		});
-	});
-}
-
-bool SingleMessageBefore(
-		const MTPmessages_Messages &data,
-		TimeId date) {
-	const auto single = SingleMessageDate(data);
-	return (single > 0 && single < date);
-}
-
-bool SingleMessageAfter(
-		const MTPmessages_Messages &data,
-		TimeId date) {
-	const auto single = SingleMessageDate(data);
-	return (single > 0 && single > date);
-}
-
 bool SkipMessageByDate(const Message &message, const Settings &settings) {
 	const auto goodFrom = (settings.singlePeerFrom <= 0)
 		|| (settings.singlePeerFrom <= message.date);
@@ -3576,11 +3562,19 @@ Utf8String FormatDateTime(
 		return Utf8String();
 	}
 	const auto value = QDateTime::fromSecsSinceEpoch(date);
-	const auto timeZoneOffset = hasTimeZone
-		? separator + value.timeZone().displayName(
+	auto timeZoneOffset = QString();
+	if (hasTimeZone) {
+		// A repeated local time can have two offsets with the same DST flag.
+		const auto wallAsUtc = QDateTime(
+			value.date(),
+			value.time(),
+			QTimeZone::utc());
+		const auto offset = int(wallAsUtc.toSecsSinceEpoch() - date);
+		timeZoneOffset = separator + QTimeZone(offset).displayName(
 			QTimeZone::StandardTime,
-			QTimeZone::OffsetName)
-		: QString();
+			QTimeZone::OffsetName,
+			QLocale::c());
+	}
 	return (QString("%1") + dateSeparator + "%2" + dateSeparator + "%3"
 		+ separator + "%4" + timeSeparator + "%5" + timeSeparator + "%6"
 		+ "%7"
@@ -3600,19 +3594,22 @@ Utf8String FormatMoneyAmount(int64 amount, const Utf8String &currency) {
 		QString::fromUtf8(currency)).toUtf8();
 }
 
-Utf8String FormatGramsAmount(int64 nanos) {
-	constexpr auto kNanos = uint64(kNanosInGram);
-
-	const auto negative = (nanos < 0);
-	const auto absolute = negative ? (0 - uint64(nanos)) : uint64(nanos);
-	const auto whole = absolute / kNanos;
-	auto fraction = NumberToString(absolute % kNanos, 9);
+Utf8String FormatDecimalAmount(bool negative, uint64 whole, uint64 nano) {
+	auto fraction = NumberToString(nano, 9);
 	while (fraction.endsWith('0')) {
 		fraction.chop(1);
 	}
 	return (negative ? Utf8String("-") : Utf8String())
 		+ NumberToString(whole)
-		+ (fraction.isEmpty() ? Utf8String() : ('.' + fraction))
+		+ (fraction.isEmpty() ? Utf8String() : ('.' + fraction));
+}
+
+Utf8String FormatGramsAmount(int64 nanos) {
+	constexpr auto kNanos = uint64(kNanosInGram);
+
+	const auto negative = (nanos < 0);
+	const auto absolute = negative ? (0 - uint64(nanos)) : uint64(nanos);
+	return FormatDecimalAmount(negative, absolute / kNanos, absolute % kNanos)
 		+ ((absolute == kNanos) ? " Gram" : " Grams");
 }
 

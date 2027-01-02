@@ -28,10 +28,15 @@ public:
 	[[nodiscard]] bool aboveHistory() const;
 
 	bool refresh();
+	[[nodiscard]] bool changeHelloSticker(const ClickHandlerPtr &link);
 
 	void setDisplayedEmptyOverride(Fn<bool()> value);
 
 	void make(Data::ChatIntro data, bool preview = false);
+	void makeBotPreview(
+		TextWithEntities text,
+		DocumentData *document,
+		PhotoData *photo);
 
 	[[nodiscard]] auto sendIntroSticker() const
 		-> rpl::producer<not_null<DocumentData*>>;
@@ -71,6 +76,7 @@ private:
 	Fn<bool()> _displayedEmptyOverride;
 	AdminLog::OwnedItem _item;
 
+	ClickHandlerPtr _introStickerLink;
 	DocumentData *_helloChosen = nullptr;
 	DocumentData *_sticker = nullptr;
 	int _version = 0;

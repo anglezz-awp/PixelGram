@@ -7,24 +7,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "payments/payments_checkout_process.h"
 
-#include "payments/payments_form.h"
-#include "payments/ui/payments_panel.h"
-#include "main/main_session.h"
-#include "main/main_account.h"
-#include "storage/storage_account.h"
-#include "history/history_item.h"
-#include "history/history.h"
-#include "data/data_user.h" // UserData::isBot.
+#include "api/api_cloud_password.h"
+#include "api/api_updates.h"
+#include "apiwrap.h"
 #include "boxes/passcode_box.h"
-#include "core/local_url_handlers.h" // TryConvertUrlToLocal.
-#include "core/file_utilities.h" // File::OpenUrl.
-#include "core/core_cloud_password.h" // Core::CloudPasswordState
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/core_cloud_password.h" // Core::CloudPasswordState
 #include "core/core_screenshot_protection.h"
+#include "core/file_utilities.h" // File::OpenUrl.
+#include "core/local_url_handlers.h" // TryConvertUrlToLocal.
+#include "data/data_user.h" // UserData::isBot.
+#include "history/history.h"
+#include "history/history_item.h"
 #include "lang/lang_keys.h"
-#include "apiwrap.h"
-#include "api/api_cloud_password.h"
+#include "main/main_account.h"
+#include "main/main_session.h"
+#include "payments/ui/payments_panel.h"
+#include "payments/payments_form.h"
+#include "storage/storage_account.h"
 #include "webview/webview_dialog.h"
 #include "window/themes/window_theme.h"
 
@@ -134,16 +135,21 @@ void CheckoutProcess::Start(
 		Fn<void(NonPanelPaymentForm)> nonPanelPaymentFormProcess) {
 	const auto randomId = giftCodeInvoice.randomId;
 	auto id = InvoiceId{ std::move(giftCodeInvoice) };
-	auto &processes = LookupSessionProcesses(SessionFromId(id));
-	const auto i = processes.byRandomId.find(randomId);
-	if (i != end(processes.byRandomId)) {
-		i->second->setReactivateCallback(std::move(reactivate));
-		i->second->setNonPanelPaymentFormProcess(
-			std::move(nonPanelPaymentFormProcess));
-		i->second->requestActivate();
-		return;
+	const auto session = SessionFromId(id);
+	auto processes = &LookupSessionProcesses(session);
+	const auto i = processes->byRandomId.find(randomId);
+	if (i != end(processes->byRandomId)) {
+		if (i->second->_form->paymentSent()) {
+			i->second->setReactivateCallback(std::move(reactivate));
+			i->second->setNonPanelPaymentFormProcess(
+				std::move(nonPanelPaymentFormProcess));
+			i->second->requestActivate();
+			return;
+		}
+		i->second->closeAndReactivate(CheckoutResult::Cancelled);
+		processes = &LookupSessionProcesses(session); // close() may erase it
 	}
-	const auto j = processes.byRandomId.emplace(
+	const auto j = processes->byRandomId.emplace(
 		randomId,
 		std::make_unique<CheckoutProcess>(
 			std::move(id),
@@ -339,8 +345,17 @@ CheckoutProcess::CheckoutProcess(
 
 	Core::App().screenshotProtection().addContentReason(
 		_panel->widget(),
-		_screenshotProtection.value(),
+		_panel->screenshotProtectionValue(),
 		_panel->lifetime());
+
+	const auto updates = &_session->updates();
+	rpl::single(
+		updates->simRestricted()
+	) | rpl::then(
+		updates->simRestrictionChanges()
+	) | rpl::on_next([=](bool restricted) {
+		_panel->widget()->setDisabled(restricted);
+	}, _panel->lifetime());
 
 	_panel->savedMethodChosen(
 	) | rpl::on_next([=](QString id) {
@@ -679,10 +694,7 @@ void CheckoutProcess::panelSubmit() {
 		chooseShippingOption();
 	} else if (_submitState != SubmitState::Validated
 		&& options.list.empty()
-		&& (invoice.isShippingAddressRequested
-			|| invoice.isNameRequested
-			|| invoice.isEmailRequested
-			|| invoice.isPhoneRequested)) {
+		&& invoice.requestsInformation()) {
 		_submitState = SubmitState::Validating;
 		_form->validateInformation(_form->information());
 	} else if (!method.newCredentials
@@ -815,7 +827,6 @@ void CheckoutProcess::panelEditPhone() {
 }
 
 void CheckoutProcess::showForm() {
-	_screenshotProtection = !_form->invoice().isTest;
 	_panel->showForm(
 		_form->invoice(),
 		_form->information(),
@@ -996,6 +1007,7 @@ void CheckoutProcess::performInitialSilentValidation() {
 	// bot as a shipping query, so validation must wait for the user's Pay.
 	if (invoice.receipt
 		|| invoice.isFlexible
+		|| !invoice.requestsInformation()
 		|| (invoice.isNameRequested && saved.name.isEmpty())
 		|| (invoice.isEmailRequested && saved.email.isEmpty())
 		|| (invoice.isPhoneRequested && saved.phone.isEmpty())

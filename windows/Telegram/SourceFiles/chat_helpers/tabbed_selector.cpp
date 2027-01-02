@@ -7,38 +7,37 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "chat_helpers/tabbed_selector.h"
 
+#include "apiwrap.h"
+#include "boxes/premium_preview_box.h"
 #include "chat_helpers/emoji_list_widget.h"
-#include "chat_helpers/stickers_list_widget.h"
 #include "chat_helpers/gifs_list_widget.h"
+#include "chat_helpers/stickers_list_widget.h"
+#include "data/stickers/data_custom_emoji.h" // AllowEmojiWithoutPremium.
+#include "data/stickers/data_stickers.h"
+#include "data/data_changes.h"
+#include "data/data_emoji_statuses.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwindow.h"
 #include "menu/menu_send.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/controls/tabbed_search.h"
-#include "ui/text/text_utilities.h"
+#include "ui/image/image_prepare.h"
+#include "ui/layers/box_content.h"
 #include "ui/widgets/buttons.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/shadow.h"
 #include "ui/widgets/discrete_sliders.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/scroll_area.h"
-#include "ui/layers/box_content.h"
-#include "ui/image/image_prepare.h"
+#include "ui/widgets/shadow.h"
 #include "ui/cached_round_corners.h"
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "storage/localstorage.h"
-#include "data/data_channel.h"
-#include "data/data_emoji_statuses.h"
-#include "data/data_session.h"
-#include "data/data_changes.h"
-#include "data/stickers/data_stickers.h"
-#include "data/stickers/data_custom_emoji.h" // AllowEmojiWithoutPremium.
-#include "boxes/premium_preview_box.h"
-#include "lang/lang_keys.h"
-#include "mainwindow.h"
-#include "apiwrap.h"
+
 #include "styles/style_chat_helpers.h"
 
 namespace ChatHelpers {
@@ -395,6 +394,11 @@ TabbedSelector::TabbedSelector(
 		tabs.push_back(createTab(SelectorTab::Emoji, 0));
 		tabs.push_back(createTab(SelectorTab::Stickers, 1));
 		tabs.push_back(createTab(SelectorTab::Gifs, 2));
+	} else if (_mode == Mode::StoriesEditor) {
+		tabs.reserve(3);
+		tabs.push_back(createTab(SelectorTab::Stickers, 0));
+		tabs.push_back(createTab(SelectorTab::Emoji, 1));
+		tabs.push_back(createTab(SelectorTab::Gifs, 2));
 	} else if (mediaEditor()) {
 		tabs.reserve(2);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
@@ -402,6 +406,8 @@ TabbedSelector::TabbedSelector(
 	} else if (_mode == Mode::StickersOnly || _mode == Mode::ChatIntro) {
 		tabs.reserve(1);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
+	} else if (_mode == Mode::GifsOnly) {
+		tabs.push_back(createTab(SelectorTab::Gifs, 0));
 	} else if (_mode == Mode::StickersAndGifs) {
 		tabs.reserve(2);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
@@ -418,12 +424,7 @@ TabbedSelector::TabbedSelector(
 }())
 , _currentTabType(full()
 	? session().settings().selectorTab()
-	: (mediaEditor()
-		|| _mode == Mode::StickersOnly
-		|| _mode == Mode::StickersAndGifs
-		|| _mode == Mode::ChatIntro)
-	? SelectorTab::Stickers
-	: SelectorTab::Emoji)
+	: _tabs.front().type())
 , _hasEmojiTab(ranges::contains(_tabs, SelectorTab::Emoji, &Tab::type))
 , _hasStickersTab(ranges::contains(_tabs, SelectorTab::Stickers, &Tab::type))
 , _hasGifsTab(ranges::contains(_tabs, SelectorTab::Gifs, &Tab::type))
@@ -443,6 +444,7 @@ TabbedSelector::TabbedSelector(
 		createTabsSlider();
 	}
 	setWidgetToScrollArea();
+	setupKeyboard();
 
 	for (auto &tab : _tabs) {
 		const auto widget = tab.widget();
@@ -640,29 +642,34 @@ TabbedSelector::Tab TabbedSelector::createTab(SelectorTab type, int index) {
 		case SelectorTab::Emoji: {
 			using EmojiMode = EmojiListWidget::Mode;
 			using Descriptor = EmojiListDescriptor;
-			return object_ptr<EmojiListWidget>(this, Descriptor{
-				.show = _show,
-				.mode = (_mode == Mode::EmojiStatus
-					? EmojiMode::EmojiStatus
-					: _mode == Mode::ChannelStatus
-					? EmojiMode::ChannelStatus
-					: _mode == Mode::BackgroundEmoji
-					? EmojiMode::BackgroundEmoji
-					: _mode == Mode::FullReactions
-					? EmojiMode::FullReactions
-					: _mode == Mode::RecentReactions
-					? EmojiMode::RecentReactions
-					: (_mode == Mode::CustomEmojiOnly
-						|| _mode == Mode::CustomEmojiAndGifs)
-					? EmojiMode::CustomOnly
-					: _mode == Mode::PeerTitle
-					? EmojiMode::PeerTitle
-					: EmojiMode::Full),
-				.customTextColor = _customTextColor,
-				.paused = paused,
-				.st = &_st,
-				.features = _features,
-			});
+			const auto mode = (_mode == Mode::EmojiStatus)
+				? EmojiMode::EmojiStatus
+				: (_mode == Mode::ChannelStatus)
+				? EmojiMode::ChannelStatus
+				: (_mode == Mode::BackgroundEmoji)
+				? EmojiMode::BackgroundEmoji
+				: (_mode == Mode::FullReactions)
+				? EmojiMode::FullReactions
+				: (_mode == Mode::RecentReactions)
+				? EmojiMode::RecentReactions
+				: (_mode == Mode::CustomEmojiOnly
+					|| _mode == Mode::CustomEmojiAndGifs)
+				? EmojiMode::CustomOnly
+				: (_mode == Mode::PeerTitle)
+				? EmojiMode::PeerTitle
+				: (_mode == Mode::UnicodeEmojiOnly)
+				? EmojiMode::UnicodeOnly
+				: EmojiMode::Full;
+			return object_ptr<EmojiListWidget>(
+				this,
+				Descriptor{
+					.show = _show,
+					.mode = mode,
+					.customTextColor = _customTextColor,
+					.paused = paused,
+					.st = &_st,
+					.features = _features,
+				});
 		}
 		case SelectorTab::Stickers: {
 			using StickersMode = StickersListWidget::Mode;
@@ -680,11 +687,19 @@ TabbedSelector::Tab TabbedSelector::createTab(SelectorTab type, int index) {
 		}
 		case SelectorTab::Gifs: {
 			using Descriptor = GifsListDescriptor;
-			return object_ptr<GifsListWidget>(this, Descriptor{
-				.show = _show,
-				.paused = paused,
-				.st = &_st,
-			});
+			const auto story = (_mode == Mode::StoriesEditor);
+			return object_ptr<GifsListWidget>(
+				this,
+				Descriptor{
+					.show = _show,
+					.paused = paused,
+					.st = &_st,
+					.inlineQueryPeer = story
+						? session().user().get()
+						: nullptr,
+					.chooseBeforeLoad = story,
+					.onlyRemoteGifs = (_mode == Mode::GifsOnly),
+				});
 		}
 		case SelectorTab::Masks: {
 			using StickersMode = StickersListWidget::Mode;
@@ -761,12 +776,27 @@ rpl::producer<> TabbedSelector::photoRequests() const {
 	return hasStickersTab() ? stickers()->photoRequests() : rpl::never<>();
 }
 
+auto TabbedSelector::reactionRequests() const
+-> rpl::producer<Data::ReactionId> {
+	return hasStickersTab()
+		? stickers()->reactionRequests()
+		: rpl::never<Data::ReactionId>();
+}
+
 rpl::producer<> TabbedSelector::audioRequests() const {
 	return hasStickersTab() ? stickers()->audioRequests() : rpl::never<>();
 }
 
 rpl::producer<> TabbedSelector::linkRequests() const {
 	return hasStickersTab() ? stickers()->linkRequests() : rpl::never<>();
+}
+
+rpl::producer<> TabbedSelector::locationRequests() const {
+	return hasStickersTab() ? stickers()->locationRequests() : rpl::never<>();
+}
+
+rpl::producer<> TabbedSelector::weatherRequests() const {
+	return hasStickersTab() ? stickers()->weatherRequests() : rpl::never<>();
 }
 
 auto TabbedSelector::choosingStickerUpdated() const
@@ -777,7 +807,12 @@ auto TabbedSelector::choosingStickerUpdated() const
 }
 
 rpl::producer<> TabbedSelector::cancelled() const {
-	return hasGifsTab() ? gifs()->cancelRequests() : nullptr;
+	auto existing = (_mode == Mode::UnicodeEmojiOnly)
+		? emoji()->escapes()
+		: hasGifsTab()
+		? gifs()->cancelRequests()
+		: rpl::never<>();
+	return rpl::merge(std::move(existing), _keyboardCancelled.events());
 }
 
 rpl::producer<> TabbedSelector::checkForHide() const {
@@ -801,6 +836,9 @@ void TabbedSelector::updateTabsSliderGeometry() {
 		: width();
 	_tabsSlider->resizeToWidth(w);
 	_tabsSlider->moveToLeft(0, 0);
+	if (_tabHints && !_tabHints->isHidden()) {
+		showTabHints();
+	}
 }
 
 void TabbedSelector::resizeEvent(QResizeEvent *e) {
@@ -998,7 +1036,7 @@ int TabbedSelector::marginTop() const {
 }
 
 int TabbedSelector::scrollTop() const {
-	return tabbed()
+	return (tabbed() || _mode == Mode::GifsOnly)
 		? marginTop()
 		: (_dropDown && !_noFooter)
 		? _st.footer
@@ -1081,6 +1119,7 @@ QRect TabbedSelector::floatPlayerAvailableRect() const {
 }
 
 void TabbedSelector::hideFinished() {
+	_focusAfterShown = false;
 	for (auto &tab : _tabs) {
 		tab.widget()->panelHideFinished();
 	}
@@ -1109,21 +1148,43 @@ void TabbedSelector::showStarted() {
 }
 
 void TabbedSelector::beforeHiding() {
+	prepareForHiding(false);
+}
+
+void TabbedSelector::prepareForHiding(bool keepFocus) {
+	if (keepFocus) {
+		setFocus();
+	}
 	if (!_scroll->isHidden()) {
-		currentTab()->widget()->beforeHiding();
+		const auto inner = currentTab()->widget();
+		if (!keepFocus && hasFocus() && inner->searchField()) {
+			inner->searchField()->stealFocus();
+		}
+		inner->beforeHiding();
 		if (_beforeHidingCallback) {
 			_beforeHidingCallback(_currentTabType);
 		}
 	}
-	if (Ui::InFocusChain(this)) {
+	if (!keepFocus && Ui::InFocusChain(this)) {
 		window()->setFocus();
 	}
+}
+
+void TabbedSelector::finishKeyboardSlide() {
+	_a_slide.stop();
+	_slideAnimation.reset();
+	afterShown();
+	_slideFinished.fire({});
 }
 
 void TabbedSelector::afterShown() {
 	if (!_a_slide.animating()) {
 		showAll();
+		const auto keyboard = base::take(_focusAfterShown);
 		currentTab()->widget()->afterShown();
+		if (keyboard) {
+			focusKeyboard();
+		}
 		if (_afterShownCallback) {
 			_afterShownCallback(_currentTabType);
 		}
@@ -1134,7 +1195,10 @@ void TabbedSelector::setCurrentPeer(PeerData *peer) {
 	if (hasGifsTab()) {
 		gifs()->setInlineQueryPeer(peer);
 	}
-	_currentPeer = peer;
+	if (_currentPeer != peer) {
+		_currentPeer = peer;
+		_restrictedLabelKey = QString();
+	}
 	checkRestrictedPeer();
 	if (hasEmojiTab()) {
 		emoji()->showMegagroupSet(peer ? peer->asMegagroup() : nullptr);
@@ -1177,42 +1241,43 @@ void TabbedSelector::setMarkedCustomPainter(
 }
 
 void TabbedSelector::checkRestrictedPeer() {
-	if (_currentPeer) {
-		const auto error = (_currentTabType == SelectorTab::Stickers)
-			? Data::RestrictionError(
-				_currentPeer,
-				ChatRestriction::SendStickers)
-			: (_currentTabType == SelectorTab::Gifs)
-			? Data::RestrictionError(
-				_currentPeer,
-				ChatRestriction::SendGifs)
-			: (_currentTabType == SelectorTab::Emoji && _mode == Mode::Full)
-			? ((true || Data::RestrictionError(
-				_currentPeer, // We don't allow input if texts are forbidden.
-				ChatRestriction::SendInline))
-				? Data::RestrictionError(
-					_currentPeer,
-					ChatRestriction::SendOther)
-				: Data::SendError())
-			: Data::SendError();
-		const auto changed = (_restrictedLabelKey != error.text);
+	if (const auto peer = _currentPeer) {
+		const auto compute = [=] {
+			return (_currentTabType == SelectorTab::Stickers)
+				? Data::RestrictionError(peer, ChatRestriction::SendStickers)
+				: (_currentTabType == SelectorTab::Gifs)
+				? Data::RestrictionError(peer, ChatRestriction::SendGifs)
+				: (_currentTabType == SelectorTab::Emoji
+					&& _mode == Mode::Full)
+				? ((true || Data::RestrictionError(
+					peer, // We don't allow input if texts are forbidden.
+					ChatRestriction::SendInline))
+					? Data::RestrictionError(peer, ChatRestriction::SendOther)
+					: Data::SendError())
+				: Data::SendError();
+		};
+		const auto error = compute();
+		const auto shown = (_restrictedLabel != nullptr);
+		const auto changed = (_restrictedLabelKey != error.text)
+			|| (shown != bool(error));
 		if (!changed) {
 			return;
 		}
 		_restrictedLabelKey = error.text;
 		if (error) {
 			const auto show = _show;
-			const auto peer = _currentPeer;
 			_restrictedLabel.create(
 				this,
 				rpl::single(error.boostsToLift
 					? tr::link(error.text)
 					: TextWithEntities{ error.text }),
 				st::stickersRestrictedLabel);
-			const auto lifting = error.boostsToLift;
 			_restrictedLabel->setClickHandlerFilter([=](auto...) {
-				const auto window = show->resolveWindow();
-				window->resolveBoostState(peer->asChannel(), lifting);
+				const auto lifting = compute().boostsToLift;
+				const auto window = lifting ? show->resolveWindow() : nullptr;
+				if (window) {
+					window->resolveBoostState(peer->asChannel(), lifting);
+				}
 				return false;
 			});
 			_restrictedLabel->show();
@@ -1261,7 +1326,11 @@ void TabbedSelector::showAll() {
 }
 
 void TabbedSelector::hideForSliding() {
+	const auto hints = _tabHints && !_tabHints->isHidden();
 	hideChildren();
+	if (hints) {
+		_tabHints->show();
+	}
 	if (_topShadow) {
 		_topShadow->show();
 	}
@@ -1274,7 +1343,13 @@ void TabbedSelector::hideForSliding() {
 void TabbedSelector::handleScroll() {
 	auto scrollTop = _scroll->scrollTop();
 	auto scrollBottom = scrollTop + _scroll->height();
-	currentTab()->widget()->setVisibleTopBottom(scrollTop, scrollBottom);
+	const auto inner = currentTab()->widget();
+	const auto target = inner->keyboardTarget();
+	if (!target.isEmpty()
+		&& (target.bottom() < scrollTop || target.top() >= scrollBottom)) {
+		inner->clearSelection();
+	}
+	inner->setVisibleTopBottom(scrollTop, scrollBottom);
 }
 
 void TabbedSelector::setRoundRadius(int radius) {
@@ -1354,7 +1429,7 @@ void TabbedSelector::switchTab() {
 	const auto wasIndex = indexByType(_currentTabType);
 	currentTab()->saveScrollTop();
 
-	beforeHiding();
+	prepareForHiding(_focusAfterShown);
 
 	auto wasCache = grabForAnimation();
 
@@ -1596,7 +1671,7 @@ void TabbedSelector::Inner::preventHideWithBox(
 }
 
 void TabbedSelector::Inner::paintEmptySearchResults(
-		Painter &p,
+		QPainter &p,
 		const style::icon &icon,
 		const QString &text,
 		bool skipIcon) const {
@@ -1614,7 +1689,8 @@ void TabbedSelector::Inner::paintEmptySearchResults(
 		height() - 2 * st::normalFont->height);
 	p.setFont(st::normalFont);
 	p.setPen(_st.tabs.labelFg);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		(width() - textWidth) / 2,
 		textTop,
 		width(),
@@ -1641,6 +1717,9 @@ void TabbedSelector::Inner::setMinimalHeight(
 }
 
 int TabbedSelector::Inner::resizeGetHeight(int newWidth) {
+	if (_keyboardSelection && newWidth != width()) {
+		clearSelection();
+	}
 	auto result = std::max(
 		countDesiredHeight(newWidth),
 		minimalHeight());

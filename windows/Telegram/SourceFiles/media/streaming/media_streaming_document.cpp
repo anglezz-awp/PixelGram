@@ -7,16 +7,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/streaming/media_streaming_document.h"
 
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_photo.h"
+#include "data/data_session.h"
+#include "data/data_streaming.h"
+#include "main/main_session.h"
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_loader.h"
 #include "media/streaming/media_streaming_reader.h"
-#include "data/data_session.h"
-#include "data/data_document.h"
-#include "data/data_photo.h"
-#include "data/data_document_media.h"
-#include "data/data_file_origin.h"
-#include "main/main_session.h"
+#include "secret_chats/secret_chats_file_access.h"
 #include "storage/file_download.h" // Storage::kMaxFileInMemory.
+
 #include "styles/style_widgets.h"
 
 #include <QtCore/QBuffer>
@@ -63,6 +65,7 @@ Document::Document(
 	std::vector<QualityDescriptor> otherQualities)
 : _document(document)
 , _photo(photo)
+, _reader(reader.get())
 , _player(std::move(reader))
 , _radial(
 	[=] { waitingCallback(); },
@@ -246,10 +249,24 @@ bool Document::checkSwitchToLowerQuality() {
 
 void Document::handleError(Error &&error) {
 	if (_document) {
+		const auto failedVideo = (error == Error::NotStreamable)
+			&& (_document->isVideoFile() || _document->isAnimation());
 		if (error == Error::NotStreamable) {
 			_document->setNotSupportsStreaming();
 		} else if (error == Error::OpenFailed) {
 			_document->setInappPlaybackFailed();
+		}
+		if (failedVideo || error == Error::LoadFailed) {
+			// The reader keeps its error, so a retry needs a new one.
+			_document->owner().streaming().forgetFailed(
+				_document,
+				this,
+				_reader,
+				failedVideo && !_document->loading());
+			if (failedVideo) {
+				_radial.stop(anim::type::instant);
+				_document->owner().requestDocumentViewRepaint(_document);
+			}
 		}
 	} else if (_photo) {
 		if (error == Error::NotStreamable || error == Error::OpenFailed) {
@@ -302,6 +319,7 @@ void Document::waitingChange(bool waiting) {
 void Document::validateGoodThumbnail() {
 	if (_info.video.cover.isNull()
 		|| !_document
+		|| !SecretChats::ThumbnailAllowed(_document)
 		|| _document->goodThumbnailChecked()) {
 		return;
 	}
@@ -309,11 +327,8 @@ void Document::validateGoodThumbnail() {
 	const auto document = _document;
 	const auto information = _info.video;
 	const auto key = document->goodThumbnailCacheKey();
-	const auto guard = base::make_weak(&document->session());
-	document->owner().cache().get(key, [=](QByteArray value) {
-		if (!value.isEmpty()) {
-			return;
-		}
+	const auto guard = base::make_weak(document);
+	const auto generate = [=] {
 		const auto image = [&] {
 			auto result = information.cover;
 			if (information.rotation != 0) {
@@ -342,20 +357,46 @@ void Document::validateGoodThumbnail() {
 			LOG(("App Error: Bad thumbnail data for saving to cache."));
 			bytes = "(failed)"_q;
 		}
-		crl::on_main(guard, [=] {
+		crl::on_main(
+			guard,
+			[=] {
+			if (!SecretChats::ThumbnailAllowed(document)) {
+				return;
+			}
 			if (const auto active = document->activeMediaView()) {
 				active->setGoodThumbnail(image);
 			}
 			if (bytes != "(failed)"_q) {
 				document->setGoodThumbnailChecked(true);
 			}
-			document->owner().cache().putIfEmpty(
-				document->goodThumbnailCacheKey(),
-				Storage::Cache::Database::TaggedValue(
-					base::duplicate(bytes),
-					Data::kImageCacheTag));
+			if (document->isSecretFile() || document->forbidsFileSave()) {
+				return;
+			}
+			if (const auto cache = document->owner().cacheFor(
+				document)) {
+				cache->putIfEmpty(
+					document->goodThumbnailCacheKey(),
+					Storage::Cache::Database::TaggedValue(
+						base::duplicate(bytes),
+						Data::kImageCacheTag));
+			}
 		});
-	});
+	};
+	const auto got = [generate, secret = document->isSecretFile()](
+			QByteArray value) {
+		if (value.isEmpty()) {
+			if (secret) {
+				crl::async(generate);
+			} else {
+				generate();
+			}
+		}
+	};
+	if (const auto cache = document->owner().cacheFor(document, false)) {
+		cache->get(key, got);
+	} else {
+		got(QByteArray());
+	}
 }
 
 void Document::waitingCallback() {

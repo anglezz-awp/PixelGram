@@ -224,7 +224,8 @@ public final class DeviceCameraTweaks {
         } else if (displayOptical >= 4.6f && displayOptical <= 5.5f) {
             displayOptical = 5.0f;
         }
-        float switchThresh = Math.max(1.9f, displayOptical * 0.90f);
+        // Switch right at the optical telephoto focal ratio (dynamic per device, no vendor hardcoding)
+        float switchThresh = Math.max(1.8f, displayOptical);
         return new TelephotoInfo(bestId, bestChars, displayOptical, switchThresh, bestMinHal, bestMaxHal);
     }
 

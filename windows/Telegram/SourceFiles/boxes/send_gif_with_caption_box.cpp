@@ -11,12 +11,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/event_filter.h"
 #include "boxes/premium_preview_box.h"
 #include "chat_helpers/compose/compose_show.h"
+#include "chat_helpers/emoji_pack_source.h"
 #include "chat_helpers/field_autocomplete.h"
 #include "chat_helpers/message_field.h"
 #include "chat_helpers/tabbed_panel.h"
 #include "chat_helpers/tabbed_selector.h"
 #include "core/application.h"
 #include "core/core_settings.h"
+#include "data/stickers/data_custom_emoji.h"
+#include "data/stickers/data_stickers.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
@@ -25,15 +28,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_premium_limits.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "data/stickers/data_stickers.h"
 #include "editor/video/video_editor_common.h"
 #include "editor/video/video_editor_layer.h"
-#include "history/history.h"
-#include "history/history_item.h"
 #include "history/view/controls/history_view_characters_limit.h"
 #include "history/view/controls/history_view_compose_ai_button.h"
 #include "history/view/history_view_message.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "media/clip/media_clip_reader.h"
@@ -49,14 +51,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/spoiler_mess.h"
 #include "ui/image/image_prepare.h"
 #include "ui/layers/generic_box.h"
-#include "ui/rect.h"
 #include "ui/text/text_entity.h"
-#include "ui/ui_utility.h"
-#include "ui/vertical_list.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/rect.h"
+#include "ui/ui_utility.h"
+#include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_edit_peer_members.h"
@@ -109,7 +112,7 @@ void SetupCaptionFieldInBox(
 			&& !controller->session().premium()) {
 			ShowPremiumPreviewBox(controller, premiumFeature);
 		} else {
-			Data::InsertCustomEmoji(field, data.document);
+			ChatHelpers::InsertEmojiFromPicker(field, data);
 		}
 	}, field->lifetime());
 
@@ -187,7 +190,8 @@ struct State final {
 			modifications,
 			video->thumbnail.size(),
 			video->duration,
-			video->hasAudio);
+			video->hasAudio,
+			state->list.files.front().size);
 }
 
 [[nodiscard]] not_null<State*> AddGifWidget(
@@ -526,20 +530,22 @@ void CaptionBox(
 		input,
 		[=](not_null<DocumentData*>) { return true; });
 
-	const auto aiButton = Ui::SetupCaptionAiButton({
-		.parent = input->parentWidget(),
-		.field = input,
-		.session = &controller->session(),
-		.show = controller->uiShow(),
-		.chatStyle = chatStyle,
-	});
-	rpl::combine(
-		box->sizeValue(),
-		input->geometryValue()
-	) | rpl::on_next([=](QSize, QRect) {
-		Ui::UpdateCaptionAiButtonGeometry(aiButton, input);
-		aiButton->raise();
-	}, aiButton->lifetime());
+	if (!peer->isSecretChat()) {
+		const auto aiButton = Ui::SetupCaptionAiButton({
+			.parent = input->parentWidget(),
+			.field = input,
+			.session = &controller->session(),
+			.show = controller->uiShow(),
+			.chatStyle = chatStyle,
+		});
+		rpl::combine(
+			box->sizeValue(),
+			input->geometryValue()
+		) | rpl::on_next([=](QSize, QRect) {
+			Ui::UpdateCaptionAiButtonGeometry(aiButton, input);
+			aiButton->raise();
+		}, aiButton->lifetime());
+	}
 
 	const auto sendMenuDetails = [=] { return details; };
 	struct Autocomplete {
@@ -608,6 +614,7 @@ void CaptionBox(
 			return;
 		}
 		*confirmed = true;
+		options.fromStickerSet = ChatHelpers::HasEmojiFromPack(input);
 		done(std::move(options), textWithTags);
 	};
 	if (cancelled) {
@@ -665,6 +672,11 @@ void SendGifWithCaptionBox(
 			auto &file = edited.files.front();
 			file.spoiler = state->hasSpoiler;
 			file.caption = t;
+			if (peer->isChat() || peer->isMegagroup()) {
+				o.groupEphemeralFileCommand = IsEphemeralCommandFileCaption(
+					peer->owner().history(peer),
+					file.caption);
+			}
 		} else {
 			o.mediaSpoiler = state->hasSpoiler;
 		}
@@ -759,7 +771,7 @@ void EditCaptionBox(
 		};
 		if (item->isUploading()) {
 			item->setText(std::move(text));
-			data->requestViewResize(view);
+			data->requestItemResize(item);
 			if (item->groupId()) {
 				data->groups().refreshMessage(item, true);
 			}

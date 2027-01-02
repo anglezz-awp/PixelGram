@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_inner_widget_accessibility.h"
 
 #include "data/notify/data_notify_settings.h"
-#include "data/data_channel.h"
 #include "data/data_chat_filters.h"
 #include "data/data_drafts.h"
 #include "data/data_folder.h"
@@ -28,9 +27,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/text/format_values.h"
+#include "ui/unread_badge.h"
 
 namespace Dialogs {
 namespace {
+
+[[nodiscard]] QString VoiceDraftLabel() {
+	return tr::lng_dialogs_text_with_from(
+		tr::now,
+		lt_from_part,
+		tr::lng_dialogs_text_from_wrapped(
+			tr::now,
+			lt_from,
+			tr::lng_from_draft(tr::now)),
+		lt_message,
+		tr::lng_in_dlg_audio(tr::now));
+}
 
 [[nodiscard]] QString ChatTypeString(not_null<PeerData*> peer) {
 	if (const auto user = peer->asUser()) {
@@ -47,6 +59,20 @@ namespace {
 		return tr::lng_sr_chat_channel(tr::now);
 	} else if (peer->isMegagroup() || peer->isChat()) {
 		return tr::lng_sr_chat_group(tr::now);
+	}
+	return QString();
+}
+
+[[nodiscard]] QString ChatWarningString(not_null<PeerData*> peer) {
+	const auto type = Ui::WarningBadgeType(peer, peer->isSpamMarked());
+	if (!type) {
+		return QString();
+	}
+	switch (*type) {
+	case Ui::TextBadgeType::Spam: return tr::lng_sr_chat_spam(tr::now);
+	case Ui::TextBadgeType::Scam: return tr::lng_sr_chat_scam(tr::now);
+	case Ui::TextBadgeType::Fake: return tr::lng_sr_chat_fake(tr::now);
+	case Ui::TextBadgeType::Direct: break;
 	}
 	return QString();
 }
@@ -70,7 +96,7 @@ namespace {
 		} else if (item->hasFailed()) {
 			status = tr::lng_sr_chat_failed(tr::now);
 			statusBeforeMessage = true;
-		} else if (item->unread(history)) {
+		} else if (history->chatListPreviewMessageUnread(item)) {
 			status = tr::lng_sr_message_not_seen(tr::now);
 			statusBeforeMessage = true;
 		} else {
@@ -165,7 +191,11 @@ QString RowAccessibilityName(
 		const auto title = topic->isGeneral()
 			? Data::ForumGeneralIconTitle()
 			: topic->title();
-		return tr::lng_sr_chat_topic(tr::now) + u" "_q + title;
+		auto result = tr::lng_sr_chat_topic(tr::now) + u" "_q + title;
+		if (topic->voiceDraftDate()) {
+			result += u", "_q + VoiceDraftLabel();
+		}
+		return result;
 	}
 
 	if (const auto folder = row->folder()) {
@@ -175,9 +205,13 @@ QString RowAccessibilityName(
 	}
 
 	if (const auto sublist = row->sublist()) {
-		return tr::lng_saved_messages(tr::now)
+		auto result = tr::lng_saved_messages(tr::now)
 			+ u" "_q
 			+ sublist->sublistPeer()->name();
+		if (sublist->voiceDraftDate()) {
+			result += u", "_q + VoiceDraftLabel();
+		}
+		return result;
 	}
 
 	const auto history = row->history();
@@ -199,10 +233,9 @@ QString RowAccessibilityName(
 
 	parts << peer->name();
 
-	if (peer->isScam()) {
-		parts << tr::lng_sr_chat_scam(tr::now);
-	} else if (peer->isFake()) {
-		parts << tr::lng_sr_chat_fake(tr::now);
+	const auto warning = ChatWarningString(peer);
+	if (!warning.isEmpty()) {
+		parts << warning;
 	}
 
 	if (const auto user = peer->asUser()) {
@@ -229,7 +262,9 @@ QString RowAccessibilityName(
 		parts << tr::lng_sr_chat_pinned(tr::now);
 	}
 
-	if (const auto draft = history->cloudDraft(MsgId(0), PeerId(0))) {
+	if (history->voiceDraftDate()) {
+		parts << VoiceDraftLabel();
+	} else if (const auto draft = history->cloudDraft(MsgId(0), PeerId(0))) {
 		if (!draft->textWithTags.text.isEmpty()) {
 			parts << tr::lng_from_draft(tr::now);
 		}
@@ -253,7 +288,7 @@ QString RowAccessibilityName(
 		parts << tr::lng_sr_chat_mention(tr::now);
 	}
 
-	if (const auto item = history->chatListMessage()) {
+	if (const auto item = history->chatListPreviewMessage()) {
 		parts += MessageTailParts(item, history, peer);
 	}
 
@@ -290,10 +325,46 @@ QString SubItemLabel(SubItem item) {
 	return {};
 }
 
+QString SubItemIdentifier(SubItem item) {
+	switch (item) {
+	case SubItem::Type: return u"type"_q;
+	case SubItem::Name: return u"name"_q;
+	case SubItem::Warning: return u"warning"_q;
+	case SubItem::Premium: return u"premium"_q;
+	case SubItem::Verified: return u"verified"_q;
+	case SubItem::Activity: return u"activity"_q;
+	case SubItem::Muted: return u"muted"_q;
+	case SubItem::Pinned: return u"pinned"_q;
+	case SubItem::Draft: return u"draft"_q;
+	case SubItem::Unread: return u"unread"_q;
+	case SubItem::Mention: return u"mention"_q;
+	case SubItem::Sender: return u"sender"_q;
+	case SubItem::Message: return u"message"_q;
+	case SubItem::Delivery: return u"delivery"_q;
+	case SubItem::Reactions: return u"reactions"_q;
+	case SubItem::Time: return u"time"_q;
+	case SubItem::Sponsored: return u"sponsored"_q;
+	case SubItem::Stories: return u"stories"_q;
+	case SubItem::Autodelete: return u"autodelete"_q;
+	case SubItem::Subscription: return u"subscription"_q;
+	case SubItem::Closed: return u"closed"_q;
+	case SubItem::Forward: return u"forward"_q;
+	case SubItem::Folders: return u"folders"_q;
+	case SubItem::Count: break;
+	}
+	return {};
+}
+
 QString SubItemValue(
 		not_null<const Row*> row,
 		FilterId filterId,
 		SubItem item) {
+	if (item == SubItem::Draft) {
+		if (const auto thread = row->thread()
+			; thread && thread->voiceDraftDate()) {
+			return VoiceDraftLabel();
+		}
+	}
 	if (const auto topic = row->topic()) {
 		switch (item) {
 		case SubItem::Type:
@@ -350,12 +421,7 @@ QString SubItemValue(
 	case SubItem::Name:
 		return peer->name();
 	case SubItem::Warning:
-		if (peer->isScam()) {
-			return tr::lng_sr_chat_scam(tr::now);
-		} else if (peer->isFake()) {
-			return tr::lng_sr_chat_fake(tr::now);
-		}
-		return {};
+		return ChatWarningString(peer);
 	case SubItem::Premium:
 		if (const auto user = peer->asUser()) {
 			if (user->isPremium()) {
@@ -416,7 +482,7 @@ QString SubItemValue(
 		return {};
 	}
 	case SubItem::Sender: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || chatItem->isService() || chatItem->out()) {
 			return {};
 		}
@@ -428,7 +494,7 @@ QString SubItemValue(
 		return {};
 	}
 	case SubItem::Message: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || chatItem->isService()) {
 			return {};
 		}
@@ -444,7 +510,7 @@ QString SubItemValue(
 		return messageText;
 	}
 	case SubItem::Delivery: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || chatItem->isService()) {
 			return {};
 		}
@@ -453,7 +519,7 @@ QString SubItemValue(
 				return tr::lng_sr_chat_sending(tr::now);
 			} else if (chatItem->hasFailed()) {
 				return tr::lng_sr_chat_failed(tr::now);
-			} else if (chatItem->unread(history)) {
+			} else if (history->chatListPreviewMessageUnread(chatItem)) {
 				return tr::lng_sr_message_not_seen(tr::now);
 			} else {
 				return tr::lng_sr_message_seen(tr::now);
@@ -462,7 +528,7 @@ QString SubItemValue(
 		return tr::lng_sr_chat_received(tr::now);
 	}
 	case SubItem::Reactions: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || chatItem->isService()) {
 			return {};
 		}
@@ -488,7 +554,7 @@ QString SubItemValue(
 		return reactionParts.join(u", "_q);
 	}
 	case SubItem::Time: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || chatItem->isService()) {
 			return {};
 		}
@@ -548,7 +614,7 @@ QString SubItemValue(
 	case SubItem::Closed:
 		return {};
 	case SubItem::Forward: {
-		const auto chatItem = history->chatListMessage();
+		const auto chatItem = history->chatListPreviewMessage();
 		if (!chatItem || chatItem->isService()) {
 			return {};
 		}

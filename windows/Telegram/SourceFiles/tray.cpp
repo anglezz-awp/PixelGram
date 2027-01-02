@@ -7,14 +7,14 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "tray.h"
-#include "tray_accounts_menu.h"
 
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/version.h"
+#include "lang/lang_keys.h"
 #include "platform/platform_notifications_manager.h"
 #include "platform/platform_specific.h"
-#include "lang/lang_keys.h"
+#include "tray_accounts_menu.h"
 
 #include <QtWidgets/QApplication>
 
@@ -107,7 +107,10 @@ void Tray::rebuildMenu() {
 
 		_tray.addAction(
 			std::move(notificationsText),
-			[=] { toggleSoundNotifications(); });
+			[] {
+				Core::App().notifications().setEnabled(
+					!Core::App().settings().desktopNotify());
+			});
 	}
 
 	if (PixelGram::CurrentConfig().trayGhostMode) {
@@ -178,52 +181,6 @@ rpl::producer<> Tray::hideToTrayRequests() const {
 		});
 	} else {
 		return triggers;
-	}
-}
-
-void Tray::toggleSoundNotifications() {
-	auto soundNotifyChanged = false;
-	auto flashBounceNotifyChanged = false;
-	auto &settings = Core::App().settings();
-	settings.setDesktopNotify(!settings.desktopNotify());
-	if (settings.desktopNotify()) {
-		if (settings.rememberedSoundNotifyFromTray()
-			&& !settings.soundNotify()) {
-			settings.setSoundNotify(true);
-			settings.setRememberedSoundNotifyFromTray(false);
-			soundNotifyChanged = true;
-		}
-		if (settings.rememberedFlashBounceNotifyFromTray()
-			&& !settings.flashBounceNotify()) {
-			settings.setFlashBounceNotify(true);
-			settings.setRememberedFlashBounceNotifyFromTray(false);
-			flashBounceNotifyChanged = true;
-		}
-	} else {
-		if (settings.soundNotify()) {
-			settings.setSoundNotify(false);
-			settings.setRememberedSoundNotifyFromTray(true);
-			soundNotifyChanged = true;
-		} else {
-			settings.setRememberedSoundNotifyFromTray(false);
-		}
-		if (settings.flashBounceNotify()) {
-			settings.setFlashBounceNotify(false);
-			settings.setRememberedFlashBounceNotifyFromTray(true);
-			flashBounceNotifyChanged = true;
-		} else {
-			settings.setRememberedFlashBounceNotifyFromTray(false);
-		}
-	}
-	Core::App().saveSettingsDelayed();
-	using Change = Window::Notifications::ChangeType;
-	auto &notifications = Core::App().notifications();
-	notifications.notifySettingsChanged(Change::DesktopEnabled);
-	if (soundNotifyChanged) {
-		notifications.notifySettingsChanged(Change::SoundEnabled);
-	}
-	if (flashBounceNotifyChanged) {
-		notifications.notifySettingsChanged(Change::FlashBounceEnabled);
 	}
 }
 

@@ -12,13 +12,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_earn.h"
 #include "api/api_premium.h"
 #include "apiwrap.h"
-#include "base/random.h"
 #include "base/timer_rpl.h"
 #include "base/unixtime.h"
 #include "boxes/gift_premium_box.h"
 #include "boxes/share_box.h"
 #include "boxes/star_gift_box.h"
 #include "boxes/star_gift_craft_box.h"
+#include "boxes/star_gift_market_buttons.h"
+#include "boxes/star_gift_onchain_buy_box.h"
+#include "boxes/star_gift_onchain_offer_buy_box.h"
+#include "boxes/star_gift_onchain_sale_box.h"
 #include "boxes/star_gift_resale_box.h"
 #include "boxes/transfer_gift_box.h"
 #include "chat_helpers/stickers_gift_box_pack.h"
@@ -30,30 +33,28 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/ui_integration.h"
 #include "data/components/credits.h"
 #include "data/components/recent_shared_media_gifts.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_boosts.h"
 #include "data/data_channel.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_emoji_statuses.h"
 #include "data/data_file_origin.h"
-#include "data/data_photo_media.h"
 #include "data/data_session.h"
 #include "data/data_subscriptions.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h" // HistoryServicePaymentRefund.
 #include "info/bot/starref/info_bot_starref_common.h"
 #include "info/channel_statistics/boosts/giveaway/boost_badge.h" // InfiniteRadialAnimationWidget.
-#include "info/channel_statistics/earn/info_channel_earn_widget.h" // Info::ChannelEarn::Make.
 #include "info/channel_statistics/earn/earn_format.h"
 #include "info/channel_statistics/earn/earn_icons.h"
+// Info::ChannelEarn::Make.
+#include "info/channel_statistics/earn/info_channel_earn_widget.h"
 #include "info/peer_gifts/info_peer_gifts_common.h"
 #include "info/peer_gifts/info_peer_gifts_widget.h"
-#include "info/settings/info_settings_widget.h" // SectionCustomTopBarData.
 #include "info/statistics/info_statistics_list_controllers.h"
-#include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "iv/iv_instance.h"
 #include "lang/lang_keys.h"
@@ -63,45 +64,42 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "payments/payments_non_panel_process.h"
-#include "settings/settings_common_session.h"
 #include "settings/sections/settings_credits.h"
-#include "statistics/widgets/chart_header_widget.h"
+#include "settings/settings_common_session.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/button_labels.h"
-#include "ui/controls/ton_common.h"
-#include "ui/controls/userpic_button.h"
-#include "ui/dynamic_image.h"
-#include "ui/dynamic_thumbnails.h"
+#include "ui/controls/userpic.h"
 #include "ui/effects/credits_graphics.h"
-#include "ui/effects/loading_element.h"
 #include "ui/effects/premium_graphics.h"
 #include "ui/effects/premium_stars_colored.h"
 #include "ui/effects/premium_top_bar.h"
+#include "ui/effects/skeleton_rows.h"
 #include "ui/effects/toggle_arrow.h"
-#include "ui/image/image_prepare.h"
 #include "ui/layers/generic_box.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
 #include "ui/text/custom_emoji_helper.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
-#include "ui/vertical_list.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/discrete_sliders.h"
 #include "ui/widgets/fields/number_input.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/discrete_sliders.h"
 #include "ui/widgets/labels.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/tooltip.h"
-#include "ui/wrap/fade_wrap.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/dynamic_image.h"
+#include "ui/dynamic_thumbnails.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
 #include "ui/ui_utility.h"
+#include "ui/vertical_list.h"
 #include "wallet/wallet_move_to_gifts.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_calls.h"
 #include "styles/style_channel_earn.h"
@@ -133,7 +131,10 @@ const auto kTopUpPrefix = "cloud_lng_topup_purpose_";
 		+ d.currency
 		+ QString::number(d.amount);
 
-	return XXH64(string.data(), string.size() * sizeof(ushort), 0);
+	return XXH64(
+		string.data(),
+		string.size() * sizeof(ushort),
+		d.giftBarePeerId);
 }
 
 [[nodiscard]] int WithdrawalMin(not_null<Main::Session*> session) {
@@ -519,7 +520,7 @@ void AddViewMediaHandler(
 void PaintLottieIcon(
 		not_null<Ui::RpWidget*> icon,
 		const std::unique_ptr<Lottie::SinglePlayer> &lottie) {
-	auto p = Painter(icon);
+	auto p = QPainter(icon);
 	const auto factor = style::DevicePixelRatio();
 	const auto request = Lottie::FrameRequest{
 		.box = icon->size() * factor,
@@ -627,34 +628,26 @@ void FillCreditOptions(
 			object_ptr<Ui::VerticalLayout>(container)));
 	const auto content = options->entity();
 
-	const auto singleStarWidth = Ui::GenerateStars(
-		st::creditsTopupButton.height,
-		1).width() / style::DevicePixelRatio();
-
 	struct StarsState {
 		base::flat_map<int, QImage> cache;
 		rpl::variable<bool> ready = false;
 	};
 	const auto starsState = content->lifetime().make_state<StarsState>();
-	const auto weak = base::make_weak(content);
-	crl::async([=]() mutable {
-		constexpr auto kPreloadCount = 10;
-		auto cache = base::flat_map<int, QImage>();
-		for (auto i = 1; i <= kPreloadCount; ++i) {
-			cache[i] = Ui::GenerateStars(st::creditsTopupButton.height, i);
-		}
-		crl::on_main(weak, [=, result = std::move(cache)]() mutable {
-			starsState->cache = std::move(result);
-			starsState->ready = true;
-		});
-	});
-
-	const auto loadingContainer = content->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			content,
-			object_ptr<Ui::VerticalLayout>(content)));
-	loadingContainer->toggle(true, anim::type::instant);
 	const auto fillLoading = [=] {
+		const auto height = st::creditsTopupButton.height;
+		const auto weak = base::make_weak(content);
+		crl::async([=] {
+			constexpr auto kPreloadCount = 10;
+			auto cache = base::flat_map<int, QImage>();
+			for (auto i = 1; i <= kPreloadCount; ++i) {
+				cache[i] = Ui::GenerateStars(height, i);
+			}
+			crl::on_main(weak, [=, result = std::move(cache)]() mutable {
+				starsState->cache = std::move(result);
+				starsState->ready = true;
+			});
+		});
+
 		Ui::AddSkip(content, st::settingsPremiumOptionsPadding.top());
 		if (subtitle) {
 			Ui::AddSubsectionTitle(
@@ -675,7 +668,7 @@ void FillCreditOptions(
 				rpl::never<QString>(),
 				st);
 			owned->setAttribute(Qt::WA_TransparentForMouseEvents);
-			auto loadingLeft = Ui::CreateLoadingTextWidget(
+			auto loadingLeft = Ui::Skeleton::CreateTextWidget(
 				owned,
 				st.style,
 				1,
@@ -735,12 +728,13 @@ void FillCreditOptions(
 			: st::creditsTopupButton;
 		const auto diffBetweenTextAndStar = st.padding.left()
 			- st.iconLeft
-			- int(singleStarWidth * 1.5);
+			- int(st.height * 1.5);
 		const auto buttonHeight = st.height + rect::m::sum::v(st.padding);
 		const auto minCredits = (!options.empty()
 				&& (minimumCredits > CreditsAmount(options.back().credits)))
 			? CreditsAmount()
 			: minimumCredits;
+		auto hasExtended = false;
 		for (auto i = 0; i < options.size(); i++) {
 			const auto &option = options[i];
 			if (CreditsAmount(option.credits) < minCredits) {
@@ -754,6 +748,7 @@ void FillCreditOptions(
 				if (!option.extended) {
 					return buttons->add(std::move(owned));
 				}
+				hasExtended = true;
 				const auto wrap = buttons->add(
 					object_ptr<Ui::SlideWrap<Ui::SettingsButton>>(
 						buttons,
@@ -833,6 +828,7 @@ void FillCreditOptions(
 			});
 			Ui::ToggleChildrenVisibility(button, true);
 		}
+		showMoreWrap->toggle(hasExtended, anim::type::instant);
 
 		// Footer.
 		{
@@ -930,6 +926,7 @@ not_null<Ui::RpWidget*> AddBalanceWidget(
 			(state->label.style()->font->height
 				+ state->count.style()->font->height));
 	};
+	resize();
 	std::move(
 		balanceValue
 	) | rpl::on_next([=](CreditsAmount value) {
@@ -1157,7 +1154,8 @@ void ProcessReceivedSubscriptions(
 	return owner
 		&& owner->isUser()
 		&& !owner->isSelf()
-		&& (unique->starsMinOffer >= 0);
+		&& (unique->starsMinOffer >= 0)
+		&& !unique->fixedSale;
 	// Currently we're not making offers for channel gifts.
 	// (owner->isChannel() && !owner->asChannel()->canTransferGifts());
 }
@@ -1167,7 +1165,8 @@ void FillUniqueGiftMenu(
 		not_null<Ui::PopupMenu*> menu,
 		const Data::CreditsHistoryEntry &e,
 		SavedStarGiftMenuType type,
-		CreditsEntryBoxStyleOverrides st) {
+		CreditsEntryBoxStyleOverrides st,
+		bool allowOffers = true) {
 	const auto session = &show->session();
 	const auto savedId = EntryToSavedStarGiftId(session, e);
 	const auto giftChannel = savedId.chat();
@@ -1220,19 +1219,14 @@ void FillUniqueGiftMenu(
 							copy.erase(i);
 						}
 
-						using GiftAction = Data::GiftUpdate::Action;
-						show->session().data().notifyGiftUpdate({
-							.id = id,
-							.action = GiftAction::Unpin,
-						});
-
 						session->recentSharedGifts().togglePinned(
 							show,
 							giftChannel ? giftChannel : session->user(),
 							savedId,
 							true,
 							unique,
-							replaced);
+							replaced,
+							id);
 					});
 				} else {
 					session->recentSharedGifts().togglePinned(
@@ -1288,6 +1282,39 @@ void FillUniqueGiftMenu(
 			}
 		}, st.theme ? st.theme : &st::menuIconChangeColors);
 	}
+	const auto own = (unique->ownerId == session->userPeerId())
+		? Ui::OwnOnchainGift::None
+		: Ui::LookupOwnOnchainGift(session, *unique);
+	if (Ui::HasOnchainSaleEntries(own)) {
+		const auto listed = (own == Ui::OwnOnchainGift::Listed);
+		const auto editPrice = (listed
+			? tr::lng_gift_transfer_update
+			: tr::lng_gift_transfer_sell)(tr::now);
+		menu->addAction(editPrice, [=] {
+			const auto style = st.giftWearBox
+				? *st.giftWearBox
+				: GiftWearBoxStyleOverride();
+			Ui::ShowUniqueGiftSellBox(
+				show,
+				unique,
+				Data::SavedStarGiftId(),
+				style);
+		}, st.resell ? st.resell : &st::menuIconTagSell);
+		if (listed) {
+			menu->addAction(tr::lng_gift_transfer_unlist(tr::now), [=] {
+				Ui::ShowOwnGiftUnlistBox(
+					show,
+					unique,
+					Data::SavedStarGiftId());
+			}, st.unlist ? st.unlist : &st::menuIconTagRemove);
+		}
+	} else if (allowOffers && Ui::CanOfferOnchainGift(session, *unique)) {
+		const auto count = e.limitedCount;
+		const auto left = e.limitedLeft;
+		menu->addAction(tr::lng_gift_offer_button(tr::now), [=] {
+			Ui::ShowOnchainGiftOfferBox(show, unique, count, left);
+		}, st.offer ? st.offer : &st::menuIconEarn);
+	}
 	const auto owner = unique->ownerId
 		? show->session().data().peer(unique->ownerId).get()
 		: (PeerData*)nullptr;
@@ -1342,9 +1369,14 @@ void FillUniqueGiftMenu(
 			}, st.wear ? st.wear : &st::menuIconNftWear);
 		}
 	}
-	if (ShowResellButton(&show->session(), e)) {
+	if (owner
+		&& (own == Ui::OwnOnchainGift::None)
+		&& ShowResellButton(&show->session(), e)) {
+		if (Ui::HasPendingGiftSale(session, *unique)) {
+			return;
+		}
 		const auto can = CanResellGift(&show->session(), e);
-		const auto inResale = (unique->starsForResale > 0);
+		const auto inResale = Data::UniqueGiftOnSale(*unique);
 		const auto editPrice = (inResale
 			? tr::lng_gift_transfer_update
 			: tr::lng_gift_transfer_sell)(tr::now);
@@ -1360,22 +1392,10 @@ void FillUniqueGiftMenu(
 		}, st.resell ? st.resell : &st::menuIconTagSell);
 		if (inResale) {
 			menu->addAction(tr::lng_gift_transfer_unlist(tr::now), [=] {
-				const auto name = UniqueGiftName(*unique);
-				const auto confirm = [=](Fn<void()> close) {
-					close();
-					Ui::UpdateGiftSellPrice(show, unique, savedId, {});
-				};
-				show->show(Ui::MakeConfirmBox({
-					.text = tr::lng_gift_sell_unlist_sure(),
-					.confirmed = confirm,
-					.confirmText = tr::lng_gift_transfer_unlist(),
-					.title = tr::lng_gift_sell_unlist_title(
-						lt_name,
-						rpl::single(name)),
-				}));
+				Ui::ShowOwnGiftUnlistBox(show, unique, savedId);
 			}, st.unlist ? st.unlist : &st::menuIconTagRemove);
 		}
-	} else if (ShowOfferBuyButton(&show->session(), e)) {
+	} else if (allowOffers && ShowOfferBuyButton(&show->session(), e)) {
 		menu->addAction(tr::lng_gift_offer_button(tr::now), [=] {
 			ShowOfferBuyBox(show, unique);
 		}, st.offer ? st.offer : &st::menuIconEarn);
@@ -1548,13 +1568,6 @@ void GenericCreditsEntryCover(
 			}
 			: Fn<void()>();
 		auto coverActions = std::vector<Ui::UniqueGiftCoverAction>();
-		if (actions && actions->transfer) {
-			coverActions.push_back({
-				.text = tr::lng_gift_transfer_button(),
-				.icon = rpl::single(&st::menuIconReplace),
-				.callback = actions->transfer,
-			});
-		}
 		if (actions && actions->extra) {
 			for (auto &action : actions->extra(box)) {
 				coverActions.push_back(std::move(action));
@@ -1602,7 +1615,7 @@ void GenericCreditsEntryCover(
 		&& !e.postsSearch) {
 		if (e.subscriptionUntil.isNull() && s.until.isNull()) {
 			content->add(
-				object_ptr<Ui::UserpicButton>(content, peer, stUser),
+				object_ptr<Ui::Userpic>(content, peer, stUser),
 				style::al_top);
 		} else {
 			content->add(
@@ -1673,14 +1686,14 @@ void GenericCreditsEntryCover(
 		const auto widget = content->add(
 			object_ptr<Ui::RpWidget>(content),
 			style::al_top);
-		using Draw = Fn<void(Painter &, int, int, int, int)>;
+		using Draw = Fn<void(QPainter &, int, int, int, int)>;
 		const auto draw = widget->lifetime().make_state<Draw>(
 			Ui::GenerateCreditsPaintUserpicCallback(e));
 		widget->resize(Size(stUser.photoSize));
 		widget->setNaturalWidth(stUser.photoSize);
 		widget->paintRequest(
 		) | rpl::on_next([=] {
-			auto p = Painter(widget);
+			auto p = QPainter(widget);
 			(*draw)(p, 0, 0, stUser.photoSize, stUser.photoSize);
 		}, widget->lifetime());
 	}
@@ -1694,7 +1707,7 @@ void GenericCreditsEntryBox(
 		CreditsEntryBoxStyleOverrides st,
 		std::shared_ptr<const UniqueGiftCoverActions> actions) {
 	GenericCreditsEntryCover(box, show, e, s, st, actions);
-	GenericCreditsEntryBody(box, show, e, s, nullptr, st);
+	GenericCreditsEntryBody(box, show, e, s, nullptr, st, actions);
 	if (actions && actions->aboveButtons && e.uniqueGift) {
 		actions->aboveButtons(box);
 	}
@@ -1713,7 +1726,8 @@ void GenericCreditsEntryBody(
 		const Data::CreditsHistoryEntry &e,
 		const Data::SubscriptionEntry &s,
 		std::shared_ptr<Data::GiftUpgradeSpinner> upgradeSpinner,
-		CreditsEntryBoxStyleOverrides st) {
+		CreditsEntryBoxStyleOverrides st,
+		std::shared_ptr<const UniqueGiftCoverActions> actions) {
 	const auto session = &show->session();
 	const auto selfPeerId = session->userPeerId().value;
 	const auto owner = &session->data();
@@ -1760,8 +1774,25 @@ void GenericCreditsEntryBody(
 		&& !e.converted
 		&& starGiftSender;
 	const auto canConvert = forConvert && !timeExceeded;
-	const auto inResale = uniqueGift && (uniqueGift->starsForResale > 0);
-	const auto canBuyResold = inResale && (e.bareGiftOwnerId != selfPeerId);
+	const auto inResale = uniqueGift
+		&& ((uniqueGift->starsForResale > 0)
+			|| (uniqueGift->nanoTonForResale > 0));
+	const auto ownOnchain = uniqueGift
+		? Ui::LookupOwnOnchainGift(session, *uniqueGift)
+		: Ui::OwnOnchainGift::None;
+	const auto canBuyResold = inResale
+		&& !Data::UniqueGiftOnchainPurchase(*uniqueGift)
+		&& !(uniqueGift->fixedSale && !uniqueGift->onchainSale)
+		&& (e.bareGiftOwnerId != selfPeerId)
+		&& (ownOnchain == Ui::OwnOnchainGift::None);
+	const auto resaleRecipient = e.bareGiftResaleRecipientId
+		? owner->peer(PeerId(e.bareGiftResaleRecipientId))
+		: session->user();
+	const auto canBuyOnchain = uniqueGift
+		&& Ui::CanBuyOnchainGift(resaleRecipient, *uniqueGift);
+	const auto onchainMemory = canBuyOnchain
+		? box->lifetime().make_state<Ui::OnchainBuyMemory>()
+		: nullptr;
 	const auto &stUser = st::boostReplaceUserpic;
 	const auto isPrize = e.bareGiveawayMsgId > 0;
 	const auto starGiftSticker = (isStarGift && e.bareGiftStickerId)
@@ -1779,11 +1810,16 @@ void GenericCreditsEntryBody(
 		? owner->peer(PeerId(e.barePeerId)).get()
 		: nullptr;
 
-	if (auto savedId = EntryToSavedStarGiftId(session, e)) {
-		session->data().giftUpdates(
+	const auto entryId = EntryToSavedStarGiftId(session, e);
+	const auto slug = uniqueGift ? uniqueGift->slug : QString();
+	if (entryId || !slug.isEmpty()) {
+		owner->giftUpdates(
 		) | rpl::on_next([=](const Data::GiftUpdate &update) {
-			if (update.id == savedId
-				&& update.action != Data::GiftUpdate::Action::ResaleChange) {
+			using Action = Data::GiftUpdate::Action;
+			const auto close = (update.action == Action::ResaleChange)
+				? (update.listingChanged && !slug.isEmpty() && update.slug == slug)
+				: (entryId && update.id == entryId);
+			if (close) {
 				box->closeBox();
 			}
 		}, box->lifetime());
@@ -1803,10 +1839,11 @@ void GenericCreditsEntryBody(
 			if (const auto window = show->resolveWindow()) {
 				Ui::ShowGiftCraftInfoBox(window, unique, savedId);
 			}
-		} : Fn<void()>();
+		} : Ui::WalletGiftCraftLauncher(box, show, e.uniqueGift);
+		const auto allowOffers = !actions || actions->allowOffers;
 		AddUniqueCloseMoreButton(box, st, [=](not_null<Ui::PopupMenu*> menu) {
 			const auto type = SavedStarGiftMenuType::View;
-			FillUniqueGiftMenu(show, menu, e, type, st);
+			FillUniqueGiftMenu(show, menu, e, type, st, allowOffers);
 		}, craft);
 
 		if (CanResellGift(session, e)) {
@@ -1976,7 +2013,7 @@ void GenericCreditsEntryBody(
 			+ (minorText ? minorText->maxWidth() : 0);
 		amount->paintRequest(
 		) | rpl::on_next([=] {
-			auto p = Painter(amount);
+			auto p = QPainter(amount);
 			p.setPen(e.soldOutInfo
 				? st::menuIconAttentionColor
 				: s
@@ -2330,6 +2367,16 @@ void GenericCreditsEntryBody(
 				}
 			});
 		};
+		auto filterByAttribute = Fn<void(Data::GiftAttributeId, QString)>();
+		if (actions && actions->filterByAttribute) {
+			filterByAttribute = [=, apply = actions->filterByAttribute](
+					Data::GiftAttributeId id,
+					QString name) {
+				const auto callback = apply;
+				box->closeBox();
+				callback(id, name);
+			};
+		}
 		AddStarGiftTable(
 			show,
 			content,
@@ -2338,7 +2385,8 @@ void GenericCreditsEntryBody(
 			upgradeSpinner,
 			canConvert ? convert : Fn<void()>(),
 			canUpgrade,
-			canRemoveDetails ? removeDetails : Fn<void(Fn<void()>)>());
+			canRemoveDetails ? removeDetails : Fn<void(Fn<void()>)>(),
+			std::move(filterByAttribute));
 	} else {
 		AddCreditsHistoryEntryTable(show, content, st, e);
 		AddSubscriptionEntryTable(show, content, st, s);
@@ -2411,6 +2459,14 @@ void GenericCreditsEntryBody(
 		box->addRow(CreateCreditsTermsLabel(box), style::al_top);
 	} else {
 		addGiftLinkTON();
+	}
+	if (inResale) {
+		Ui::AddBuyWithGramsLink(
+			box,
+			show,
+			e.uniqueGift,
+			resaleRecipient,
+			crl::guard(box, [=] { box->closeBox(); }));
 	}
 	if (s) {
 		const auto user = peer ? peer->asUser() : nullptr;
@@ -2512,7 +2568,7 @@ void GenericCreditsEntryBody(
 					[](auto) {},
 					Payments::ProcessNonPanelPaymentFormFactory(
 						window,
-						finish));
+						crl::guard(session, finish)));
 			}
 		} else if (toRenew && s.expired) {
 			if (const auto window = show->resolveWindow()) {
@@ -2545,9 +2601,8 @@ void GenericCreditsEntryBody(
 		}, content->lifetime());
 	}
 
-	const auto initButtons = [=] {
-		box->clearButtons();
-		const auto button = box->addButton(std::move(confirmText), [=] {
+	const auto setupButton = [=](not_null<Ui::RoundButton*> button) {
+		button->setClickedCallback([=] {
 			if (showNextToUpgrade) {
 				const auto close = crl::guard(box, [=] { box->closeBox(); });
 				showNextToUpgrade();
@@ -2563,17 +2618,15 @@ void GenericCreditsEntryBody(
 			if (willBusy) {
 				state->confirmButtonBusy = true;
 				send();
-			} else if (canBuyResold) {
-				const auto to = e.bareGiftResaleRecipientId
-					? show->session().data().peer(
-						PeerId(e.bareGiftResaleRecipientId))
-					: show->session().user();
-				ShowBuyResaleGiftBox(
+			} else if (canBuyResold || canBuyOnchain) {
+				Ui::ShowBuyGiftListingBox(
+					box,
 					show,
 					e.uniqueGift,
 					e.giftResaleForceTon,
-					to,
-					crl::guard(box, [=](bool) { box->closeBox(); }));
+					canBuyResold,
+					resaleRecipient,
+					base::make_weak(onchainMemory));
 			} else if (canUpgrade || canGiftUpgrade) {
 				upgrade();
 			} else if (canToggle && !e.savedToProfile) {
@@ -2581,18 +2634,25 @@ void GenericCreditsEntryBody(
 			} else {
 				box->closeBox();
 			}
-		}, showNextToUpgrade
-			? st::giveawayGiftCodeBoxUpgradeNext
-			: st::giveawayGiftCodeBox.button);
-		if (canBuyResold) {
-			if (uniqueGift->onlyAcceptTon || e.giftResaleForceTon) {
+		});
+		if (canBuyResold || canBuyOnchain) {
+			const auto ton = !canBuyResold
+				|| Data::UniqueGiftResaleBuyTon(
+					*uniqueGift,
+					e.giftResaleForceTon);
+			const auto stars = canBuyResold
+				&& (uniqueGift->starsForResale > 0);
+			auto title = tr::lng_gift_buy_resale_button(
+				lt_cost,
+				rpl::single(ton
+					? Data::FormatGiftResaleTon(*uniqueGift)
+					: Data::FormatGiftResaleStars(*uniqueGift)),
+				tr::marked);
+			if (ton && stars) {
 				button->setText(rpl::single(QString()));
 				Ui::SetButtonTwoLabels(
 					button,
-					tr::lng_gift_buy_resale_button(
-						lt_cost,
-						rpl::single(Data::FormatGiftResaleTon(*uniqueGift)),
-						tr::marked),
+					std::move(title),
 					tr::lng_gift_buy_resale_equals(
 						lt_cost,
 						rpl::single(Ui::Text::IconEmoji(
@@ -2603,11 +2663,7 @@ void GenericCreditsEntryBody(
 					st::resaleButtonTitle,
 					st::resaleButtonSubtitle);
 			} else {
-				button->setText(tr::lng_gift_buy_resale_button(
-					lt_cost,
-					rpl::single(Ui::Text::IconEmoji(&st::starIconEmoji).append(
-						Lang::FormatCountDecimal(uniqueGift->starsForResale))),
-					tr::marked));
+				button->setText(std::move(title));
 			}
 		} else if (showNextToUpgrade) {
 			const auto session = &show->session();
@@ -2636,7 +2692,25 @@ void GenericCreditsEntryBody(
 			loadingAnimation->showOn(state->confirmButtonBusy.value());
 		}
 	};
-	if (upgradeSpinner) {
+	const auto initButtons = [=] {
+		box->clearButtons();
+		setupButton(box->addButton(
+			std::move(confirmText),
+			(showNextToUpgrade
+				? st::giveawayGiftCodeBoxUpgradeNext
+				: st::giveawayGiftCodeBox.button)).data());
+	};
+	const auto canGiftOnchain = canBuyOnchain
+		&& Ui::CanBuyOnchainLotForOthers(*uniqueGift);
+	if (actions && actions->sendAsGift && (canBuyResold || canGiftOnchain)) {
+		setupButton(Ui::AddGiftMarketButtons(
+			box,
+			show,
+			e,
+			canBuyResold,
+			base::make_weak(onchainMemory),
+			actions->sendAsGift));
+	} else if (upgradeSpinner) {
 		using SpinnerState = Data::GiftUpgradeSpinner::State;
 		box->clearButtons();
 		const auto button = box->addButton(tr::lng_create_group_skip(), [=] {
@@ -3163,7 +3237,7 @@ void ShowRefundInfoBox(
 
 object_ptr<Ui::RpWidget> GenericEntryPhoto(
 		not_null<Ui::RpWidget*> parent,
-		Fn<Fn<void(Painter &, int, int, int, int)>(Fn<void()>)> callback,
+		Fn<Fn<void(QPainter &, int, int, int, int)>(Fn<void()>)> callback,
 		int photoSize) {
 	auto owned = object_ptr<Ui::RpWidget>(parent);
 	const auto widget = owned.data();
@@ -3174,7 +3248,7 @@ object_ptr<Ui::RpWidget> GenericEntryPhoto(
 		crl::guard(widget, [=] { widget->update(); }));
 	widget->paintRequest(
 	) | rpl::on_next([=] {
-		auto p = Painter(widget);
+		auto p = QPainter(widget);
 		draw(p, 0, 0, photoSize, photoSize);
 	}, widget->lifetime());
 
@@ -3515,13 +3589,6 @@ void AddWithdrawalWidget(
 
 	Ui::ToggleChildrenVisibility(buttonsContainer, true);
 
-	const auto updateButtonState = [=](bool disabled) {
-		button->setBrushOverride(disabled
-			? std::optional(st::windowSubTextFg)
-			: std::nullopt);
-		button->setAttribute(Qt::WA_TransparentForMouseEvents, disabled);
-	};
-
 	struct UrlState {
 		QString url;
 		base::unique_qptr<Ui::PopupMenu> menu;
@@ -3537,7 +3604,6 @@ void AddWithdrawalWidget(
 		withdrawalWrap->toggle(
 			withdrawalEnabled || secondVisible,
 			anim::type::instant);
-		updateButtonState(!withdrawalEnabled);
 		if (!secondVisible) {
 			button->resize(size.width(), size.height());
 			buttonCredits->resize(0, 0);
@@ -3584,10 +3650,12 @@ void AddWithdrawalWidget(
 
 	rpl::duplicate(
 		lockedValue
-	) | rpl::on_next([=](bool v) {
-		if (withdrawalEnabled) {
-			updateButtonState(v);
-		}
+	) | rpl::on_next([=](bool locked) {
+		const auto disabled = !withdrawalEnabled || locked;
+		button->setBrushOverride(disabled
+			? std::optional(st::windowSubTextFg)
+			: std::nullopt);
+		button->setAttribute(Qt::WA_TransparentForMouseEvents, disabled);
 	}, button->lifetime());
 
 	const auto session = &controller->session();
@@ -3617,7 +3685,8 @@ void AddWithdrawalWidget(
 			}
 		};
 		QObject::connect(input, &Ui::MaskedInputField::changed, process);
-		process();
+		currentBalance->value(
+		) | rpl::on_next(process, input->lifetime());
 		return process;
 	}();
 	label->setTextColorOverride(stButton.textFg->c);
@@ -3738,11 +3807,11 @@ void AddWithdrawalWidget(
 						tr::rich);
 					show->showToast(Ui::Toast::Config{
 						.text = std::move(text),
-						.filter = [=](const auto ...) {
+						.filter = crl::guard(input, [=](const auto ...) {
 							input->setText(QString::number(min));
 							processInputChange();
 							return true;
-						},
+						}),
 					});
 					return 0ULL;
 				}
@@ -3809,6 +3878,10 @@ void MaybeRequestBalanceIncrease(
 			show->showToast(tr::lng_credits_topup_disabled(tr::now));
 			if (const auto onstack = done) {
 				onstack(SmallBalanceResult::Blocked);
+			}
+		} else if (!show->valid()) {
+			if (const auto onstack = done) {
+				onstack(SmallBalanceResult::Cancelled);
 			}
 		} else if (show->session().premiumPossible()) {
 			const auto success = [=] {

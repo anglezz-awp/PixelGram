@@ -7,13 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/serialize_peer.h"
 
-#include "storage/serialize_common.h"
-#include "main/main_session.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
-#include "data/data_user.h"
 #include "data/data_session.h"
-#include "ui/image/image.h"
+#include "data/data_user.h"
+#include "main/main_session.h"
+#include "storage/serialize_common.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 
 namespace Serialize {
@@ -170,7 +169,7 @@ void writePeer(QDataStream &stream, not_null<PeerData*> peer) {
 			<< quint64(channel->accessHash())
 			<< qint32(channel->date)
 			<< qint32(0) // legacy - version
-			<< qint32(0)
+			<< qint32(channel->inNews() ? 1 : 0)
 			<< quint32(channel->flags())
 			<< channel->inviteLink();
 	}
@@ -179,7 +178,8 @@ void writePeer(QDataStream &stream, not_null<PeerData*> peer) {
 PeerData *readPeer(
 		not_null<Main::Session*> session,
 		int streamAppVersion,
-		QDataStream &stream) {
+		QDataStream &stream,
+		bool *skippedSecret) {
 	quint64 peerIdSerialized = 0, versionTag = 0, photoId = 0;
 	qint32 version = 0, photoHasVideo = 0;
 	stream >> peerIdSerialized >> versionTag;
@@ -200,6 +200,13 @@ PeerData *readPeer(
 	}
 	if (version > 0) {
 		stream >> photoHasVideo;
+	}
+
+	if (peerIsSecretChat(peerId)) {
+		if (skippedSecret) {
+			*skippedSecret = true;
+		}
+		return nullptr;
 	}
 
 	const auto selfId = session->userPeerId();
@@ -241,7 +248,12 @@ PeerData *readPeer(
 			user->setPhone(phone);
 			user->setName(first, last, pname, username);
 			if (streamAppVersion >= 2008007) {
-				user->setFlags(UserDataFlags::from_raw(flags));
+				auto restored = UserDataFlags::from_raw(flags);
+				if (restored & UserDataFlag::HasStarsPerMessage) {
+					// The price itself is not saved.
+					restored &= ~UserDataFlag::MessageMoneyRestrictionsKnown;
+				}
+				user->setFlags(restored);
 			} else {
 				using Saved = MTPDuser::Flag;
 				using Flag = UserDataFlag;
@@ -371,7 +383,10 @@ PeerData *readPeer(
 			channel->date = date;
 
 			if (streamAppVersion >= 2008007) {
-				channel->setFlags(ChannelDataFlags::from_raw(flags));
+				// Always zero in modern streams before News reused it.
+				const auto inNews = (oldForbidden == 1);
+				channel->setFlags(ChannelDataFlags::from_raw(flags)
+					| (inNews ? ChannelDataFlag::InNews : ChannelDataFlag()));
 			} else {
 				using Saved = MTPDchannel::Flag;
 				using Flag = ChannelDataFlag;

@@ -76,7 +76,7 @@ public class RemoteUtils {
     private static volatile long lastFailedFetchTime;
 
     private static final Object messagesRequestLock = new Object();
-    private static ArrayList<Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error>> pendingMessagesCallbacks;
+    private static ArrayList<Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error>> pendingMessagesCallbacks;
     private static Runnable messagesTimeoutRunnable;
     private static int messagesRequestGeneration;
 
@@ -237,7 +237,7 @@ public class RemoteUtils {
         }
     }
 
-    public static void getMessages(Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback) {
+    public static void getMessages(Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error> callback) {
         final int generation;
         synchronized (messagesRequestLock) {
             if (pendingMessagesCallbacks != null) {
@@ -265,17 +265,17 @@ public class RemoteUtils {
         }
 
         AccountInstance accountInstance = AccountInstance.getInstance(UserConfig.selectedAccount);
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        org.telegram.tlgen.TLMethod_messages_getHistory req = new org.telegram.tlgen.TLMethod_messages_getHistory();
         req.offset_id = 0;
         req.limit = 100;
 
         Runnable sendReq = () -> {
             accountInstance.getConnectionsManager().sendRequest(req, (resp, error) -> {
-                if (error != null || !(resp instanceof TLRPC.messages_Messages)) {
+                if (error != null || !(resp instanceof org.telegram.tlgen.TLGen_messages_Messages)) {
                     deliverMessagesResult(generation, null, error);
                     return;
                 }
-                deliverMessagesResult(generation, (TLRPC.messages_Messages) resp, null);
+                deliverMessagesResult(generation, (org.telegram.tlgen.TLGen_messages_Messages) resp, null);
             });
         };
 
@@ -287,7 +287,7 @@ public class RemoteUtils {
             }
             ChatUtils.getInstance().resolveChannel(CHANNEL_USERNAME, arg -> {
                 if (arg != null && arg.id == CHANNEL_ID && org.telegram.messenger.ChatObject.isChannel(arg)) {
-                    req.peer = new TLRPC.TL_inputPeerChannel();
+                    req.peer = new org.telegram.tlgen.TLGen_InputPeer_inputPeerChannel();
                     req.peer.channel_id = arg.id;
                     req.peer.access_hash = arg.access_hash;
                     sendReq.run();
@@ -301,8 +301,8 @@ public class RemoteUtils {
         });
     }
 
-    private static void deliverMessagesResult(int generation, TLRPC.messages_Messages res, TLRPC.TL_error error) {
-        ArrayList<Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error>> callbacks;
+    private static void deliverMessagesResult(int generation, org.telegram.tlgen.TLGen_messages_Messages res, TLRPC.TL_error error) {
+        ArrayList<Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error>> callbacks;
         Runnable timeoutRunnable;
         synchronized (messagesRequestLock) {
             if (generation != messagesRequestGeneration || pendingMessagesCallbacks == null) {
@@ -316,27 +316,27 @@ public class RemoteUtils {
         if (timeoutRunnable != null) {
             AndroidUtilities.cancelRunOnUIThread(timeoutRunnable);
         }
-        for (Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> cb : callbacks) {
+        for (Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error> cb : callbacks) {
             cb.run(res, error);
         }
     }
 
-    public static void searchMessages(String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(String query, org.telegram.tlgen.TLGen_MessagesFilter filter, Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         searchMessages(50, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(String query, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
-        searchMessages(50, query, new TLRPC.TL_inputMessagesFilterEmpty(), callback, timeout);
+    public static void searchMessages(String query, Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
+        searchMessages(50, query, new org.telegram.tlgen.TLGen_MessagesFilter_inputMessagesFilterEmpty(), callback, timeout);
     }
 
-    public static void searchMessages(int limit, String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(int limit, String query, org.telegram.tlgen.TLGen_MessagesFilter filter, Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         searchMessages(UserConfig.selectedAccount, limit, query, filter, callback, timeout);
     }
 
-    public static void searchMessages(int account, int limit, String query, TLRPC.MessagesFilter filter, Utilities.Callback2<TLRPC.messages_Messages, TLRPC.TL_error> callback, int timeout) {
+    public static void searchMessages(int account, int limit, String query, org.telegram.tlgen.TLGen_MessagesFilter filter, Utilities.Callback2<org.telegram.tlgen.TLGen_messages_Messages, TLRPC.TL_error> callback, int timeout) {
         AccountInstance accountInstance = AccountInstance.getInstance(account);
 
-        TLRPC.TL_messages_search req = new TLRPC.TL_messages_search();
+        org.telegram.tlgen.TLMethod_messages_search req = new org.telegram.tlgen.TLMethod_messages_search();
         req.q = query;
         req.offset_id = 0;
         req.limit = limit;
@@ -370,11 +370,11 @@ public class RemoteUtils {
                     callback.run(null, error);
                     return;
                 }
-                if (!(resp instanceof TLRPC.messages_Messages)) {
+                if (!(resp instanceof org.telegram.tlgen.TLGen_messages_Messages)) {
                     callback.run(null, error);
                     return;
                 }
-                TLRPC.messages_Messages res = (TLRPC.messages_Messages) resp;
+                org.telegram.tlgen.TLGen_messages_Messages res = (org.telegram.tlgen.TLGen_messages_Messages) resp;
                 callback.run(res, null);
             }));
         };
@@ -401,7 +401,7 @@ public class RemoteUtils {
             }
             ChatUtils.getInstance(account).resolveChannel(CHANNEL_USERNAME, arg -> {
                 if (arg != null && arg.id == CHANNEL_ID && org.telegram.messenger.ChatObject.isChannel(arg)) {
-                    req.peer = new TLRPC.TL_inputPeerChannel();
+                    req.peer = new org.telegram.tlgen.TLGen_InputPeer_inputPeerChannel();
                     req.peer.channel_id = arg.id;
                     req.peer.access_hash = arg.access_hash;
                     sendReq.run();

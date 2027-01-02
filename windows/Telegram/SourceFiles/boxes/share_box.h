@@ -7,13 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/layers/box_content.h"
 #include "base/timer.h"
 #include "history/view/history_view_schedule_box.h"
+#include "mtproto/sender.h"
 #include "ui/chat/forward_options_box.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/round_checkbox.h"
-#include "mtproto/sender.h"
+#include "ui/layers/box_content.h"
 
 class History;
 
@@ -59,6 +59,7 @@ class SlideWrap;
 class PopupMenu;
 } // namespace Ui
 
+class ShareTopicGrid;
 class ShareBox;
 
 struct ShareBoxStyleOverrides {
@@ -77,7 +78,8 @@ void FastShareMessageToSelf(
 void FastShareMessage(
 	std::shared_ptr<Main::SessionShow> show,
 	not_null<HistoryItem*> item,
-	ShareBoxStyleOverrides st = {});
+	ShareBoxStyleOverrides st = {},
+	Window::SessionController *controller = nullptr);
 void FastShareMessage(
 	not_null<Window::SessionController*> controller,
 	not_null<HistoryItem*> item,
@@ -90,6 +92,9 @@ void FastShareLink(
 	std::shared_ptr<Main::SessionShow> show,
 	const QString &url,
 	ShareBoxStyleOverrides st = {});
+[[nodiscard]] TextWithTags ShareLinkText(
+	const QString &link,
+	TextWithTags comment);
 [[nodiscard]] base::weak_qptr<Ui::BoxContent> FastShareImage(
 	std::shared_ptr<Main::SessionShow> show,
 	QImage image,
@@ -123,9 +128,12 @@ public:
 	struct Descriptor {
 		not_null<Main::Session*> session;
 		CopyCallback copyCallback;
+		Fn<QString()> qrLink;
+		PeerData *qrPeer = nullptr;
 		CountMessagesCallback countMessagesCallback;
 		SubmitCallback submitCallback;
 		FilterCallback filterCallback;
+		Fn<void()> repostStoryCallback;
 		object_ptr<Ui::RpWidget> bottomWidget = { nullptr };
 		rpl::producer<QString> copyLinkText;
 		rpl::producer<QString> titleOverride;
@@ -156,6 +164,7 @@ private:
 
 	void submit(Api::SendOptions options);
 	void copyLink() const;
+	void showLinkQr();
 	bool searchByUsername(bool useCache = false);
 
 	[[nodiscard]] SendMenu::Details sendMenuDetails() const;
@@ -193,6 +202,9 @@ private:
 
 	class Inner;
 	QPointer<Inner> _inner;
+	QPointer<ShareTopicGrid> _topics;
+	QString _recipientQuery;
+	rpl::variable<QString> _destinationTitle;
 
 	bool _hasSelected = false;
 	rpl::variable<QString> _copyLinkText;

@@ -7,18 +7,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "media/streaming/media_streaming_video_track.h"
 
+#include "base/concurrent_timer.h"
+#include "base/debug_log.h"
+#include "core/application.h"
+#include "core/crash_reports.h"
 #include "ffmpeg/ffmpeg_utility.h"
 #include "media/audio/media_audio.h"
 #include "media/media_common.h"
-#include "base/concurrent_timer.h"
-#include "core/crash_reports.h"
-#include "base/debug_log.h"
 
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 #include "media/streaming/media_streaming_native_frame_mac.h"
 
 #include <CoreVideo/CoreVideo.h>
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 
 namespace Media {
 namespace Streaming {
@@ -375,7 +376,13 @@ crl::time VideoTrackObject::computeDuration() const {
 }
 
 auto VideoTrackObject::readFrame(not_null<Frame*> frame) -> FrameResult {
-	if (const auto error = ReadNextFrame(_stream)) {
+	auto error = FFmpeg::AvErrorWrap();
+	if (_options.frameSeek == FrameSeek::Backward && _initialSkippingFrame) {
+		_stream.decodedFrame = base::take(_initialSkippingFrame);
+	} else {
+		error = ReadNextFrame(_stream);
+	}
+	if (error) {
 		if (error.code() == AVERROR_EOF) {
 			if (!_options.loop) {
 				frame->position = kFinishedPosition;
@@ -409,6 +416,7 @@ auto VideoTrackObject::readFrame(not_null<Frame*> frame) -> FrameResult {
 		fail(Error::InvalidData);
 		return FrameResult::Error;
 	}
+	frame->pts = FramePts(_stream);
 	std::swap(frame->decoded, _stream.decodedFrame);
 	std::swap(frame->transferred, _stream.transferredFrame);
 	frame->index = _frameIndex++;
@@ -472,7 +480,7 @@ void VideoTrackObject::rasterizeFrame(not_null<Frame*> frame) {
 	frame->format = FrameFormat::None;
 	frame->nativeFrame = NativeFrame();
 	if (frame->decoded->hw_frames_ctx) {
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 		const auto hwFormat = frame->decoded->format;
 		const auto wantARGB = requireARGB32();
 		const auto isVT = (hwFormat == AV_PIX_FMT_VIDEOTOOLBOX);
@@ -505,7 +513,7 @@ void VideoTrackObject::rasterizeFrame(not_null<Frame*> frame) {
 				}
 				return;
 		}
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 		if (!frame->transferred) {
 			frame->transferred = FFmpeg::MakeFramePointer();
 		}
@@ -683,6 +691,7 @@ bool VideoTrackObject::tryReadFirstFrame(FFmpeg::Packet &&packet) {
 	if (ProcessPacket(_stream, std::move(packet)).failed()) {
 		return false;
 	}
+	const auto backward = (_options.frameSeek == FrameSeek::Backward);
 	while (true) {
 		if (const auto error = ReadNextFrame(_stream)) {
 			if (error.code() == AVERROR_EOF) {
@@ -691,7 +700,7 @@ bool VideoTrackObject::tryReadFirstFrame(FFmpeg::Packet &&packet) {
 				}
 				// Return the last valid frame if we seek too far.
 				_stream.decodedFrame = std::move(_initialSkippingFrame);
-				return processFirstFrame();
+				return fillStateFromFrame() && processFirstFrame();
 			} else if (error.code() != AVERROR(EAGAIN) || _readTillEnd) {
 				return false;
 			} else {
@@ -700,10 +709,27 @@ bool VideoTrackObject::tryReadFirstFrame(FFmpeg::Packet &&packet) {
 			}
 		} else if (!fillStateFromFrame()) {
 			return false;
-		} else if (_syncTimePoint.trackTime >= _options.position) {
-			return processFirstFrame();
 		}
 
+		const auto reached = [&] {
+			if (const auto anchor = _options.videoSeekPts) {
+				const auto pts = FramePts(_stream);
+				return (_options.frameSeek == FrameSeek::Forward)
+					? (pts > *anchor)
+					: (pts >= *anchor);
+			}
+			return _syncTimePoint.trackTime >= _options.position;
+		}();
+		if (reached) {
+			if (backward && _initialSkippingFrame) {
+				// Keep the later frame for the next read.
+				std::swap(_initialSkippingFrame, _stream.decodedFrame);
+				if (!fillStateFromFrame()) {
+					return false;
+				}
+			}
+			return processFirstFrame();
+		}
 		// Seek was with AVSEEK_FLAG_BACKWARD so first we get old frames.
 		// Try skipping frames until one is after the requested position.
 		std::swap(_initialSkippingFrame, _stream.decodedFrame);
@@ -714,6 +740,7 @@ bool VideoTrackObject::tryReadFirstFrame(FFmpeg::Packet &&packet) {
 }
 
 bool VideoTrackObject::processFirstFrame() {
+	const auto pts = FramePts(_stream);
 	const auto decodedFrame = _stream.decodedFrame.get();
 	const auto valid = ValidFrameSize(
 		decodedFrame->width,
@@ -754,7 +781,11 @@ bool VideoTrackObject::processFirstFrame() {
 	if (frame.isNull()) {
 		return false;
 	}
-	_shared->init(std::move(frame), alpha, _syncTimePoint.trackTime);
+	_shared->init(
+		std::move(frame),
+		alpha,
+		_syncTimePoint.trackTime,
+		pts);
 	callReady();
 	queueReadFrames();
 	return true;
@@ -808,7 +839,6 @@ void VideoTrackObject::callReady() {
 			_stream.rotation),
 		.cover = frame->original,
 		.rotation = _stream.rotation,
-		.fps = _stream.fps,
 		.alpha = frame->alpha,
 	} });
 }
@@ -851,11 +881,13 @@ void VideoTrackObject::fail(Error error) {
 void VideoTrack::Shared::init(
 		QImage &&cover,
 		bool hasAlpha,
-		crl::time position) {
+		crl::time position,
+		int64 pts) {
 	Expects(!initialized());
 
 	_frames[0].original = std::move(cover);
 	_frames[0].position = position;
+	_frames[0].pts = pts;
 	_frames[0].format = FrameFormat::ARGB32;
 	_frames[0].alpha = hasAlpha;
 
@@ -1215,6 +1247,10 @@ crl::time VideoTrack::nextFrameDisplayTime() const {
 	return _shared->nextFrameDisplayTime();
 }
 
+int64 VideoTrack::framePts() const {
+	return _shared->frameForPaint()->pts;
+}
+
 crl::time VideoTrack::markFrameDisplayed(crl::time now) {
 	const auto result = _shared->markFrameDisplayed(now);
 
@@ -1256,6 +1292,8 @@ FrameWithInfo VideoTrack::frameWithInfo(
 		.image = frameImage(data.frame, request, instance),
 		.format = FrameFormat::ARGB32,
 		.index = data.index,
+		.pts = data.frame->pts,
+		.secondsPerTick = av_q2d(_streamTimeBase),
 	};
 }
 
@@ -1277,6 +1315,8 @@ FrameWithInfo VideoTrack::frameWithInfo(const Instance *instance) {
 		.format = data.frame->format,
 		.index = data.index,
 		.alpha = data.frame->alpha,
+		.pts = data.frame->pts,
+		.secondsPerTick = av_q2d(_streamTimeBase),
 	};
 }
 
@@ -1295,15 +1335,18 @@ QImage VideoTrack::frameImage(
 		_wrapped.with([=](Implementation &unwrapped) {
 			unwrapped.updateFrameRequest(instance, useRequest);
 		});
+		if (!none) {
+			i->second.request = useRequest;
+		}
 	}
 	if (frame->original.isNull()) {
 		if (frame->format == FrameFormat::YUV420
 			|| frame->format == FrameFormat::NV12) {
 			frame->original = ConvertToARGB32(frame->format, frame->yuv);
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 		} else if (frame->format == FrameFormat::NativeTexture) {
 			frame->original = ConvertNativeFrameToARGB32(frame->nativeFrame);
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 		}
 	}
 	if (GoodForRequest(
@@ -1316,9 +1359,6 @@ QImage VideoTrack::frameImage(
 		const auto j = none
 			? frame->prepared.emplace(instance, useRequest).first
 			: i;
-		if (changed && !none) {
-			i->second.request = useRequest;
-		}
 		if (frame->prepared.size() > 1) {
 			for (auto &[alreadyInstance, prepared] : frame->prepared) {
 				if (alreadyInstance != instance
@@ -1346,10 +1386,10 @@ QImage VideoTrack::currentFrameImage() {
 		if (frame->format == FrameFormat::YUV420
 			|| frame->format == FrameFormat::NV12) {
 			frame->original = ConvertToARGB32(frame->format, frame->yuv);
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 		} else if (frame->format == FrameFormat::NativeTexture) {
 			frame->original = ConvertNativeFrameToARGB32(frame->nativeFrame);
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 		}
 	}
 	return frame->original;
@@ -1436,6 +1476,9 @@ VideoTrack::~VideoTrack() {
 	_wrapped.with([shared = std::move(_shared)](Implementation &unwrapped) {
 		unwrapped.interrupt();
 	});
+	if (Core::Quitting()) {
+		_wrapped.with_sync([](Implementation &) {});
+	}
 }
 
 } // namespace Streaming

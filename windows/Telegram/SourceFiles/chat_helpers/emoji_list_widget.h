@@ -7,15 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/timer.h"
 #include "chat_helpers/compose/compose_features.h"
 #include "chat_helpers/tabbed_selector.h"
 #include "ui/effects/animations.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/round_rect.h"
-#include "base/timer.h"
 
 #include <map>
 
+class QPainter;
 class StickerPremiumMark;
 
 namespace style {
@@ -66,6 +67,8 @@ class MediaPreviewWidget;
 
 namespace ChatHelpers {
 
+struct GridRow;
+
 inline constexpr auto kEmojiSectionCount = 8;
 
 struct StickerIcon;
@@ -84,6 +87,7 @@ enum class EmojiListMode {
 	UserpicBuilder,
 	BackgroundEmoji,
 	PeerTitle,
+	UnicodeOnly,
 	MessageEffects,
 	CustomOnly,
 };
@@ -126,6 +130,9 @@ public:
 
 	void refreshRecent() override;
 	void clearSelection() override;
+	Ui::TabbedSearch *searchField() override {
+		return _search.get();
+	}
 	object_ptr<TabbedSelector::InnerFooter> createFooter() override;
 
 	void afterShown() override;
@@ -146,6 +153,11 @@ public:
 
 	void refreshEmoji();
 
+	bool focusSearch();
+	[[nodiscard]] QRect moveKeyboardSelection(int key) override;
+	void activateKeyboardSelection() override;
+	void clearKeyboardSelection();
+
 	[[nodiscard]] rpl::producer<EmojiChosen> chosen() const;
 	[[nodiscard]] rpl::producer<FileChosen> customChosen() const;
 	[[nodiscard]] rpl::producer<> jumpedToPremium() const;
@@ -162,7 +174,7 @@ public:
 
 	void prepareExpanding();
 	void paintExpanding(
-		Painter &p,
+		QPainter &p,
 		QRect clip,
 		int finalBottom,
 		float64 geometryProgress,
@@ -368,8 +380,11 @@ private:
 	[[nodiscard]] QRect searchShortcutRect(int index) const;
 	void refreshSearchShortcutsScroll(int newWidth);
 	void scrollSearchShortcutsTo(int value);
-	void paintSearchShortcuts(Painter &p, QRect clip);
-	void paintSearchShortcutIcon(Painter &p, const CustomSet &set, QRect rect);
+	void paintSearchShortcuts(QPainter &p, QRect clip);
+	void paintSearchShortcutIcon(
+		QPainter &p,
+		const CustomSet &set,
+		QRect rect);
 	void toggleSearchShortcut(int index);
 	void backToSearchResults();
 	[[nodiscard]] CustomSet &searchSetBySection(int section);
@@ -377,6 +392,8 @@ private:
 	void ensureLoaded(int section);
 	void updateSelected();
 	void setSelected(OverState newSelected);
+	void activateEmoji(OverEmoji over);
+	[[nodiscard]] std::vector<GridRow> keyboardRows() const;
 	void setPressed(OverState newPressed);
 
 	void fillRecentMenu(
@@ -406,7 +423,7 @@ private:
 		Api::SendOptions options = Api::SendOptions());
 	void selectEmoji(EmojiChosen data);
 	void selectCustom(FileChosen data);
-	void paint(Painter &p, ExpandingContext context, QRect clip);
+	void paint(QPainter &p, ExpandingContext context, QRect clip);
 	void drawCollapsedBadge(QPainter &p, QPoint position, int count);
 	void drawRecent(
 		QPainter &p,
@@ -457,7 +474,7 @@ private:
 		const SectionInfo &info,
 		bool selected,
 		QRect clip) const;
-	void paintEmptySearchResults(Painter &p);
+	void paintEmptySearchResults(QPainter &p);
 
 	void displaySet(not_null<DocumentData*> document);
 	void displaySet(uint64 setId);
@@ -501,6 +518,7 @@ private:
 	const std::shared_ptr<Show> _show;
 	const ComposeFeatures _features;
 	const bool _onlyUnicodeEmoji;
+	const bool _focusUnicodeSearch;
 	Mode _mode = Mode::Full;
 	QWidget *_mediaPreviewParent = nullptr;
 	QMargins _mediaPreviewMargins;
@@ -539,6 +557,7 @@ private:
 	bool _allowWithoutPremium = false;
 	Ui::RoundRect _overBg;
 	Ui::RoundRect _markedBg;
+	Ui::RoundRect _keyboardBg;
 	base::flat_set<DocumentId> _markedCustomIds;
 	Fn<void(QPainter&, QRect, DocumentId)> _markedCustomPainter;
 	QImage _searchExpandCache;

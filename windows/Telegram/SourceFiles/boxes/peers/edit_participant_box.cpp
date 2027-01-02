@@ -7,47 +7,47 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/peers/edit_participant_box.h"
 
-#include "boxes/peers/edit_tag_control.h"
+#include "apiwrap.h"
+#include "base/unixtime.h"
+#include "boxes/peers/add_bot_to_chat_box.h"
+#include "boxes/peers/channel_ownership_transfer.h"
 #include "boxes/peers/edit_participants_box.h"
+#include "boxes/peers/edit_peer_info_box.h"
+#include "boxes/peers/edit_peer_permissions_box.h"
+#include "boxes/peers/edit_tag_control.h"
+#include "boxes/peers/replace_boost_box.h"
+#include "boxes/stacked_box_actions.h"
+#include "chat_helpers/emoji_suggestions_widget.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
+#include "data/data_peer_values.h"
+#include "data/data_user.h"
 #include "history/view/history_view_message.h"
 #include "lang/lang_keys.h"
-#include "ui/controls/userpic_button.h"
-#include "ui/vertical_list.h"
-#include "ui/wrap/vertical_layout.h"
-#include "ui/wrap/padding_wrap.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/box_content_divider.h"
-#include "ui/layers/generic_box.h"
-#include "ui/toast/toast.h"
-#include "ui/text/text_utilities.h"
-#include "ui/text/text_options.h"
-#include "ui/painter.h"
-#include "chat_helpers/emoji_suggestions_widget.h"
+#include "main/main_session.h"
 #include "settings/sections/settings_privacy_security.h"
+#include "settings/settings_common.h"
 #include "ui/boxes/choose_date_time.h"
 #include "ui/boxes/confirm_box.h"
-#include "boxes/peers/channel_ownership_transfer.h"
-#include "boxes/peers/add_bot_to_chat_box.h"
-#include "boxes/peers/edit_peer_permissions_box.h"
-#include "boxes/peers/edit_peer_info_box.h"
-#include "boxes/peers/replace_boost_box.h"
-#include "settings/settings_common.h"
-#include "data/data_peer_values.h"
-#include "data/data_channel.h"
-#include "data/data_changes.h"
-#include "data/data_chat.h"
-#include "data/data_user.h"
-#include "base/unixtime.h"
-#include "apiwrap.h"
-#include "main/main_session.h"
-#include "styles/style_edit_peer_members.h"
-#include "styles/style_layers.h"
+#include "ui/controls/userpic.h"
+#include "ui/layers/generic_box.h"
+#include "ui/text/text_options.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/box_content_divider.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/labels.h"
+#include "ui/wrap/padding_wrap.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/painter.h"
+#include "ui/vertical_list.h"
+
 #include "styles/style_boxes.h"
+#include "styles/style_edit_peer_members.h"
 #include "styles/style_info.h"
+#include "styles/style_layers.h"
 #include "styles/style_premium.h"
 #include "styles/style_settings.h"
 
@@ -72,7 +72,7 @@ constexpr auto kSecondsInWeek = 7 * kSecondsInDay;
 		not_null<UserData*> replacement,
 		Fn<void(Fn<void()>)> confirmed) {
 	return Box([=](not_null<Ui::GenericBox*> box) {
-		box->setStyle(st::guardBotReplaceBox);
+		auto actions = Ui::StackedBoxActions(box);
 		const auto content = box->verticalLayout();
 		const auto weak = base::make_weak(box);
 		content->add(
@@ -106,27 +106,18 @@ constexpr auto kSecondsInWeek = 7 * kSecondsInDay;
 				st::boxPadding.right(),
 				st::boxPadding.bottom()));
 		Ui::AddSkip(content);
-		const auto use = content->add(
-			object_ptr<Ui::RoundButton>(
-				content,
-				rpl::single(tr::lng_guard_bot_replace_confirm(
+		const auto use = actions.add(
+			rpl::single(
+				tr::lng_guard_bot_replace_confirm(
 					tr::now,
 					lt_bot,
-					replacement->shortName())),
-				st::defaultLightButton),
-			st::boxRowPadding,
-			style::al_justify);
-		Ui::AddSkip(content);
-		const auto keep = content->add(
-			object_ptr<Ui::RoundButton>(
-				content,
-				rpl::single(tr::lng_guard_bot_replace_cancel(
+					replacement->shortName())));
+		const auto keep = actions.add(
+			rpl::single(
+				tr::lng_guard_bot_replace_cancel(
 					tr::now,
 					lt_bot,
-					current->shortName())),
-				st::defaultLightButton),
-			st::boxRowPadding,
-			style::al_justify);
+					current->shortName())));
 		use->setClickedCallback([=] {
 			confirmed(crl::guard(weak, [=] { weak->closeBox(); }));
 		});
@@ -168,7 +159,7 @@ private:
 
 	const style::InfoProfileCover &_st;
 	const not_null<UserData*> _user;
-	object_ptr<Ui::UserpicButton> _userpic;
+	object_ptr<Ui::Userpic> _userpic;
 	object_ptr<Ui::FlatLabel> _name = { nullptr };
 	object_ptr<Ui::FlatLabel> _status = { nullptr };
 
@@ -182,7 +173,6 @@ Cover::Cover(
 , _st(st::infoEditContactCover)
 , _user(user)
 , _userpic(this, _user, _st.photo) {
-	_userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
 
 	_name = object_ptr<Ui::FlatLabel>(this, _st.name);
 	_name->setText(_user->name());
@@ -219,132 +209,6 @@ void Cover::setupChildGeometry() {
 
 } // namespace
 
-class EditParticipantBox::Inner : public Ui::RpWidget {
-public:
-	Inner(
-		QWidget *parent,
-		not_null<PeerData*> peer,
-		not_null<UserData*> user,
-		bool hasAdminRights);
-
-	template <typename Widget>
-	Widget *addControl(object_ptr<Widget> widget, QMargins margin);
-
-	[[nodiscard]] not_null<Ui::VerticalLayout*> verticalLayout() const {
-		return _rows;
-	}
-
-	void setCoverMode(bool enabled);
-
-protected:
-	int resizeGetHeight(int newWidth) override;
-	void paintEvent(QPaintEvent *e) override;
-
-private:
-	not_null<PeerData*> _peer;
-	not_null<UserData*> _user;
-	object_ptr<Ui::UserpicButton> _userPhoto;
-	Ui::Text::String _userName;
-	bool _hasAdminRights = false;
-	bool _coverMode = false;
-	object_ptr<Ui::VerticalLayout> _rows;
-
-};
-
-EditParticipantBox::Inner::Inner(
-	QWidget *parent,
-	not_null<PeerData*> peer,
-	not_null<UserData*> user,
-	bool hasAdminRights)
-: RpWidget(parent)
-, _peer(peer)
-, _user(user)
-, _userPhoto(this, _user, st::rightsPhotoButton)
-, _hasAdminRights(hasAdminRights)
-, _rows(this) {
-	_rows->heightValue(
-	) | rpl::on_next([=] {
-		resizeToWidth(width());
-	}, lifetime());
-
-	_userPhoto->setAttribute(Qt::WA_TransparentForMouseEvents);
-	_userName.setText(
-		st::rightsNameStyle,
-		_user->name(),
-		Ui::NameTextOptions());
-}
-
-template <typename Widget>
-Widget *EditParticipantBox::Inner::addControl(
-		object_ptr<Widget> widget,
-		QMargins margin) {
-	return _rows->add(std::move(widget), margin);
-}
-
-void EditParticipantBox::Inner::setCoverMode(bool enabled) {
-	_coverMode = enabled;
-	if (enabled) {
-		_userPhoto->hide();
-	}
-	resizeToWidth(width());
-}
-
-int EditParticipantBox::Inner::resizeGetHeight(int newWidth) {
-	if (_coverMode) {
-		_rows->resizeToWidth(newWidth);
-		_rows->moveToLeft(0, 0, newWidth);
-		return _rows->heightNoMargins();
-	}
-	_userPhoto->moveToLeft(
-		st::rightsPhotoMargin.left(),
-		st::rightsPhotoMargin.top());
-	const auto rowsTop = st::rightsPhotoMargin.top()
-		+ st::rightsPhotoButton.size.height()
-		+ st::rightsPhotoMargin.bottom();
-	_rows->resizeToWidth(newWidth);
-	_rows->moveToLeft(0, rowsTop, newWidth);
-	return rowsTop + _rows->heightNoMargins();
-}
-
-void EditParticipantBox::Inner::paintEvent(QPaintEvent *e) {
-	Painter p(this);
-
-	p.fillRect(e->rect(), st::boxBg);
-
-	if (_coverMode) {
-		return;
-	}
-
-	p.setPen(st::contactsNameFg);
-	auto namex = st::rightsPhotoMargin.left()
-		+ st::rightsPhotoButton.size .width()
-		+ st::rightsPhotoMargin.right();
-	auto namew = width() - namex - st::rightsPhotoMargin.right();
-	_userName.drawLeftElided(
-		p,
-		namex,
-		st::rightsPhotoMargin.top() + st::rightsNameTop,
-		namew,
-		width());
-	const auto statusText = [&] {
-		if (_user->isBot()) {
-			const auto seesAllMessages = _user->botInfo->readsAllHistory
-				|| _hasAdminRights;
-			return (seesAllMessages
-				? tr::lng_status_bot_reads_all
-				: tr::lng_status_bot_not_reads_all)(tr::now);
-		}
-		return Data::OnlineText(_user->lastseen(), base::unixtime::now());
-	}();
-	p.setFont(st::contactsStatusFont);
-	p.setPen(st::contactsStatusFg);
-	p.drawTextLeft(
-		namex,
-		st::rightsPhotoMargin.top() + st::rightsStatusTop,
-		width(),
-		statusText);
-}
-
 EditParticipantBox::EditParticipantBox(
 	QWidget*,
 	not_null<PeerData*> peer,
@@ -356,15 +220,11 @@ EditParticipantBox::EditParticipantBox(
 }
 
 not_null<Ui::VerticalLayout*> EditParticipantBox::verticalLayout() const {
-	return _inner->verticalLayout();
+	return _inner.data();
 }
 
 void EditParticipantBox::prepare() {
-	_inner = setInnerWidget(object_ptr<Inner>(
-		this,
-		_peer,
-		_user,
-		hasAdminRights()));
+	_inner = setInnerWidget(object_ptr<Ui::VerticalLayout>(this));
 	setDimensionsToContent(st::boxWideWidth, _inner);
 }
 
@@ -374,7 +234,7 @@ Widget *EditParticipantBox::addControl(
 		QMargins margin) {
 	Expects(_inner != nullptr);
 
-	return _inner->addControl(std::move(widget), margin);
+	return _inner->add(std::move(widget), margin);
 }
 
 bool EditParticipantBox::amCreator() const {
@@ -383,13 +243,7 @@ bool EditParticipantBox::amCreator() const {
 	} else if (const auto channel = _peer->asChannel()) {
 		return channel->amCreator();
 	}
-	Unexpected("Peer type in EditParticipantBox::Inner::amCreator.");
-}
-
-void EditParticipantBox::setCoverMode(bool enabled) {
-	Expects(_inner != nullptr);
-
-	_inner->setCoverMode(enabled);
+	Unexpected("Peer type in EditParticipantBox::amCreator.");
 }
 
 EditAdminBox::EditAdminBox(
@@ -458,7 +312,6 @@ void EditAdminBox::prepare() {
 
 	EditParticipantBox::prepare();
 
-	setCoverMode(true);
 	addControl(
 		object_ptr<Cover>(this, user(), hasAdminRights()),
 		style::margins());
@@ -907,7 +760,6 @@ void EditRestrictedBox::prepare() {
 
 	EditParticipantBox::prepare();
 
-	setCoverMode(true);
 	addControl(
 		object_ptr<Cover>(this, user(), hasAdminRights()),
 		style::margins());
@@ -1263,7 +1115,7 @@ void EditRestrictedBox::createUntilVariants() {
 	addVariant(kUntilOneDay, tr::lng_rights_chat_banned_day(tr::now, lt_count, 1));
 	addCurrentVariant(nextDay, nextWeek);
 	addVariant(kUntilOneWeek, tr::lng_rights_chat_banned_week(tr::now, lt_count, 1));
-	addCurrentVariant(nextWeek, INT_MAX);
+	addCurrentVariant(nextWeek, std::numeric_limits<TimeId>::max());
 	addVariant(kUntilCustom, tr::lng_rights_chat_banned_custom(tr::now));
 }
 

@@ -463,7 +463,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 }
                 for (Long id : ids) {
                     if (id == null || id <= 0) continue;
-                    TLRPC.User u = getMessagesController().getUser(id);
+                    org.telegram.tlgen.TLGen_User u = getMessagesController().getUser(id);
                     String token = (u != null && !TextUtils.isEmpty(u.username))
                             ? ("@" + u.username)
                             : String.valueOf(id);

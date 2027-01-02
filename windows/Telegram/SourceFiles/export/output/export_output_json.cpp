@@ -290,9 +290,6 @@ void AppendRichFileAvailability(
 		case SkipReason::FileSize:
 			values.emplace_back(reasonKey, SerializeString("file_size"));
 			return;
-		case SkipReason::DateLimits:
-			values.emplace_back(reasonKey, SerializeString("date_limits"));
-			return;
 		case SkipReason::None:
 			if (!file->relativePath.isEmpty()) {
 				values.emplace_back(
@@ -1645,6 +1642,11 @@ QByteArray SerializeMessage(
 	const auto pushAction = [&](const QByteArray &action) {
 		push("action", action);
 	};
+	const auto pushPrice = [&](CreditsAmount price) {
+		push("price_amount_whole", NumberToString(price.whole()));
+		push("price_amount_nano", NumberToString(price.nano()));
+		push("price_currency", price.ton() ? "TON" : "Stars");
+	};
 	const auto pushTTL = [&](
 			const QByteArray &label = "self_destruct_period_seconds") {
 		if (const auto ttl = message.media.ttl) {
@@ -1871,7 +1873,7 @@ QByteArray SerializeMessage(
 		push("community_id", data.communityId.bare);
 	}, [&](const ActionWebViewDataSent &data) {
 		pushAction("send_webview_data");
-		push("text", data.text);
+		push("button_text", data.text);
 	}, [&](const ActionGiftPremium &data) {
 		pushActor();
 		pushAction("send_premium_gift");
@@ -1964,6 +1966,21 @@ QByteArray SerializeMessage(
 		push("transaction_id", data.transactionId);
 	}, [&](const ActionStarGift &data) {
 		pushActor();
+		if (data.offer) {
+			pushAction(data.offerOutcome
+				? "star_gift_purchase_offer_declined"
+				: "star_gift_purchase_offer");
+			push("gift_id", data.giftId);
+			pushPrice(data.offerPrice);
+			if (data.offerOutcome) {
+				push("expired", data.offerExpired);
+			} else {
+				push("expires", data.offerExpireAt);
+				push("accepted", data.offerAccepted);
+				push("declined", data.offerDeclined);
+			}
+			return;
+		}
 		pushAction("send_star_gift");
 		push("gift_id", data.giftId);
 		push("stars", data.stars);
@@ -2025,17 +2042,13 @@ QByteArray SerializeMessage(
 				push("comment", data.rejectComment);
 			}
 		} else {
-			push("price_amount_whole", NumberToString(data.price.whole()));
-			push("price_amount_nano", NumberToString(data.price.nano()));
-			push("price_currency", data.price.ton() ? "TON" : "Stars");
+			pushPrice(data.price);
 			push("scheduled_date", data.scheduleDate);
 		}
 	}, [&](const ActionSuggestedPostSuccess &data) {
 		pushActor();
 		pushAction("suggested_post_success");
-		push("price_amount_whole", NumberToString(data.price.whole()));
-		push("price_amount_nano", NumberToString(data.price.nano()));
-		push("price_currency", data.price.ton() ? "TON" : "Stars");
+		pushPrice(data.price);
 	}, [&](const ActionSuggestedPostRefund &data) {
 		pushActor();
 		pushAction("suggested_post_refund");
@@ -2082,6 +2095,9 @@ QByteArray SerializeMessage(
 		} else {
 			push("comment", data.comment);
 		}
+		if (!message.out) {
+			push("onramp_provider_name", data.onrampProviderName);
+		}
 	}, [&](const ActionWalletTonConnectRequest &data) {
 		pushActor();
 		pushAction("ton_connect_request");
@@ -2094,6 +2110,10 @@ QByteArray SerializeMessage(
 	}, [&](const ActionNoPaidMessagesTokenUsed &data) {
 		pushActor();
 		pushAction("no_paid_messages_token_used");
+	}, [&](const ActionBotInvite &data) {
+		pushActor();
+		pushAction("bot_invite");
+		pushBare("inviter", wrapUserName(data.inviterId));
 	}, [](v::null_t) {});
 
 	if (v::is_null(message.action.content)) {
@@ -2640,7 +2660,7 @@ Result JsonWriter::writeStoriesSlice(const Data::StoriesSlice &data) {
 			Unexpected("Skip reason while writing story path.");
 		}();
 		block.append(prepareArrayItemStart());
-		block.append(SerializeObject(_context, {
+		const auto values = std::vector<std::pair<QByteArray, QByteArray>>{
 			{
 				"date",
 				story.date ? SerializeDate(story.date) : QByteArray()
@@ -2665,7 +2685,14 @@ Result JsonWriter::writeStoriesSlice(const Data::StoriesSlice &data) {
 				"media",
 				SerializeString(path)
 			},
-		}));
+			{
+				"caption",
+				story.caption.empty()
+					? QByteArray()
+					: SerializeText(_context, story.caption)
+			},
+		};
+		block.append(SerializeObject(_context, values));
 	}
 	return _output->writeBlock(block);
 }
@@ -3044,7 +3071,7 @@ Result JsonWriter::writeDialogEnd() {
 }
 
 Result JsonWriter::writeDialogsEnd() {
-	if (_settings.onlySinglePeer()) {
+	if (_settings.onlySinglePeer() || _dialogsMode == DialogsMode::None) {
 		return Result::Success();
 	}
 	return writeChatsEnd();

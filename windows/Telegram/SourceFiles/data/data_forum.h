@@ -95,6 +95,7 @@ public:
 	void clearAllUnreadPollVotes();
 	void enumerateTopics(Fn<void(not_null<ForumTopic*>)> action) const;
 
+	void topicVisibilityChanged();
 	void listMessageChanged(HistoryItem *from, HistoryItem *to);
 	[[nodiscard]] int recentTopicsListVersion() const;
 	void recentTopicsInvalidate(not_null<ForumTopic*> topic);
@@ -150,5 +151,11 @@ private:
 	rpl::lifetime _lifetime;
 
 };
+
+void ApplyResponseTopics(
+	not_null<Session*> owner,
+	const MTPVector<MTPForumTopic> *topics,
+	const QVector<MTPMessage> &messages,
+	ChannelData *channel = nullptr);
 
 } // namespace Data

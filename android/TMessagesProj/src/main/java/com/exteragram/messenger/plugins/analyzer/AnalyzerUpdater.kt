@@ -199,7 +199,7 @@ internal object AnalyzerUpdater {
 
     internal class Candidate(val update: AnalyzerUpdate, val message: TLRPC.Message, val document: TLRPC.Document)
 
-    fun select(response: TLRPC.messages_Messages, canStage: (AnalyzerUpdate) -> Boolean): Candidate? =
+    fun select(response: org.telegram.tlgen.TLGen_messages_Messages, canStage: (AnalyzerUpdate) -> Boolean): Candidate? =
         response.messages.asSequence().mapNotNull { message ->
             val document = (message.media as? TLRPC.TL_messageMediaDocument)?.document ?: return@mapNotNull null
             if (document.size !in 1..AnalyzerUpdate.MAX_ARCHIVE_BYTES) return@mapNotNull null

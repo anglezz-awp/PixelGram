@@ -9,8 +9,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/pixelgram_settings.h"
 #include "settings/sections/settings_pixelgram.h"
 
-#include "settings/settings_common_session.h"
-
 #include "api/api_cloud_password.h"
 #include "api/api_credits.h"
 #include "api/api_global_privacy.h"
@@ -18,10 +16,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_premium.h"
 #include "api/api_sensitive_content.h"
 #include "apiwrap.h"
-#include "base/call_delayed.h"
 #include "base/platform/base_platform_info.h"
-#include "boxes/language_box.h"
+#include "base/call_delayed.h"
 #include "boxes/keys_legend.h"
+#include "boxes/language_box.h"
 #include "boxes/star_gift_box.h"
 #include "boxes/username_box.h"
 #include "core/application.h"
@@ -32,68 +30,70 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_cloud_themes.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "info/info_memento.h"
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_phone_menu.h"
 #include "info/profile/info_profile_values.h"
 #include "info/stories/info_stories_widget.h"
+#include "info/info_memento.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
-#include "menu/menu_checked_action.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "settings/settings_builder.h"
+#include "menu/menu_checked_action.h"
 #include "settings/cloud_password/settings_cloud_password_input.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_calls.h"
 #include "settings/sections/settings_chat.h"
-#include "settings/settings_codes.h"
-#include "settings/settings_faq_suggestions.h"
 #include "settings/sections/settings_credits.h"
 #include "settings/sections/settings_folders.h"
+#include "settings/sections/settings_gift_market.h"
 #include "settings/sections/settings_information.h"
+#include "settings/sections/settings_language.h"
 #include "settings/sections/settings_notifications.h"
-#include "settings/settings_power_saving.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
+#include "settings/settings_builder.h"
+#include "settings/settings_codes.h"
+#include "settings/settings_common_session.h"
+#include "settings/settings_faq_suggestions.h"
+#include "settings/settings_power_saving.h"
 #include "settings/settings_scale_preview.h"
+#include "settings/settings_sidebar.h"
+#include "settings/settings_sidebar_button.h"
 #include "storage/localstorage.h"
-#include "ui/basic_click_handlers.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/peer_qr_box.h"
 #include "ui/controls/userpic_button.h"
+#include "ui/effects/ripple_animation.h"
 #include "ui/layers/generic_box.h"
-#include "ui/new_badges.h"
 #include "ui/painter.h"
 #include "ui/pixelgram_m3_scheme.h"
-#include "ui/power_saving.h"
-#include "ui/rect.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
-#include "ui/vertical_list.h"
-#include "ui/widgets/buttons.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_item_base.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/continuous_sliders.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/basic_click_handlers.h"
+#include "ui/new_badges.h"
+#include "ui/power_saving.h"
+#include "ui/rect.h"
+#include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
 
-#include <QtGui/QClipboard>
 #include <QtGui/QFontMetrics>
-#include <QtGui/QGuiApplication>
 #include <QtGui/QPainterPath>
-#include <QtGui/QWindow>
 
 #include <cmath>
 
@@ -102,6 +102,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
+
+#include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QWindow>
 
 namespace Settings {
 namespace {
@@ -383,6 +387,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 				u"Профиль, номер телефона, имя пользователя, био"_q,
 				u"Profile, phone number, username, bio"_q),
 			.groupPosition = Ui::GroupPosition::Single,
+			.targetSection = InformationId(),
 			.icon = { &st::menuIconProfile },
 			.onClick = [=] {
 				controller->showSection(
@@ -475,6 +480,7 @@ void BuildSectionButtons(SectionBuilder &builder) {
 				u"Вкладки, фильтры и сортировка диалогов"_q,
 				u"Tabs, filters, and chat sorting"_q),
 			.groupPosition = Ui::GroupPosition::Last,
+			.targetSection = FoldersId(),
 			.icon = { &st::menuIconShowInFolder },
 			.onClick = [=] { showOther(FoldersId()); },
 			.keywords = { u"filters"_q, u"tabs"_q },
@@ -502,26 +508,21 @@ void BuildSectionButtons(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"main/power"_q,
 		.title = tr::lng_settings_power_menu(),
+		.targetSection = PowerSavingId(),
 		.icon = { &st::menuIconPowerUsage },
-		.onClick = [=] {
-			controller->show(Box(PowerSavingBox, PowerSaving::Flags()));
-		},
 		.keywords = { u"battery"_q, u"animations"_q, u"power"_q, u"saving"_q },
 	});
 
 	builder.addButton({
 		.id = u"main/language"_q,
 		.title = tr::lng_settings_language(),
+		.targetSection = LanguageSectionId(),
 		.icon = { &st::menuIconTranslate },
 		.label = rpl::single(
 			Lang::GetInstance().id()
 		) | rpl::then(
 			Lang::GetInstance().idChanges()
 		) | rpl::map([] { return Lang::GetInstance().nativeName(); }),
-		.onClick = [=] {
-			static auto Guard = base::binary_guard();
-			Guard = LanguageBox::Show(controller);
-		},
 		.keywords = { u"translate"_q, u"localization"_q, u"language"_q },
 	});
 }
@@ -533,18 +534,33 @@ void BuildInterfaceScale(SectionBuilder &builder) {
 
 	builder.addDivider();
 
-	builder.add([](const WidgetContext &ctx) {
-		const auto window = &ctx.controller->window();
-		auto wrap = object_ptr<Ui::VerticalLayout>(ctx.container);
-		SetupInterfaceScale(window, wrap.data());
-		return SectionBuilder::WidgetToAdd{ .widget = std::move(wrap) };
-	}, [] {
-		return SearchEntry{
-			.id = u"main/scale"_q,
-			.title = tr::lng_settings_default_scale(tr::now),
-			.keywords = { u"zoom"_q, u"size"_q, u"interface"_q, u"ui"_q },
-		};
-	});
+	builder.add(
+		[](const WidgetContext &ctx) {
+			const auto window = &ctx.controller->window();
+			auto wrap = object_ptr<Ui::VerticalLayout>(ctx.container);
+			if (ctx.selection) {
+				PaintSidebarCard(wrap.data());
+				const auto top = st::settingsSidebarCardInset
+					- st::settingsSidebarVertical;
+				Ui::AddSkip(wrap.data(), top);
+			}
+			SetupInterfaceScale(
+				window,
+				wrap.data(),
+				true,
+				ctx.selection != nullptr);
+			if (ctx.selection) {
+				Ui::AddSkip(wrap.data());
+			}
+			return SectionBuilder::WidgetToAdd{ .widget = std::move(wrap) };
+		},
+		[] {
+			return SearchEntry{
+				.id = u"main/scale"_q,
+				.title = tr::lng_settings_default_scale(tr::now),
+				.keywords = { u"zoom"_q, u"size"_q, u"interface"_q, u"ui"_q },
+			};
+		});
 
 	builder.addSkip();
 }
@@ -563,6 +579,7 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addPremiumButton({
 		.id = u"main/premium"_q,
 		.title = tr::lng_premium_summary_title(),
+		.targetSection = PremiumId(),
 		.onClick = [=] {
 			controller->setPremiumRef("settings");
 			showOther(PremiumId());
@@ -574,6 +591,7 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addPremiumButton({
 		.id = u"main/credits"_q,
 		.title = tr::lng_settings_credits(),
+		.targetSection = CreditsId(),
 		.label = session->credits().balanceValue(
 		) | rpl::map([](CreditsAmount c) {
 			return c
@@ -592,6 +610,7 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"main/currency"_q,
 		.title = tr::lng_settings_currency(),
+		.targetSection = CurrencyId(),
 		.icon = { &st::menuIconTon },
 		.label = session->credits().tonBalanceValue(
 		) | rpl::map([](CreditsAmount c) {
@@ -609,16 +628,38 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	builder.addButton({
 		.id = u"main/business"_q,
 		.title = tr::lng_business_title(),
-		.icon = { .icon = &st::menuIconShop },
+		.targetSection = BusinessId(),
+		.icon = { .icon = &st::menuIconEarn },
 		.onClick = [=] { showOther(BusinessId()); },
 		.keywords = { u"work"_q, u"company"_q },
 	});
+
+	const auto marketEnabled = session->appConfig().get<bool>(
+		u"stargifts_merged_resale_enabled"_q,
+		true);
+	if (marketEnabled) {
+		const auto market = builder.addButton({
+			.id = u"main/gift-market"_q,
+			.title = tr::lng_settings_gift_market(),
+			.targetSection = GiftMarketId(),
+			.icon = { .icon = &st::menuIconShop },
+			.onClick = [=] { showOther(GiftMarketId()); },
+			.keywords = { u"collectibles"_q, u"resale"_q, u"buy"_q },
+		});
+		if (market) {
+			Ui::NewBadge::AddAfterButtonText(
+				market,
+				tr::lng_settings_gift_market(),
+				st::settingsButton,
+				QDate(2026, 12, 11));
+		}
+	}
 
 	if (session->premiumCanBuy()) {
 		builder.addButton({
 			.id = u"main/send-gift"_q,
 			.title = tr::lng_settings_gift_premium(),
-			.icon = { .icon = &st::menuIconGiftPremium, .newBadge = true },
+			.icon = { .icon = &st::menuIconGiftPremium },
 			.onClick = [=] { Ui::ChooseStarGiftRecipient(controller); },
 			.keywords = { u"present"_q, u"send"_q },
 		});
@@ -637,7 +678,7 @@ protected:
 	}
 };
 
-void BuildHelpSection(SectionBuilder &builder) {
+void BuildHelpSection(SectionBuilder &builder, bool sidebar = false) {
 	builder.addDivider();
 
 	const auto controller = builder.controller();
@@ -658,14 +699,18 @@ void BuildHelpSection(SectionBuilder &builder) {
 		},
 	});
 	if (faq) {
+		const auto &style = sidebar
+			? st::settingsSidebarKeysLegend
+			: st::settingsFaqKeysLegend;
 		const auto legend = Ui::CreateChild<CircleRippleIconButton>(
 			faq,
-			st::settingsFaqKeysLegend);
+			style);
 		legend->setAccessibleName(tr::lng_keys_legend_title(tr::now));
 		faq->sizeValue(
-		) | rpl::on_next([=](const QSize &size) {
+		) | rpl::on_next([=, &style](const QSize &size) {
 			const auto right = st::settingsButtonRightSkip
-				- st::settingsFaqKeysLegend.iconPosition.x();
+				- st::settingsFaqKeysLegend.iconPosition.x()
+				+ (st::settingsFaqKeysLegend.width - style.width) / 2;
 			legend->moveToRight(
 				right,
 				(size.height() - legend->height()) / 2);
@@ -694,22 +739,90 @@ void BuildHelpSection(SectionBuilder &builder) {
 	builder.addSkip();
 }
 
-void BuildValidationSuggestions(SectionBuilder &builder) {
-	builder.add([](const WidgetContext &ctx) {
-		const auto controller = ctx.controller.get();
-		const auto showOther = ctx.showOther;
-		auto wrap = object_ptr<Ui::VerticalLayout>(ctx.container);
-		SetupValidatePhoneNumberSuggestion(controller, wrap.data(), showOther);
-		return SectionBuilder::WidgetToAdd{ .widget = std::move(wrap) };
-	});
+auto AddValidationCard(
+		not_null<Ui::VerticalLayout*> container,
+		bool sidebar) {
+	const auto gap = sidebar
+		? st::settingsSidebarCardSkip - st::settingsSidebarVertical
+		: 0;
+	const auto wrap = container->add(
+		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+			container,
+			object_ptr<Ui::VerticalLayout>(container),
+			QMargins(0, 0, 0, gap)));
+	if (sidebar) {
+		PaintSidebarCard(wrap->entity());
+	}
+	return wrap;
+}
 
-	builder.add([](const WidgetContext &ctx) {
-		const auto controller = ctx.controller.get();
-		const auto showOther = ctx.showOther;
-		auto wrap = object_ptr<Ui::VerticalLayout>(ctx.container);
-		SetupValidatePasswordSuggestion(controller, wrap.data(), showOther);
-		return SectionBuilder::WidgetToAdd{ .widget = std::move(wrap) };
-	});
+not_null<Ui::FlatLabel*> AddValidationText(
+		not_null<Ui::VerticalLayout*> content,
+		bool sidebar,
+		rpl::producer<QString> title,
+		rpl::producer<TextWithEntities> about) {
+	if (sidebar) {
+		content->add(
+			object_ptr<Ui::FlatLabel>(
+				content,
+				std::move(title),
+				st::settingsSuggestionTitle),
+			st::settingsSuggestionTitlePadding,
+			style::al_top);
+	} else {
+		Ui::AddSubsectionTitle(
+			content,
+			std::move(title),
+			QMargins(
+				st::boxRowPadding.left()
+					- st::defaultSubsectionTitlePadding.left(),
+				0,
+				0,
+				0));
+	}
+	const auto label = content->add(
+		object_ptr<Ui::FlatLabel>(
+			content,
+			std::move(about),
+			sidebar ? st::settingsSuggestionAbout : st::boxLabel),
+		sidebar ? st::settingsSuggestionAboutPadding : st::boxRowPadding,
+		sidebar ? style::al_top : style::al_left);
+	if (sidebar) {
+		label->setTryMakeSimilarLines(true);
+	}
+	return label;
+}
+
+auto AddValidationButtons(
+		not_null<Ui::VerticalLayout*> content,
+		bool sidebar) {
+	if (!sidebar) {
+		Ui::AddSkip(content);
+		Ui::AddSkip(content);
+	}
+	return content->add(
+		object_ptr<Ui::FixedHeightWidget>(
+			content,
+			st::inviteLinkButton.height),
+		sidebar
+			? st::settingsSuggestionButtonsPadding
+			: st::inviteLinkButtonsPadding);
+}
+
+void BuildValidationSuggestions(SectionBuilder &builder) {
+	for (const auto setup : {
+			SetupValidatePhoneNumberSuggestion,
+			SetupValidatePasswordSuggestion }) {
+		builder.add([=](const WidgetContext &ctx) {
+			auto wrap = object_ptr<Ui::VerticalLayout>(ctx.container);
+			setup(
+				ctx.controller,
+				wrap.data(),
+				ctx.showOther,
+				ctx.selection != nullptr);
+			return SectionBuilder::WidgetToAdd{ .widget = std::move(wrap) };
+		});
+	}
 }
 
 // Material 3 settings design helpers.
@@ -911,7 +1024,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = PixelGram::CurrentM3Roles();
 		const auto radius = style::ConvertScale(22);
@@ -1032,7 +1145,7 @@ public:
 			const auto headerWidget = add(object_ptr<Ui::RpWidget>(this));
 			headerWidget->resize(100, style::ConvertScale(34));
 			headerWidget->paintRequest() | rpl::on_next([=] {
-				auto p = Painter(headerWidget);
+				auto p = QPainter(headerWidget);
 				const auto &roles = PixelGram::CurrentM3Roles();
 				p.setFont(M3Font(13, true));
 				p.setPen(roles.onSurfaceVariant);
@@ -1074,7 +1187,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto radius = style::ConvertScale(22);
 		p.setPen(QPen(M3CardBorder(), 1.));
@@ -1109,7 +1222,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = PixelGram::CurrentM3Roles();
 		const auto radius = style::ConvertScale(22);
@@ -1258,7 +1371,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = PixelGram::CurrentM3Roles();
 		const auto radius = height() / 2;
@@ -1316,7 +1429,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = PixelGram::CurrentM3Roles();
 		p.setPen(Qt::NoPen);
@@ -1452,7 +1565,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = PixelGram::CurrentM3Roles();
 		const auto radius = style::ConvertScale(24);
@@ -1596,7 +1709,10 @@ private:
 
 class Main final : public Section<Main> {
 public:
-	Main(QWidget *parent, not_null<Window::SessionController*> controller);
+	Main(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller,
+		const rpl::variable<Type> *selection = nullptr);
 
 	[[nodiscard]] rpl::producer<QString> title() override;
 
@@ -1607,8 +1723,10 @@ protected:
 	void keyPressEvent(QKeyEvent *e) override;
 
 private:
-	void setupContent();
-	void setupMaterialContent(not_null<Ui::VerticalLayout*> content);
+	void setupContent(const rpl::variable<Type> *selection);
+	void setupMaterialContent(
+		not_null<Ui::VerticalLayout*> content,
+		bool inSidebar);
 
 	QPointer<Ui::UserpicButton> _userpic;
 
@@ -1616,9 +1734,10 @@ private:
 
 Main::Main(
 	QWidget *parent,
-	not_null<Window::SessionController*> controller)
+	not_null<Window::SessionController*> controller,
+	const rpl::variable<Type> *selection)
 : Section(parent, controller) {
-	setupContent();
+	setupContent(selection);
 }
 
 rpl::producer<QString> Main::title() {
@@ -1642,7 +1761,7 @@ void Main::fillTopBarMenu(const Ui::Menu::MenuCallback &addAction) {
 	const auto window = &controller()->window();
 	const auto logout = addAction({
 		.text = tr::lng_settings_logout(tr::now),
-		.handler = [=] { window->showLogoutConfirmation(); },
+		.handler = [=] { window->showLogoutOptions(); },
 		.icon = &st::menuIconLeaveAttention,
 		.isAttention = true,
 	});
@@ -1656,7 +1775,7 @@ void Main::keyPressEvent(QKeyEvent *e) {
 	return Section::keyPressEvent(e);
 }
 
-void Main::setupContent() {
+void Main::setupContent(const rpl::variable<Type> *selection) {
 	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 
 	const auto window = controller();
@@ -1668,7 +1787,7 @@ void Main::setupContent() {
 			session->user()));
 		_userpic = cover->userpic();
 
-		const SectionBuildMethod buildMethod = [](
+		const SectionBuildMethod buildMethod = [=](
 				not_null<Ui::VerticalLayout*> container,
 				not_null<Window::SessionController*> controller,
 				Fn<void(Type)> showOther,
@@ -1684,14 +1803,16 @@ void Main::setupContent() {
 				.showOther = std::move(showOther),
 				.isPaused = isPaused,
 				.highlights = highlights,
+				.selection = selection,
 			});
 			builder.addDivider();
+			builder.addSkip();
 			BuildValidationSuggestions(builder);
 			BuildSectionButtons(builder);
 			builder.addSkip();
 			BuildInterfaceScale(builder);
 			BuildPremiumSection(builder);
-			BuildHelpSection(builder);
+			BuildHelpSection(builder, selection != nullptr);
 
 			std::move(showFinished) | rpl::on_next([=] {
 				for (const auto &[id, entry] : *highlights) {
@@ -1706,7 +1827,7 @@ void Main::setupContent() {
 		};
 		build(content, buildMethod);
 	} else {
-		setupMaterialContent(content);
+		setupMaterialContent(content, selection != nullptr);
 	}
 
 	Ui::ResizeFitChild(this, content);
@@ -1720,14 +1841,16 @@ void Main::setupContent() {
 	session->faqSuggestions().request();
 }
 
-void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
+void Main::setupMaterialContent(
+		not_null<Ui::VerticalLayout*> content,
+		bool inSidebar) {
 	const auto controller = this->controller();
 	const auto session = &controller->session();
 	const auto user = session->user();
 	const auto showOther = showOtherMethod();
 
 	content->paintRequest() | rpl::on_next([=] {
-		auto p = Painter(content);
+		auto p = QPainter(content);
 		p.fillRect(content->rect(), M3PageBg());
 	}, content->lifetime());
 
@@ -1879,8 +2002,7 @@ void Main::setupMaterialContent(not_null<Ui::VerticalLayout*> content) {
 		PixelGram::Tr(u"Язык интерфейса"_q, u"Interface language"_q),
 		M3AccentKind::Primary,
 		[=] {
-			static auto Guard = base::binary_guard();
-			Guard = LanguageBox::Show(controller);
+			LanguageBox::Show(controller);
 		});
 	langRow->setRightLabel(Lang::GetInstance().nativeName());
 	(rpl::single(Lang::GetInstance().id())
@@ -2018,12 +2140,10 @@ void Main::showFinished() {
 		if (controller()->takeHighlightControlId(emojiId)) {
 			if (const auto popupMenu = userpic->showChangePhotoMenu()) {
 				const auto menu = popupMenu->menu();
-				for (const auto &action : menu->actions()) {
+				for (const auto &action : menu->items()) {
 					const auto controlId = "highlight-control-id";
 					if (action->property(controlId).toString() == emojiId) {
-						if (const auto item = menu->itemForAction(action)) {
-							HighlightWidget(item);
-						}
+						HighlightWidget(action.get());
 						break;
 					}
 				}
@@ -2076,13 +2196,12 @@ void SetupLanguageButton(
 		) | rpl::map([] { return Lang::GetInstance().nativeName(); }),
 		st::settingsButton,
 		{ &st::menuIconTranslate });
-	const auto guard = Ui::CreateChild<base::binary_guard>(button.get());
 	button->addClickHandler([=] {
 		const auto m = button->clickModifiers();
 		if ((m & Qt::ShiftModifier) && (m & Qt::AltModifier)) {
 			Lang::CurrentCloudManager().switchToLanguage({ u"#custom"_q });
 		} else {
-			*guard = LanguageBox::Show(window->sessionController());
+			LanguageBox::Show(window->sessionController());
 		}
 	});
 }
@@ -2090,39 +2209,28 @@ void SetupLanguageButton(
 void SetupValidatePhoneNumberSuggestion(
 		not_null<Window::SessionController*> controller,
 		not_null<Ui::VerticalLayout*> container,
-		Fn<void(Type)> showOther) {
+		Fn<void(Type)> showOther,
+		bool sidebar) {
 	if (!controller->session().promoSuggestions().current(
 			kSugValidatePhone.utf8())) {
 		return;
 	}
-	const auto mainWrap = container->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			container,
-			object_ptr<Ui::VerticalLayout>(container)));
+	const auto mainWrap = AddValidationCard(container, sidebar);
 	const auto content = mainWrap->entity();
-	Ui::AddSubsectionTitle(
+	const auto label = AddValidationText(
 		content,
+		sidebar,
 		tr::lng_settings_suggestion_phone_number_title(
 			lt_phone,
 			rpl::single(
 				Ui::FormatPhone(controller->session().user()->phone()))),
-		QMargins(
-			st::boxRowPadding.left()
-				- st::defaultSubsectionTitlePadding.left(),
-			0,
-			0,
-			0));
-	const auto label = content->add(
-		object_ptr<Ui::FlatLabel>(
-			content,
-			tr::lng_settings_suggestion_phone_number_about(
-				lt_link,
-				tr::lng_collectible_learn_more(tr::url(
+		tr::lng_settings_suggestion_phone_number_about(
+			lt_link,
+			tr::lng_collectible_learn_more(
+				tr::url(
 					tr::lng_settings_suggestion_phone_number_about_link(
 						tr::now))),
-				tr::marked),
-			st::boxLabel),
-		st::boxRowPadding);
+			tr::marked));
 	label->setClickHandlerFilter([=, weak = base::make_weak(controller)](
 			const auto &...) {
 		HiddenUrlClickHandler::OpenTranslated(
@@ -2133,14 +2241,7 @@ void SetupValidatePhoneNumberSuggestion(
 		return false;
 	});
 
-	Ui::AddSkip(content);
-	Ui::AddSkip(content);
-
-	const auto wrap = content->add(
-		object_ptr<Ui::FixedHeightWidget>(
-			content,
-			st::inviteLinkButton.height),
-		st::inviteLinkButtonsPadding);
+	const auto wrap = AddValidationButtons(content, sidebar);
 	const auto yes = Ui::CreateChild<Ui::RoundButton>(
 		wrap,
 		tr::lng_box_yes(),
@@ -2198,48 +2299,38 @@ void SetupValidatePhoneNumberSuggestion(
 		yes->moveToLeft(0, 0, width);
 		no->moveToRight(0, 0, width);
 	}, wrap->lifetime());
-	Ui::AddSkip(content, st::settingsSectionGap);
+	if (!sidebar) {
+		if (PixelGram::CurrentConfig().classicTelegramSettings) {
+			Ui::AddSkip(content);
+			Ui::AddSkip(content);
+			Ui::AddDivider(content);
+			Ui::AddSkip(content);
+		} else {
+			Ui::AddSkip(content, st::settingsSectionGap);
+		}
+	}
 }
 
 void SetupValidatePasswordSuggestion(
 		not_null<Window::SessionController*> controller,
 		not_null<Ui::VerticalLayout*> container,
-		Fn<void(Type)> showOther) {
+		Fn<void(Type)> showOther,
+		bool sidebar) {
 	if (!controller->session().promoSuggestions().current(
 			Data::PromoSuggestions::SugValidatePassword())
 		|| controller->session().promoSuggestions().current(
 			kSugValidatePhone.utf8())) {
 		return;
 	}
-	const auto mainWrap = container->add(
-		object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
-			container,
-			object_ptr<Ui::VerticalLayout>(container)));
+	const auto mainWrap = AddValidationCard(container, sidebar);
 	const auto content = mainWrap->entity();
-	Ui::AddSubsectionTitle(
+	AddValidationText(
 		content,
+		sidebar,
 		tr::lng_settings_suggestion_password_title(),
-		QMargins(
-			st::boxRowPadding.left()
-				- st::defaultSubsectionTitlePadding.left(),
-			0,
-			0,
-			0));
-	content->add(
-		object_ptr<Ui::FlatLabel>(
-			content,
-			tr::lng_settings_suggestion_password_about(),
-			st::boxLabel),
-		st::boxRowPadding);
+		tr::lng_settings_suggestion_password_about(tr::marked));
 
-	Ui::AddSkip(content);
-	Ui::AddSkip(content);
-
-	const auto wrap = content->add(
-		object_ptr<Ui::FixedHeightWidget>(
-			content,
-			st::inviteLinkButton.height),
-		st::inviteLinkButtonsPadding);
+	const auto wrap = AddValidationButtons(content, sidebar);
 	const auto yes = Ui::CreateChild<Ui::RoundButton>(
 		wrap,
 		tr::lng_settings_suggestion_password_yes(),
@@ -2266,7 +2357,16 @@ void SetupValidatePasswordSuggestion(
 		yes->moveToLeft(0, 0, width);
 		no->moveToRight(0, 0, width);
 	}, wrap->lifetime());
-	Ui::AddSkip(content, st::settingsSectionGap);
+	if (!sidebar) {
+		if (PixelGram::CurrentConfig().classicTelegramSettings) {
+			Ui::AddSkip(content);
+			Ui::AddSkip(content);
+			Ui::AddDivider(content);
+			Ui::AddSkip(content);
+		} else {
+			Ui::AddSkip(content, st::settingsSectionGap);
+		}
+	}
 }
 
 bool HasInterfaceScale() {
@@ -2276,7 +2376,8 @@ bool HasInterfaceScale() {
 void SetupInterfaceScale(
 		not_null<Window::Controller*> window,
 		not_null<Ui::VerticalLayout*> container,
-		bool icon) {
+		bool icon,
+		bool sidebar) {
 	if (!HasInterfaceScale()) {
 		return;
 	}
@@ -2285,10 +2386,19 @@ void SetupInterfaceScale(
 		container.get());
 
 	const auto classic = PixelGram::CurrentConfig().classicTelegramSettings;
+	const auto useCard = !classic && !sidebar;
 	const auto switched = (cConfigScale() == style::kScaleAuto);
 	Ui::RpWidget *card = nullptr;
 	Ui::SettingsButton *button = nullptr;
-	if (classic) {
+	if (sidebar) {
+		button = container->add(
+			object_ptr<SidebarButton>(
+				container,
+				tr::lng_settings_default_scale(),
+				&st::menuIconShowInChat,
+				SidebarButton::Role::Scale));
+		button->toggleOn(toggled->events_starting_with_copy(switched));
+	} else if (classic) {
 		button = AddButtonWithIcon(
 			container,
 			tr::lng_settings_default_scale(),
@@ -2350,11 +2460,11 @@ void SetupInterfaceScale(
 		return ((result == valuesCount) ? (result - 1) : result)
 			/ float64(valuesCount - 1);
 	};
-	const auto &scaleLabelSt = classic
+	const auto &scaleLabelSt = !useCard
 		? st::defaultSettingsRightLabel
 		: st::settingsScaleLabel;
 	auto sliderWithLabel = MakeSliderWithLabel(
-		classic ? static_cast<QWidget*>(container.get()) : static_cast<QWidget*>(card),
+		!useCard ? static_cast<QWidget*>(container.get()) : static_cast<QWidget*>(card),
 		st::settingsScale,
 		scaleLabelSt,
 		st::normalFont->spacew * 2,
@@ -2364,7 +2474,7 @@ void SetupInterfaceScale(
 	const auto label = sliderWithLabel.label;
 	slider->setAccessibleName(tr::lng_settings_scale(tr::now));
 
-	if (classic) {
+	if (!useCard) {
 		container->add(
 			std::move(sliderWithLabel.widget),
 			icon ? st::settingsScalePadding : st::settingsBigScalePadding);
@@ -2473,6 +2583,13 @@ void SetupInterfaceScale(
 
 Type MainId() {
 	return Main::Id();
+}
+
+object_ptr<AbstractSection> CreateSidebar(
+		QWidget *parent,
+		not_null<Window::SessionController*> controller,
+		not_null<const rpl::variable<Type>*> selection) {
+	return object_ptr<Main>(parent, controller, selection.get());
 }
 
 void OpenFaq(base::weak_ptr<Window::SessionController> weak) {

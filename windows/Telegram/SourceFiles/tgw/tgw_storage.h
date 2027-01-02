@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 class History;
 class HistoryItem;
+class UserData;
 
 namespace Data {
 class SavedMessages;
@@ -44,11 +45,14 @@ void StartStorage(not_null<Main::Session*> session);
 
 [[nodiscard]] twidget::WidgetStorage StoredAreas(
 	not_null<HistoryItem*> item);
+[[nodiscard]] twidget::WidgetStorage StoredAreas(not_null<UserData*> bot);
 [[nodiscard]] std::optional<HeightRecord> StoredHeight(
 	not_null<HistoryItem*> item);
 void StoreHeight(not_null<HistoryItem*> item, HeightRecord height);
 [[nodiscard]] bool StorageRetiring(not_null<HistoryItem*> item);
+[[nodiscard]] bool StorageRetiring(not_null<UserData*> bot);
 [[nodiscard]] StorageHost OpenStorageHost(not_null<HistoryItem*> item);
+[[nodiscard]] StorageHost OpenStorageHost(not_null<UserData*> bot);
 [[nodiscard]] bool StorageHostStale(uint64 id);
 void StorageHostVisibility(uint64 id, bool visible);
 void StorageHostRetired(uint64 id);
@@ -57,7 +61,8 @@ void StorageHostReleased(uint64 id);
 void EraseStorage(not_null<Main::Account*> account);
 void EraseDomainStorage(
 	not_null<Main::Domain*> domain,
-	const QString &dataName);
+	const QString &dataName,
+	FnMut<void()> done);
 void ClearChatStorage(not_null<Main::Session*> session, PeerId peer);
 void DeleteChatStorage(not_null<Main::Session*> session, PeerId peer);
 void ClearMessagesStorage(

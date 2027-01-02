@@ -8,53 +8,54 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_peer.h"
 
+#include "api/api_chat_participants.h"
 #include "api/api_sensitive_content.h"
-#include "data/data_user.h"
+#include "apiwrap.h"
+#include "base/crc32hash.h"
+#include "base/unixtime.h"
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
 #include "data/data_chat.h"
 #include "data/data_chat_participant_status.h"
-#include "data/data_channel.h"
-#include "data/data_changes.h"
+#include "data/data_cloud_themes.h"
 #include "data/data_emoji_statuses.h"
-#include "data/data_message_reaction_id.h"
-#include "data/data_photo.h"
+#include "data/data_file_origin.h"
 #include "data/data_folder.h"
 #include "data/data_forum.h"
 #include "data/data_forum_topic.h"
-#include "data/data_saved_messages.h"
-#include "data/data_session.h"
-#include "data/data_file_origin.h"
 #include "data/data_histories.h"
-#include "data/data_cloud_themes.h"
-#include "base/unixtime.h"
-#include "base/crc32hash.h"
+#include "data/data_history_messages.h"
+#include "data/data_message_reaction_id.h"
+#include "data/data_photo.h"
+#include "data/data_replies_list.h"
+#include "data/data_saved_messages.h"
+#include "data/data_secret_chat.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
+#include "history/view/history_view_element.h"
+#include "history/history.h"
+#include "history/history_item.h"
 #include "lang/lang_keys.h"
-#include "apiwrap.h"
-#include "api/api_chat_participants.h"
-#include "ui/boxes/confirm_box.h"
+#include "main/main_app_config.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
-#include "main/main_domain.h"
-#include "main/main_app_config.h"
 #include "mtproto/mtproto_config.h"
-#include "core/application.h"
-#include "core/click_handler_types.h"
-#include "window/notifications_manager.h"
-#include "window/window_session_controller.h"
-#include "window/main_window.h" // Window::LogoNoMargin.
-#include "ui/image/image.h"
-#include "ui/chat/chat_style.h"
-#include "ui/empty_userpic.h"
-#include "ui/text/text_options.h"
-#include "ui/painter.h"
-#include "ui/unread_badge.h"
-#include "ui/ui_utility.h"
-#include "history/history.h"
-#include "history/view/history_view_element.h"
-#include "history/history_item.h"
 #include "storage/file_download.h"
 #include "storage/storage_account.h"
 #include "storage/storage_facade.h"
 #include "storage/storage_shared_media.h"
+#include "ui/chat/chat_style.h"
+#include "ui/empty_userpic.h"
+#include "ui/ui_utility.h"
+#include "ui/unread_badge.h"
+#include "window/main_window.h" // Window::LogoNoMargin.
+#include "window/notifications_manager.h"
+#include "window/window_session_controller.h"
+
+#include <QtGui/QPainter>
 
 namespace {
 
@@ -328,12 +329,6 @@ void PeerData::updateNameDelayed(
 	invalidateEmptyUserpic();
 
 	auto flags = UpdateFlag::None | UpdateFlag::None;
-	auto oldFirstLetters = base::flat_set<QChar>();
-	const auto nameUpdated = (_nameVersion++ > 1);
-	if (nameUpdated) {
-		oldFirstLetters = nameFirstLetters();
-		flags |= UpdateFlag::Name;
-	}
 	if (isUser()) {
 		if (asUser()->editableUsername() != newUsername) {
 			asUser()->setUsername(newUsername);
@@ -351,13 +346,43 @@ void PeerData::updateNameDelayed(
 			flags |= UpdateFlag::Username;
 		}
 	}
-	fillNames();
-	if (nameUpdated) {
-		session().changes().nameUpdated(this, std::move(oldFirstLetters));
+	if (_nameVersion > 1) {
+		refreshNameWords();
+		flags |= UpdateFlag::Name;
+	} else {
+		++_nameVersion;
+		fillNames();
 	}
 	if (flags) {
 		session().changes().peerUpdated(this, flags);
 	}
+}
+
+void PeerData::updateUsernames(
+		Data::UsernamesInfo &info,
+		const Data::Usernames &newUsernames) {
+	const auto was = info;
+	info.setUsernames(newUsernames);
+	if (info.usernames() == was.usernames()
+		&& info.editableUsername() == was.editableUsername()) {
+		return;
+	}
+	auto flags = UpdateFlag::Usernames | UpdateFlag::None;
+	if (info.username() != was.username()) {
+		flags |= UpdateFlag::Username;
+		if (_nameVersion > 1) {
+			refreshNameWords();
+			flags |= UpdateFlag::Name;
+		}
+	}
+	session().changes().peerUpdated(this, flags);
+}
+
+void PeerData::refreshNameWords() {
+	++_nameVersion;
+	auto oldFirstLetters = base::take(_nameFirstLetters);
+	fillNames();
+	session().changes().nameUpdated(this, std::move(oldFirstLetters));
 }
 
 not_null<Ui::EmptyUserpic*> PeerData::ensureEmptyUserpic() const {
@@ -377,13 +402,8 @@ void PeerData::invalidateEmptyUserpic() {
 }
 
 void PeerData::checkTrustedPayForMessage() {
-	if (!_checkedTrustedPayForMessage
-		&& !starsPerMessage()
-		&& session().local().peerTrustedPayForMessageRead()) {
-		_checkedTrustedPayForMessage = 1;
-		if (session().local().hasPeerTrustedPayForMessageEntry(id)) {
-			session().local().clearPeerTrustedPayForMessage(id);
-		}
+	if (!starsPerMessage()) {
+		session().local().clearPeerTrustedPayForMessage(id);
 	}
 }
 
@@ -415,6 +435,9 @@ void PeerData::setUserpicPhoto(const MTPPhoto &data) {
 }
 
 QImage *PeerData::userpicCloudImage(Ui::PeerUserpicView &view) const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicCloudImage(view);
+	}
 	if (!_userpic.isCurrentView(view.cloud)) {
 		if (!_userpic.empty()) {
 			view.cloud = _userpic.createView();
@@ -436,45 +459,66 @@ QImage *PeerData::userpicCloudImage(Ui::PeerUserpicView &view) const {
 	return nullptr;
 }
 
-void PeerData::paintUserpic(
-		QPainter &p,
+void PeerData::prepareUserpic(
 		Ui::PeerUserpicView &view,
-		PaintUserpicContext context) const {
+		int size,
+		Ui::PeerUserpicShape shape) const {
 	if (const auto broadcast = monoforumBroadcast()) {
-		if (context.shape == Ui::PeerUserpicShape::Auto) {
-			context.shape = Ui::PeerUserpicShape::Monoforum;
-		}
-		broadcast->paintUserpic(p, view, context);
+		broadcast->prepareUserpic(
+			view,
+			size,
+			(shape == Ui::PeerUserpicShape::Auto)
+				? Ui::PeerUserpicShape::Monoforum
+				: shape);
+		return;
+	} else if (const auto user = secretChatUser()) {
+		user->prepareUserpic(view, size, shape);
 		return;
 	}
-	const auto size = context.size;
 	const auto cloud = userpicCloudImage(view);
-	const auto ratio = style::DevicePixelRatio();
-	if (context.shape == Ui::PeerUserpicShape::Auto) {
-		context.shape = userpicShape();
-	}
 	Ui::ValidateUserpicCache(
 		view,
 		cloud,
 		cloud ? nullptr : ensureEmptyUserpic().get(),
-		size * ratio,
-		context.shape);
+		size * style::DevicePixelRatio(),
+		(shape == Ui::PeerUserpicShape::Auto) ? userpicShape() : shape);
+}
+
+void PeerData::paintUserpic(
+		QPainter &p,
+		Ui::PeerUserpicView &view,
+		PaintUserpicContext context) const {
+	const auto size = context.size;
+	prepareUserpic(view, size, context.shape);
 	p.drawImage(QRect(context.position, QSize(size, size)), view.cached);
 }
 
 void PeerData::loadUserpic() {
+	if (const auto user = secretChatUser()) {
+		user->loadUserpic();
+		return;
+	}
 	_userpic.load(&session(), userpicOrigin());
 }
 
 bool PeerData::hasUserpic() const {
+	if (const auto user = secretChatUser()) {
+		return user->hasUserpic();
+	}
 	return !_userpic.empty();
 }
 
 Ui::PeerUserpicView PeerData::activeUserpicView() {
+	if (const auto user = secretChatUser()) {
+		return user->activeUserpicView();
+	}
 	return { .cloud = _userpic.empty() ? nullptr : _userpic.activeView() };
 }
 
 Ui::PeerUserpicView PeerData::createUserpicView() {
+	if (const auto user = secretChatUser()) {
+		return user->createUserpicView();
+	}
 	if (_userpic.empty()) {
 		return {};
 	}
@@ -490,6 +534,8 @@ bool PeerData::useEmptyUserpic(Ui::PeerUserpicView &view) const {
 InMemoryKey PeerData::userpicUniqueKey(Ui::PeerUserpicView &view) const {
 	if (const auto broadcast = monoforumBroadcast()) {
 		return broadcast->userpicUniqueKey(view);
+	} else if (const auto user = secretChatUser()) {
+		return user->userpicUniqueKey(view);
 	}
 	return useEmptyUserpic(view)
 		? ensureEmptyUserpic()->uniqueKey()
@@ -526,7 +572,7 @@ QImage PeerData::GenerateUserpicImage(
 		QImage::Format_ARGB32_Premultiplied);
 	result.fill(Qt::transparent);
 
-	Painter p(&result);
+	auto p = QPainter(&result);
 	if (radius == 0) {
 		peer->ensureEmptyUserpic()->paintSquare(p, 0, 0, size, size);
 	} else if (radius) {
@@ -549,26 +595,44 @@ QImage PeerData::GenerateUserpicImage(
 }
 
 ImageLocation PeerData::userpicLocation() const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicLocation();
+	}
 	return _userpic.location();
 }
 
 bool PeerData::userpicPhotoUnknown() const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicPhotoUnknown();
+	}
 	return (_userpicPhotoId == kUnknownPhotoId);
 }
 
 PhotoId PeerData::userpicPhotoId() const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicPhotoId();
+	}
 	return userpicPhotoUnknown() ? 0 : _userpicPhotoId;
 }
 
 bool PeerData::userpicHasVideo() const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicHasVideo();
+	}
 	return _userpicHasVideo != 0;
 }
 
 Data::FileOrigin PeerData::userpicOrigin() const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicOrigin();
+	}
 	return Data::FileOriginPeerPhoto(id);
 }
 
 Data::FileOrigin PeerData::userpicPhotoOrigin() const {
+	if (const auto user = secretChatUser()) {
+		return user->userpicPhotoOrigin();
+	}
 	return (isUser() && userpicPhotoId())
 		? Data::FileOriginFullUser(peerToUser(id))
 		: Data::FileOrigin();
@@ -668,7 +732,9 @@ void PeerData::setHasSensitiveContent(bool has) {
 
 // This is duplicated in CanPinMessagesValue().
 bool PeerData::canPinMessages() const {
-	if (const auto user = asUser()) {
+	if (isSecretChat()) {
+		return false;
+	} else if (const auto user = asUser()) {
 		return !user->amRestricted(ChatRestriction::PinMessages);
 	} else if (const auto chat = asChat()) {
 		return chat->amIn()
@@ -761,7 +827,9 @@ bool PeerData::canTransferGifts() const {
 }
 
 bool PeerData::canEditMessagesIndefinitely() const {
-	if (const auto user = asUser()) {
+	if (isSecretChat()) {
+		return false;
+	} else if (const auto user = asUser()) {
 		return user->isSelf();
 	} else if (isChat()) {
 		return false;
@@ -773,12 +841,27 @@ bool PeerData::canEditMessagesIndefinitely() const {
 	Unexpected("Peer type in PeerData::canEditMessagesIndefinitely.");
 }
 
-bool PeerData::canExportChatHistory() const {
-	if (isRepliesChat() || isVerifyCodes() || !allowsForwarding()) {
+bool PeerData::canExportChatHistory(const Data::ForumTopic *topic) const {
+	if (isSecretChat()
+		|| isRepliesChat()
+		|| isVerifyCodes()
+		|| !allowsForwarding()) {
 		return false;
 	} else if (const auto channel = asChannel()) {
-		if (!channel->amIn() && channel->invitePeekExpires()) {
+		if (!channel->amParticipant() && channel->invitePeekExpires()) {
 			return false;
+		} else if (!topic && channel->isForum()) {
+			return true;
+		}
+	}
+	if (topic) {
+		if (topic->creating() || input().type() != mtpc_inputPeerChannel) {
+			return false;
+		}
+		const auto last = topic->lastServerMessage();
+		if ((last && !last->isService())
+			|| topic->replies()->hasNonServiceMessage()) {
+			return true;
 		}
 	}
 	for (const auto &block : _owner->history(id)->blocks) {
@@ -786,6 +869,15 @@ bool PeerData::canExportChatHistory() const {
 			if (!message->data()->isService()) {
 				return true;
 			}
+		}
+	}
+	if (const auto messages = _owner->history(id)->maybeMessages()) {
+		const auto ordinary = [&](MsgId msgId) {
+			const auto item = _owner->message(id, msgId);
+			return item && item->isRegular() && !item->isService();
+		};
+		if (messages->anyOf(ordinary)) {
+			return true;
 		}
 	}
 	if (const auto from = migrateFrom()) {
@@ -825,7 +917,9 @@ void PeerData::clearBusinessBot() {
 	if (const auto details = _barDetails.get()) {
 		if (details->requestChatDate
 			|| details->paysPerMessage
-			|| !details->phoneCountryCode.isEmpty()) {
+			|| !details->phoneCountryCode.isEmpty()
+			|| details->botInviter
+			|| details->botOwner) {
 			details->businessBot = nullptr;
 			details->businessBotManageUrl = QString();
 		} else {
@@ -868,14 +962,19 @@ void PeerData::saveTranslationDisabled(bool disabled) {
 
 void PeerData::setBarSettings(const MTPPeerSettings &data) {
 	data.match([&](const MTPDpeerSettings &data) {
+		const auto wasSettings = _barSettings.current();
 		const auto wasPaysPerMessage = paysPerMessage();
+		const auto wasBotInviter = botInviter();
+		const auto wasBotOwner = botOwner();
 		if (!data.vbusiness_bot_id()
 			&& !data.vrequest_chat_title()
 			&& !data.vcharge_paid_message_stars()
 			&& !data.vphone_country()
 			&& !data.vregistration_month()
 			&& !data.vname_change_date()
-			&& !data.vphoto_change_date()) {
+			&& !data.vphoto_change_date()
+			&& !data.vbot_inviter_id()
+			&& !data.vbot_owner_id()) {
 			_barDetails = nullptr;
 		} else if (!_barDetails) {
 			_barDetails = std::make_unique<PeerBarDetails>();
@@ -900,7 +999,14 @@ void PeerData::setBarSettings(const MTPPeerSettings &data) {
 				= qs(data.vbusiness_bot_manage_url().value_or_empty());
 			_barDetails->paysPerMessage
 				= data.vcharge_paid_message_stars().value_or_empty();
+			_barDetails->botInviter = data.vbot_inviter_id()
+				? _owner->user(data.vbot_inviter_id()->v).get()
+				: nullptr;
+			_barDetails->botOwner = data.vbot_owner_id()
+				? _owner->user(data.vbot_owner_id()->v).get()
+				: nullptr;
 		}
+		setSpamMarked(data.is_spam());
 		using Flag = PeerBarSetting;
 		setBarSettings((data.is_add_contact() ? Flag::AddContact : Flag())
 			| (data.is_autoarchived() ? Flag::AutoArchived : Flag())
@@ -922,7 +1028,13 @@ void PeerData::setBarSettings(const MTPPeerSettings &data) {
 				: Flag())
 			| (data.is_business_bot_can_reply()
 				? Flag::BusinessBotCanReply
-				: Flag()));
+				: Flag())
+			| (data.vbot_inviter_id() ? Flag::HasBotInviter : Flag())
+			| (data.is_spam() ? Flag::Spam : Flag()));
+		if (_barSettings.current() == wasSettings
+			&& (wasBotInviter != botInviter() || wasBotOwner != botOwner())) {
+			session().changes().peerUpdated(this, UpdateFlag::BarSettings);
+		}
 		if (wasPaysPerMessage != paysPerMessage()) {
 			session().changes().peerUpdated(
 				this,
@@ -954,6 +1066,26 @@ void PeerData::setBarSettings(PeerBarSettings which) {
 	}
 }
 
+bool PeerData::isSpamMarked() const {
+	return _spamMarked != 0;
+}
+
+void PeerData::setSpamMarked(bool marked) {
+	if (isSpamMarked() != marked) {
+		_spamMarked = marked ? 1 : 0;
+		_notSpamRequestId = 0;
+		session().changes().peerUpdated(this, UpdateFlag::SpamMark);
+	}
+}
+
+mtpRequestId PeerData::notSpamRequestId() const {
+	return _notSpamRequestId;
+}
+
+void PeerData::setNotSpamRequestId(mtpRequestId requestId) {
+	_notSpamRequestId = requestId;
+}
+
 int PeerData::paysPerMessage() const {
 	return _barDetails ? _barDetails->paysPerMessage : 0;
 }
@@ -963,7 +1095,9 @@ void PeerData::clearPaysPerMessage() {
 		if (details->paysPerMessage) {
 			if (details->businessBot
 				|| details->requestChatDate
-				|| !details->phoneCountryCode.isEmpty()) {
+				|| !details->phoneCountryCode.isEmpty()
+				|| details->botInviter
+				|| details->botOwner) {
 				details->paysPerMessage = 0;
 			} else {
 				_barDetails = nullptr;
@@ -1008,6 +1142,14 @@ UserData *PeerData::businessBot() const {
 
 QString PeerData::businessBotManageUrl() const {
 	return _barDetails ? _barDetails->businessBotManageUrl : QString();
+}
+
+UserData *PeerData::botInviter() const {
+	return _barDetails ? _barDetails->botInviter : nullptr;
+}
+
+UserData *PeerData::botOwner() const {
+	return _barDetails ? _barDetails->botOwner : nullptr;
 }
 
 QString PeerData::phoneCountryCode() const {
@@ -1148,6 +1290,10 @@ void PeerData::fillNames() {
 PeerData::~PeerData() = default;
 
 void PeerData::updateFull() {
+	if (const auto user = secretChatUser()) {
+		user->updateFull();
+		return;
+	}
 	if (!_lastFullUpdate
 		|| crl::now() > _lastFullUpdate + kUpdateFullPeerTimeout) {
 		updateFullForced();
@@ -1155,6 +1301,10 @@ void PeerData::updateFull() {
 }
 
 void PeerData::updateFullForced() {
+	if (const auto user = secretChatUser()) {
+		user->updateFullForced();
+		return;
+	}
 	session().api().requestFullPeer(this);
 	if (const auto channel = asChannel()) {
 		if (!channel->amCreator() && !channel->inviter) {
@@ -1262,6 +1412,32 @@ const ChannelData *PeerData::asMonoforum() const {
 	return (channel && channel->isMonoforum()) ? channel : nullptr;
 }
 
+SecretChatData *PeerData::asSecretChat() {
+	return isSecretChat() ? static_cast<SecretChatData*>(this) : nullptr;
+}
+
+const SecretChatData *PeerData::asSecretChat() const {
+	return isSecretChat()
+		? static_cast<const SecretChatData*>(this)
+		: nullptr;
+}
+
+UserData *PeerData::secretChatUser() const {
+	const auto secretChat = asSecretChat();
+	return secretChat ? secretChat->user() : nullptr;
+}
+
+UserData *PeerData::asOneOnOne() {
+	if (const auto user = secretChatUser()) {
+		return user;
+	}
+	return asUser();
+}
+
+const UserData *PeerData::asOneOnOne() const {
+	return const_cast<PeerData*>(this)->asOneOnOne();
+}
+
 ChatData *PeerData::migrateFrom() const {
 	if (const auto megagroup = asMegagroup()) {
 		return megagroup->amIn()
@@ -1297,6 +1473,8 @@ not_null<const PeerData*> PeerData::migrateToOrMe() const {
 not_null<PeerData*> PeerData::userpicPaintingPeer() {
 	if (const auto broadcast = monoforumBroadcast()) {
 		return broadcast;
+	} else if (const auto user = secretChatUser()) {
+		return user;
 	}
 	return this;
 }
@@ -1333,11 +1511,16 @@ const QString &PeerData::topBarNameText() const {
 		if (!user->nameOrPhone.isEmpty()) {
 			return user->nameOrPhone;
 		}
+	} else if (const auto user = secretChatUser()) {
+		return user->topBarNameText();
 	}
 	return _name;
 }
 
 int PeerData::nameVersion() const {
+	if (const auto user = secretChatUser()) {
+		return user->nameVersion();
+	}
 	return _nameVersion;
 }
 
@@ -1346,6 +1529,8 @@ const QString &PeerData::name() const {
 		return to->name();
 	} else if (const auto broadcast = monoforumBroadcast()) {
 		return broadcast->name();
+	} else if (const auto user = secretChatUser()) {
+		return user->name();
 	}
 	return _name;
 }
@@ -1357,6 +1542,8 @@ const QString &PeerData::shortName() const {
 		return to->shortName();
 	} else if (const auto broadcast = monoforumBroadcast()) {
 		return broadcast->shortName();
+	} else if (const auto user = secretChatUser()) {
+		return user->shortName();
 	}
 	return _name;
 }
@@ -1794,7 +1981,9 @@ void PeerData::processTopics(const MTPVector<MTPForumTopic> &topics) {
 }
 
 bool PeerData::realAllowsForwarding() const {
-	if (const auto user = asUser()) {
+	if (isSecretChat()) {
+		return true;
+	} else if (const auto user = asUser()) {
 		return user->allowsForwarding();
 	} else if (const auto channel = asChannel()) {
 		return channel->allowsForwarding();
@@ -1878,7 +2067,9 @@ bool PeerData::amAnonymous() const {
 }
 
 bool PeerData::canRevokeFullHistory() const {
-	if (const auto user = asUser()) {
+	if (const auto secretChat = asSecretChat()) {
+		return (secretChat->state() == SecretChatState::Ready);
+	} else if (const auto user = asUser()) {
 		return !isSelf()
 			&& (!user->isBot() || user->isSupport())
 			&& !user->isInaccessible()
@@ -1942,7 +2133,9 @@ int PeerData::slowmodeSecondsLeft() const {
 }
 
 bool PeerData::canManageGroupCall() const {
-	if (const auto user = asUser()) {
+	if (isSecretChat()) {
+		return false;
+	} else if (const auto user = asUser()) {
 		return user->isSelf();
 	} else if (const auto chat = asChat()) {
 		return chat->amCreator()

@@ -13,13 +13,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
-#include "data/stickers/data_custom_emoji.h"
 #include "data/data_user.h"
-#include "history/history_item_components.h"
-#include "history/history_item.h"
 #include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
@@ -27,15 +27,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/controls/userpic_button.h"
-#include "ui/dynamic_thumbnails.h"
-#include "ui/emoji_config.h"
+#include "ui/controls/userpic.h"
 #include "ui/layers/generic_box.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/menu/menu_action.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/dynamic_thumbnails.h"
+#include "ui/emoji_config.h"
 #include "wallet/wallet_ton_connect_login.h"
 
 #include "styles/style_userpic_button.h"
@@ -160,10 +160,11 @@ struct SwitchAccountResult {
 	watch(&session->account(), widget->lifetime());
 	const auto setCurrentUser = [=](not_null<UserData*> user) {
 		state->currentUser = user;
-		widget->setUserpic(Ui::CreateChild<Ui::UserpicButton>(
+		const auto photo = Ui::CreateChild<Ui::Userpic>(
 			parent,
 			user,
-			st::restoreUserpicIcon));
+			st::restoreUserpicIcon);
+		widget->setUserpic(photo);
 		state->currentLifetime.destroy();
 		if (&user->session() != session) {
 			watch(&user->session().account(), state->currentLifetime);
@@ -190,23 +191,22 @@ struct SwitchAccountResult {
 		state->menu = base::make_unique_q<Ui::PopupMenu>(widget, st);
 		for (const auto &anotherSession : filtered()) {
 			const auto user = anotherSession->user();
-			const auto action = new QAction(user->name(), state->menu);
-			QObject::connect(action, &QAction::triggered, [=] {
+			auto owned = base::make_unique_q<Ui::Menu::Action>(
+				state->menu->menu(),
+				state->menu->menu()->st(),
+				user->name(),
+				nullptr,
+				nullptr,
+				nullptr);
+			owned->setActionTriggered([=] {
 				if (state->onUserChanged) {
 					state->onUserChanged(anotherSession);
 				}
 			});
-			auto owned = base::make_unique_q<Ui::Menu::Action>(
-				state->menu->menu(),
-				state->menu->menu()->st(),
-				action,
-				nullptr,
-				nullptr);
-			const auto menuUserpic = Ui::CreateChild<Ui::UserpicButton>(
+			const auto menuUserpic = Ui::CreateChild<Ui::Userpic>(
 				owned.get(),
 				user,
 				st::lockSetupEmailUserpicSmall);
-			menuUserpic->setAttribute(Qt::WA_TransparentForMouseEvents);
 			menuUserpic->move(st.menu.itemIconPosition);
 			state->menu->addAction(std::move(owned));
 		}
@@ -306,7 +306,9 @@ void ActivateButton(
 		}, [&](const MTPDurlAuthResultDefault &data) {
 			HiddenUrlClickHandler::Open(url, context);
 		}, [&](const MTPDurlAuthResultRequest &data) {
-			if (const auto item = session->data().message(itemId)) {
+			if (Core::App().passcodeLocked()) {
+				return;
+			} else if (const auto item = session->data().message(itemId)) {
 				RequestButton(show, data, item, lookup);
 			}
 		});
@@ -341,7 +343,9 @@ void ActivateUrl(
 		}, [&](const MTPDurlAuthResultDefault &data) {
 			HiddenUrlClickHandler::Open(url, context);
 		}, [&](const MTPDurlAuthResultRequest &data) {
-			RequestUrl(show, data, session, url, context);
+			if (!Core::App().passcodeLocked()) {
+				RequestUrl(show, data, session, url, context);
+			}
 		});
 	}).fail([=](const MTP::Error &error) {
 		if (error.type() == u"URL_EXPIRED"_q) {
@@ -765,7 +769,7 @@ void RequestUrl(
 				},
 				callback,
 				(bot
-					? object_ptr<Ui::UserpicButton>(
+					? object_ptr<Ui::Userpic>(
 						box->verticalLayout(),
 						bot,
 						st::defaultUserpicButton,

@@ -7,19 +7,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "ui/controls/send_button.h"
 
+#include "lang/lang_keys.h"
 #include "lang/lang_tag.h"
 #include "lottie/lottie_icon.h"
 #include "ui/effects/ripple_animation.h"
+#include "ui/effects/send_ai_style_effect.h"
+#include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
 #include "ui/painter.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "settings/pixelgram_settings.h"
 #include "ui/style/style_core.h"
 #include "ui/ui_utility.h"
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_credits.h"
-#include "lang/lang_keys.h"
-#include "ui/text/format_values.h"
 
 #include <cmath>
 
@@ -79,6 +81,12 @@ void SendButton::setState(State state) {
 		|| (!hasSlowmode && withSameSlowmode != _state);
 
 	if (animate && !voiceRoundTransition) {
+		const auto composite = !_voiceRoundAnimating
+			&& _stateChangeAnimation.animating();
+		_contentFromPaid = !_starsToSendText.isEmpty()
+			|| (composite && (_contentFromPaid || _contentToPaid));
+		_contentFromSend = (_state.type == Type::Send)
+			&& (!composite || _contentFromSend);
 		_contentFrom = grabContent();
 	}
 
@@ -158,6 +166,8 @@ void SendButton::setState(State state) {
 		_stateChangeFromWidth = width();
 		_stateChangeAnimation.stop();
 		updateSize();
+		_contentToPaid = !_starsToSendText.isEmpty();
+		_contentToSend = (_state.type == Type::Send);
 		_contentTo = grabContent();
 		_stateChangeAnimation.start(
 			[=] { updateSize(); update(); },
@@ -272,6 +282,38 @@ void SendButton::paintCircleBg(QPainter &p, bool over) {
 	}
 }
 
+void SendButton::setAiStyleStars(bool shown) {
+	if (shown || _aiStyle) {
+		aiStyle()->setStars(shown);
+	}
+}
+
+void SendButton::startAiStyleProgress() {
+	aiStyle()->startProgress();
+}
+
+crl::time SendButton::stopAiStyleProgress() {
+	return _aiStyle ? _aiStyle->stopProgress() : 0;
+}
+
+void SendButton::resetAiStyleEffect() {
+	if (_aiStyle) {
+		_aiStyle->reset();
+	}
+}
+
+not_null<SendAiStyleEffect*> SendButton::aiStyle() {
+	if (!_aiStyle) {
+		_aiStyle = std::make_unique<SendAiStyleEffect>([=] { update(); });
+	}
+	return _aiStyle.get();
+}
+
+float64 SendButton::aiStyleProgress() const {
+	return (_aiStyle && !_grabbingContent)
+		? _aiStyle->progressOpacity()
+		: 0.;
+}
 void SendButton::paintEvent(QPaintEvent *e) {
 	if (_isRecording) {
 		return;
@@ -309,8 +351,10 @@ void SendButton::paintEvent(QPaintEvent *e) {
 
 	auto changed = _stateChangeAnimation.value(1.);
 	if (changed < 1.) {
-		PainterHighQualityEnabler hq(p);
+		auto hq = PainterHighQualityEnabler(p);
 		const auto ratio = style::DevicePixelRatio();
+		const auto bothSend = _contentFromSend && _contentToSend;
+		const auto shown = 1. - aiStyleProgress();
 		const auto clamped = std::clamp(changed, 0., 1.);
 		const auto center = QPointF(width() / 2., height() / 2.);
 
@@ -327,7 +371,8 @@ void SendButton::paintEvent(QPaintEvent *e) {
 			).translated(fromShift);
 			const auto scale = 1. - 0.4 * clamped;
 			p.save();
-			p.setOpacity(1. - clamped);
+			p.setOpacity((1. - clamped)
+				* ((bothSend || _contentFromPaid) ? shown : 1.));
 			p.translate(center);
 			p.rotate(-45. * clamped);
 			p.scale(scale, scale);
@@ -349,7 +394,8 @@ void SendButton::paintEvent(QPaintEvent *e) {
 			).translated(toShift);
 			const auto scale = std::max(0.1, 0.55 + 0.45 * changed);
 			p.save();
-			p.setOpacity(clamped);
+			p.setOpacity(clamped
+				* ((bothSend || _contentToPaid) ? shown : 1.));
 			p.translate(center);
 			p.rotate(45. * (1. - changed));
 			p.scale(scale, scale);
@@ -357,6 +403,8 @@ void SendButton::paintEvent(QPaintEvent *e) {
 			p.drawPixmap(toRect, _contentTo);
 			p.restore();
 		}
+		p.setOpacity(1.);
+		paintAiStyle(p, over, changed);
 		if (shouldScale) {
 			p.restore();
 		}
@@ -379,6 +427,7 @@ void SendButton::paintEvent(QPaintEvent *e) {
 	case Type::Slowmode: paintSlowmode(p); break;
 	case Type::EditPrice: break;
 	}
+	paintAiStyle(p, over, changed);
 	if (shouldScale) {
 		p.restore();
 	}
@@ -536,9 +585,14 @@ void SendButton::paintStop(QPainter &p, bool over) {
 }
 
 void SendButton::paintStarsToSend(QPainter &p, bool over) {
+	const auto hidden = aiStyleProgress();
+	if (hidden >= 1.) {
+		return;
+	}
+	p.setOpacity(1. - hidden);
 	const auto geometry = starsGeometry();
 	{
-		PainterHighQualityEnabler hq(p);
+		auto hq = PainterHighQualityEnabler(p);
 		p.setPen(Qt::NoPen);
 		if (_state.fillBgOverride.isValid()) {
 			p.setBrush(_state.fillBgOverride);
@@ -559,6 +613,58 @@ void SendButton::paintStarsToSend(QPainter &p, bool over) {
 		.outerWidth = width(),
 		.availableWidth = geometry.inner.width(),
 	});
+	p.setOpacity(1.);
+}
+
+void SendButton::paintAiStyle(QPainter &p, bool over, float64 changed) {
+	if (!_aiStyle || _grabbingContent) {
+		return;
+	}
+	const auto icon = sendIconRect();
+	const auto shown = aiStylePlane(changed) * _aiStyle->progressOpacity();
+	if (shown > 0.) {
+		const auto &sendIcon = over ? _st.inner.iconOver : _st.inner.icon;
+		p.setOpacity(shown);
+		if (isDisabled()) {
+			sendIcon.paintInCenter(p, icon, st::historyRecordVoiceFg->c);
+		} else {
+			sendIcon.paintInCenter(p, icon);
+		}
+		p.setOpacity(1.);
+	}
+	auto layout = SendAiStyleEffect::Layout{
+		.color = _st.sendIconFg->c,
+		.diameter = float64(_st.inner.rippleAreaSize),
+		.stars = !isDisabled() && !_state.forbidden,
+	};
+	if (_state.type == Type::Schedule) {
+		layout.icon = QRectF(style::rtlrect(
+			QRect(
+				st::historyScheduleIconPosition,
+				st::historyScheduleIcon.size()),
+			width()));
+		layout.placement = SendAiStyleEffect::Placement::Schedule;
+	} else if (_state.type != Type::Send) {
+		return;
+	} else {
+		layout.icon = QRectF(icon);
+		if (!_starsToSendText.isEmpty()) {
+			layout.bounds = QRectF(rect());
+			layout.pill = QRectF(starsGeometry().rounded);
+			layout.placement = SendAiStyleEffect::Placement::Paid;
+		}
+	}
+	_aiStyle->paint(p, layout);
+}
+
+float64 SendButton::aiStylePlane(float64 changed) const {
+	if (changed >= 1.) {
+		return _starsToSendText.isEmpty() ? 0. : 1.;
+	} else if (_contentFromSend && _contentToSend) {
+		return 1.;
+	}
+	const auto from = _contentFromPaid && _contentFromSend;
+	return (from ? (1. - changed) : 0.) + (_contentToPaid ? changed : 0.);
 }
 
 void SendButton::paintSchedule(QPainter &p, bool over) {
@@ -671,6 +777,15 @@ QRect SendButton::scheduleEllipseRect() const {
 			st::historyScheduleIcon.height()));
 }
 
+QRect SendButton::sendIconRect() const {
+	const auto shift = QPoint(
+		(width() - _st.inner.width) / 2,
+		(height() - _st.inner.height) / 2);
+	return style::rtlrect(
+		QRect(_st.sendIconPosition, _st.inner.icon.size()),
+		_st.inner.width).translated(shift);
+}
+
 void SendButton::updateSize() {
 	if (_state.type == Type::EditPrice) {
 		resize(0, _st.inner.height);
@@ -691,14 +806,17 @@ QPixmap SendButton::grabContent() {
 		QImage::Format_ARGB32_Premultiplied);
 	result.setDevicePixelRatio(style::DevicePixelRatio());
 	result.fill(Qt::transparent);
+	_grabbingContent = true;
+	_grabbingIconOnly = true;
+	const auto content = GrabWidget(this);
+	_grabbingIconOnly = false;
+	_grabbingContent = false;
 	{
-		_grabbingIconOnly = true;
 		auto p = QPainter(&result);
 		p.drawPixmap(
 			(kWideScale - 1) / 2 * width(),
 			(kWideScale - 1) / 2 * height(),
-			GrabWidget(this));
-		_grabbingIconOnly = false;
+			content);
 	}
 	return PixmapFromImage(std::move(result));
 }

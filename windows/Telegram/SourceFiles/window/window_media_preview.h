@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "data/data_file_origin.h"
 #include "media/clip/media_clip_reader.h"
 #include "ui/effects/animations.h"
-#include "data/data_file_origin.h"
 #include "ui/rp_widget.h"
 
 namespace Data {
@@ -104,6 +104,7 @@ private:
 	crl::time _customDuration = 0;
 	bool _hideEmoji = false;
 	int _contentShiftY = 0;
+	rpl::lifetime _gifPauseLifetime;
 
 };
 

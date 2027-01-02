@@ -14,6 +14,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/radial_animation.h"
 #include "ui/text/text.h"
 
+class QPainter;
+
 namespace Lottie {
 class SinglePlayer;
 } // namespace Lottie
@@ -74,7 +76,10 @@ public:
 		return true;
 	}
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -87,6 +92,9 @@ public:
 	void unloadHeavyPart() override;
 
 	QRect innerContentRect() const override;
+	[[nodiscard]] std::shared_ptr<const AVFrame> takeVideoFrame(
+		crl::time now,
+		QSize &scaled) const;
 
 private:
 	enum class StateFlag {
@@ -107,6 +115,7 @@ private:
 	};
 
 	void ensureDataMediaCreated(not_null<DocumentData*> document) const;
+	[[nodiscard]] Media::Clip::Reader *videoReader() const;
 	QSize countFrameSize() const;
 
 	void validateThumbnail(
@@ -121,14 +130,18 @@ private:
 	void radialAnimationCallback(crl::time now) const;
 
 	void clipCallback(Media::Clip::Notification notification);
+	void checkThumbnailLoop();
 
 	StateFlags _state;
 
 	Media::Clip::ReaderPointer _gif;
+	Media::Clip::ReaderPointer _pendingOriginal;
+	crl::time _thumbnailPosition = -1;
 	ClickHandlerPtr _delete;
 	mutable QImage _thumb;
 	mutable bool _thumbGood = false;
 	bool _inlineOverCap = false;
+	mutable bool _video = false;
 
 	mutable std::shared_ptr<Data::DocumentMedia> _dataMedia;
 
@@ -152,7 +165,10 @@ public:
 		return true;
 	}
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -194,7 +210,10 @@ public:
 	}
 	void preload() const override;
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -234,7 +253,10 @@ public:
 
 	void initDimensions() override;
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -275,7 +297,10 @@ public:
 
 	void initDimensions() override;
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -352,7 +377,10 @@ public:
 
 	void initDimensions() override;
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -379,7 +407,7 @@ public:
 	}
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const QRect &clip,
 		const PaintContext *context) const override;
 	TextState getState(
@@ -414,7 +442,10 @@ public:
 	void initDimensions() override;
 	int resizeGetHeight(int width) override;
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;
@@ -448,7 +479,10 @@ public:
 	void initDimensions() override;
 	int resizeGetHeight(int width) override;
 
-	void paint(Painter &p, const QRect &clip, const PaintContext *context) const override;
+	void paint(
+		QPainter &p,
+		const QRect &clip,
+		const PaintContext *context) const override;
 	TextState getState(
 		QPoint point,
 		StateRequest request) const override;

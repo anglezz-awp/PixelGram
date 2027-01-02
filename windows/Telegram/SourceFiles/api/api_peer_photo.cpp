@@ -267,6 +267,14 @@ PeerPhoto::~PeerPhoto() {
 	}
 }
 
+FullMsgId PeerPhoto::uploadId(not_null<PeerData*> peer) const {
+	const auto i = ranges::find(
+		_uploads,
+		peer,
+		[](const auto &pair) { return pair.second.peer; });
+	return (i != end(_uploads)) ? i->first : FullMsgId();
+}
+
 void PeerPhoto::clearUpload(FullMsgId msgId) {
 	const auto i = _uploads.find(msgId);
 	if (i == end(_uploads)) {
@@ -343,13 +351,7 @@ void PeerPhoto::upload(
 	const auto fakeId = FullMsgId(
 		peer->id,
 		_session->data().nextLocalMessageId());
-	const auto already = ranges::find(
-		_uploads,
-		peer,
-		[](const auto &pair) { return pair.second.peer; });
-	if (already != end(_uploads)) {
-		clearUpload(already->first);
-	}
+	clearUpload(uploadId(peer));
 	const auto &[it, ok] = _uploads.emplace(
 		fakeId,
 		UploadValue{ peer, type, std::move(done), PhotoId(0) });
@@ -373,13 +375,7 @@ void PeerPhoto::uploadWithVideo(
 	const auto fakeId = FullMsgId(
 		peer->id,
 		_session->data().nextLocalMessageId());
-	const auto already = ranges::find(
-		_uploads,
-		peer,
-		[](const auto &pair) { return pair.second.peer; });
-	if (already != end(_uploads)) {
-		clearUpload(already->first);
-	}
+	clearUpload(uploadId(peer));
 	const auto cancel = std::make_shared<std::atomic<bool>>(false);
 	_uploads.emplace(fakeId, UploadValue{
 		.peer = peer,
@@ -391,44 +387,58 @@ void PeerPhoto::uploadWithVideo(
 	_uploadProgress.fire({ peer, 0. });
 
 	const auto source = photo.video;
-	crl::async([=, weak = base::make_weak(_session.get())] {
-		auto lastReported = -1.;
-		auto result = Media::Encode::TranscodeVideo(*source, [&](
-				float64 value) {
-			if (value - lastReported >= 0.01 || value >= 1.) {
-				lastReported = value;
-				crl::on_main(weak, [=] {
-					const auto i = _uploads.find(fakeId);
-					if (i != end(_uploads) && i->second.transcoding) {
-						_uploadProgress.fire({
-							i->second.peer,
-							value * kTranscodeShare,
-						});
-					}
-				});
+	auto image = base::take(photo.image);
+	crl::async([=, weak = base::make_weak(_session.get())]() mutable {
+		auto prepared = PreparedVideo();
+		if (Media::Encode::CanSkipTranscode(*source)) {
+			auto file = QFile(source->path);
+			if (file.open(QIODevice::ReadOnly)) {
+				prepared = {
+					.content = file.readAll(),
+					.cover = std::move(image),
+					.coverOffset = std::max(
+						source->coverPosition,
+						crl::time(0)),
+				};
 			}
-			return !cancel->load();
-		});
-		crl::on_main([=, result = std::move(result)]() mutable {
-			if (!weak.get()) {
-				if (!result.path.isEmpty()) {
-					QFile::remove(result.path);
+		} else {
+			auto lastReported = -1.;
+			auto result = Media::Encode::TranscodeVideo(*source, [&](
+					float64 value) {
+				if (value - lastReported >= 0.01 || value >= 1.) {
+					lastReported = value;
+					crl::on_main(weak, [=] {
+						const auto i = _uploads.find(fakeId);
+						if (i != end(_uploads) && i->second.transcoding) {
+							_uploadProgress.fire({
+								i->second.peer,
+								value * kTranscodeShare,
+							});
+						}
+					});
 				}
-				return;
+				return !cancel->load();
+			});
+			if (!result.path.isEmpty()) {
+				auto file = QFile(result.path);
+				if (file.open(QIODevice::ReadOnly)) {
+					prepared = {
+						.content = file.readAll(),
+						.cover = std::move(result.cover),
+						.coverOffset = result.coverOffset,
+					};
+				}
+				file.close();
+				QFile::remove(result.path);
 			}
-			videoTranscoded(fakeId, std::move(result));
+		}
+		crl::on_main(weak, [=, prepared = std::move(prepared)]() mutable {
+			videoPrepared(fakeId, std::move(prepared));
 		});
 	});
 }
 
-void PeerPhoto::videoTranscoded(
-		FullMsgId msgId,
-		Media::Encode::TranscodeResult &&result) {
-	const auto guard = gsl::finally([&] {
-		if (!result.path.isEmpty()) {
-			QFile::remove(result.path);
-		}
-	});
+void PeerPhoto::videoPrepared(FullMsgId msgId, PreparedVideo &&video) {
 	const auto i = _uploads.find(msgId);
 	if (i == end(_uploads) || !i->second.transcoding) {
 		return;
@@ -437,23 +447,10 @@ void PeerPhoto::videoTranscoded(
 	value.transcoding = false;
 	value.cancelTranscode = nullptr;
 
-	const auto fail = [&] {
+	if (video.content.isEmpty() || video.cover.isNull()) {
 		const auto peer = value.peer;
 		clearUpload(msgId);
 		_uploadFailed.fire_copy(peer);
-	};
-	if (result.empty() || result.cover.isNull()) {
-		fail();
-		return;
-	}
-	auto content = QByteArray();
-	auto file = QFile(result.path);
-	if (file.open(QIODevice::ReadOnly)) {
-		content = file.readAll();
-	}
-	file.close();
-	if (content.isEmpty()) {
-		fail();
 		return;
 	}
 
@@ -462,7 +459,7 @@ void PeerPhoto::videoTranscoded(
 		peer->id,
 		_session->data().nextLocalMessageId());
 	value.videoId = videoId;
-	value.videoStartTs = result.coverOffset / 1000.;
+	value.videoStartTs = video.coverOffset / 1000.;
 	value.waitingPhoto = true;
 	value.waitingVideo = true;
 	_videoToPhotoId.emplace(videoId, msgId);
@@ -470,10 +467,10 @@ void PeerPhoto::videoTranscoded(
 	const auto prepared = PreparePeerPhoto(
 		_api.instance().mainDcId(),
 		peer->id,
-		std::move(result.cover));
+		std::move(video.cover));
 	value.photoId = prepared->thumbId;
 	_session->uploader().upload(msgId, prepared);
-	_session->uploader().upload(videoId, PreparePeerVideo(content));
+	_session->uploader().upload(videoId, PreparePeerVideo(video.content));
 }
 
 void PeerPhoto::checkVideoUploadDone(FullMsgId msgId) {
@@ -509,12 +506,13 @@ void PeerPhoto::subscribeToUpload(
 		}
 	}, lifetime);
 
+	const auto started = uploadId(peer);
 	uploadDone(
-	) | rpl::filter([=](not_null<PeerData*> p) {
-		return (p == peer);
-	}) | rpl::on_next([cb = callbacks.done](not_null<PeerData*>) {
+	) | rpl::filter([=](FullMsgId id) {
+		return (id.peer == peer->id);
+	}) | rpl::on_next([started, cb = callbacks.done](FullMsgId id) {
 		if (cb) {
-			cb();
+			cb(id == started);
 		}
 	}, lifetime);
 
@@ -533,8 +531,7 @@ auto PeerPhoto::uploadProgress() const
 	return _uploadProgress.events();
 }
 
-auto PeerPhoto::uploadDone() const
--> rpl::producer<not_null<PeerData*>> {
+rpl::producer<FullMsgId> PeerPhoto::uploadDone() const {
 	return _uploadDone.events();
 }
 
@@ -545,14 +542,11 @@ auto PeerPhoto::uploadFailed() const
 
 void PeerPhoto::cancelUpload(not_null<PeerData*> peer) {
 	peer = peer->migrateToOrMe();
-	const auto i = ranges::find(
-		_uploads,
-		peer,
-		[](const auto &pair) { return pair.second.peer; });
-	if (i == end(_uploads)) {
+	const auto id = uploadId(peer);
+	if (!id) {
 		return;
 	}
-	clearUpload(i->first);
+	clearUpload(id);
 	_uploadFailed.fire_copy(peer);
 }
 
@@ -683,13 +677,17 @@ void PeerPhoto::ready(FullMsgId msgId, ReadyFiles &&files) {
 	const auto type = maybeUploadValue->type;
 	const auto done = maybeUploadValue->done;
 	const auto finish = [=] {
-		_uploadDone.fire_copy(peer);
+		if (!uploadId(peer)) {
+			_uploadDone.fire_copy(msgId);
+		}
 		if (done) {
 			done();
 		}
 	};
 	const auto fail = [=](const MTP::Error &error) {
-		_uploadFailed.fire_copy(peer);
+		if (!uploadId(peer)) {
+			_uploadFailed.fire_copy(peer);
+		}
 	};
 	const auto applier = [=](const MTPUpdates &result) {
 		_session->updates().applyUpdates(result);

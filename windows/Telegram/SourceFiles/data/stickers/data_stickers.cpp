@@ -8,40 +8,30 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/stickers/data_stickers.h"
 
 #include "api/api_hash.h"
-#include "chat_helpers/compose/compose_show.h"
+#include "apiwrap.h"
+#include "base/unixtime.h"
+#include "boxes/abstract_box.h" // Ui::show().
+#include "data/stickers/data_stickers_settings.h"
 #include "data/data_document.h"
+#include "data/data_premium_limits.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/text/text_utilities.h"
-#include "lang/lang_keys.h"
-#include "data/data_premium_limits.h"
-#include "boxes/premium_limits_box.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
-#include "apiwrap.h"
-#include "storage/storage_account.h"
-#include "settings/sections/settings_premium.h"
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "main/main_session.h"
+#include "lang/lang_keys.h"
 #include "main/main_app_config.h"
+#include "main/main_session.h"
 #include "mtproto/mtproto_config.h"
 #include "settings/pixelgram_settings.h"
+#include "storage/storage_account.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/toast/toast.h"
 #include "ui/image/image_location_factory.h"
-#include "window/window_controller.h"
-#include "window/window_session_controller.h"
-#include "mainwindow.h"
-#include "base/unixtime.h"
-#include "boxes/abstract_box.h" // Ui::show().
-#include "styles/style_chat_helpers.h"
 
 namespace Data {
 namespace {
 
-constexpr auto kPremiumToastDuration = 5 * crl::time(1000);
 constexpr auto kSlice = 65536;
 
 using SetFlag = StickersSetFlag;
@@ -50,62 +40,6 @@ struct StickerWithDate {
 	not_null<DocumentData*> document;
 	TimeId date = 0;
 };
-
-[[nodiscard]] TextWithEntities SavedGifsToast(
-		const Data::PremiumLimits &limits) {
-	const auto defaultLimit = limits.gifsDefault();
-	const auto premiumLimit = limits.gifsPremium();
-	return tr::bold(
-		tr::lng_saved_gif_limit_title(tr::now, lt_count, defaultLimit)
-	).append('\n').append(
-		tr::lng_saved_gif_limit_more(
-			tr::now,
-			lt_count,
-			premiumLimit,
-			lt_link,
-			tr::link(tr::lng_saved_gif_limit_link(tr::now)),
-			tr::marked));
-}
-
-[[nodiscard]] TextWithEntities FaveStickersToast(
-		const Data::PremiumLimits &limits) {
-	const auto defaultLimit = limits.stickersFavedDefault();
-	const auto premiumLimit = limits.stickersFavedPremium();
-	return tr::bold(
-		tr::lng_fave_sticker_limit_title(tr::now, lt_count, defaultLimit)
-	).append('\n').append(
-		tr::lng_fave_sticker_limit_more(
-			tr::now,
-			lt_count,
-			premiumLimit,
-			lt_link,
-			tr::link(tr::lng_fave_sticker_limit_link(tr::now)),
-			tr::marked));
-}
-
-void MaybeShowPremiumToast(
-		std::shared_ptr<ChatHelpers::Show> show,
-		TextWithEntities text,
-		const QString &ref) {
-	if (!show) {
-		return;
-	}
-	const auto session = &show->session();
-	if (session->user()->isPremium()) {
-		return;
-	}
-	const auto filter = [=](const auto ...) {
-		if (const auto controller = show->resolveWindow()) {
-			Settings::ShowPremium(controller, ref);
-		}
-		return false;
-	};
-	show->showToast({
-		.text = std::move(text),
-		.filter = filter,
-		.duration = kPremiumToastDuration,
-	});
-}
 
 void RemoveFromSet(
 		StickersSets &sets,
@@ -135,7 +69,7 @@ void RemoveFromSet(
 		}
 		++i;
 	}
-	if (set->stickers.empty()) {
+	if (set->stickers.empty() && !set->locked) {
 		sets.erase(it);
 	}
 }
@@ -241,6 +175,17 @@ void Stickers::notifyUpdated(StickersType type) {
 	_updated.fire_copy(type);
 }
 
+std::optional<int> Stickers::archivedCount(StickersType type) const {
+	const auto i = _archivedCounts.find(type);
+	return (i != end(_archivedCounts))
+		? std::optional(i->second)
+		: std::nullopt;
+}
+
+void Stickers::setArchivedCount(StickersType type, int count) {
+	_archivedCounts[type] = count;
+}
+
 rpl::producer<StickersType> Stickers::updated() const {
 	return _updated.events();
 }
@@ -271,6 +216,14 @@ rpl::producer<> Stickers::savedGifsUpdated() const {
 	return _savedGifsUpdated.events();
 }
 
+void Stickers::notifySetCreated(uint64 setId) {
+	_setCreated.fire(std::move(setId));
+}
+
+rpl::producer<uint64> Stickers::setCreated() const {
+	return _setCreated.events();
+}
+
 void Stickers::notifyStickerSetInstalled(uint64 setId) {
 	_stickerSetInstalled.fire(std::move(setId));
 }
@@ -293,6 +246,14 @@ void Stickers::notifyEmojiSetInstalled(uint64 setId) {
 
 rpl::producer<uint64> Stickers::emojiSetInstalled() const {
 	return _emojiSetInstalled.events();
+}
+
+rpl::producer<StickersArchivedEvent> Stickers::setsArchived() const {
+	return _setsArchived.events();
+}
+
+rpl::producer<SavedMediaLimitEvent> Stickers::savedMediaLimitReached() const {
+	return _savedMediaLimitReached.events();
 }
 
 void Stickers::incrementSticker(not_null<DocumentData*> document) {
@@ -423,10 +384,13 @@ void Stickers::addSavedGif(
 	const auto limits = Data::PremiumLimits(session);
 	if (_savedGifs.size() > limits.gifsCurrent()) {
 		_savedGifs.pop_back();
-		MaybeShowPremiumToast(
-			show,
-			SavedGifsToast(limits),
-			LimitsPremiumRef("saved_gifs"));
+		if (show) {
+			_savedMediaLimitReached.fire_copy({
+				.type = SavedMediaLimitEvent::Type::SavedGifs,
+				.document = document,
+				.show = std::move(show),
+			});
+		}
 	}
 	session->local().writeSavedGifs();
 
@@ -453,18 +417,23 @@ void Stickers::checkSavedGif(not_null<HistoryItem*> item) {
 void Stickers::applyArchivedResult(
 		const MTPDmessages_stickerSetInstallResultArchive &d) {
 	const auto &v = d.vsets().v;
-	StickersSetsOrder archived;
-	archived.reserve(v.size());
 	QMap<uint64, uint64> setsToRequest;
 
 	auto masksCount = 0;
 	auto stickersCount = 0;
+	auto emojiCount = 0;
+	auto firstTitle = QString();
 	for (const auto &data : v) {
 		const auto set = feedSet(data);
 		if (set->flags & SetFlag::NotLoaded) {
 			setsToRequest.insert(set->id, set->accessHash);
 		}
+		if (firstTitle.isEmpty()) {
+			firstTitle = set->title;
+		}
 		if (set->type() == StickersType::Emoji) {
+			emojiSetsOrderRef().removeOne(set->id);
+			++emojiCount;
 			continue;
 		}
 		const auto isMasks = (set->type() == StickersType::Masks);
@@ -474,7 +443,6 @@ void Stickers::applyArchivedResult(
 		if (index >= 0) {
 			order.removeAt(index);
 		}
-		archived.push_back(set->id);
 	}
 	if (!setsToRequest.isEmpty()) {
 		for (auto i = setsToRequest.cbegin(), e = setsToRequest.cend(); i != e; ++i) {
@@ -485,26 +453,209 @@ void Stickers::applyArchivedResult(
 	if (stickersCount) {
 		session().local().writeInstalledStickers();
 		session().local().writeArchivedStickers();
+		notifyUpdated(StickersType::Stickers);
 	}
 	if (masksCount) {
 		session().local().writeInstalledMasks();
 		session().local().writeArchivedMasks();
-	}
-
-	// TODO async toast.
-	Ui::Toast::Show(Ui::Toast::Config{
-		.text = { tr::lng_stickers_packs_archived(tr::now) },
-		.st = &st::stickersToast,
-	});
-	//Ui::show(
-	//	Box<StickersBox>(archived, &session()),
-	//	Ui::LayerOption::KeepOther);
-	if (stickersCount) {
-		notifyUpdated(StickersType::Stickers);
-	}
-	if (masksCount) {
 		notifyUpdated(StickersType::Masks);
 	}
+	if (emojiCount) {
+		session().local().writeInstalledCustomEmoji();
+		notifyUpdated(StickersType::Emoji);
+	}
+	if (const auto count = stickersCount + masksCount + emojiCount) {
+		_setsArchived.fire_copy({
+			.type = emojiCount
+				? StickersType::Emoji
+				: masksCount
+				? StickersType::Masks
+				: StickersType::Stickers,
+			.count = count,
+			.firstTitle = std::move(firstTitle),
+		});
+	}
+}
+
+void Stickers::removeFromInstalled(
+		StickersType type,
+		const StickersSetsOrder &ids,
+		Removal removal) {
+	const auto emoji = (type == StickersType::Emoji);
+	const auto masks = (type == StickersType::Masks);
+	auto &order = emoji
+		? emojiSetsOrderRef()
+		: masks ? maskSetsOrderRef() : setsOrderRef();
+	auto &archived = masks
+		? archivedMaskSetsOrderRef()
+		: archivedSetsOrderRef();
+	auto updated = false;
+	auto writeRecent = false;
+	for (const auto id : ids) {
+		const auto i = sets().find(id);
+		if (i == sets().end() || i->second->type() != type) {
+			continue;
+		}
+		const auto set = i->second.get();
+		order.removeOne(id);
+		if (removal == Removal::Archive) {
+			set->flags |= SetFlag::Archived;
+			if (!emoji) {
+				archived.removeOne(id);
+				archived.push_front(id);
+			}
+		} else {
+			set->flags &= ~SetFlag::Installed;
+			set->installDate = 0;
+			auto &recent = getRecentPack();
+			const auto removed = recent.removeIf([&](const auto &entry) {
+				return set->stickers.contains(entry.first);
+			});
+			writeRecent |= (removed > 0);
+		}
+		updated = true;
+	}
+	if (!updated) {
+		return;
+	}
+	if (emoji) {
+		session().local().writeInstalledCustomEmoji();
+	} else if (masks) {
+		session().local().writeInstalledMasks();
+		if (removal == Removal::Archive) {
+			session().local().writeArchivedMasks();
+		}
+	} else {
+		session().local().writeInstalledStickers();
+		if (removal == Removal::Archive) {
+			session().local().writeArchivedStickers();
+		}
+	}
+	if (writeRecent) {
+		session().saveSettings();
+	}
+	notifyUpdated(type);
+}
+
+void Stickers::deleteLocally(StickersType type, uint64 setId) {
+	const auto emoji = (type == StickersType::Emoji);
+	const auto masks = (type == StickersType::Masks);
+	const auto i = _sets.find(setId);
+	const auto set = (i != end(_sets)) ? i->second.get() : nullptr;
+	const auto flags = set ? set->flags : StickersSetFlags();
+	auto &installed = emoji
+		? _emojiSetsOrder
+		: masks ? _maskSetsOrder : _setsOrder;
+	auto &archived = masks ? _archivedMaskSetsOrder : _archivedSetsOrder;
+	auto &featured = emoji ? _featuredEmojiSetsOrder : _featuredSetsOrder;
+	installed.removeAll(setId);
+	const auto wasArchived = archived.removeAll(setId)
+		|| (flags & SetFlag::Archived);
+	const auto wasFeatured = featured.removeAll(setId)
+		|| (flags & SetFlag::Featured);
+	if (wasArchived) {
+		if (const auto count = archivedCount(type)) {
+			setArchivedCount(type, std::max(0, *count - 1));
+		}
+	}
+	const auto belongs = [&](not_null<DocumentData*> document) {
+		const auto sticker = document->sticker();
+		return (sticker && sticker->set.id == setId)
+			|| (set && set->stickers.contains(document));
+	};
+	const auto prune = [&](uint64 specialId) {
+		const auto j = _sets.find(specialId);
+		if (j == end(_sets)) {
+			return false;
+		}
+		const auto pack = j->second->stickers;
+		auto changed = false;
+		for (const auto document : pack) {
+			if (belongs(document)) {
+				RemoveFromSet(_sets, document, specialId);
+				changed = true;
+			}
+		}
+		return changed;
+	};
+	auto &local = session().local();
+	if (getRecentPack().removeIf([&](const auto &item) {
+		return belongs(item.first);
+	})) {
+		session().saveSettings();
+	}
+	prune(CustomSetId);
+	const auto recent = prune(
+		masks ? CloudRecentAttachedSetId : CloudRecentSetId);
+	if (recent) {
+		if (masks) {
+			local.writeRecentMasks();
+		} else {
+			local.writeRecentStickers();
+		}
+	}
+	if (prune(FavedSetId)) {
+		local.writeFavedStickers();
+	}
+	if (set) {
+		set->flags &= ~(SetFlag::Installed
+			| SetFlag::Archived
+			| SetFlag::Featured
+			| SetFlag::Unread
+			| SetFlag::AmCreator);
+		set->installDate = 0;
+		set->stickers.clear();
+		set->covers.clear();
+		set->emoji.clear();
+		set->dates.clear();
+		set->count = 0;
+	}
+	if (emoji) {
+		local.writeInstalledCustomEmoji();
+	} else if (masks) {
+		local.writeInstalledMasks();
+	} else {
+		local.writeInstalledStickers();
+	}
+	if (wasArchived && !emoji) {
+		masks ? local.writeArchivedMasks() : local.writeArchivedStickers();
+	}
+	if (wasFeatured) {
+		if (emoji) {
+			local.writeFeaturedCustomEmoji();
+		} else {
+			local.writeFeaturedStickers();
+		}
+		if (flags & SetFlag::Unread) {
+			const auto count = featuredSetsUnreadCount();
+			setFeaturedSetsUnreadCount(std::max(0, count - 1));
+		}
+	}
+	if (recent) {
+		notifyRecentUpdated(type);
+	}
+	notifyUpdated(type);
+	_setDeleted.fire(std::move(setId));
+}
+
+rpl::producer<uint64> Stickers::setDeleted() const {
+	return _setDeleted.events();
+}
+
+void Stickers::setRemovalUndo(uint64 setId, Fn<void()> undo) {
+	if (undo) {
+		_removalUndo[setId] = std::move(undo);
+	} else {
+		_removalUndo.remove(setId);
+	}
+}
+
+bool Stickers::undoRemoval(uint64 setId) {
+	if (const auto callback = _removalUndo.take(setId)) {
+		(*callback)();
+		return true;
+	}
+	return false;
 }
 
 void Stickers::installLocally(uint64 setId) {
@@ -547,7 +698,13 @@ void Stickers::installLocally(uint64 setId) {
 			sets.erase(customIt);
 		}
 	}
-	session().local().writeInstalledStickers();
+	if (isEmoji) {
+		session().local().writeInstalledCustomEmoji();
+	} else if (isMasks) {
+		session().local().writeInstalledMasks();
+	} else {
+		session().local().writeInstalledStickers();
+	}
 	if (!isMasks && (changedFlags & SetFlag::Unread)) {
 		if (isEmoji) {
 			session().local().writeFeaturedCustomEmoji();
@@ -613,7 +770,8 @@ bool Stickers::isFaved(not_null<const DocumentData*> document) const {
 
 void Stickers::checkFavedLimit(
 		StickersSet &set,
-		std::shared_ptr<ChatHelpers::Show> show) {
+		std::shared_ptr<ChatHelpers::Show> show,
+		not_null<DocumentData*> document) {
 	const auto session = &_owner->session();
 	const auto limits = Data::PremiumLimits(session);
 	if (set.stickers.size() <= limits.stickersFavedCurrent()) {
@@ -632,10 +790,13 @@ void Stickers::checkFavedLimit(
 		}
 		++i;
 	}
-	MaybeShowPremiumToast(
-		std::move(show),
-		FaveStickersToast(limits),
-		LimitsPremiumRef("stickers_faved"));
+	if (show) {
+		_savedMediaLimitReached.fire_copy({
+			.type = SavedMediaLimitEvent::Type::FavedStickers,
+			.document = document,
+			.show = std::move(show),
+		});
+	}
 }
 
 void Stickers::pushFavedToFront(
@@ -647,7 +808,7 @@ void Stickers::pushFavedToFront(
 	for (auto emoji : emojiList) {
 		set.emoji[emoji].push_front(document);
 	}
-	checkFavedLimit(set, std::move(show));
+	checkFavedLimit(set, std::move(show), document);
 }
 
 void Stickers::moveFavedToFront(StickersSet &set, int index) {
@@ -718,7 +879,7 @@ void Stickers::requestSetToPushFaved(
 				}
 			}
 		}
-		setIsFaved(nullptr, document, std::move(list));
+		setIsFaved(show, document, std::move(list));
 	};
 	session().api().request(MTPmessages_GetStickerSet(
 		Data::InputStickerSet(document->sticker()->set),
@@ -1066,6 +1227,7 @@ void Stickers::featuredSetsReceived(
 	setLastFeaturedUpdate(crl::now());
 	result.match([](const MTPDmessages_featuredStickersNotModified &) {
 	}, [&](const MTPDmessages_featuredStickers &data) {
+		++_featuredSetsVersion;
 		featuredReceived(data, StickersType::Stickers);
 	});
 }
@@ -1118,21 +1280,10 @@ void Stickers::featuredReceived(
 		const auto title = getSetTitle(*data);
 		const auto installDate = data->vinstalled_date().value_or_empty();
 		auto thumbnailType = StickerType::Webp;
-		const auto thumbnail = [&] {
-			if (const auto thumbs = data->vthumbs()) {
-				for (const auto &thumb : thumbs->v) {
-					const auto result = Images::FromPhotoSize(
-						&session(),
-						*data,
-						thumb);
-					if (result.location.valid()) {
-						thumbnailType = ThumbnailTypeFromPhotoSize(thumb);
-						return result;
-					}
-				}
-			}
-			return ImageWithLocation();
-		}();
+		const auto thumbnail = PickStickersSetThumbnail(
+			&session(),
+			*data,
+			thumbnailType);
 		const auto setId = data->vid().v;
 		const auto flags = SetFlag::Featured
 			| (unreadMap.contains(setId) ? SetFlag::Unread : SetFlag())
@@ -1320,7 +1471,13 @@ std::vector<not_null<DocumentData*>> Stickers::getPremiumList(uint64 seed) {
 std::vector<not_null<DocumentData*>> Stickers::getListByEmoji(
 		std::vector<EmojiPtr> emoji,
 		uint64 seed,
-		bool forceAllResults) {
+		EmojiSuggestions source) {
+	const auto suggestions = (source == EmojiSuggestions::All)
+		? StickerSuggestions::All
+		: GetStickerSuggestions();
+	if (suggestions == StickerSuggestions::None) {
+		return {};
+	}
 	auto all = base::flat_set<EmojiPtr>();
 	for (const auto &one : emoji) {
 		all.emplace(one->original());
@@ -1377,8 +1534,10 @@ std::vector<not_null<DocumentData*>> Stickers::getListByEmoji(
 			}
 			const auto set = it->second.get();
 			if (set->emoji.empty()) {
-				setsToRequest.emplace(set->id, set->accessHash);
-				set->flags |= SetFlag::NotLoaded;
+				if (source != EmojiSuggestions::Local) {
+					setsToRequest.emplace(set->id, set->accessHash);
+					set->flags |= SetFlag::NotLoaded;
+				}
 				continue;
 			}
 			const auto my = (set->flags & SetFlag::Installed);
@@ -1424,7 +1583,8 @@ std::vector<not_null<DocumentData*>> Stickers::getListByEmoji(
 		session().api().requestStickerSets();
 	}
 
-	if ((forceAllResults || Core::App().settings().suggestStickersByEmoji())
+	if (source != EmojiSuggestions::Local
+		&& suggestions == StickerSuggestions::All
 		&& !PixelGram::CurrentConfig().showOnlyAddedStickers) {
 		const auto key = ranges::accumulate(
 			all,
@@ -1440,7 +1600,7 @@ std::vector<not_null<DocumentData*>> Stickers::getListByEmoji(
 					document,
 					CreateOtherSortKey(document));
 			}
-		} else if (!forceAllResults) {
+		} else if (source == EmojiSuggestions::Default) {
 			return {};
 		}
 	}
@@ -1544,21 +1704,10 @@ not_null<StickersSet*> Stickers::feedSet(const MTPStickerSet &info) {
 	auto title = getSetTitle(data);
 	auto oldFlags = StickersSetFlags(0);
 	auto thumbnailType = StickerType::Webp;
-	const auto thumbnail = [&] {
-		if (const auto thumbs = data.vthumbs()) {
-			for (const auto &thumb : thumbs->v) {
-				const auto result = Images::FromPhotoSize(
-					&session(),
-					data,
-					thumb);
-				if (result.location.valid()) {
-					thumbnailType = Data::ThumbnailTypeFromPhotoSize(thumb);
-					return result;
-				}
-			}
-		}
-		return ImageWithLocation();
-	}();
+	const auto thumbnail = PickStickersSetThumbnail(
+		&session(),
+		data,
+		thumbnailType);
 	const auto flags = ParseStickersSetFlags(data);
 	if (it == sets.cend()) {
 		it = sets.emplace(data.vid().v, std::make_unique<StickersSet>(
@@ -1584,10 +1733,7 @@ not_null<StickersSet*> Stickers::feedSet(const MTPStickerSet &info) {
 				| SetFlag::Special
 				| SetFlag::Installed);
 		set->flags = flags | clientFlags;
-		const auto installDate = data.vinstalled_date();
-		set->installDate = installDate
-			? (installDate->v ? installDate->v : base::unixtime::now())
-			: TimeId(0);
+		set->installDate = data.vinstalled_date().value_or_empty();
 		if (set->count != data.vcount().v
 			|| set->hash != data.vhash().v
 			|| set->emoji.empty()) {
@@ -1601,7 +1747,8 @@ not_null<StickersSet*> Stickers::feedSet(const MTPStickerSet &info) {
 	set->setThumbnail(thumbnail, thumbnailType);
 	set->thumbnailDocumentId = data.vthumb_document_id().value_or_empty();
 	auto changedFlags = (oldFlags ^ set->flags);
-	if (changedFlags & SetFlag::Archived) {
+	if ((changedFlags & SetFlag::Archived)
+		&& set->type() != StickersType::Emoji) {
 		const auto isMasks = (set->type() == StickersType::Masks);
 		auto &archivedOrder = isMasks
 			? archivedMaskSetsOrderRef()
@@ -1817,6 +1964,34 @@ RecentStickerPack &Stickers::getRecentPack() const {
 		}
 	}
 	return cRefRecentStickers();
+}
+
+ImageWithLocation PickStickersSetThumbnail(
+	not_null<Main::Session*> session,
+	const MTPDstickerSet &data,
+	StickerType &type) {
+	auto fallback = ImageWithLocation();
+	auto fallbackType = StickerType::Webp;
+	if (const auto thumbs = data.vthumbs()) {
+		for (const auto &thumb : thumbs->v) {
+			const auto result = Images::FromPhotoSize(session, data, thumb);
+			if (!result.location.valid()) {
+				continue;
+			}
+			const auto thumbType = ThumbnailTypeFromPhotoSize(thumb);
+			if (thumbType == StickerType::Tgs
+				|| thumbType == StickerType::Webm) {
+				type = thumbType;
+				return result;
+			}
+			if (!fallback.location.valid()) {
+				fallback = result;
+				fallbackType = thumbType;
+			}
+		}
+	}
+	type = fallbackType;
+	return fallback;
 }
 
 StickerType ThumbnailTypeFromPhotoSize(const MTPPhotoSize &size) {

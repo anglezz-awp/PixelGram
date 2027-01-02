@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_text_entity.h"
 #include "ui/widgets/labels.h"
 
+#include "styles/style_wallet.h"
+
 namespace Wallet {
 namespace {
 
@@ -37,14 +39,19 @@ private:
 
 };
 
+[[nodiscard]] QStringList AddressGroups(const QString &address) {
+	auto result = QStringList();
+	for (auto offset = 0; offset < address.size(); offset += kAddressGroup) {
+		result.append(address.mid(offset, kAddressGroup));
+	}
+	return result;
+}
+
 [[nodiscard]] QStringList DetailsAddressLines(
 		const QString &address,
 		const style::font &font,
 		int width) {
-	auto groups = QStringList();
-	for (auto offset = 0; offset < address.size(); offset += kAddressGroup) {
-		groups.append(address.mid(offset, kAddressGroup));
-	}
+	const auto groups = AddressGroups(address);
 	const auto count = int(groups.size());
 	for (auto lines = 1; lines <= count; ++lines) {
 		auto result = QStringList();
@@ -78,6 +85,25 @@ private:
 	return tr::link(std::move(result), 1);
 }
 
+void AddAlternatingTones(TextWithEntities &value, const QStringList &lines) {
+	auto lineStart = 0;
+	for (auto row = 0; row != int(lines.size()); ++row) {
+		const auto size = int(lines[row].size());
+		for (auto from = 0, column = 0; from < size; ++column) {
+			const auto length = std::min(kAddressGroup, size - from);
+			if ((row + column) % 2) {
+				value.entities.push_back({
+					EntityType::Colorized,
+					lineStart + from,
+					length,
+				});
+			}
+			from += length + 1;
+		}
+		lineStart += size + 1;
+	}
+}
+
 AddressLabel::AddressLabel(
 	QWidget *parent,
 	const QString &address,
@@ -93,7 +119,11 @@ AddressLabel::AddressLabel(
 
 void AddressLabel::setLines(const QStringList &lines) {
 	_lineCount = int(lines.size());
-	setMarkedText(DetailsAddressValue(lines));
+	auto value = DetailsAddressValue(lines);
+	if (&st() == &st::walletAlternatingAddressLabel) {
+		AddAlternatingTones(value, lines);
+	}
+	setMarkedText(value);
 	setLink(1, _link);
 }
 
@@ -122,6 +152,10 @@ object_ptr<Ui::FlatLabel> MakeAddressLabel(
 		const style::FlatLabel &st,
 		Fn<void()> clicked) {
 	return object_ptr<AddressLabel>(parent, address, st, std::move(clicked));
+}
+
+QString FormatAddressGroups(const QString &address) {
+	return AddressGroups(address).join(QChar(' '));
 }
 
 } // namespace Wallet

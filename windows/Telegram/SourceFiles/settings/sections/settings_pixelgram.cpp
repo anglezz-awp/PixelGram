@@ -189,7 +189,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		PainterHighQualityEnabler hq(p);
 
 		const auto &cfg = CurrentConfig();
@@ -308,7 +308,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = CurrentM3Roles();
 		if (isOver()) {
@@ -462,7 +462,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		PainterHighQualityEnabler hq(p);
 		const auto isDark = Window::Theme::IsNightMode();
 		const auto &cfg = CurrentConfig();
@@ -584,7 +584,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		PainterHighQualityEnabler hq(p);
 		const auto svR = svRect();
 		const auto hueR = hueRect();
@@ -773,7 +773,7 @@ void ShowAvatarShapeBox(
 		}
 	protected:
 		void paintEvent(QPaintEvent *e) override {
-			Painter p(this);
+			QPainter p(this);
 			PainterHighQualityEnabler hq(p);
 			const auto size = style::ConvertScale(64);
 			const auto rect = QRect((width() - size) / 2, (height() - size) / 2, size, size);
@@ -933,7 +933,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = CurrentM3Roles();
 		if (isOver() && isEnabled()) {
@@ -1020,7 +1020,7 @@ public:
 			const auto hdr = add(object_ptr<Ui::RpWidget>(this));
 			hdr->resize(100, style::ConvertScale(34));
 			hdr->paintRequest() | rpl::on_next([=] {
-				auto p = Painter(hdr);
+				auto p = QPainter(hdr);
 				const auto &roles = CurrentM3Roles();
 				auto font = st::semiboldFont->f;
 				font.setPixelSize(std::max(style::ConvertScale(13), 1));
@@ -1051,7 +1051,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto radius = style::ConvertScale(22);
 		p.setPen(QPen(PgCardBorder(), 1.));
@@ -1071,7 +1071,7 @@ public:
 	}
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		PainterHighQualityEnabler hq(p);
 
 		const auto &roles = CurrentM3Roles();
@@ -1300,7 +1300,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = CurrentM3Roles();
 		const auto rad = style::ConvertScale(18);
@@ -1373,7 +1373,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		auto p = Painter(this);
+		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = CurrentM3Roles();
 		const auto rad = height() / 2.;
@@ -1426,7 +1426,7 @@ private:
 		const auto isMaterial = !CurrentConfig().classicTelegramSettings;
 		if (isMaterial) {
 			content->paintRequest() | rpl::on_next([=] {
-				auto p = Painter(content);
+				auto p = QPainter(content);
 				p.fillRect(content->rect(), PgPageBg());
 			}, content->lifetime());
 		}
@@ -1600,7 +1600,7 @@ public:
 	}
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		PainterHighQualityEnabler hq(p);
 
 		const auto size = style::ConvertScale(64);
@@ -1631,7 +1631,7 @@ public:
 	}
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		PainterHighQualityEnabler hq(p);
 
 		const auto &cfg = CurrentConfig();
@@ -1714,7 +1714,7 @@ private:
 		const auto isMaterial = !CurrentConfig().classicTelegramSettings;
 		if (isMaterial) {
 			content->paintRequest() | rpl::on_next([=] {
-				auto p = Painter(content);
+				auto p = QPainter(content);
 				p.fillRect(content->rect(), PgPageBg());
 			}, content->lifetime());
 		}

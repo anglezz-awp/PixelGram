@@ -9,23 +9,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "chat_helpers/stickers_lottie.h"
-#include "data/data_document_media.h"
-#include "data/data_document.h"
-#include "data/data_photo_media.h"
-#include "data/data_photo.h"
-#include "data/data_session.h"
 #include "data/stickers/data_stickers.h"
+#include "data/data_document.h"
+#include "data/data_document_media.h"
+#include "data/data_photo.h"
+#include "data/data_photo_media.h"
+#include "data/data_session.h"
 #include "history/view/media/history_view_sticker.h"
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
-#include "ui/emoji_config.h"
 #include "ui/image/image.h"
+#include "ui/emoji_config.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "window/window_session_controller.h"
-#include "styles/style_chat_helpers.h"
+
 #include "styles/style_chat.h"
+#include "styles/style_chat_helpers.h"
 
 namespace Window {
 namespace {
@@ -53,6 +54,17 @@ MediaPreviewWidget::MediaPreviewWidget(
 	) | rpl::on_next([=] {
 		if (_document && _document->emojiUsesTextColor()) {
 			_cache = QPixmap();
+		}
+	}, lifetime());
+
+	shownValue() | rpl::on_next([=](bool shown) {
+		if (shown) {
+			if (!_gifPauseLifetime) {
+				_gifPauseLifetime = _controller->pauseGifs(
+					Window::GifPauseReason::MediaPreview);
+			}
+		} else {
+			_gifPauseLifetime.destroy();
 		}
 	}, lifetime());
 }
@@ -114,8 +126,6 @@ void MediaPreviewWidget::paintEvent(QPaintEvent *e) {
 	if (!_a_shown.animating()) {
 		if (_hiding) {
 			hide();
-			_controller->disableGifPauseReason(
-				Window::GifPauseReason::MediaPreview);
 			return;
 		}
 	} else {
@@ -239,8 +249,6 @@ void MediaPreviewWidget::startShow() {
 	if (isHidden() || _a_shown.animating()) {
 		if (isHidden()) {
 			show();
-			_controller->enableGifPauseReason(
-				Window::GifPauseReason::MediaPreview);
 		}
 		_hiding = false;
 		const auto duration = _customDuration
@@ -642,11 +650,6 @@ void MediaPreviewWidget::clipCallback(
 	}
 }
 
-MediaPreviewWidget::~MediaPreviewWidget() {
-	if (!isHidden()) {
-		_controller->disableGifPauseReason(
-			Window::GifPauseReason::MediaPreview);
-	}
-}
+MediaPreviewWidget::~MediaPreviewWidget() = default;
 
 } // namespace Window

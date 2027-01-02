@@ -177,7 +177,7 @@ object PluginAnalyzer {
     }
 
     internal fun selectUpdate(
-        response: TLRPC.messages_Messages,
+        response: org.telegram.tlgen.TLGen_messages_Messages,
         callback: (kotlin.Result<AnalyzerUpdater.Candidate?>) -> Unit,
     ) {
         queue.postRunnable {

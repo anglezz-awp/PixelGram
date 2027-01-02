@@ -7,17 +7,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_thread.h"
 
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
+#include "data/data_forum.h"
+#include "data/data_forum_topic.h"
 #include "data/data_peer.h"
 #include "data/data_saved_messages.h"
 #include "data/data_saved_sublist.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_unread_things.h"
+#include "main/main_account.h"
 #include "main/main_session.h"
+#include "storage/storage_account_voice_drafts.h"
 
 namespace Data {
 
@@ -40,6 +42,16 @@ PeerId Thread::monoforumPeerId() const {
 		return sublist->sublistPeer()->id;
 	}
 	return PeerId();
+}
+
+TimeId Thread::voiceDraftDate() const {
+	if (session().supportMode() || !session().account().sessionExists()) {
+		return 0;
+	}
+	return session().local().voiceDrafts().date({
+		peer()->id,
+		DraftKey::Local(topicRootId(), monoforumPeerId()),
+	});
 }
 
 PeerData *Thread::maybeSublistPeer() const {
@@ -218,7 +230,7 @@ void Thread::setUnreadMarkFlag(bool unread) {
 	}
 }
 
-[[nodiscard]] bool Thread::hasPinnedMessages() const {
+bool Thread::hasPinnedMessages() const {
 	return (_flags & Flag::HasPinnedMessages);
 }
 
@@ -229,6 +241,25 @@ void Thread::setHasPinnedMessages(bool has) {
 		_flags |= Flag::HasPinnedMessages;
 	} else {
 		_flags &= ~Flag::HasPinnedMessages;
+	}
+	session().changes().entryUpdated(
+		this,
+		EntryUpdate::Flag::HasPinnedMessages);
+}
+
+void Thread::setPendingMessageRemoval(bool pending) {
+	if (pending) {
+		_flags |= Flag::PendingMessageRemoval;
+	} else {
+		_flags &= ~Flag::PendingMessageRemoval;
+	}
+}
+
+void Thread::setUnpinningAll(bool unpinning) {
+	if (unpinning) {
+		_flags |= Flag::UnpinningAll;
+	} else {
+		_flags &= ~Flag::UnpinningAll;
 	}
 	session().changes().entryUpdated(
 		this,

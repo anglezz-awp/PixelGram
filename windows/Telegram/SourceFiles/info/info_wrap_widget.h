@@ -7,8 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "window/section_widget.h"
 #include "ui/effects/animations.h"
+#include "window/section_widget.h"
+
+namespace Settings {
+class SidebarSearch;
+} // namespace Settings
 
 namespace Storage {
 enum class SharedMediaType : signed char;
@@ -47,6 +51,7 @@ class MoveMemento;
 class ContentMemento;
 class ContentWidget;
 class TopBar;
+class WideSettings;
 struct MementoThreadLifetime;
 
 enum class Wrap {
@@ -69,18 +74,27 @@ struct SelectedItem {
 	bool storyInProfile = false;
 };
 
+struct SelectedStickerPacks {
+	int count = 0;
+	bool canShare = false;
+	bool canRemove = false;
+	bool sending = false;
+};
+
 struct SelectedItems {
 	SelectedItems() = default;
 	explicit SelectedItems(Storage::SharedMediaType type);
 
 	Fn<Ui::StringWithNumbers(int)> title;
 	std::vector<SelectedItem> list;
+	std::optional<SelectedStickerPacks> stickerPacks;
 };
 
 enum class SelectionAction {
 	Clear,
 	Forward,
 	Delete,
+	Archive,
 	ToggleStoryPin,
 	ToggleStoryToProfile,
 	ToggleStoryToArchive,
@@ -92,7 +106,8 @@ public:
 		QWidget *parent,
 		not_null<Window::SessionController*> window,
 		Wrap wrap,
-		not_null<Memento*> memento);
+		not_null<Memento*> memento,
+		WideSettings *sidebarFor = nullptr);
 
 	[[nodiscard]] Key key() const;
 	Dialogs::RowDescriptor activeChat() const override;
@@ -108,12 +123,19 @@ public:
 	[[nodiscard]] not_null<Controller*> controller() {
 		return _controller.get();
 	}
+	[[nodiscard]] ::Settings::SidebarSearch *sidebarSearch() const {
+		return _sidebarSearch;
+	}
+	[[nodiscard]] const object_ptr<ContentWidget> &content() const {
+		return _content;
+	}
 
 	bool hasTopBarShadow() const override;
 	QPixmap grabForShowAnimation(
 		const Window::SectionSlideParams &params) override;
 
 	void forceContentRepaint();
+	void refreshContent(not_null<ContentWidget*> expected);
 
 	bool showInternal(
 		not_null<Window::SectionMemento*> memento,
@@ -171,7 +193,11 @@ protected:
 private:
 	using SlideDirection = Window::SlideDirection;
 	using SectionSlideParams = Window::SectionSlideParams;
-	struct StackItem;
+	friend class WideSettings;
+	struct StackItem {
+		std::shared_ptr<ContentMemento> section;
+	//	std::shared_ptr<ContentMemento> anotherTab;
+	};
 
 	void startInjectingActivePeerProfiles();
 	void injectActiveProfile(Dialogs::Key key);
@@ -224,6 +250,9 @@ private:
 	void addProfileCallsButton();
 	void showTopBarMenu();
 
+	WideSettings *const _sidebarFor;
+	::Settings::SidebarSearch *_sidebarSearch = nullptr;
+	QPointer<WrapWidget> _settingsSidebar;
 	const bool _isSeparatedWindow = false;
 
 	rpl::variable<Wrap> _wrap;

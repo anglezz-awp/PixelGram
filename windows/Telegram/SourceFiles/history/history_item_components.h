@@ -12,12 +12,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_poll.h"
 #include "history/history_item.h"
 #include "spellcheck/spellcheck_types.h" // LanguageId.
-#include "ui/empty_userpic.h"
+#include "ui/chat/message_bubble.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/ripple_animation.h"
-#include "ui/chat/message_bubble.h"
+#include "ui/empty_userpic.h"
 
 #include <memory>
+
+class QPainter;
 
 struct WebPageData;
 struct TodoListItem;
@@ -85,9 +87,11 @@ enum class SuggestionActions : uchar {
 
 struct HistoryMessageVia : RuntimeComponent<HistoryMessageVia, HistoryItem> {
 	void create(not_null<Data::Session*> owner, UserId userId);
+	void create(const QString &botUsername);
 	void resize(int32 availw) const;
 
 	UserData *bot = nullptr;
+	QString username;
 	mutable QString text;
 	mutable int width = 0;
 	mutable int maxWidth = 0;
@@ -182,7 +186,7 @@ public:
 
 	[[nodiscard]] const Ui::Text::String &nameText() const;
 	[[nodiscard]] bool paintCustomUserpic(
-		Painter &p,
+		QPainter &p,
 		Ui::PeerUserpicView &view,
 		int x,
 		int y,
@@ -209,6 +213,7 @@ struct HistoryMessageForwarded
 	[[nodiscard]] TextWithEntities phrase(
 		const HistoryMessageVia *via,
 		TextWithEntities userpic = {}) const;
+	[[nodiscard]] ClickHandlerPtr sourceLink() const;
 
 	[[nodiscard]] bool forwardOfForward() const {
 		return savedFromSender || savedFromHiddenSenderInfo;
@@ -237,6 +242,7 @@ struct HistoryMessageForwarded
 struct HistoryMessageSavedMediaData
 : RuntimeComponent<HistoryMessageSavedMediaData, HistoryItem> {
 	TextWithEntities text;
+	HistoryTranscription transcription;
 	std::unique_ptr<Data::Media> media;
 };
 
@@ -346,6 +352,7 @@ struct ReplyFields {
 	uint32 quoteOffset : 30 = 0;
 	uint32 manualQuote : 1 = 0;
 	uint32 topicPost : 1 = 0;
+	bool preferExternalSender = false;
 };
 
 [[nodiscard]] ReplyFields ReplyFieldsFromMTP(
@@ -452,6 +459,12 @@ struct HistoryMessageTranslation
 	bool requested = false;
 	bool failed = false;
 	bool used = false;
+};
+
+struct HistoryMessageTranscription
+: RuntimeComponent<HistoryMessageTranscription, HistoryItem> {
+	QString text;
+	std::vector<Data::TranscriptionUnit> units;
 };
 
 struct HistoryMessageReplyMarkup
@@ -572,7 +585,7 @@ public:
 		const style::BotKeyboardButton *_st;
 
 		void paintButton(
-			Painter &p,
+			QPainter &p,
 			const Ui::ChatStyle *st,
 			int outerWidth,
 			const ReplyKeyboard::Button &button,
@@ -591,13 +604,16 @@ public:
 	bool isEnoughSpace(int width, const style::BotKeyboardButton &st) const;
 	void setStyle(std::unique_ptr<Style> &&s);
 	void resize(int width, int height);
+	[[nodiscard]] int width() const {
+		return _width;
+	}
 
 	// what width and height will best fit this keyboard
 	int naturalWidth() const;
 	int naturalHeight() const;
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const Ui::ChatStyle *st,
 		Ui::BubbleRounding rounding,
 		int outerWidth,
@@ -626,6 +642,7 @@ private:
 		~Button();
 
 		Ui::Text::String text = { 1 };
+		Ui::Text::String textWithoutIcon = { 1 };
 		QRect rect;
 		int characters = 0;
 		float64 howMuchOver = 0.;
@@ -891,6 +908,7 @@ struct HistoryServiceGramTransfer
 	QString peerAddress;
 	QString transactionId;
 	QString comment;
+	QString onrampProvider;
 	QString failReason;
 	bool commentEncrypted = false;
 };
@@ -905,6 +923,29 @@ struct HistoryServiceTonConnectRequest
 	TimeId expires = 0;
 	bool accepted = false;
 	bool declined = false;
+};
+
+struct HistoryServiceGiftOnchainOffer
+: RuntimeComponent<HistoryServiceGiftOnchainOffer, HistoryItem> {
+	ClickHandlerPtr originalOfferLink;
+	std::shared_ptr<Data::UniqueGift> gift;
+	QString address;
+	uint64 offerId = 0;
+	int64 amount = 0;
+	std::optional<int64> buyerRefund;
+	std::optional<int64> fine;
+	TimeId expiresAt = 0;
+	int feeBps = 0;
+	int limitedCount = 0;
+	int limitedLeft = 0;
+	bool accepted : 1 = false;
+	bool declined : 1 = false;
+	bool cancelled : 1 = false;
+	bool expired : 1 = false;
+	bool settled : 1 = false;
+	bool buyer : 1 = false;
+	bool cancelling : 1 = false;
+	bool withdrawing : 1 = false;
 };
 
 enum class HistorySelfDestructType {
@@ -955,7 +996,6 @@ struct HistoryDocumentThumbed
 	std::shared_ptr<FileClickHandler> linkcancell;
 	mutable QImage thumbnail;
 	mutable QString link;
-	int thumbw = 0;
 	mutable int linkw = 0;
 	mutable Ui::BubbleRounding rounding;
 	mutable bool blurred : 1 = false;
@@ -983,6 +1023,8 @@ struct HistoryDocumentVoicePlayback {
 
 	std::unique_ptr<Ui::Paint::Blobs> blobs;
 	crl::time blobsLastUpdate = 0;
+	QRect blobsRect;
+	int waveformWidth = 0;
 };
 
 class HistoryDocumentVoice
@@ -1011,6 +1053,13 @@ public:
 
 	std::unique_ptr<HistoryView::TranscribeButton> transcribe;
 	Ui::Text::String transcribeText;
+	bool transcribeCollapsed = false;
+	mutable int transcribeLayoutWidth = 0;
+	mutable int transcribeHeight = 0;
+	mutable int transcribeShowMoreWidth = 0;
+	mutable QString transcribeQuery;
+	mutable Ui::Text::String transcribeExcerpt;
+	mutable int transcribeExcerptFrom = 0;
 	std::unique_ptr<Media::Player::RoundPainter> round;
 
 	mutable std::unique_ptr<Ui::VoiceOnceParticles> once;

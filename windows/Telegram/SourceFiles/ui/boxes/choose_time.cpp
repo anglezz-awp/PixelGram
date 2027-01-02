@@ -9,9 +9,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/invoke_queued.h"
 #include "base/qt_signal_producer.h"
-#include "ui/ui_utility.h"
 #include "ui/widgets/fields/time_part_input_with_placeholder.h"
 #include "ui/wrap/padding_wrap.h"
+#include "ui/ui_utility.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_choose_date_time.h"
 
@@ -137,10 +138,10 @@ ChooseTimeResult ChooseTimeWidget(
 	}, content->lifetime());
 
 	rpl::merge(
-		rpl::single(rpl::empty),
-		base::qt_signal_producer(day.get(), &MaskedInputField::changed),
-		base::qt_signal_producer(hour.get(), &MaskedInputField::changed),
-		base::qt_signal_producer(minute.get(), &MaskedInputField::changed)
+		rpl::single(QString()),
+		base::qt_signal_producer(day.get(), &QLineEdit::textChanged),
+		base::qt_signal_producer(hour.get(), &QLineEdit::textChanged),
+		base::qt_signal_producer(minute.get(), &QLineEdit::textChanged)
 	) | rpl::on_next([=] {
 		state->valueInSeconds = 0
 			+ day->getLastText().toUInt() * 3600 * 24

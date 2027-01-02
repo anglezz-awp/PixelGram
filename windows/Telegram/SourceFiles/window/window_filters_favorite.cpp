@@ -11,10 +11,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/options.h"
 #include "base/qthelp_url.h"
 #include "base/weak_ptr.h"
-#include "core/application.h"
 #include "core/click_handler_types.h"
-#include "core/core_settings.h"
 #include "core/local_url_handlers.h"
+#include "data/stickers/data_stickers.h"
+#include "data/stickers/data_stickers_set.h"
 #include "data/data_changes.h"
 #include "data/data_file_origin.h"
 #include "data/data_msg_id.h"
@@ -24,24 +24,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_types.h"
 #include "data/data_user.h"
-#include "data/stickers/data_stickers.h"
-#include "data/stickers/data_stickers_set.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "ui/basic_click_handlers.h"
-#include "ui/dynamic_image.h"
-#include "ui/dynamic_thumbnails.h"
 #include "ui/layers/generic_box.h"
-#include "ui/painter.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/chat_filters_tabs_mode.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/basic_click_handlers.h"
+#include "ui/dynamic_image.h"
+#include "ui/dynamic_thumbnails.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_filter_icons.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_widgets.h"
 
+#include <QtGui/QPainter>
 #include <QtGui/QtEvents>
 
 namespace Window {
@@ -228,10 +228,12 @@ void EditFolderFavoriteLinkBox(not_null<Ui::GenericBox*> box) {
 FolderFavoriteButton::FolderFavoriteButton(
 	QWidget *parent,
 	not_null<SessionController*> controller,
+	Ui::ChatsFiltersTabsMode mode,
 	const style::SideBarButton &st)
 : RippleButton(parent, st.ripple)
 , _controller(controller)
-, _st(st)
+, _mode(mode)
+, _st(&st)
 , _api(&controller->session().mtp())
 , _label(st.minTextWidth) {
 	setAttribute(Qt::WA_OpaquePaintEvent);
@@ -257,49 +259,54 @@ bool FolderFavoriteButton::shown() const {
 	return _shown.current();
 }
 
-Ui::ChatsFiltersTabsMode FolderFavoriteButton::tabsMode() const {
-	return Ui::VerticalChatsFiltersTabsMode(
-		Core::App().settings().chatFiltersTabsMode());
+void FolderFavoriteButton::setMode(
+		Ui::ChatsFiltersTabsMode mode,
+		const style::SideBarButton &st) {
+	_mode = mode;
+	_st = &st;
+	resizeToWidth(width());
+	update();
 }
 
 int FolderFavoriteButton::resizeGetHeight(int newWidth) {
 	using Mode = Ui::ChatsFiltersTabsMode;
-	const auto result = _st.minHeight;
-	if (tabsMode() == Mode::IconsOnly) {
+	const auto result = _st->minHeight;
+	if (_mode == Mode::IconsOnly) {
 		return result;
 	}
 	const auto text = std::min(
-		_label.countHeight(newWidth - _st.textSkip * 2),
-		_st.style.font->height * kMaxLabelLines);
-	const auto add = text - _st.style.font->height;
+		_label.countHeight(newWidth - _st->textSkip * 2),
+		_st->style.font->height * kMaxLabelLines);
+	const auto add = text - _st->style.font->height;
 	return result + std::max(add, 0);
 }
 
 void FolderFavoriteButton::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
-	p.fillRect(e->rect(), _st.textBg);
+	auto p = QPainter(this);
+	p.fillRect(e->rect(), _st->textBg);
 
 	RippleButton::paintRipple(p, 0, 0);
 
 	using Mode = Ui::ChatsFiltersTabsMode;
-	const auto mode = tabsMode();
-	if (_thumbnail && mode != Mode::TextOnly) {
+	if (_thumbnail && _mode != Mode::TextOnly) {
 		const auto size = st::foldersFavorite.width();
 		const auto x = (width() - size) / 2;
-		const auto y = (_st.iconPosition.y() < 0)
+		const auto y = (_st->iconPosition.y() < 0)
 			? (height() - size) / 2
-			: _st.iconPosition.y();
+			: _st->iconPosition.y();
 		p.drawImage(x, y, _thumbnail->image(size));
 	}
 
-	if (mode != Mode::IconsOnly) {
-		p.setPen(_st.textFg);
-		_label.draw(p, {
-			.position = { _st.textSkip, _st.textTop },
-			.availableWidth = width() - 2 * _st.textSkip,
-			.align = style::al_top,
-			.elisionLines = kMaxLabelLines,
-		});
+	if (_mode != Mode::IconsOnly) {
+		p.setPen(_st->textFg);
+		_label.draw(
+			p,
+			{
+				.position = { _st->textSkip, _st->textTop },
+				.availableWidth = width() - 2 * _st->textSkip,
+				.align = style::al_top,
+				.elisionLines = kMaxLabelLines,
+			});
 	}
 }
 
@@ -461,7 +468,7 @@ void FolderFavoriteButton::applyPeer(not_null<PeerData*> peer) {
 		peer,
 		Data::PeerUpdate::Flag::Name
 	) | rpl::on_next([=] {
-		_label.setText(_st.style, peer->name());
+		_label.setText(_st->style, peer->name());
 		resizeToWidth(width());
 		update();
 	}, _resolveLifetime);
@@ -469,7 +476,7 @@ void FolderFavoriteButton::applyPeer(not_null<PeerData*> peer) {
 
 void FolderFavoriteButton::apply(Presentation presentation) {
 	_thumbnail = std::move(presentation.thumbnail);
-	_label.setText(_st.style, presentation.label);
+	_label.setText(_st->style, presentation.label);
 	if (_thumbnail) {
 		_thumbnail->subscribeToUpdates([=] { update(); });
 	}

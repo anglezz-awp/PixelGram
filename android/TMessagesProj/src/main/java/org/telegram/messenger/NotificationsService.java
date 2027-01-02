@@ -82,9 +82,9 @@ public class NotificationsService extends Service {
                     this, 0, launchIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-            int themedColor = NotificationsController.getThemedNotificationColor();
+            int themedColor = org.telegram.ui.LauncherIconController.getNotificationColor();
             NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setSmallIcon(R.drawable.notification)
+                    .setSmallIcon(org.telegram.ui.LauncherIconController.getNotificationIconRes())
                     .setColor(themedColor)
                     .setContentTitle("PixelGram")
                     .setContentText(ru ? "Ожидание уведомлений" : "Waiting for notifications")

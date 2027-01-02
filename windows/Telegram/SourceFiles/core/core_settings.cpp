@@ -12,12 +12,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/spellchecker_locale_ids.h"
 #include "history/view/history_view_quick_action.h"
 #include "lang/lang_keys.h"
+#include "lang/translate_target.h"
 #include "platform/platform_notifications_manager.h"
 #include "spellcheck/spellcheck_types.h"
 #include "storage/serialize_common.h"
 #include "ui/gl/gl_detection.h"
 #include "ui/widgets/fields/input_field.h"
-#include "webrtc/webrtc_create_adm.h"
 #include "webrtc/webrtc_device_common.h"
 #include "window/section_widget.h"
 
@@ -28,6 +28,8 @@ constexpr auto kInitialVideoQuality = 480; // Start with SD.
 constexpr auto kMinIvZoom = 25;
 constexpr auto kMaxIvZoom = 400;
 constexpr auto kLanguageCodesFormat = qint32(1);
+constexpr auto kPlainModePref = "plain_mode"_cs;
+constexpr auto kSecretMapPreviews = "secret-map-previews";
 
 [[nodiscard]] QString SerializeLanguage(QLocale::Language language) {
 	return (language > QLocale::C)
@@ -407,13 +409,17 @@ QByteArray Settings::serialize() const {
 		+ sizeof(qint32) // _mediaGridZoomStep
 		+ sizeof(qint32) // _pullToNextChannel
 		+ sizeof(qint32) // _chatFiltersTabsMode
-		+ sizeof(qint32)		+ sizeof(qint32)		+ ranges::accumulate(
+		+ sizeof(qint32) // _secretChatsLinkPreviews
+		+ sizeof(qint32)
+		+ sizeof(qint32)
+		+ ranges::accumulate(
 			skipTranslationLanguageCodes,
 			0,
 			[](int sum, const QString &code) {
 				return sum + Serialize::stringSize(code);
 			})
-		+ Serialize::stringSize(translateToCode);
+		+ Serialize::stringSize(translateToCode)
+		+ sizeof(qint32); // _sendSilentByDefault
 
 	auto result = QByteArray();
 	result.reserve(size);
@@ -593,13 +599,14 @@ QByteArray Settings::serialize() const {
 		stream << qint32(_mediaGridZoomStep);
 		stream << qint32(_pullToNextChannel.current() ? 1 : 0);
 		stream << qint32(_chatFiltersTabsMode.current());
+		stream << qint32(_secretChatsLinkPreviews ? 1 : 0);
 
 		stream << kLanguageCodesFormat;
 		stream << qint32(skipTranslationLanguageCodes.size());
 		for (const auto &code : skipTranslationLanguageCodes) {
 			stream << code;
 		}
-		stream << translateToCode;
+		stream << translateToCode << qint32(_sendSilentByDefault ? 1 : 0);
 	}
 
 	Ensures(result.size() == size);
@@ -710,6 +717,8 @@ void Settings::addFromSerialized(
 	qint32 cornerReaction = _cornerReaction.current() ? 1 : 0;
 	qint32 pullToNextChannel = _pullToNextChannel.current() ? 1 : 0;
 	qint32 chatFiltersTabsMode = qint32(_chatFiltersTabsMode.current());
+	auto secretChatsLinkPreviews
+		= qint32(_secretChatsLinkPreviews ? 1 : 0);
 	qint32 legacySkipTranslationForLanguage = _translateButtonEnabled ? 1 : 0;
 	qint32 skipTranslationLanguagesCount = 0;
 	std::vector<LanguageId> skipTranslationLanguages;
@@ -744,6 +753,7 @@ void Settings::addFromSerialized(
 		: 0;
 	qint32 usePlatformTranslation = _usePlatformTranslation ? 1 : 0;
 	qint32 systemTextReplace = _systemTextReplace.current() ? 1 : 0;
+	auto sendSilentByDefault = qint32(0);
 	qint32 languageCodesFormat = 0;
 	QStringList skipTranslationLanguageCodes;
 	QString translateToCode;
@@ -1150,6 +1160,9 @@ void Settings::addFromSerialized(
 		stream >> chatFiltersTabsMode;
 	}
 	if (!stream.atEnd()) {
+		stream >> secretChatsLinkPreviews;
+	}
+	if (!stream.atEnd()) {
 		auto tail = stream.device()->readAll();
 		auto tailStream = QDataStream(&tail, QIODevice::ReadOnly);
 		tailStream.setVersion(QDataStream::Qt_5_1);
@@ -1178,6 +1191,10 @@ void Settings::addFromSerialized(
 					languageCodesFormat = format;
 				}
 			}
+		}
+		if (languageCodesFormat == kLanguageCodesFormat
+			&& !tailStream.atEnd()) {
+			tailStream >> sendSilentByDefault;
 		}
 	}
 	if (stream.status() != QDataStream::Ok) {
@@ -1392,8 +1409,11 @@ void Settings::addFromSerialized(
 	}
 	_suggestAnimatedEmoji = (suggestAnimatedEmoji == 1);
 	_cornerReply = (cornerReply == 1);
+	_plainMode = readPref<bool>(kPlainModePref);
 	_cornerReaction = (cornerReaction == 1);
 	_pullToNextChannel = (pullToNextChannel == 1);
+	_secretChatsLinkPreviews = (secretChatsLinkPreviews == 1);
+	_secretMapPreviews = readPref<bool>(kSecretMapPreviews);
 	{
 		using Mode = Ui::ChatsFiltersTabsMode;
 		const auto uncheckedChatFiltersTabsMode = static_cast<Mode>(
@@ -1429,29 +1449,33 @@ void Settings::addFromSerialized(
 	}
 	_rememberedDeleteMessageOnlyForYou = (rememberedDeleteMessageOnlyForYou == 1);
 	_translateChatEnabled = (translateChatEnabled == 1);
+	auto decodedTranslateTo = 0;
 	if (languageCodesFormat == kLanguageCodesFormat) {
 		if (!translateToCode.isEmpty()) {
 			const auto language = QLocale::codeToLanguage(translateToCode);
 			if (language <= QLocale::C) {
 				LOG(("Translate Settings: Skipping unknown language code: %1"
 					).arg(translateToCode));
-				_translateToRaw = 0;
 			} else {
-				_translateToRaw = int(language);
+				decodedTranslateTo = int(language);
 			}
-		} else {
-			_translateToRaw = 0;
 		}
 	} else {
-		const auto recovered = Spellchecker::RecoverLangIdFromSerialized(
+		decodedTranslateTo = Spellchecker::RecoverLangIdFromSerialized(
 			translateToRaw,
 			Spellchecker::LangIdSchemeForAppVersion(writerVersion));
-		if (translateToRaw && !recovered) {
+		if (translateToRaw && !decodedTranslateTo) {
 			LOG(("Translate Settings: Dropped unknown target language: %1"
 				).arg(translateToRaw));
 		}
-		_translateToRaw = recovered;
 	}
+	// Older pickers offered Gusii and Teso rows that translated to gu and te.
+	if (decodedTranslateTo == int(QLocale::Gusii)) {
+		decodedTranslateTo = int(QLocale::Gujarati);
+	} else if (decodedTranslateTo == int(QLocale::Teso)) {
+		decodedTranslateTo = int(QLocale::Telugu);
+	}
+	_translateToRaw = decodedTranslateTo;
 	_windowTitleContent = WindowTitleContent{
 		.hideChatName = (hideChatName == 1),
 		.hideAccountName = (hideAccountName == 1),
@@ -1490,6 +1514,12 @@ void Settings::addFromSerialized(
 	_chatFiltersHorizontal = (chatFiltersHorizontal == 1);
 	_quickDialogAction = Dialogs::Ui::QuickDialogAction(quickDialogAction);
 	_notificationsVolume = notificationsVolume;
+	_sendSilentByDefault = (sendSilentByDefault == 1);
+}
+
+void Settings::setSecretMapPreviews(bool enabled) {
+	writePref<bool>(kSecretMapPreviews, enabled);
+	_secretMapPreviews = enabled;
 }
 
 void Settings::clearPref(std::string_view key) {
@@ -1551,6 +1581,22 @@ void Settings::writePrefImpl<int>(std::string_view key, int value) {
 }
 
 template <>
+std::optional<quint64> Settings::readPrefImpl<quint64>(std::string_view key) {
+	if (const auto data = readPrefGeneric(key)) {
+		auto ok = false;
+		if (const auto result = data->toULongLong(&ok); ok) {
+			return result;
+		}
+	}
+	return {};
+}
+
+template <>
+void Settings::writePrefImpl<quint64>(std::string_view key, quint64 value) {
+	writePrefGeneric(key, QByteArray::number(value));
+}
+
+template <>
 std::optional<QByteArray> Settings::readPrefImpl<QByteArray>(
 		std::string_view key) {
 	return readPrefGeneric(key);
@@ -1561,6 +1607,14 @@ void Settings::writePrefImpl<QByteArray>(
 		std::string_view key,
 		QByteArray value) {
 	writePrefGeneric(key, value);
+}
+
+void Settings::setPlainMode(bool value) {
+	if (_plainMode.current() == value) {
+		return;
+	}
+	_plainMode = value;
+	writePref<bool>(kPlainModePref, value);
 }
 
 QString Settings::getSoundPath(const QString &key) const {
@@ -1822,6 +1876,7 @@ void Settings::setLegacyEmojiVariants(QMap<QString, int> data) {
 
 void Settings::resetOnLastLogout() {
 	_adaptiveForWide = true;
+	_plainMode = false;
 	_moderateModeEnabled = false;
 
 	_songVolume = kDefaultVolume;
@@ -1867,6 +1922,7 @@ void Settings::resetOnLastLogout() {
 	_lastSeenWarningSeen = false;
 	_sendFilesWay = Ui::SendFilesWay();
 	//_sendSubmitWay = Ui::InputSubmitSettings::Enter;
+	_sendSilentByDefault = false;
 	_soundOverrides = {};
 
 	_noWarningExtensions.clear();
@@ -1899,9 +1955,13 @@ void Settings::resetOnLastLogout() {
 	_storiesClickTooltipHidden = false;
 	_ttlVoiceClickTooltipHidden = false;
 	const auto srDisabled = readPref<bool>(kScreenReaderModeDisabledKey);
+	const auto translateChosen = readPref<bool>(kTranslateButtonChosenKey);
 	_prefs.clear();
 	if (srDisabled) {
 		writePref<bool>(kScreenReaderModeDisabledKey, true);
+	}
+	if (translateChosen) {
+		writePref<bool>(kTranslateButtonChosenKey, true);
 	}
 	_ivZoom = 0;
 	_recordVideoMessages = false;
@@ -1909,6 +1969,8 @@ void Settings::resetOnLastLogout() {
 	_chatFiltersHorizontal = false;
 	_chatFiltersTabsMode = Ui::ChatsFiltersTabsMode::Default;
 	_pullToNextChannel = true;
+	_secretChatsLinkPreviews = true;
+	_secretMapPreviews = false;
 	_quickDialogAction = Dialogs::Ui::QuickDialogAction::Disabled;
 	_notificationsVolume = 100;
 
@@ -2026,23 +2088,27 @@ rpl::producer<bool> Settings::translateChatEnabledValue() const {
 	return list.empty() ? DefaultSkipLanguages() : list;
 }
 
+[[nodiscard]] LanguageId EffectiveTranslateTo(int raw) {
+	if (raw) {
+		return { QLocale::Language(raw) };
+	}
+	const auto result = DefaultSkipLanguages().front();
+	return Ui::HasTranslationTargetCode(result)
+		? result
+		: LanguageId{ QLocale::English };
+}
+
 void Settings::setTranslateTo(LanguageId id) {
 	_translateToRaw = int(id.value);
 }
 
 LanguageId Settings::translateTo() const {
-	if (const auto raw = _translateToRaw.current()) {
-		return { QLocale::Language(raw) };
-	}
-	return DefaultSkipLanguages().front();
+	return EffectiveTranslateTo(_translateToRaw.current());
 }
 
 rpl::producer<LanguageId> Settings::translateToValue() const {
-	return _translateToRaw.value() | rpl::map([=](int raw) {
-		return raw
-			? LanguageId{ QLocale::Language(raw) }
-			: DefaultSkipLanguages().front();
-	}) | rpl::distinct_until_changed();
+	return _translateToRaw.value(
+	) | rpl::map(EffectiveTranslateTo) | rpl::distinct_until_changed();
 }
 
 void Settings::setSkipTranslationLanguages(

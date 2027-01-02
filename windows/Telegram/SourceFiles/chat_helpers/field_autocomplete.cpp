@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/components/recent_inline_bots.h"
 #include "data/components/top_peers.h"
 #include "data/stickers/data_stickers.h"
+#include "data/stickers/data_stickers_settings.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -53,6 +54,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/rect.h"
 #include "ui/round_rect.h"
 #include "ui/ui_utility.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_dialogs.h"
@@ -96,8 +98,8 @@ template <typename T, typename U>
 class FieldAutocomplete::Inner final : public Ui::RpWidget {
 public:
 	struct ScrollTo {
-		int top;
-		int bottom;
+		int top = 0;
+		int bottom = 0;
 	};
 
 	Inner(
@@ -136,8 +138,8 @@ public:
 
 private:
 	void paintEvent(QPaintEvent *e) override;
-	void paintStickers(Painter &p, QRect clip);
-	void paintRows(Painter &p, QRect clip);
+	void paintStickers(QPainter &p, QRect clip);
+	void paintRows(QPainter &p, QRect clip);
 	void paintShadow(QPainter &p, int top);
 	void resizeEvent(QResizeEvent *e) override;
 
@@ -366,7 +368,7 @@ auto FieldAutocomplete::choosingProcesses() const
 FieldAutocomplete::~FieldAutocomplete() = default;
 
 void FieldAutocomplete::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 
 	const auto opacity = _opacityAnimation.value(_hiding ? 0. : 1.);
 	if (opacity < 1.) {
@@ -427,7 +429,8 @@ void FieldAutocomplete::showFiltered(
 	updateFiltered(resetScroll);
 }
 
-void FieldAutocomplete::showStickers(EmojiPtr emoji) {
+void FieldAutocomplete::showStickers(EmojiPtr emoji, bool localOnly) {
+	_localStickersOnly = localOnly;
 	const auto resetScroll = (_emoji != emoji);
 	if (resetScroll || emoji) {
 		_emoji = emoji;
@@ -463,7 +466,12 @@ bool FieldAutocomplete::clearFilteredBotCommands() {
 
 FieldAutocomplete::StickerRows FieldAutocomplete::getStickerSuggestions() {
 	const auto data = &_session->data().stickers();
-	const auto list = data->getListByEmoji({ _emoji }, _stickersSeed);
+	const auto list = data->getListByEmoji(
+		{ _emoji },
+		_stickersSeed,
+		_localStickersOnly
+			? Data::Stickers::EmojiSuggestions::Local
+			: Data::Stickers::EmojiSuggestions::Default);
 	auto result = ranges::views::all(
 		list
 	) | ranges::views::transform([](not_null<DocumentData*> sticker) {
@@ -660,7 +668,7 @@ void FieldAutocomplete::updateFiltered(bool resetScroll) {
 		}
 	} else if (_type == Type::Hashtags) {
 		const auto listAllSuggestions = _filter.isEmpty();
-		const auto &recent = cRecentWriteHashtags();
+		const auto &recent = _session->local().recentSentHashtags();
 		hrows.reserve(recent.size());
 		for (const auto &item : recent) {
 			const auto &tag = item.first;
@@ -1121,7 +1129,7 @@ FieldAutocomplete::Inner::Inner(
 }
 
 void FieldAutocomplete::Inner::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 
 	const auto clip = e->rect();
 	if (clip != rect()) {
@@ -1142,7 +1150,7 @@ void FieldAutocomplete::Inner::paintShadow(QPainter &p, int top) {
 	p.fillRect(left, top, width() - left, st::lineWidth, st::shadowFg);
 }
 
-void FieldAutocomplete::Inner::paintStickers(Painter &p, QRect clip) {
+void FieldAutocomplete::Inner::paintStickers(QPainter &p, QRect clip) {
 	_pathGradient->startFrame(
 		0,
 		width(),
@@ -1223,7 +1231,7 @@ void FieldAutocomplete::Inner::paintStickers(Painter &p, QRect clip) {
 						},
 						paused ? 0 : now));
 			} else if (const auto image = media->getStickerSmall()) {
-				p.drawPixmapLeft(innerPos, width(), image->pix(size));
+				Ui::DrawPixmapLeft(p, innerPos, width(), image->pix(size));
 			} else {
 				PaintStickerThumbnailPath(
 					p,
@@ -1245,7 +1253,7 @@ void FieldAutocomplete::Inner::paintStickers(Painter &p, QRect clip) {
 	}
 }
 
-void FieldAutocomplete::Inner::paintRows(Painter &p, QRect clip) {
+void FieldAutocomplete::Inner::paintRows(QPainter &p, QRect clip) {
 	const auto mentionLeft = 2 * st::mentionPadding.left()
 		+ st::mentionPhotoSize;
 	const auto mentionWidth = width()
@@ -1643,18 +1651,8 @@ void FieldAutocomplete::Inner::mousePressEvent(QMouseEvent *e) {
 			&& (_mrows->empty()
 				? (_sel >= 0 && _sel < _hrows->size())
 				: isRemovableMentionRow(_sel))) {
-			auto writeRecent = false;
 			if (_mrows->empty()) {
-				const auto toRemove = _hrows->at(_sel);
-				auto &recent = cRefRecentWriteHashtags();
-				for (auto i = recent.begin(); i != recent.cend();) {
-					if (i->first == toRemove) {
-						i = recent.erase(i);
-						writeRecent = true;
-					} else {
-						++i;
-					}
-				}
+				_session->local().removeRecentSentHashtag(_hrows->at(_sel));
 			} else {
 				const auto &row = _mrows->at(_sel);
 				switch (row.source) {
@@ -1667,9 +1665,6 @@ void FieldAutocomplete::Inner::mousePressEvent(QMouseEvent *e) {
 				case MentionRow::Source::MentionCandidate:
 					break;
 				}
-			}
-			if (writeRecent) {
-				_show->session().local().writeRecentHashtagsAndBots();
 			}
 			_parent->updateFiltered();
 
@@ -2071,7 +2066,9 @@ void InitFieldAutocomplete(
 		if (byTab && data.command.size() > 1) {
 			field->insertTag(data.command);
 		} else if (!shortcut) {
-			sendCommand(data.command);
+			if (!sendCommand(data.command)) {
+				return;
+			}
 			setText(
 				field->getTextWithTagsPart(field->textCursor().position()));
 		} else if (processShortcut) {
@@ -2105,15 +2102,7 @@ void InitFieldAutocomplete(
 
 	const auto check = [=] {
 		auto parsed = ParseMentionHashtagBotCommandQuery(field, features());
-		if (parsed.query.isEmpty()) {
-		} else if (parsed.query[0] == '#'
-			&& cRecentWriteHashtags().isEmpty()
-			&& cRecentSearchHashtags().isEmpty()) {
-			peer->session().local().readRecentHashtagsAndBots();
-		} else if (parsed.query[0] == '@'
-			&& peer->session().recentInlineBots().list().empty()) {
-			peer->session().local().readRecentHashtagsAndBots();
-		} else if (parsed.query[0] == '/'
+		if (parsed.query.startsWith('/')
 			&& peer->isUser()
 			&& !peer->asUser()->isBot()
 			&& (!shortcutMessages
@@ -2121,7 +2110,8 @@ void InitFieldAutocomplete(
 				|| peer->starsPerMessageChecked() != 0)) {
 			parsed = {};
 		}
-		if (!parsed.query.isEmpty() && parsed.query[0] == '@') {
+		if (parsed.query.startsWith('@')) {
+			peer->session().local().readRecentHashtagsAndBots();
 			peer->session().topGuestChatBots().reload();
 		}
 		raw->showFiltered(peer, parsed.query, parsed.fromStart);
@@ -2136,12 +2126,12 @@ void InitFieldAutocomplete(
 			auto length = 0;
 			if (const auto emoji = Ui::Emoji::Find(text, &length)) {
 				if (text.size() <= length) {
-					raw->showStickers(emoji);
+					raw->showStickers(emoji, peer->isSecretChat());
 					return;
 				}
 			}
 		}
-		raw->showStickers(nullptr);
+		raw->showStickers(nullptr, peer->isSecretChat());
 	};
 
 	raw->refreshRequests(
@@ -2159,8 +2149,9 @@ void InitFieldAutocomplete(
 		}
 	}, raw->lifetime());
 
-	peer->owner().stickers().updated(
-		Data::StickersType::Stickers
+	rpl::merge(
+		peer->owner().stickers().updated(Data::StickersType::Stickers),
+		Data::StickerSuggestionsValue() | rpl::skip(1) | rpl::to_empty
 	) | rpl::on_next(updateStickersByEmoji, raw->lifetime());
 
 	QObject::connect(

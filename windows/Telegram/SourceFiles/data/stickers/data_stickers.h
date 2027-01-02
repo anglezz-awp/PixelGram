@@ -7,8 +7,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "mtproto/sender.h"
 #include "data/stickers/data_stickers_set.h"
+#include "mtproto/sender.h"
 #include "settings.h"
 
 class HistoryItem;
@@ -36,8 +36,28 @@ enum class StickersType : uchar {
 	Masks,
 	Emoji,
 };
+
+struct StickersArchivedEvent {
+	StickersType type = StickersType::Stickers;
+	int count = 0;
+	QString firstTitle;
+};
+
+struct SavedMediaLimitEvent {
+	enum class Type : uchar {
+		SavedGifs,
+		FavedStickers,
+	};
+	Type type = Type::SavedGifs;
+	DocumentData *document = nullptr;
+	std::shared_ptr<ChatHelpers::Show> show;
+};
 [[nodiscard]] StickerType ThumbnailTypeFromPhotoSize(
 	const MTPPhotoSize &size);
+[[nodiscard]] ImageWithLocation PickStickersSetThumbnail(
+	not_null<Main::Session*> session,
+	const MTPDstickerSet &data,
+	StickerType &type);
 
 class Stickers final {
 public:
@@ -76,12 +96,16 @@ public:
 	[[nodiscard]] rpl::producer<> recentUpdated(StickersType type) const;
 	void notifySavedGifsUpdated();
 	[[nodiscard]] rpl::producer<> savedGifsUpdated() const;
+	void notifySetCreated(uint64 setId);
+	[[nodiscard]] rpl::producer<uint64> setCreated() const;
 	void notifyStickerSetInstalled(uint64 setId);
 	[[nodiscard]] rpl::producer<uint64> stickerSetInstalled() const;
 	void notifyGifWithCaptionSent();
 	[[nodiscard]] rpl::producer<> gifWithCaptionSent() const;
 	void notifyEmojiSetInstalled(uint64 setId);
 	[[nodiscard]] rpl::producer<uint64> emojiSetInstalled() const;
+	[[nodiscard]] rpl::producer<StickersArchivedEvent> setsArchived() const;
+	[[nodiscard]] rpl::producer<SavedMediaLimitEvent> savedMediaLimitReached() const;
 
 	void incrementSticker(not_null<DocumentData*> document);
 
@@ -178,6 +202,9 @@ public:
 	[[nodiscard]] StickersSetsOrder &emojiSetsOrderRef() {
 		return _emojiSetsOrder;
 	}
+	[[nodiscard]] int featuredSetsVersion() const {
+		return _featuredSetsVersion;
+	}
 	[[nodiscard]] const StickersSetsOrder &featuredSetsOrder() const {
 		return _featuredSetsOrder;
 	}
@@ -202,6 +229,8 @@ public:
 	[[nodiscard]] StickersSetsOrder &archivedMaskSetsOrderRef() {
 		return _archivedMaskSetsOrder;
 	}
+	[[nodiscard]] std::optional<int> archivedCount(StickersType type) const;
+	void setArchivedCount(StickersType type, int count);
 	[[nodiscard]] const SavedGifs &savedGifs() const {
 		return _savedGifs;
 	}
@@ -217,6 +246,15 @@ public:
 
 	void applyArchivedResult(
 		const MTPDmessages_stickerSetInstallResultArchive &d);
+	enum class Removal { Uninstall, Archive };
+	void removeFromInstalled(
+		StickersType type,
+		const StickersSetsOrder &ids,
+		Removal removal);
+	void deleteLocally(StickersType type, uint64 setId);
+	[[nodiscard]] rpl::producer<uint64> setDeleted() const;
+	void setRemovalUndo(uint64 setId, Fn<void()> undo);
+	[[nodiscard]] bool undoRemoval(uint64 setId);
 	void installLocally(uint64 setId);
 	void undoInstallLocally(uint64 setId);
 	[[nodiscard]] bool isFaved(not_null<const DocumentData*> document) const;
@@ -242,10 +280,11 @@ public:
 
 	[[nodiscard]] std::vector<not_null<DocumentData*>> getPremiumList(
 		uint64 seed);
+	enum class EmojiSuggestions { Local, Default, All };
 	[[nodiscard]] std::vector<not_null<DocumentData*>> getListByEmoji(
 		std::vector<EmojiPtr> emoji,
 		uint64 seed,
-		bool forceAllResults = false);
+		EmojiSuggestions source = EmojiSuggestions::Default);
 	[[nodiscard]] auto getEmojiListFromSet(not_null<DocumentData*> document)
 		-> std::optional<std::vector<not_null<EmojiPtr>>>;
 
@@ -274,7 +313,8 @@ private:
 	}
 	void checkFavedLimit(
 		StickersSet &set,
-		std::shared_ptr<ChatHelpers::Show> show);
+		std::shared_ptr<ChatHelpers::Show> show,
+		not_null<DocumentData*> document);
 	void setIsFaved(
 		std::shared_ptr<ChatHelpers::Show> show,
 		not_null<DocumentData*> document,
@@ -307,9 +347,13 @@ private:
 	rpl::event_stream<StickersType> _updated;
 	rpl::event_stream<StickersType> _recentUpdated;
 	rpl::event_stream<> _savedGifsUpdated;
+	rpl::event_stream<uint64> _setCreated;
+	rpl::event_stream<uint64> _setDeleted;
 	rpl::event_stream<uint64> _stickerSetInstalled;
 	rpl::event_stream<> _gifWithCaptionSent;
 	rpl::event_stream<uint64> _emojiSetInstalled;
+	rpl::event_stream<StickersArchivedEvent> _setsArchived;
+	rpl::event_stream<SavedMediaLimitEvent> _savedMediaLimitReached;
 	crl::time _lastUpdate = 0;
 	crl::time _lastRecentUpdate = 0;
 	crl::time _lastFavedUpdate = 0;
@@ -321,13 +365,16 @@ private:
 	crl::time _lastRecentAttachedUpdate = 0;
 	rpl::variable<int> _featuredSetsUnreadCount = 0;
 	StickersSets _sets;
+	base::flat_map<uint64, Fn<void()>> _removalUndo;
 	StickersSetsOrder _setsOrder;
 	StickersSetsOrder _maskSetsOrder;
 	StickersSetsOrder _emojiSetsOrder;
 	StickersSetsOrder _featuredSetsOrder;
+	int _featuredSetsVersion = 0;
 	StickersSetsOrder _featuredEmojiSetsOrder;
 	StickersSetsOrder _archivedSetsOrder;
 	StickersSetsOrder _archivedMaskSetsOrder;
+	base::flat_map<StickersType, int> _archivedCounts;
 	SavedGifs _savedGifs;
 
 };

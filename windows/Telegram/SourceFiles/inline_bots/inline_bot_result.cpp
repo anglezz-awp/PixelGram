@@ -9,25 +9,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_text_entities.h"
 #include "base/random.h"
-#include "data/data_photo.h"
+#include "core/file_utilities.h"
+#include "core/mime_type.h"
 #include "data/data_document.h"
-#include "data/data_session.h"
+#include "data/data_document_media.h"
 #include "data/data_file_click_handler.h"
 #include "data/data_file_origin.h"
+#include "data/data_photo.h"
 #include "data/data_photo_media.h"
-#include "data/data_document_media.h"
+#include "data/data_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_reply_markup.h"
 #include "inline_bots/inline_bot_layout_item.h"
 #include "inline_bots/inline_bot_send_data.h"
+#include "main/main_session.h"
+#include "mainwidget.h"
 #include "storage/file_download.h"
-#include "core/file_utilities.h"
-#include "core/mime_type.h"
 #include "ui/image/image.h"
 #include "ui/image/image_location_factory.h"
-#include "mainwidget.h"
-#include "main/main_session.h"
+
 #include "styles/style_chat_helpers.h"
 
 namespace InlineBots {
@@ -186,10 +187,9 @@ std::shared_ptr<Result> Result::Create(
 				LOG(("Inline Error: No 'photo' in media-auto, type=photo."));
 			}
 		} else if (result->_type == Type::Game) {
-			result->createGame(session);
 			result->sendData = std::make_unique<internal::SendGame>(
 				session,
-				result->_game);
+				result->createGame());
 		} else {
 			if (result->_document) {
 				result->sendData = std::make_unique<internal::SendFile>(
@@ -207,7 +207,10 @@ std::shared_ptr<Result> Result::Create(
 			session,
 			qs(data.vmessage()),
 			Api::EntitiesFromMTP(session, data.ventities().value_or_empty()),
-			data.is_no_webpage());
+			Data::WebPageDraft{
+				.invert = data.is_invert_media(),
+				.removed = data.is_no_webpage(),
+			});
 	}, [&](const MTPDbotInlineMessageRichMessage &data) {
 		result->sendData = std::make_unique<internal::SendRichMessage>(
 			session,
@@ -251,7 +254,8 @@ std::shared_ptr<Result> Result::Create(
 			session,
 			qs(data.vfirst_name()),
 			qs(data.vlast_name()),
-			qs(data.vphone_number()));
+			qs(data.vphone_number()),
+			qs(data.vvcard()));
 	}, [&](const MTPDbotInlineMessageMediaInvoice &data) {
 		using Flag = MTPDmessageMediaInvoice::Flag;
 		const auto media = MTP_messageMediaInvoice(
@@ -276,7 +280,13 @@ std::shared_ptr<Result> Result::Create(
 			session,
 			qs(data.vmessage()),
 			Api::EntitiesFromMTP(session, data.ventities().value_or_empty()),
-			false);
+			Data::WebPageDraft{
+				.url = qs(data.vurl()),
+				.forceLargeMedia = data.is_force_large_media(),
+				.forceSmallMedia = data.is_force_small_media(),
+				.invert = data.is_invert_media(),
+				.manual = data.is_manual(),
+			});
 	}, [&](const MTPDbotInlineMessageWidget &data) {
 		result->sendData = std::make_unique<internal::SendWidget>(
 			session,
@@ -410,6 +420,15 @@ Data::SendError Result::getErrorOnSend(not_null<History*> history) const {
 		Data::RestrictionError(history->peer, ChatRestriction::SendInline));
 }
 
+auto Result::webPageRequest() const
+-> std::optional<MTPmessages_GetWebPagePreview> {
+	return sendData->webPageRequest();
+}
+
+void Result::applyWebPage(const MTPMessageMedia &media) {
+	sendData->applyWebPage(media);
+}
+
 std::optional<Data::LocationPoint> Result::getLocationPoint() const {
 	return sendData->getLocationPoint();
 }
@@ -422,17 +441,27 @@ QString Result::getLayoutDescription() const {
 	return sendData->getLayoutDescription(this);
 }
 
+QString Result::photoTooltip() const {
+	if (_type != Type::Photo) {
+		return {};
+	}
+	const auto title = _title.trimmed();
+	const auto description = _description.trimmed();
+	if (title.isEmpty()) {
+		return description;
+	} else if (description.isEmpty() || description == title) {
+		return title;
+	}
+	return title + '\n' + description;
+}
+
 // just to make unique_ptr see the destructors.
 Result::~Result() {
 }
 
-void Result::createGame(not_null<Main::Session*> session) {
-	if (_game) {
-		return;
-	}
-
+not_null<GameData*> Result::createGame() const {
 	const auto gameId = base::RandomValue<GameId>();
-	_game = session->data().game(
+	return _session->data().game(
 		gameId,
 		0,
 		QString(),

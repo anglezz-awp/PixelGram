@@ -9,9 +9,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "data/data_document.h"
 #include "data/data_session.h"
-#include "history/history_item.h"
-#include "history/view/history_view_element.h"
 #include "history/view/media/history_view_media.h"
+#include "history/view/history_view_element.h"
+#include "history/history_item.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "ui/chat/chat_style.h"
@@ -20,17 +20,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/effects/animation_value_f.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/message_sending_text_flight.h"
-#include "ui/painter.h"
+#include "ui/text/text_isolated_emoji.h"
+#include "ui/power_saving.h"
 #include "ui/rect.h"
 #include "ui/rp_widget.h"
-#include "ui/power_saving.h"
-#include "ui/text/text_isolated_emoji.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_style.h"
 
+#include <QtGui/QPainter>
+
 namespace Ui {
 namespace {
+
+[[nodiscard]] FullMsgId PendingKey(FullMsgId id) {
+	return peerIsSecretChat(id.peer) ? id : FullMsgId(PeerId(), id.msg);
+}
 
 constexpr auto kSurroundingProgress = 0.5;
 
@@ -58,7 +64,7 @@ private:
 	void createBubble();
 	HistoryView::Element *maybeView() const;
 	bool checkView(HistoryView::Element *currentView) const;
-	void drawContent(Painter &p, float64 progress) const;
+	void drawContent(QPainter &p, float64 progress) const;
 
 	const not_null<Window::SessionController*> _controller;
 	const bool _crop;
@@ -217,7 +223,7 @@ void Content::paintEvent(QPaintEvent *e) {
 	const auto progress = _animation.value(_animation.animating() ? 0. : 1.);
 
 	if (!_crop) {
-		Painter p(this);
+		auto p = QPainter(this);
 		p.fillRect(e->rect(), Qt::transparent);
 		drawContent(p, progress);
 	} else {
@@ -237,7 +243,7 @@ void Content::paintEvent(QPaintEvent *e) {
 				* (1. - std::clamp(progress / kSurroundingProgress, 0., 1.)));
 
 		{
-			Painter p(&image);
+			auto p = QPainter(&image);
 			drawContent(p, progress);
 			p.setCompositionMode(QPainter::CompositionMode_Clear);
 			p.fillRect(
@@ -257,7 +263,7 @@ void Content::paintEvent(QPaintEvent *e) {
 	}
 }
 
-void Content::drawContent(Painter &p, float64 progress) const {
+void Content::drawContent(QPainter &p, float64 progress) const {
 	const auto scale = anim::interpolateF(_minScale, 1., progress);
 
 	p.translate(
@@ -301,7 +307,7 @@ void Content::createSurrounding() {
 
 	_surrounding->paintRequest(
 	) | rpl::on_next([=, size = surroundingSize](const QRect &r) {
-		Painter p(_surrounding);
+		auto p = QPainter(_surrounding);
 
 		p.fillRect(r, Qt::transparent);
 
@@ -371,7 +377,7 @@ void Content::createBubble() {
 
 	_bubble.widget->paintRequest(
 	) | rpl::on_next([=, raw = _bubble.widget.get()](const QRect &r) {
-		auto p = Painter(raw);
+		auto p = QPainter(raw);
 
 		p.fillRect(r, Qt::transparent);
 
@@ -443,6 +449,11 @@ void Content::createBubble() {
 
 } // namespace
 
+bool SelectionBlocksSendingAnimation(
+		HistoryView::SelectionModeResult selection) {
+	return selection.inSelectionMode || selection.progress > 0.;
+}
+
 MessageSendingAnimationController::MessageSendingAnimationController(
 	not_null<Window::SessionController*> controller)
 : _controller(controller) {
@@ -450,35 +461,45 @@ MessageSendingAnimationController::MessageSendingAnimationController(
 
 	_controller->session().data().newItemAdded(
 	) | rpl::on_next([=](not_null<HistoryItem*> item) {
-		const auto i = _itemSendPending.find(item->id);
-		if ((i != end(_itemSendPending)) && i->second.from.fieldText) {
-			i->second.snapshot = ShowSendingFieldText(
-				_controller->content(),
-				*i->second.from.fieldText);
-		}
+		showPendingSnapshot(PendingKey(item->fullId()));
 	}, _lifetime);
 }
 
 void MessageSendingAnimationController::subscribeToDestructions() {
 	_controller->session().data().itemIdChanged(
 	) | rpl::on_next([=](Data::Session::IdChange change) {
-		_itemSendPending.remove(change.oldId);
+		const auto key = PendingKey({ change.newId.peer, change.oldId });
+		_itemSendPending.remove(key);
 	}, _lifetime);
 
 	_controller->session().data().itemRemoved(
 	) | rpl::on_next([=](not_null<const HistoryItem*> item) {
-		_itemSendPending.remove(item->id);
+		_itemSendPending.remove(PendingKey(item->fullId()));
 		_processing.remove(item);
 	}, _lifetime);
 }
 
 void MessageSendingAnimationController::appendSending(
-		MessageSendingAnimationFrom from) {
+		MessageSendingAnimationFrom from,
+		FullMsgId created) {
 	if (anim::Disabled()) {
 		return;
 	}
-	if (from.localId) {
-		_itemSendPending[*from.localId].from = std::move(from);
+	if (created) {
+		const auto key = PendingKey(created);
+		_itemSendPending[key].from = std::move(from);
+		showPendingSnapshot(key);
+	} else if (from.localId) {
+		_itemSendPending[{ PeerId(), *from.localId }].from = std::move(from);
+	}
+}
+
+void MessageSendingAnimationController::showPendingSnapshot(FullMsgId id) {
+	const auto i = _itemSendPending.find(id);
+	if (i != end(_itemSendPending) && i->second.from.fieldText) {
+		i->second.snapshot = ShowSendingFieldText(
+			_controller->content(),
+			*i->second.from.fieldText);
 	}
 }
 
@@ -491,12 +512,10 @@ auto MessageSendingAnimationController::startAnimation(
 		dropPendingSnapshot(target.view()->data());
 		return std::nullopt;
 	}
-	auto to = TrackTarget(std::move(target));
-	const auto container = _controller->content();
-	const auto view = to.view();
+	const auto view = target.view();
 	const auto item = view->data();
 
-	const auto it = _itemSendPending.find(item->fullId().msg);
+	const auto it = _itemSendPending.find(PendingKey(item->fullId()));
 	if (it == end(_itemSendPending)) {
 		return std::nullopt;
 	}
@@ -504,10 +523,15 @@ auto MessageSendingAnimationController::startAnimation(
 	auto [from, snapshot] = std::move(it->second);
 	_itemSendPending.erase(it);
 
-	if (view->isolatedEmoji() || view->onlyCustomEmoji()) {
+	const auto selection = view->delegate()->elementInSelectionMode(nullptr);
+	if (SelectionBlocksSendingAnimation(selection)
+		|| view->isolatedEmoji()
+		|| view->onlyCustomEmoji()) {
 		return std::nullopt;
 	}
 
+	auto to = TrackTarget(std::move(target));
+	const auto container = _controller->content();
 	auto prepared = from.fieldText
 		? MessageSendingTextFlight::Prepare(*from.fieldText, to)
 		: MessageSendingTextFlight::Preparation(v::null);
@@ -552,22 +576,33 @@ bool MessageSendingAnimationController::hasAnimatedMessage(
 	return _processing.contains(item);
 }
 
-void MessageSendingAnimationController::startPendingTextFlights(
+void MessageSendingAnimationController::startPendingFlights(
 		const std::vector<not_null<HistoryView::Element*>> &views,
-		Fn<void(not_null<HistoryItem*>)> start) {
+		Fn<void(not_null<HistoryItem*>, bool textOnly)> start) {
 	for (const auto &view : views) {
 		const auto item = view->data();
-		const auto i = _itemSendPending.find(item->id);
-		if ((i != end(_itemSendPending)) && i->second.from.fieldText) {
-			start(item);
+		const auto i = _itemSendPending.find(PendingKey(item->fullId()));
+		if (i == end(_itemSendPending)) {
+			continue;
+		}
+		const auto &from = i->second.from;
+		if (from.fieldText) {
+			start(item, true);
+		} else if (peerIsSecretChat(item->fullId().peer)
+			&& from.type != MessageSendingAnimationFrom::Type::Text) {
+			start(item, false);
 		}
 	}
 }
 
 void MessageSendingAnimationController::dropPendingSnapshot(
 		not_null<HistoryItem*> item) {
-	const auto i = _itemSendPending.find(item->id);
-	if (i != end(_itemSendPending)) {
+	const auto i = _itemSendPending.find(PendingKey(item->fullId()));
+	if (i == end(_itemSendPending)) {
+		return;
+	} else if (peerIsSecretChat(item->fullId().peer)) {
+		_itemSendPending.erase(i);
+	} else {
 		i->second.from.fieldText = std::nullopt;
 		i->second.snapshot = nullptr;
 	}
@@ -580,7 +615,7 @@ void MessageSendingAnimationController::clear() {
 
 bool MessageSendingAnimationController::checkExpectedType(
 		not_null<HistoryItem*> item) {
-	const auto it = _itemSendPending.find(item->id);
+	const auto it = _itemSendPending.find(PendingKey(item->fullId()));
 	if (it == end(_itemSendPending)) {
 		return false;
 	}

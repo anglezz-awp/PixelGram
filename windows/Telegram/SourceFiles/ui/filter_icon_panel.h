@@ -8,10 +8,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include "base/timer.h"
-#include "ui/rp_widget.h"
 #include "ui/effects/animations.h"
-#include "ui/round_rect.h"
 #include "ui/widgets/shadow.h"
+#include "ui/round_rect.h"
+#include "ui/rp_widget.h"
 
 namespace Ui {
 
@@ -19,13 +19,13 @@ enum class FilterIcon : uchar;
 class PanelAnimation;
 
 struct FilterIconChosen {
-	FilterIcon icon = {};
+	std::optional<FilterIcon> icon;
 	QRect geometry;
 };
 
 class FilterIconPanel final : public Ui::RpWidget {
 public:
-	FilterIconPanel(QWidget *parent);
+	FilterIconPanel(QWidget *parent, std::optional<FilterIcon> current);
 	~FilterIconPanel();
 
 	void hideFast();
@@ -78,6 +78,7 @@ private:
 	rpl::event_stream<FilterIconChosen> _chosen;
 	Ui::RoundRect _innerBg;
 
+	std::optional<FilterIcon> _current;
 	int _selected = -1;
 	int _pressed = -1;
 

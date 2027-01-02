@@ -12,48 +12,49 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peers/replace_boost_box.h" // GenerateGiftUniqueUserpicCallback
 #include "boxes/peer_list_controllers.h"
 #include "boxes/peer_list_widgets.h"
-#include "info/channel_statistics/earn/earn_icons.h"
-#include "info/channel_statistics/earn/earn_format.h"
 #include "chat_helpers/stickers_gift_box_pack.h"
 #include "core/ui_integration.h" // TextContext
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_channel.h"
 #include "data/data_credits.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
 #include "history/history_item.h"
 #include "info/channel_statistics/boosts/giveaway/boost_badge.h"
+#include "info/channel_statistics/earn/earn_format.h"
+#include "info/channel_statistics/earn/earn_icons.h"
 #include "lang/lang_keys.h"
-#include "main/main_session.h"
 #include "main/session/session_show.h"
+#include "main/main_session.h"
 #include "settings/settings_credits_graphics.h" // PaintSubscriptionRightLabelCallback
-#include "ui/dynamic_image.h"
-#include "ui/dynamic_thumbnails.h"
 #include "ui/effects/credits_graphics.h"
 #include "ui/effects/outline_segments.h" // Ui::UnreadStoryOutlineGradient.
 #include "ui/effects/toggle_arrow.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
 #include "ui/style/style_core_palette.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/text/text_utilities.h"
-#include "ui/vertical_list.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/dynamic_image.h"
+#include "ui/dynamic_thumbnails.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+#include "ui/vertical_list.h"
+
 #include "styles/style_boxes.h"
-#include "styles/style_color_indices.h"
 #include "styles/style_channel_earn.h"
+#include "styles/style_chat.h"
+#include "styles/style_color_indices.h"
 #include "styles/style_credits.h"
 #include "styles/style_dialogs.h" // dialogsStoriesFull.
 #include "styles/style_layers.h" // boxRowPadding.
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "styles/style_statistics.h"
-#include "styles/style_chat.h"
 
 namespace Info::Statistics {
 namespace {
@@ -178,7 +179,7 @@ PaintRoundImageCallback PeerListRowWithFullId::generatePaintUserpicCallback(
 	const auto line = st::dialogsStoriesFull.lineTwice;
 	const auto penWidth = line / 2.;
 	const auto offset = 1.5 * penWidth * 2;
-	return [=](Painter &p, int x, int y, int outerWidth, int size) mutable {
+	return [=](QPainter &p, int x, int y, int outerWidth, int size) mutable {
 		const auto rect = QRect(QPoint(x, y), Size(size));
 		peer->paintUserpicLeft(
 			p,
@@ -202,7 +203,9 @@ Data::RecentPostId PeerListRowWithFullId::contextId() const {
 	return _contextId;
 }
 
-class MembersController final : public PeerListController {
+class MembersController final
+	: public PeerListController
+	, public base::has_weak_ptr {
 public:
 	MembersController(MembersDescriptor d);
 
@@ -294,12 +297,12 @@ void MembersController::loadMoreRows() {
 }
 
 void MembersController::rowClicked(not_null<PeerListRow*> row) {
-	crl::on_main([=, peer = row->peer()] {
-		_showPeerInfo(peer);
-	});
+	crl::on_main(this, [=, peer = row->peer()] { _showPeerInfo(peer); });
 }
 
-class PublicForwardsController final : public PeerListController {
+class PublicForwardsController final
+	: public PeerListController
+	, public base::has_weak_ptr {
 public:
 	explicit PublicForwardsController(PublicForwardsDescriptor d);
 
@@ -372,7 +375,8 @@ void PublicForwardsController::applySlice(
 
 void PublicForwardsController::rowClicked(not_null<PeerListRow*> row) {
 	const auto rowWithId = static_cast<PeerListRowWithFullId*>(row.get());
-	crl::on_main([=, id = rowWithId->contextId()] { _requestShow(id); });
+	const auto id = rowWithId->contextId();
+	crl::on_main(this, [=] { _requestShow(id); });
 }
 
 base::unique_qptr<Ui::PopupMenu> PublicForwardsController::rowContextMenu(
@@ -452,7 +456,7 @@ public:
 		bool forceRound) override;
 
 	int paintNameIconGetWidth(
-		Painter &p,
+		QPainter &p,
 		Fn<void()> repaint,
 		crl::time now,
 		int nameLeft,
@@ -463,21 +467,19 @@ public:
 		bool selected) override;
 
 	int paintNameIconGetLeadingWidth(
-		Painter &p,
-		Fn<void()> repaint,
-		crl::time now,
-		int nameLeft,
-		int nameTop,
-		int outerWidth,
-		bool selected) override {
-		return 0;
-	}
+	QPainter &p,
+	Fn<void()> repaint,
+	crl::time now,
+	int nameLeft,
+	int nameTop,
+	int outerWidth,
+	bool selected) override;
 
 	QSize rightActionSize() const override;
 	QMargins rightActionMargins() const override;
 	bool rightActionDisabled() const override;
 	void rightActionPaint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int outerWidth,
@@ -495,6 +497,17 @@ private:
 	PaintRoundImageCallback _paintUserpicCallback;
 
 };
+
+int BoostRow::paintNameIconGetLeadingWidth(
+	QPainter &p,
+	Fn<void()> repaint,
+	crl::time now,
+	int nameLeft,
+	int nameTop,
+	int outerWidth,
+	bool selected) {
+	return 0;
+}
 
 BoostRow::BoostRow(not_null<PeerData*> peer, const Data::Boost &boost)
 : PeerListRow(peer, UniqueRowIdFromString(boost.id))
@@ -523,7 +536,7 @@ void BoostRow::init() {
 	} else if (_boost.credits) {
 		const auto creditsIcon = std::make_shared<QImage>();
 		_paintUserpicCallback = [=](
-				Painter &p,
+				QPainter &p,
 				int x,
 				int y,
 				int outerWidth,
@@ -536,7 +549,7 @@ void BoostRow::init() {
 		};
 	} else {
 		_paintUserpicCallback = [=](
-				Painter &p,
+				QPainter &p,
 				int x,
 				int y,
 				int outerWidth,
@@ -636,7 +649,7 @@ bool BoostRow::rightActionDisabled() const {
 }
 
 void BoostRow::rightActionPaint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int outerWidth,
@@ -648,7 +661,7 @@ void BoostRow::rightActionPaint(
 }
 
 int BoostRow::paintNameIconGetWidth(
-		Painter &p,
+		QPainter &p,
 		Fn<void()> repaint,
 		crl::time now,
 		int nameLeft,
@@ -815,7 +828,7 @@ public:
 	QMargins rightActionMargins() const override;
 	bool rightActionDisabled() const override;
 	void rightActionPaint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int outerWidth,
@@ -823,7 +836,7 @@ public:
 		bool actionSelected) override;
 
 	void paintStatusText(
-		Painter &p,
+		QPainter &p,
 		const style::PeerListItem &st,
 		int x,
 		int y,
@@ -854,6 +867,7 @@ private:
 	QImage _descriptionThumbnailCache;
 
 	base::has_weak_ptr _guard;
+
 };
 
 CreditsRow::CreditsRow(
@@ -1088,7 +1102,7 @@ bool CreditsRow::rightActionDisabled() const {
 }
 
 void CreditsRow::rightActionPaint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int outerWidth,
@@ -1121,7 +1135,12 @@ void CreditsRow::rightActionPaint(
 			}
 			return;
 		}
-		p.drawTextRight(rightSkip, y - statusFont->height / 2, outerWidth, t);
+		Ui::DrawTextRight(
+			p,
+			rightSkip,
+			y - statusFont->height / 2,
+			outerWidth,
+			t);
 		return;
 	}
 	p.setPen(_entry.pending
@@ -1147,7 +1166,7 @@ void CreditsRow::rightActionPaint(
 }
 
 void CreditsRow::paintStatusText(
-		Painter &p,
+		QPainter &p,
 		const style::PeerListItem &st,
 		int x,
 		int y,
@@ -1225,6 +1244,7 @@ private:
 
 	rpl::variable<bool> _allLoaded = false;
 	rpl::variable<int> _loadedCount = 0;
+	rpl::variable<bool> _loadFailed = false;
 	bool _requesting = false;
 
 };
@@ -1289,8 +1309,15 @@ bool CreditsController::skipRequest() const {
 void CreditsController::requestNext(int limit) {
 	_requesting = true;
 	const auto done = [=](const Data::CreditsStatusSlice &s) {
+		_loadFailed = !s.allLoaded
+			&& s.list.empty()
+			&& s.subscriptions.empty()
+			&& s.token.isEmpty()
+			&& s.tokenSubscriptions.isEmpty();
 		_requesting = false;
-		applySlice(s);
+		if (!_loadFailed.current()) {
+			applySlice(s);
+		}
 	};
 	if (_subscription) {
 		return _api.requestSubscriptions(_apiToken, done);
@@ -1306,6 +1333,7 @@ void CreditsController::prepare() {
 void CreditsController::loadMoreRows() {
 	if (_subscription
 		|| skipRequest()
+		|| _loadFailed.current()
 		|| _loadedCount.current() >= kCreditsAutoLoadThreshold) {
 		return;
 	}
@@ -1391,9 +1419,10 @@ rpl::producer<bool> CreditsController::showMoreShownValue() const {
 	}
 	return rpl::combine(
 		_allLoaded.value(),
-		_loadedCount.value()
-	) | rpl::map([](bool allLoaded, int count) {
-		return !allLoaded && (count >= kCreditsAutoLoadThreshold);
+		_loadedCount.value(),
+		_loadFailed.value()
+	) | rpl::map([](bool allLoaded, int count, bool failed) {
+		return !allLoaded && (failed || count >= kCreditsAutoLoadThreshold);
 	});
 }
 

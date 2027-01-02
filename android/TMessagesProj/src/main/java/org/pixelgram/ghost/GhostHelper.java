@@ -77,31 +77,31 @@ public final class GhostHelper {
             return false;
         }
         try {
-            if (object instanceof org.telegram.tgnet.tl.TL_account.updateStatus) {
-                org.telegram.tgnet.tl.TL_account.updateStatus req = (org.telegram.tgnet.tl.TL_account.updateStatus) object;
+            if (object instanceof org.telegram.tlgen.TLMethod_account_updateStatus) {
+                org.telegram.tlgen.TLMethod_account_updateStatus req = (org.telegram.tlgen.TLMethod_account_updateStatus) object;
                 return !req.offline && PixelGramConfig.dontSendOnline;
             }
-            if (object instanceof org.telegram.tgnet.tl.TL_stories.TL_stories_readStories
-                    || object instanceof org.telegram.tgnet.tl.TL_stories.TL_stories_incrementStoryViews) {
+            if (object instanceof org.telegram.tlgen.TLMethod_stories_readStories
+                    || object instanceof org.telegram.tlgen.TLMethod_stories_incrementStoryViews) {
                 return !shouldSendStoryRead();
             }
-            if (object instanceof TLRPC.TL_messages_readHistory) {
-                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readHistory) object).peer);
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readHistory) {
+                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((org.telegram.tlgen.TLMethod_messages_readHistory) object).peer);
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_channels_readHistory) {
-                TLRPC.InputChannel ch = ((TLRPC.TL_channels_readHistory) object).channel;
+            if (object instanceof org.telegram.tlgen.TLMethod_channels_readHistory) {
+                org.telegram.tlgen.TLGen_InputChannel ch = ((org.telegram.tlgen.TLMethod_channels_readHistory) object).channel;
                 long did = ch != null ? -ch.channel_id : 0L;
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_messages_readMessageContents) {
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readMessageContents) {
                 if (!PixelGramConfig.dontReadMessages) {
                     return false;
                 }
                 if (PixelGramConfig.ghostExcludedChats.isEmpty()) {
                     return PixelGramConfig.ghostListMode == 0;
                 }
-                java.util.ArrayList<Integer> ids = ((TLRPC.TL_messages_readMessageContents) object).id;
+                java.util.ArrayList<Integer> ids = ((org.telegram.tlgen.TLMethod_messages_readMessageContents) object).id;
                 if (ids != null && !ids.isEmpty()) {
                     boolean hasResolved = false;
                     boolean hasUnresolved = false;
@@ -127,45 +127,45 @@ public final class GhostHelper {
                 }
                 return true;
             }
-            if (object instanceof TLRPC.TL_messages_readEncryptedHistory) {
-                int chatId = ((TLRPC.TL_messages_readEncryptedHistory) object).peer != null
-                        ? ((TLRPC.TL_messages_readEncryptedHistory) object).peer.chat_id : 0;
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readEncryptedHistory) {
+                int chatId = ((org.telegram.tlgen.TLMethod_messages_readEncryptedHistory) object).peer != null
+                        ? ((org.telegram.tlgen.TLMethod_messages_readEncryptedHistory) object).peer.chat_id : 0;
                 long did = chatId != 0 ? org.telegram.messenger.DialogObject.makeEncryptedDialogId(chatId) : 0L;
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_messages_setEncryptedTyping) {
-                int chatId = ((TLRPC.TL_messages_setEncryptedTyping) object).peer != null
-                        ? ((TLRPC.TL_messages_setEncryptedTyping) object).peer.chat_id : 0;
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_setEncryptedTyping) {
+                int chatId = ((org.telegram.tlgen.TLMethod_messages_setEncryptedTyping) object).peer != null
+                        ? ((org.telegram.tlgen.TLMethod_messages_setEncryptedTyping) object).peer.chat_id : 0;
                 long did = chatId != 0 ? org.telegram.messenger.DialogObject.makeEncryptedDialogId(chatId) : 0L;
                 return !shouldSendTyping(did);
             }
-            if (object instanceof TLRPC.TL_messages_readDiscussion) {
-                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readDiscussion) object).peer);
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readDiscussion) {
+                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((org.telegram.tlgen.TLMethod_messages_readDiscussion) object).peer);
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_messages_readReactions) {
-                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readReactions) object).peer);
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readReactions) {
+                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((org.telegram.tlgen.TLMethod_messages_readReactions) object).peer);
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_messages_readSavedHistory) {
-                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readSavedHistory) object).peer);
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readSavedHistory) {
+                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((org.telegram.tlgen.TLMethod_messages_readSavedHistory) object).peer);
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_channels_readMessageContents) {
-                TLRPC.InputChannel ch = ((TLRPC.TL_channels_readMessageContents) object).channel;
+            if (object instanceof org.telegram.tlgen.TLMethod_channels_readMessageContents) {
+                org.telegram.tlgen.TLGen_InputChannel ch = ((org.telegram.tlgen.TLMethod_channels_readMessageContents) object).channel;
                 long did = ch != null ? -ch.channel_id : 0L;
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_messages_readMentions) {
-                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_readMentions) object).peer);
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readMentions) {
+                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((org.telegram.tlgen.TLMethod_messages_readMentions) object).peer);
                 return !shouldSendReadReceipts(currentAccount, did);
             }
-            if (object instanceof TLRPC.TL_messages_setTyping) {
-                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((TLRPC.TL_messages_setTyping) object).peer);
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_setTyping) {
+                long did = org.telegram.messenger.DialogObject.getPeerDialogId(((org.telegram.tlgen.TLMethod_messages_setTyping) object).peer);
                 return !shouldSendTyping(did);
             }
         } catch (Throwable ignored) {
-            if (object instanceof TLRPC.TL_messages_readMessageContents
+            if (object instanceof org.telegram.tlgen.TLMethod_messages_readMessageContents
                     && PixelGramConfig.dontReadMessages
                     && (PixelGramConfig.ghostListMode == 0 || !PixelGramConfig.ghostExcludedChats.isEmpty())) {
                 return true;
@@ -191,7 +191,7 @@ public final class GhostHelper {
         }
         ALLOW_READ_UNTIL_MS.put(currentAccount + ":" + dialogId, System.currentTimeMillis() + 5000L);
         MessagesController mc = MessagesController.getInstance(currentAccount);
-        TLRPC.Dialog dialog = mc.dialogs_dict.get(dialogId);
+        org.telegram.tlgen.TLGen_Dialog dialog = mc.dialogs_dict.get(dialogId);
         if (dialog != null && dialog.top_message > 0) {
             mc.markDialogAsRead(dialogId, dialog.top_message, dialog.top_message, dialog.last_message_date, false, 0, 0, true, 0);
         }
@@ -208,9 +208,9 @@ public final class GhostHelper {
                 if (!PixelGramConfig.dontSendOnline) return;
                 org.telegram.messenger.MessagesController mc = org.telegram.messenger.MessagesController.getInstance(currentAccount);
                 long selfId = org.telegram.messenger.UserConfig.getInstance(currentAccount).getClientUserId();
-                org.telegram.tgnet.TLRPC.User selfUser = mc.getUser(selfId);
-                if (selfUser != null && selfUser.status instanceof org.telegram.tgnet.TLRPC.TL_userStatusOnline) {
-                    org.telegram.tgnet.TLRPC.TL_userStatusOffline off = new org.telegram.tgnet.TLRPC.TL_userStatusOffline();
+                org.telegram.tlgen.TLGen_User selfUser = mc.getUser(selfId);
+                if (selfUser != null && selfUser.status instanceof org.telegram.tlgen.TLGen_UserStatus_userStatusOnline) {
+                    org.telegram.tlgen.TLGen_UserStatus_userStatusOffline off = new org.telegram.tlgen.TLGen_UserStatus_userStatusOffline();
                     off.expires = org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).getCurrentTime();
                     selfUser.status = off;
                     mc.onlinePrivacy.remove(selfId);
@@ -218,7 +218,7 @@ public final class GhostHelper {
                             .postNotificationName(org.telegram.messenger.NotificationCenter.updateInterfaces,
                                     org.telegram.messenger.MessagesController.UPDATE_MASK_STATUS);
                 }
-                org.telegram.tgnet.tl.TL_account.updateStatus req = new org.telegram.tgnet.tl.TL_account.updateStatus();
+                org.telegram.tlgen.TLMethod_account_updateStatus req = new org.telegram.tlgen.TLMethod_account_updateStatus();
                 req.offline = true;
                 org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (r, e) -> {});
             } catch (Throwable ignored) {
@@ -239,7 +239,7 @@ public final class GhostHelper {
             return;
         }
         try {
-            org.telegram.tgnet.tl.TL_account.updateStatus req = new org.telegram.tgnet.tl.TL_account.updateStatus();
+            org.telegram.tlgen.TLMethod_account_updateStatus req = new org.telegram.tlgen.TLMethod_account_updateStatus();
             req.offline = false;
             org.telegram.tgnet.ConnectionsManager.getInstance(currentAccount).sendRequest(req, (r, e) -> {});
         } catch (Throwable ignored) {
@@ -249,10 +249,10 @@ public final class GhostHelper {
     public static boolean isMessageSendRequest(org.telegram.tgnet.TLObject object) {
         return object instanceof TLRPC.TL_messages_sendMessage
                 || object instanceof TLRPC.TL_messages_sendMedia
-                || object instanceof TLRPC.TL_messages_sendMultiMedia
-                || object instanceof TLRPC.TL_messages_forwardMessages
-                || object instanceof TLRPC.TL_messages_sendReaction
-                || object instanceof TLRPC.TL_messages_editMessage;
+                || object instanceof org.telegram.tlgen.TLMethod_messages_sendMultiMedia
+                || object instanceof org.telegram.tlgen.TLMethod_messages_forwardMessages
+                || object instanceof org.telegram.tlgen.TLMethod_messages_sendReaction
+                || object instanceof org.telegram.tlgen.TLMethod_messages_editMessage;
     }
 
     public static void enforceOfflineAfterSend(int currentAccount) {
@@ -316,10 +316,10 @@ public final class GhostHelper {
                 try {
                     long fromId = MessageObject.getFromChatId(obj.messageOwner);
                     if (fromId > 0) {
-                        TLRPC.User u = mc.getUser(fromId);
+                        org.telegram.tlgen.TLGen_User u = mc.getUser(fromId);
                         if (u != null) sender = org.telegram.messenger.UserObject.getUserName(u);
                     } else if (fromId < 0) {
-                        TLRPC.Chat ch = mc.getChat(-fromId);
+                        org.telegram.tlgen.TLGen_Chat ch = mc.getChat(-fromId);
                         if (ch != null && ch.title != null) sender = ch.title;
                     }
                 } catch (Throwable ignored) {}

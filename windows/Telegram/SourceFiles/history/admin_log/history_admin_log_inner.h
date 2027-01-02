@@ -7,20 +7,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/admin_log/history_admin_log_item.h"
+#include "base/timer.h"
 #include "history/admin_log/history_admin_log_filter_value.h"
+#include "history/admin_log/history_admin_log_item.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_element.h"
 #include "history/history_view_highlight_manager.h"
 #include "menu/menu_antispam_validator.h"
+#include "mtproto/sender.h"
 #include "tgw/tgw_scroll.h"
 #include "ui/controls/swipe_handler.h"
-#include "ui/rp_widget.h"
 #include "ui/effects/animations.h"
-#include "ui/widgets/tooltip.h"
 #include "ui/widgets/scroll_area.h"
-#include "mtproto/sender.h"
-#include "base/timer.h"
+#include "ui/widgets/tooltip.h"
+#include "ui/rp_widget.h"
+
+class QPainter;
 
 struct ChatRestrictionsInfo;
 
@@ -35,6 +37,10 @@ struct StateRequest;
 enum class CursorState : char;
 enum class PointState : char;
 } // namespace HistoryView
+
+namespace HistoryView::ReplyButton {
+class Manager;
+} // namespace HistoryView::ReplyButton
 
 namespace Ui {
 class PopupMenu;
@@ -303,7 +309,7 @@ private:
 	void updateSize();
 	void updateMinMaxIds();
 	void updateEmptyText();
-	void paintEmpty(Painter &p, not_null<const Ui::ChatStyle*> st);
+	void paintEmpty(QPainter &p, not_null<const Ui::ChatStyle*> st);
 	void clearAfterFilterChange();
 	void clearAndRequestLog();
 	void addEvents(
@@ -488,6 +494,7 @@ private:
 	base::Timer _touchScrollTimer;
 	std::unique_ptr<Tgw::WidgetTouch> _widgetTouch;
 	std::unique_ptr<Tgw::WidgetSelection> _widgetSelection;
+	std::unique_ptr<HistoryView::ReplyButton::Manager> _comparisonButton;
 
 	// Touch scroll support.
 	bool _touchScroll = false;

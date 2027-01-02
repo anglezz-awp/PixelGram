@@ -7,15 +7,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_file_click_handler.h"
 
+#include "chat_helpers/compose/compose_show.h"
+#include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/file_utilities.h"
-#include "core/application.h"
 #include "data/data_document.h"
 #include "data/data_document_resolver.h"
-#include "data/data_session.h"
 #include "data/data_download_manager.h"
 #include "data/data_photo.h"
+#include "data/data_session.h"
+#include "history/history_item.h"
 #include "main/main_session.h"
+#include "window/window_session_controller.h"
 
 FileClickHandler::FileClickHandler(FullMsgId context)
 : _context(context) {
@@ -81,19 +84,31 @@ void DocumentSaveClickHandler::Save(
 		return;
 	}
 
-	if (data->forbidsFileSave()) {
+	const auto toCache = (mode == Mode::ToCacheOrFile && data->saveToCache());
+	if (data->forbidsFileSave() && !(toCache && data->isVideoMessage())) {
 		return;
 	}
-	auto savename = QString();
-	if (mode == Mode::ToCacheOrFile && data->saveToCache()) {
-		data->save(origin, savename);
+	if (toCache) {
+		data->save(origin, QString());
 		return;
 	}
 	InvokeQueued(qApp, crl::guard(&data->session(), [=] {
 		// If we call file dialog synchronously, it will stop
 		// background thread timers from working which would
 		// stop audio playback in voice chats / live streams.
-		if (mode != Mode::ToNewFile && data->saveFromData()) {
+		const auto canSave = [&] {
+			if (!data->isSecretFile()) {
+				return true;
+			}
+			const auto id = std::get_if<FullMsgId>(&origin.data);
+			const auto item = id ? data->owner().message(*id) : nullptr;
+			return data->mediaAccessible()
+				&& (!id || (item && !item->forbidsSaving()));
+		};
+		if (!canSave()) {
+			return;
+		}
+		if (mode != Mode::ToNewFile && data->saveFromDataSilent()) {
 			if (started) {
 				started();
 			}
@@ -107,12 +122,16 @@ void DocumentSaveClickHandler::Save(
 		const auto filename = filepath.isEmpty()
 			? QString()
 			: fileinfo.fileName();
+		const auto weak = base::make_weak(&data->session());
 		const auto savename = DocumentFileNameForSave(
 			data,
-			(mode == Mode::ToNewFile),
+			(mode == Mode::ToNewFile || data->isSecretFile()),
 			filename,
 			filedir);
-		if (!savename.isEmpty()) {
+		if (!weak) {
+			return;
+		}
+		if (!savename.isEmpty() && canSave()) {
 			data->save(origin, savename);
 			if (started) {
 				started();
@@ -121,20 +140,26 @@ void DocumentSaveClickHandler::Save(
 	}));
 }
 
+void DocumentSaveClickHandler::TrackLoading(
+		FullMsgId itemId,
+		not_null<DocumentData*> document) {
+	if (document->loading() && !document->loadingFilePath().isEmpty()) {
+		if (const auto item = document->owner().message(itemId)) {
+			Core::App().downloadManager().addLoading({
+				.item = item,
+				.document = document,
+			});
+		}
+	}
+}
+
 void DocumentSaveClickHandler::SaveAndTrack(
 		FullMsgId itemId,
 		not_null<DocumentData*> document,
 		Mode mode,
 		Fn<void()> started) {
 	Save(itemId ? itemId : Data::FileOrigin(), document, mode, [=] {
-		if (document->loading() && !document->loadingFilePath().isEmpty()) {
-			if (const auto item = document->owner().message(itemId)) {
-				Core::App().downloadManager().addLoading({
-					.item = item,
-					.document = document,
-				});
-			}
-		}
+		TrackLoading(itemId, document);
 		if (started) {
 			started();
 		}
@@ -179,7 +204,13 @@ void DocumentOpenWithClickHandler::Open(
 			? v::get<FullMsgId>(origin.data)
 			: FullMsgId();
 		File::OpenWith(path, crl::guard(session, [=] {
-			Data::LaunchWithWarning(path, session->data().message(itemId));
+			const auto resolve = ChatHelpers::ResolveWindowDefault();
+			if (const auto controller = resolve(session)) {
+				Data::LaunchWithWarning(
+					controller->uiShow(),
+					path,
+					session->data().message(itemId));
+			}
 		}));
 	} else {
 		DocumentSaveClickHandler::Save(

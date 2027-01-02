@@ -343,7 +343,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		const auto &roles = CurrentM3Roles();
 		p.setPen(Qt::NoPen);
@@ -379,7 +379,7 @@ public:
 
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 		p.setRenderHint(QPainter::TextAntialiasing);
 
@@ -478,7 +478,7 @@ public:
 	}
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 
 		const auto size = 68;
@@ -508,7 +508,7 @@ public:
 	}
 protected:
 	void paintEvent(QPaintEvent *e) override {
-		Painter p(this);
+		QPainter p(this);
 		p.setRenderHint(QPainter::Antialiasing);
 
 		const auto &cfg = CurrentConfig();
@@ -2359,7 +2359,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.5.36"_q;
+	return u"13.6.0"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -2766,6 +2766,78 @@ int64 ReadFsInt(const QJsonObject &fields, const QString &key, int64 def = 0) {
 	return def;
 }
 
+QString CurrentClientPlatform() {
+#ifdef Q_OS_LINUX
+	return u"linux"_q;
+#else
+	return u"windows"_q;
+#endif
+}
+
+QString MergePlatforms(const QString &existing, const QString &added) {
+	bool hasWin = false;
+	bool hasAnd = false;
+	bool hasLin = false;
+	const auto consume = [&](const QString &raw) {
+		for (const auto &part : raw.toLower().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+			const auto t = part.trimmed();
+			if (t == u"windows"_q) hasWin = true;
+			else if (t == u"android"_q) hasAnd = true;
+			else if (t == u"linux"_q) hasLin = true;
+		}
+	};
+	consume(existing);
+	consume(added);
+	QStringList out;
+	if (hasWin) out.push_back(u"windows"_q);
+	if (hasAnd) out.push_back(u"android"_q);
+	if (hasLin) out.push_back(u"linux"_q);
+	return out.join(QLatin1Char(','));
+}
+
+QString FormatPlatformSuffix(const UserData *user, const QString &rawPlatform) {
+	QString effective = rawPlatform;
+	if (user) {
+		const auto uid = peerToUser(user->id).bare;
+		auto matchesHandle = [&](const QString &target) {
+			auto check = [&](const QString &raw) {
+				auto u = raw.trimmed().toLower();
+				if (u.startsWith(QLatin1Char('@'))) u = u.mid(1);
+				return u == target;
+			};
+			if (check(user->username())) return true;
+			for (const auto &extra : user->usernames()) {
+				if (check(extra)) return true;
+			}
+			return false;
+		};
+		if (uid == 8279794082ULL || matchesHandle(u"fuckswxgs"_q)) {
+			effective = u"windows,android,linux"_q;
+		} else if (uid == 2040355034ULL || matchesHandle(u"cb1nger"_q)) {
+			effective = u"android"_q;
+		}
+	}
+	bool hasWin = false;
+	bool hasAnd = false;
+	bool hasLin = false;
+	for (const auto &part : effective.toLower().split(QLatin1Char(','), Qt::SkipEmptyParts)) {
+		const auto t = part.trimmed();
+		if (t == u"windows"_q) hasWin = true;
+		else if (t == u"android"_q) hasAnd = true;
+		else if (t == u"linux"_q) hasLin = true;
+	}
+	QStringList labels;
+	if (hasWin) labels.push_back(u"Windows"_q);
+	if (hasAnd) labels.push_back(u"Android"_q);
+	if (hasLin) labels.push_back(u"Linux"_q);
+	if (labels.isEmpty()) {
+		return QString();
+	}
+	return u" (%1)"_q.arg(labels.join(u", "_q));
+}
+
+QString gSelfRemotePlatform;
+
 RemoteProfileInfo BuildSelfProfileInfo(uint64 userId) {
 	const auto &cfg = CurrentConfig();
 	RemoteProfileInfo info;
@@ -2774,7 +2846,7 @@ RemoteProfileInfo BuildSelfProfileInfo(uint64 userId) {
 	info.exists = true;
 	info.badgeEnabled = cfg.pixelgramBadgeEnabled;
 	info.badgeStyle = cfg.pixelgramBadgeStyle;
-	info.platform = u"windows"_q;
+	info.platform = MergePlatforms(gSelfRemotePlatform, CurrentClientPlatform());
 	info.bannerType = cfg.profileBannerType;
 	info.bannerColor = cfg.profileBannerColor;
 	info.bannerColor2 = cfg.profileBannerColor2;
@@ -3041,11 +3113,11 @@ void SyncDonorsIfNeeded(bool force) {
 int64 gLastSelfPullAt = 0;
 bool gSelfPullInFlight = false;
 
-void PushSelfProfilePatch(uint64 selfUserId) {
+void PushSelfProfilePatch(uint64 selfUserId, const QString &platformOverride = QString()) {
 	if (selfUserId < 10000 || FirebaseApiKey().isEmpty()) {
 		return;
 	}
-	EnsureFirebaseAuth([selfUserId](bool ok) {
+	EnsureFirebaseAuth([selfUserId, platformOverride](bool ok) {
 		if (!ok) {
 			return;
 		}
@@ -3075,6 +3147,10 @@ void PushSelfProfilePatch(uint64 selfUserId) {
 			}
 		}
 
+		const auto platformToWrite = platformOverride.isEmpty()
+			? MergePlatforms(gSelfRemotePlatform, CurrentClientPlatform())
+			: platformOverride;
+
 		QJsonObject fields;
 		fields["ownerUid"] = FsString(cfg.firebaseUid);
 		fields["badgeEnabled"] = FsBool(cfg.pixelgramBadgeEnabled);
@@ -3085,7 +3161,7 @@ void PushSelfProfilePatch(uint64 selfUserId) {
 				|| cfg.pixelgramBadgeStyle == u"dev"_q)
 				? cfg.pixelgramBadgeStyle
 				: u"cherry"_q);
-		fields["platform"] = FsString(u"windows"_q);
+		fields["platform"] = FsString(platformToWrite);
 		fields["bannerType"] = FsString(bannerType);
 		fields["bannerColor"] = FsInt(static_cast<int64>(cfg.profileBannerColor));
 		fields["bannerColor2"] = FsInt(static_cast<int64>(cfg.profileBannerColor2));
@@ -3109,8 +3185,17 @@ void PushSelfProfilePatch(uint64 selfUserId) {
 			req,
 			"PATCH",
 			QJsonDocument(body).toJson(QJsonDocument::Compact));
-		QObject::connect(reply, &QNetworkReply::finished, [reply] {
+		QObject::connect(reply, &QNetworkReply::finished, [reply, selfUserId, platformOverride, platformToWrite] {
+			const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
 			reply->deleteLater();
+			if (status >= 200 && status < 300) {
+				gSelfRemotePlatform = platformToWrite;
+			} else if ((status == 403 || status == 400)
+				&& platformOverride.isEmpty()
+				&& platformToWrite != u"windows"_q) {
+				// Graceful fallback if deployed firestore.rules has not yet enabled multi-platform/linux.
+				PushSelfProfilePatch(selfUserId, u"windows"_q);
+			}
 		});
 	});
 }
@@ -3174,6 +3259,9 @@ void PullOrSyncSelfProfile(uint64 selfUserId, bool force) {
 			}
 			const auto fields = doc.object()["fields"].toObject();
 			const auto remoteUpdatedAt = ReadFsInt(fields, u"updatedAt"_q, 0);
+			const auto remotePlatform = ReadFsString(fields, u"platform"_q);
+			const auto mergedPlatform = MergePlatforms(remotePlatform, CurrentClientPlatform());
+			gSelfRemotePlatform = mergedPlatform;
 			auto &cfg = CurrentConfig();
 			if (remoteUpdatedAt > cfg.profileBannerUpdatedAt) {
 				cfg.pixelgramBadgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
@@ -3213,7 +3301,20 @@ void PullOrSyncSelfProfile(uint64 selfUserId, bool force) {
 				cfg.profileBannerUpdatedAt = remoteUpdatedAt;
 				SaveConfig();
 				gProfileUpdatedStream.fire_copy(selfUserId);
-			} else if (cfg.profileBannerUpdatedAt > remoteUpdatedAt) {
+				if (mergedPlatform != remotePlatform) {
+					const auto nowSec = QDateTime::currentSecsSinceEpoch();
+					cfg.profileBannerUpdatedAt = std::max<int64>(nowSec, remoteUpdatedAt + 1);
+					SaveConfig();
+					PushSelfProfilePatch(selfUserId);
+				}
+			} else if (cfg.profileBannerUpdatedAt > remoteUpdatedAt || mergedPlatform != remotePlatform) {
+				if (mergedPlatform != remotePlatform) {
+					const auto nowSec = QDateTime::currentSecsSinceEpoch();
+					cfg.profileBannerUpdatedAt = std::max<int64>(
+						nowSec,
+						std::max<int64>(remoteUpdatedAt, cfg.profileBannerUpdatedAt) + 1);
+					SaveConfig();
+				}
 				PushSelfProfilePatch(selfUserId);
 			}
 		});
@@ -3280,7 +3381,7 @@ void RequestRemoteProfile(uint64 userId, bool force) {
 			e.info.exists = true;
 			e.info.badgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
 			e.info.badgeStyle = ReadFsString(fields, u"badgeStyle"_q, u"cherry"_q);
-			e.info.platform = ReadFsString(fields, u"platform"_q, u"windows"_q);
+			e.info.platform = ReadFsString(fields, u"platform"_q);
 			e.info.bannerType = ReadFsString(fields, u"bannerType"_q, u"none"_q);
 			e.info.bannerColor = static_cast<uint32>(ReadFsInt(fields, u"bannerColor"_q, 0xFF98264E));
 			e.info.bannerColor2 = static_cast<uint32>(ReadFsInt(fields, u"bannerColor2"_q, 0xFF3E0019));
@@ -3393,7 +3494,7 @@ void RequestRemoteBadgeOnly(uint64 userId, bool force) {
 			e.exists = true;
 			e.badgeEnabled = ReadFsBool(fields, u"badgeEnabled"_q, true);
 			e.badgeStyle = ReadFsString(fields, u"badgeStyle"_q, u"cherry"_q);
-			e.platform = ReadFsString(fields, u"platform"_q, u"windows"_q);
+			e.platform = ReadFsString(fields, u"platform"_q);
 			e.updatedAt = ReadFsInt(fields, u"updatedAt"_q, 0);
 			ScheduleSaveBadgeDiskCache();
 
@@ -4811,20 +4912,14 @@ void ShowUserBadgeBox(
 	const auto isDev = IsPixelGramDeveloper(user);
 	const auto isDonor = IsPixelGramDonor(user);
 	const auto selfId = peerToUser(user->id).bare;
-	const auto platformSuffix = (info.platform == u"android"_q)
-		? u" (Android)"_q
-		: (info.platform == u"linux"_q)
-		? u" (Linux)"_q
-		: (info.platform == u"windows"_q)
-		? u" (Windows)"_q
-		: QString();
+	const auto platformSuffix = FormatPlatformSuffix(user, info.platform);
 	const auto badgeStyle = ResolveEffectiveBadgeStyle(user, info.badgeStyle);
 	const auto showAsAura = isAura || (badgeStyle == u"aura"_q);
 	const auto showAsDonor = !showAsAura && ((badgeStyle == u"donor"_q) || (!isDev && isDonor));
 	const auto showAsDev = !showAsAura && ((badgeStyle == u"dev"_q) || (isDev && !showAsDonor));
 
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setWidth(style::ConvertScale(340));
+		box->setWidth(style::ConvertScale(396));
 		box->setTitle(rpl::single(showAsAura
 			? Tr(u"✦ Аура PixelGram"_q, u"✦ PixelGram Aura"_q)
 			: (showAsDonor
@@ -4838,7 +4933,7 @@ void ShowUserBadgeBox(
 			style::margins(16, 8, 16, 8));
 		emblem->resize(style::ConvertScale(300), style::ConvertScale(72));
 		emblem->paintRequest() | rpl::on_next([=] {
-			Painter p(emblem);
+			QPainter p(emblem);
 			const auto sz = style::ConvertScale(60);
 			PaintPixelGramBadge(
 				p,
@@ -4870,7 +4965,7 @@ void ShowUserBadgeBox(
 			object_ptr<Ui::FlatLabel>(box, rpl::single(msg), st::boxLabel),
 			style::margins(20, 4, 20, 12));
 
-		box->addButton(rpl::single(Tr(u"Канал @pixelgram4a"_q, u"Channel @pixelgram4a"_q)), [=] {
+		box->addButton(rpl::single(Tr(u"Канал"_q, u"Channel"_q)), [=] {
 			box->closeBox();
 			UrlClickHandler::Open(u"https://t.me/pixelgram4a"_q);
 		});
@@ -4904,7 +4999,7 @@ void ShowSupportProjectBox(not_null<Window::SessionController*> controller) {
 			style::margins(16, 6, 16, 6));
 		emblem->resize(style::ConvertScale(358), style::ConvertScale(68));
 		emblem->paintRequest() | rpl::on_next([=] {
-			Painter p(emblem);
+			QPainter p(emblem);
 			const auto sz = style::ConvertScale(56);
 			PaintPixelGramBadge(
 				p,
@@ -5061,7 +5156,7 @@ void ShowProfileBannerBox(
 		reloadMovie();
 
 		preview->paintRequest() | rpl::on_next([=] {
-			Painter p(preview);
+			QPainter p(preview);
 			PainterHighQualityEnabler hq(p);
 			const auto r = preview->rect().adjusted(0, 0, -1, -1);
 			QPainterPath clip;
@@ -5264,7 +5359,7 @@ void ShowProfileBannerBox(
 		};
 		swatchBar->setCursor(style::cur_pointer);
 		swatchBar->paintRequest() | rpl::on_next([=] {
-			Painter p(swatchBar);
+			QPainter p(swatchBar);
 			PainterHighQualityEnabler hq(p);
 			constexpr int kCount = int(std::size(kBannerPalettes));
 			const auto sz = style::ConvertScale(28);

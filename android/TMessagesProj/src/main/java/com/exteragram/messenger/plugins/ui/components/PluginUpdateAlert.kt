@@ -30,7 +30,7 @@ import org.telegram.ui.Components.StickerImageView
 
 abstract class PluginUpdateAlert protected constructor(
     activity: Activity,
-    update: TLRPC.TL_help_appUpdate,
+    update: org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate,
     account: Int,
 ) : UpdateAppAlertDialog(activity, update, account) {
 

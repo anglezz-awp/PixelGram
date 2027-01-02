@@ -42,7 +42,7 @@ class MenuContextBuilder private constructor() {
         return this
     }
 
-    fun withChat(chat: TLRPC.Chat?): MenuContextBuilder {
+    fun withChat(chat: org.telegram.tlgen.TLGen_Chat?): MenuContextBuilder {
         if (chat != null) {
             contextData["chat"] = chat
             contextData["chatId"] = chat.id
@@ -50,14 +50,14 @@ class MenuContextBuilder private constructor() {
         return this
     }
 
-    fun withChatFull(chatFull: TLRPC.ChatFull?): MenuContextBuilder {
+    fun withChatFull(chatFull: org.telegram.tlgen.TLGen_ChatFull?): MenuContextBuilder {
         if (chatFull != null) {
             contextData["chatFull"] = chatFull
         }
         return this
     }
 
-    fun withUser(user: TLRPC.User?): MenuContextBuilder {
+    fun withUser(user: org.telegram.tlgen.TLGen_User?): MenuContextBuilder {
         if (user != null) {
             contextData["user"] = user
             contextData["userId"] = user.id
@@ -65,14 +65,14 @@ class MenuContextBuilder private constructor() {
         return this
     }
 
-    fun withUserFull(userFull: TLRPC.UserFull?): MenuContextBuilder {
+    fun withUserFull(userFull: org.telegram.tlgen.TLGen_UserFull?): MenuContextBuilder {
         if (userFull != null) {
             contextData["userFull"] = userFull
         }
         return this
     }
 
-    fun withBotInfo(botInfo: TL_bots.BotInfo?): MenuContextBuilder {
+    fun withBotInfo(botInfo: org.telegram.tlgen.TLGen_BotInfo?): MenuContextBuilder {
         if (botInfo != null) {
             contextData["botInfo"] = botInfo
         }

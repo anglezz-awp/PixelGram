@@ -25,7 +25,7 @@ namespace Editor {
 
 struct VideoEditorDescriptor;
 
-inline constexpr auto kProfileVideoSide = 800;
+inline constexpr auto kProfileVideoSide = 640;
 inline constexpr auto kProfileVideoMaxDuration = crl::time(9600);
 inline constexpr auto kProfileVideoMinDuration = crl::time(1000);
 inline constexpr auto kProfileVideoFps = 30.;
@@ -48,12 +48,14 @@ void PrepareProfileVideo(
 	not_null<Window::Controller*> controller,
 	EditorData data,
 	const QString &path,
+	not_null<uint64*> photoGeneration,
 	Fn<void(ProfileMedia&&)> &&doneCallback);
 
 void PrepareProfileMediaFromFile(
 	not_null<QWidget*> parent,
 	not_null<Window::Controller*> controller,
 	EditorData data,
+	not_null<uint64*> photoGeneration,
 	Fn<void(ProfileMedia&&)> &&doneCallback);
 
 void OpenWithPreparedVideoFile(
@@ -63,6 +65,7 @@ void OpenWithPreparedVideoFile(
 	int index,
 	int previewWidth,
 	Fn<void(bool ok)> &&doneCallback,
-	int sideLimit = 0);
+	int sideLimit = 0,
+	bool allowGif = true);
 
 } // namespace Editor

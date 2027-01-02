@@ -13,7 +13,7 @@ object BadgesController {
     @JvmField
     val TRUSTED_BADGE: BadgeDTO = BadgeDTO(0L)
 
-    // Explicit allowlist of official plugin channels verified via Telegram server-signed TLRPC.Chat usernames.
+    // Explicit allowlist of official plugin channels verified via Telegram server-signed org.telegram.tlgen.TLGen_Chat usernames.
     // Third-party community repositories (e.g. SWAGA, user-added channels, local files) stay marked as unknown source.
     private val TRUSTED_USERNAMES = setOf(
         "exteraplugins",
@@ -22,7 +22,7 @@ object BadgesController {
     )
 
     @JvmStatic
-    fun getBadge(chat: TLRPC.Chat?): BadgeDTO? = null
+    fun getBadge(chat: org.telegram.tlgen.TLGen_Chat?): BadgeDTO? = null
 
     @JvmStatic
     fun isTrusted(id: Long): Boolean = isTrustedChannel(UserConfig.selectedAccount, id)

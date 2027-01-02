@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_translate_bar.h"
 
 #include "boxes/translate_box.h"
-#include "ui/boxes/about_cocoon_box.h"
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -20,22 +19,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "settings/settings_credits_graphics.h" // CreditsEntryBoxStyleOverrides
-#include "ui/widgets/labels.h"
-#include "ui/widgets/shadow.h"
-#include "ui/effects/ripple_animation.h"
+#include "ui/boxes/about_cocoon_box.h"
 #include "ui/boxes/choose_language_box.h" // EditSkipTranslationLanguages.
+#include "ui/effects/ripple_animation.h"
 #include "ui/layers/box_content.h"
 #include "ui/layers/generic_box.h"
-#include "ui/widgets/menu/menu_item_base.h"
-#include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/menu/menu_item_base.h"
 #include "ui/widgets/menu/menu_multiline_action.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
+#include "ui/widgets/shadow.h"
 #include "ui/painter.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "settings/pixelgram_settings.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_menu_icons.h"
 
@@ -57,9 +57,6 @@ public:
 		const style::icon *icon,
 		const style::icon *iconOver);
 
-	bool isEnabled() const override;
-	not_null<QAction*> action() const override;
-
 	void handleKeyPress(not_null<QKeyEvent*> e) override;
 
 private:
@@ -68,10 +65,9 @@ private:
 
 	int contentHeight() const override;
 
-	void paint(Painter &p);
+	void paint(QPainter &p);
 	void prepare(const QString &text1);
 
-	const not_null<QAction*> _dummyAction;
 	const style::Menu &_st;
 	const style::icon *_icon;
 	const style::icon *_iconOver;
@@ -99,7 +95,6 @@ TwoTextAction::TwoTextAction(
 	const style::icon *icon,
 	const style::icon *iconOver)
 : ItemBase(parent, st)
-, _dummyAction(Ui::CreateChild<QAction>(parent))
 , _st(st)
 , _icon(icon)
 , _iconOver(iconOver)
@@ -113,7 +108,7 @@ TwoTextAction::TwoTextAction(
 
 	paintRequest(
 	) | rpl::on_next([=] {
-		Painter p(this);
+		auto p = QPainter(this);
 		paint(p);
 	}, lifetime());
 
@@ -121,7 +116,7 @@ TwoTextAction::TwoTextAction(
 	prepare(text1);
 }
 
-void TwoTextAction::paint(Painter &p) {
+void TwoTextAction::paint(QPainter &p) {
 	const auto selected = isSelected();
 	if (selected && _st.itemBgOver->c.alpha() < 255) {
 		p.fillRect(0, 0, width(), _height, _st.itemBg);
@@ -152,7 +147,8 @@ void TwoTextAction::paint(Painter &p) {
 
 	p.setFont(st::ttlItemTimerFont);
 	p.setPen(selected ? _st.itemFgShortcutOver : _st.itemFgShortcut);
-	p.drawTextLeft(
+	Ui::DrawTextLeft(
+		p,
 		_st.itemPadding.left(),
 		st::ttlItemPadding.top() + _st.itemStyle.font->height,
 		width(),
@@ -187,14 +183,6 @@ void TwoTextAction::prepare(const QString &text1) {
 	_textWidth2 = w - (goodWidth - textWidth2);
 	setMinWidth(w);
 	update();
-}
-
-bool TwoTextAction::isEnabled() const {
-	return true;
-}
-
-not_null<QAction*> TwoTextAction::action() const {
-	return _dummyAction;
 }
 
 QPoint TwoTextAction::prepareRippleStartPosition() const {
@@ -330,7 +318,11 @@ void TranslateBar::setup(not_null<History*> history) {
 	}, button->lifetime());
 
 	button->setClickedCallback([=] {
-		translateTo(history->translatedTo() ? LanguageId() : _to.current());
+		const auto id = history->translatedTo()
+			? LanguageId()
+			: _to.current();
+		history->chooseTranslateTo(id, true);
+		translateTo(id);
 	});
 
 	const auto label = Ui::CreateChild<Ui::FlatLabel>(
@@ -374,7 +366,9 @@ void TranslateBar::setup(not_null<History*> history) {
 		updateLabelGeometry();
 	}, lifetime());
 
-	_overridenTo = history->translatedTo();
+	if (!history->newsTranslateTo()) {
+		_overridenTo = history->translatedTo();
+	}
 	_to = rpl::combine(
 		Core::App().settings().translateToValue(),
 		Core::App().settings().skipTranslationLanguagesValue(),
@@ -387,7 +381,10 @@ void TranslateBar::setup(not_null<History*> history) {
 			const std::vector<LanguageId> &skip,
 			const auto &,
 			LanguageId overridenTo) {
-		return overridenTo
+		const auto news = history->newsTranslateTo();
+		return news
+			? news
+			: overridenTo
 			? overridenTo
 			: Ui::ChooseTranslateTo(history, to, skip);
 	}) | rpl::distinct_until_changed();
@@ -424,7 +421,7 @@ void TranslateBar::setup(not_null<History*> history) {
 					rpl::single(Ui::LanguageName(
 						history->translateOfferedFrom())))
 				: tr::lng_translate_show_original())
-			: history->translateOfferedFrom()
+			: history->translationOffered()
 			? Ui::TranslateBarTo(to)
 			: rpl::single(QString());
 	}) | rpl::flatten_latest(
@@ -474,13 +471,16 @@ void TranslateBar::showMenu(base::unique_qptr<Ui::PopupMenu> menu) {
 
 	const auto guard = base::make_weak(&_wrap);
 	const auto now = _history->translatedTo();
-	const auto to = now ? now : Ui::ChooseTranslateTo(_history);
+	const auto to = now ? now : _to.current();
 	const auto weak = base::make_weak(_controller);
 	const auto chooseCallback = [=] {
 		if (const auto strong = weak.get()) {
 			strong->show(Ui::ChooseTranslateToBox(
 				to,
-				crl::guard(guard, [=](LanguageId id) { _overridenTo = id; })
+				crl::guard(guard, [=](LanguageId id) {
+					_history->chooseTranslateTo(id, !!_history->translatedTo());
+					_overridenTo = id;
+				})
 			));
 		}
 	};

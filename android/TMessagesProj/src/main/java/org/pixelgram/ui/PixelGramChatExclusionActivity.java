@@ -53,22 +53,22 @@ public class PixelGramChatExclusionActivity extends BaseFragment {
     private void loadDialogs() {
         dialogIds.clear();
         dialogTitles.clear();
-        ArrayList<TLRPC.Dialog> dialogs = getMessagesController().getAllDialogs();
+        ArrayList<org.telegram.tlgen.TLGen_Dialog> dialogs = getMessagesController().getAllDialogs();
         for (int i = 0; i < dialogs.size(); i++) {
-            TLRPC.Dialog d = dialogs.get(i);
+            org.telegram.tlgen.TLGen_Dialog d = dialogs.get(i);
             if (d == null || d.id == 0) continue;
             String title = null;
             if (d.id > 0) {
-                TLRPC.User u = getMessagesController().getUser(d.id);
+                org.telegram.tlgen.TLGen_User u = getMessagesController().getUser(d.id);
                 if (u != null) title = UserObject.getUserName(u);
             } else if (org.telegram.messenger.DialogObject.isEncryptedDialog(d.id)) {
                 TLRPC.EncryptedChat ec = getMessagesController().getEncryptedChat(org.telegram.messenger.DialogObject.getEncryptedChatId(d.id));
                 if (ec != null) {
-                    TLRPC.User eu = getMessagesController().getUser(ec.user_id);
+                    org.telegram.tlgen.TLGen_User eu = getMessagesController().getUser(ec.user_id);
                     if (eu != null) title = "🔒 " + UserObject.getUserName(eu);
                 }
             } else {
-                TLRPC.Chat c = getMessagesController().getChat(-d.id);
+                org.telegram.tlgen.TLGen_Chat c = getMessagesController().getChat(-d.id);
                 if (c != null && !TextUtils.isEmpty(c.title)) title = c.title;
             }
             if (TextUtils.isEmpty(title)) title = "ID " + d.id;

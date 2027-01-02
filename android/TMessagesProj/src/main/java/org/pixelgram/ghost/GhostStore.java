@@ -753,15 +753,15 @@ public final class GhostStore extends SQLiteOpenHelper {
         try {
             long fromId = messageObject.getSenderId();
             if (fromId > 0) {
-                TLRPC.User u = MessagesController.getInstance(account).getUser(fromId);
+                org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(fromId);
                 if (u != null) return UserObject.getUserName(u);
             }
             long did = messageObject.getDialogId();
             if (did > 0) {
-                TLRPC.User u = MessagesController.getInstance(account).getUser(did);
+                org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(did);
                 if (u != null) return UserObject.getUserName(u);
             } else {
-                TLRPC.Chat c = MessagesController.getInstance(account).getChat(-did);
+                org.telegram.tlgen.TLGen_Chat c = MessagesController.getInstance(account).getChat(-did);
                 if (c != null && !TextUtils.isEmpty(c.title)) return c.title;
             }
         } catch (Throwable ignored) {
@@ -1151,7 +1151,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                                 isOutFlag = msg.out ? 1 : 0;
                                 long fromId = msg.from_id != null ? MessageObject.getPeerId(msg.from_id) : did;
                                 if (fromId > 0) {
-                                    TLRPC.User u = MessagesController.getInstance(account).getUser(fromId);
+                                    org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(fromId);
                                     if (u != null) sender = UserObject.getUserName(u);
                                 }
                             }
@@ -1591,7 +1591,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         });
     }
 
-    public static void recordUserStatusAsync(int account, long userId, TLRPC.UserStatus status) {
+    public static void recordUserStatusAsync(int account, long userId, org.telegram.tlgen.TLGen_UserStatus status) {
         if (!PixelGramConfig.saveLastSeenHistory || userId <= 0 || status == null) {
             return;
         }
@@ -1600,7 +1600,7 @@ public final class GhostStore extends SQLiteOpenHelper {
         long evSec;
         long serverNow = getServerNowSec(account);
         boolean hiddenExit = false;
-        if (status instanceof TLRPC.TL_userStatusOnline) {
+        if (status instanceof org.telegram.tlgen.TLGen_UserStatus_userStatusOnline) {
             type = "online";
             evSec = serverNow;
             recordApproxLastSeen(account, userId, evSec);
@@ -1630,7 +1630,7 @@ public final class GhostStore extends SQLiteOpenHelper {
                 return;
             }
             LAST_LOGGED_EVENT.put(dedupKey, nowMs);
-        } else if (status instanceof TLRPC.TL_userStatusOffline) {
+        } else if (status instanceof org.telegram.tlgen.TLGen_UserStatus_userStatusOffline) {
             type = "offline";
             evSec = status.expires > 0 ? Math.min(status.expires, serverNow + 60L) : serverNow;
             recordApproxLastSeen(account, userId, evSec);
@@ -2187,10 +2187,10 @@ public final class GhostStore extends SQLiteOpenHelper {
     private static String resolvePeerName(int account, long dialogId) {
         try {
             if (dialogId > 0) {
-                TLRPC.User u = MessagesController.getInstance(account).getUser(dialogId);
+                org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(dialogId);
                 if (u != null) return UserObject.getUserName(u);
             } else if (dialogId < 0) {
-                TLRPC.Chat c = MessagesController.getInstance(account).getChat(-dialogId);
+                org.telegram.tlgen.TLGen_Chat c = MessagesController.getInstance(account).getChat(-dialogId);
                 if (c != null && !TextUtils.isEmpty(c.title)) return c.title;
             }
         } catch (Throwable ignored) {

@@ -8,40 +8,37 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peers/edit_participants_box.h"
 
 #include "api/api_chat_participants.h"
+#include "apiwrap.h"
+#include "base/unixtime.h"
+#include "boxes/peers/add_participants_box.h"
+#include "boxes/peers/edit_members_visible.h"
 #include "boxes/peers/edit_participant_box.h"
 #include "boxes/peers/edit_tag_control.h"
-#include "boxes/peers/add_participants_box.h"
 #include "boxes/peers/prepare_short_info_box.h" // PrepareShortInfoBox
-#include "boxes/peers/edit_members_visible.h"
-#include "ui/boxes/confirm_box.h"
-#include "boxes/max_invite_box.h"
 #include "boxes/add_contact_box.h"
-#include "main/main_session.h"
-#include "menu/menu_antispam_validator.h"
-#include "mtproto/mtproto_config.h"
-#include "apiwrap.h"
-#include "lang/lang_keys.h"
-#include "dialogs/dialogs_indexed_list.h"
+#include "boxes/max_invite_box.h"
+#include "data/data_changes.h"
+#include "data/data_channel.h"
+#include "data/data_chat.h"
 #include "data/data_peer_values.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
 #include "data/data_user.h"
-#include "data/data_changes.h"
-#include "base/unixtime.h"
+#include "history/history.h"
+#include "info/profile/info_profile_values.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "menu/menu_antispam_validator.h"
+#include "mtproto/mtproto_config.h"
+#include "ui/boxes/confirm_box.h"
 #include "ui/chat/chat_style.h"
-#include "ui/effects/outline_segments.h"
 #include "ui/layers/generic_box.h"
-#include "ui/vertical_list.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/menu/menu_multiline_action.h"
 #include "ui/widgets/popup_menu.h"
-#include "ui/text/text_utilities.h"
-#include "info/profile/info_profile_values.h"
+#include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
-#include "history/history.h"
-#include "history/view/history_view_message.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_menu_icons.h"
 
@@ -298,6 +295,18 @@ void SaveChatParticipantKick(
 	}).send();
 }
 
+void RemoveRowsNotIn(
+		not_null<PeerListDelegate*> delegate,
+		Api::ChatParticipants::Members list) {
+	for (auto i = delegate->peerListFullRowsCount(); i != 0;) {
+		const auto row = delegate->peerListRowAt(--i);
+		const auto id = row->peer()->id;
+		if (ranges::find(list, id, &Api::ChatParticipant::id) == end(list)) {
+			delegate->peerListRemoveRow(row);
+		}
+	}
+}
+
 } // namespace
 
 void SaveMemberRank(
@@ -477,9 +486,9 @@ Fn<void(
 				oldRights,
 				newRights,
 				done,
-				[=](const QString &errorType) {
+				[=](const MTP::Error &error) {
 					if (show) {
-						show->showToast(errorType);
+						MTP::ShowErrorFallback(show, error);
 					}
 					if (onFail) {
 						onFail();
@@ -1818,6 +1827,18 @@ void ParticipantsBoxController::loadMoreRows() {
 			const auto &[availableCount, list] = wasRecentRequest
 				? Api::ChatParticipants::ParseRecent(channel, data)
 				: Api::ChatParticipants::Parse(channel, data);
+			if (wasRecentRequest
+				&& (_role == Role::Profile)
+				&& channel->isMegagroup()
+				&& Api::ChatParticipants::ListsAllMembers(
+					channel,
+					availableCount,
+					list)) {
+				RemoveRowsNotIn(delegate(), list);
+				if (availableCount > channel->membersCount()) {
+					channel->session().api().reloadFullPeer(channel);
+				}
+			}
 			for (const auto &data : list) {
 				if (const auto participant = _additional.applyParticipant(
 						data)) {
@@ -3053,7 +3074,7 @@ void EditCustomRankBox(
 				}
 				close();
 			},
-			[=] { state->saving = false; });
+			crl::guard(box, [=] { state->saving = false; }));
 	};
 	field->submits(
 	) | rpl::on_next([=] { save(); }, field->lifetime());

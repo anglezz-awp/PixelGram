@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/ui_integration.h"
 #include "core/pixelgram_link_guard.h"
 
+#include "api/api_feed_events.h"
 #include "api/api_text_entities.h"
 #include "core/local_url_handlers.h"
 #include "core/file_utilities.h"
@@ -17,9 +18,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/click_handler_types.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_session.h"
+#include "history/view/history_view_visit_actions.h"
+#include "iv/iv_controller.h"
 #include "iv/iv_instance.h"
 #include "ui/text/text_custom_emoji.h"
-#include "ui/text/text_utilities.h"
 #include "ui/basic_click_handlers.h"
 #include "ui/emoji_config.h"
 #include "ui/toast/toast.h"
@@ -461,7 +463,8 @@ bool UiIntegration::handleUrlClick(
 		const QVariant &context) {
 	// Only our own token may be added below, never one that came with it,
 	// unless the url itself was given to us by the server for this login.
-	const auto url = context.value<ClickHandlerContext>().keepWebAuthTokens
+	const auto my = context.value<ClickHandlerContext>();
+	const auto url = my.keepWebAuthTokens
 		? original
 		: UrlWithoutWebAuthTokens(original);
 	const auto local = Core::TryConvertUrlToLocal(url);
@@ -469,23 +472,57 @@ bool UiIntegration::handleUrlClick(
 		return true;
 	}
 
+	using Kind = Api::FeedEventKind;
 	if (UrlClickHandler::IsEmail(url)) {
+		if (const auto opened = HistoryView::VisitLinkOpenedCallback(
+				context,
+				Kind::External)) {
+			opened();
+		}
 		File::OpenEmailLink(url);
 		return true;
 	} else if (local.startsWith(u"tg://"_q, Qt::CaseInsensitive)) {
-		Core::App().openLocalUrl(local, context);
-		return true;
-	} else if (local.startsWith(u"tonsite://"_q, Qt::CaseInsensitive)) {
-		Core::App().iv().showTonSite(local, context);
+		const auto opened = HistoryView::VisitLinkOpenedCallback(
+			context,
+			Kind::InApp);
+		if (Core::App().openLocalUrl(local, context) && opened) {
+			opened();
+		}
 		return true;
 	} else if (local.startsWith(u"internal:"_q, Qt::CaseInsensitive)) {
-		Core::App().openInternalUrl(local, context);
+		const auto opened = HistoryView::VisitLinkOpenedCallback(
+			context,
+			Kind::InApp);
+		if (Core::App().openInternalUrl(local, context) && opened) {
+			opened();
+		}
 		return true;
-	} else if (Iv::PreferForUri(url)
-		&& !context.value<ClickHandlerContext>().ignoreIv) {
-		const auto my = context.value<ClickHandlerContext>();
+	} else if (Core::App().passcodeLocked()) {
+		// A locked app opens no window of its own and logs in nowhere.
+		if (!my.keepWebAuthTokens
+			&& !local.startsWith(u"tonsite://"_q, Qt::CaseInsensitive)) {
+			File::OpenUrl(original);
+		}
+		return true;
+	} else if (local.startsWith(u"tonsite://"_q, Qt::CaseInsensitive)) {
+		const auto opened = Iv::Controller::IsGoodTonSiteUrl(local)
+			? HistoryView::VisitLinkOpenedCallback(context, Kind::InApp)
+			: nullptr;
+		Core::App().iv().showTonSite(local, context);
+		if (opened) {
+			opened();
+		}
+		return true;
+	} else if (peerIsSecretChat(my.itemId.peer)) {
+		File::OpenUrl(original);
+		return true;
+	} else if (Iv::PreferForUri(url) && !my.ignoreIv) {
 		if (const auto controller = my.sessionWindow.get()) {
-			Core::App().iv().openWithIvPreferred(controller, url, context);
+			Core::App().iv().openWithIvPreferred(
+				controller,
+				url,
+				context,
+				HistoryView::VisitIvShownCallback(context));
 			return true;
 		}
 	}
@@ -496,8 +533,12 @@ bool UiIntegration::handleUrlClick(
 
 	auto parsed = UrlForAutoLogin(url);
 	const auto domain = DomainForAutoLogin(parsed);
-	const auto skip = context.value<ClickHandlerContext>().skipBotAutoLogin;
-	if (skip || !BotAutoLogin(url, domain, context)) {
+	if (my.skipBotAutoLogin || !BotAutoLogin(url, domain, context)) {
+		if (const auto opened = HistoryView::VisitLinkOpenedCallback(
+				context,
+				Kind::External)) {
+			opened();
+		}
 		File::OpenUrlWithOwnAutoLogin(
 			UrlWithAutoLoginToken(url, std::move(parsed), domain, context));
 	}

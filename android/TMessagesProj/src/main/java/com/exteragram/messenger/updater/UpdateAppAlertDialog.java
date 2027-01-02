@@ -17,7 +17,7 @@ import org.telegram.ui.Components.LayoutHelper;
 
 public class UpdateAppAlertDialog extends BottomSheet {
     protected final Activity parentActivity;
-    protected final TLRPC.TL_help_appUpdate appUpdate;
+    protected final org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate appUpdate;
     protected final int currentAccount;
     protected final LinearLayout linearLayout;
     protected final TextView textView;
@@ -25,7 +25,7 @@ public class UpdateAppAlertDialog extends BottomSheet {
     protected final TextView changelogTextView;
     protected final FrameLayout buttonContainer;
 
-    public UpdateAppAlertDialog(Activity activity, TLRPC.TL_help_appUpdate update, int account) {
+    public UpdateAppAlertDialog(Activity activity, org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate update, int account) {
         super(activity, false);
         this.parentActivity = activity;
         this.appUpdate = update;

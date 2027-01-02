@@ -11,17 +11,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/timer.h"
 #include "base/weak_qptr.h"
 #include "ui/effects/animations.h"
-#include "ui/widgets/side_bar_button.h"
 #include "ui/widgets/scroll_area.h"
+#include "ui/widgets/side_bar_button.h"
 
 namespace Data {
 struct ChatFilterTitle;
 } // namespace Data
 
 namespace Ui {
+class ChatFiltersTransition;
 class VerticalLayout;
 class VerticalLayoutReorder;
 enum class FilterIcon : uchar;
+struct FilterTitleIcon;
 enum class ChatsFiltersTabsMode;
 class PopupMenu;
 template <typename Widget>
@@ -60,7 +62,8 @@ private:
 		Data::ChatFilterTitle title,
 		Ui::FilterIcon icon,
 		bool locked = false,
-		bool toBeginning = false);
+		bool toBeginning = false,
+		const Ui::FilterTitleIcon *titleIcon = nullptr);
 	void setupMainMenuIcon();
 	void showMenu(QPoint position, FilterId id);
 	void scrollToButton(not_null<Ui::RpWidget*> widget);
@@ -79,6 +82,8 @@ private:
 	Ui::SideBarButton _menu;
 	Ui::ScrollArea _scroll;
 	not_null<Ui::VerticalLayout*> _container;
+	Ui::ChatsFiltersTabsMode _mode;
+	Ui::ChatFiltersTransition *_transition = nullptr;
 	Ui::VerticalLayout *_list = nullptr;
 	std::unique_ptr<Ui::VerticalLayoutReorder> _reorder;
 	base::unique_qptr<Ui::SideBarButton> _setup;
@@ -90,6 +95,7 @@ private:
 	int _reordering = 0;
 	bool _ignoreRefresh = false;
 	bool _waitingSuggested = false;
+	rpl::lifetime _titleIconsLifetime;
 
 	Api::RemoveComplexChatFilter _removeApi;
 

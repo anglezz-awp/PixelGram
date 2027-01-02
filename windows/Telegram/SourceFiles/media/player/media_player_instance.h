@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/weak_ptr.h"
 #include "data/data_audio_msg_id.h"
 #include "data/data_shared_media.h"
 
@@ -63,6 +64,8 @@ struct PlaylistContext {
 void start(not_null<Audio::Instance*> instance);
 void finish(not_null<Audio::Instance*> instance);
 
+[[nodiscard]] Instance *maybeInstance();
+
 void SaveLastPlaybackPosition(
 	not_null<DocumentData*> document,
 	const TrackState &state);
@@ -97,6 +100,9 @@ public:
 	void stop() {
 		stop(getActiveType());
 	}
+	[[nodiscard]] bool usesDocument(
+		not_null<const DocumentData*> document) const;
+	void stopForDocument(not_null<DocumentData*> document);
 	void playPause() {
 		playPause(getActiveType());
 	}
@@ -116,6 +122,7 @@ public:
 		const AudioMsgId &audioId,
 		std::optional<PlaylistContext> context = {});
 	[[nodiscard]] TrackState getState(AudioMsgId::Type type) const;
+	[[nodiscard]] bool isPlaying(AudioMsgId::Type type) const;
 
 	[[nodiscard]] PlaylistContext playlistContext(
 		AudioMsgId::Type type) const {
@@ -125,11 +132,13 @@ public:
 		return {};
 	}
 
+	[[nodiscard]] bool roundVideoActive(not_null<HistoryItem*> item) const;
 	[[nodiscard]] Streaming::Instance *roundVideoStreamed(
 		HistoryItem *item) const;
 	[[nodiscard]] View::PlaybackProgress *roundVideoPlayback(
 		HistoryItem *item) const;
 
+	[[nodiscard]] rpl::producer<float64> roundVideoProgress() const;
 	[[nodiscard]] Streaming::Instance *roundVideoPreview(
 		not_null<DocumentData*> document) const;
 
@@ -148,7 +157,10 @@ public:
 	}
 	void startSeeking(AudioMsgId::Type type);
 	void updateSeeking(AudioMsgId::Type type, float64 progress);
-	void finishSeeking(AudioMsgId::Type type, float64 progress);
+	void finishSeeking(
+		AudioMsgId::Type type,
+		float64 progress,
+		std::optional<crl::time> position = {});
 	void cancelSeeking(AudioMsgId::Type type);
 
 	void updatePlaybackSpeed();
@@ -253,7 +265,8 @@ private:
 	void seekStreamed(
 		not_null<Data*> data,
 		float64 progress,
-		bool keepPaused);
+		bool keepPaused,
+		std::optional<crl::time> position = {});
 
 	// Observed notifications.
 	void handleSongUpdate(const AudioMsgId &audioId);
@@ -343,12 +356,14 @@ private:
 
 	std::optional<PlaylistContext> _pendingContext;
 	AudioMsgId _pendingContextFor;
+	base::has_weak_ptr _secretPlayGuard;
 
 	Data _songData;
 	Data _voiceData;
 	std::unique_ptr<MusicListenTracker> _listenTracker;
 	bool _roundPlaying = false;
 
+	rpl::event_stream<float64> _roundVideoProgress;
 	rpl::event_stream<Switch> _switchToNext;
 	rpl::event_stream<AudioMsgId::Type> _tracksFinished;
 	rpl::event_stream<AudioMsgId::Type> _trackChanged;

@@ -18,13 +18,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_sticker_player.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "settings/settings_credits_graphics.h"
 #include "ui/boxes/about_cocoon_box.h" // Ui::AddUniqueCloseButton
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/widgets/buttons.h"
 #include "ui/painter.h"
 #include "ui/top_background_gradient.h"
-#include "settings/settings_credits_graphics.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_credits.h"
 #include "styles/style_layers.h"
@@ -161,7 +162,7 @@ private:
 		rpl::lifetime mediaLifetime;
 	};
 	struct Emoji {
-		DocumentData *document;
+		DocumentData *document = nullptr;
 		std::shared_ptr<Text::CustomEmoji> custom;
 	};
 
@@ -299,17 +300,13 @@ void CacheBackdropBackground(
 	if (force) {
 		cache.fill(Qt::transparent);
 
-		const auto radius = st::giftBoxGiftRadius;
 		auto p = QPainter(&cache);
-		auto hq = PainterHighQualityEnabler(p);
-		auto gradient = QRadialGradient(inner.center(), inner.width() / 2);
-		gradient.setStops({
-			{ 0., backdrop->centerColor },
-			{ 1., backdrop->edgeColor },
-		});
-		p.setBrush(gradient);
-		p.setPen(Qt::NoPen);
-		p.drawRoundedRect(inner, radius, radius);
+		PaintGiftBackdrop(
+			p,
+			inner,
+			st::giftBoxGiftRadius,
+			backdrop->centerColor,
+			backdrop->edgeColor);
 	}
 }
 
@@ -1339,6 +1336,23 @@ void PaintGiftCardBackground(
 	} else {
 		fillRow(0, height, 0);
 	}
+}
+
+void PaintGiftBackdrop(
+		QPainter &p,
+		QRect rect,
+		float64 radius,
+		QColor centerColor,
+		QColor edgeColor) {
+	auto hq = PainterHighQualityEnabler(p);
+	auto gradient = QRadialGradient(rect.center(), rect.width() / 2);
+	gradient.setStops({
+		{ 0., centerColor },
+		{ 1., edgeColor },
+	});
+	p.setBrush(gradient);
+	p.setPen(Qt::NoPen);
+	p.drawRoundedRect(rect, radius, radius);
 }
 
 void StarGiftPreviewBox(
