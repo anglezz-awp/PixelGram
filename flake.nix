@@ -8,7 +8,7 @@
   outputs = { self, nixpkgs }:
     let
       system = "x86_64-linux";
-      version = "13.6.2";
+      version = "13.6.3";
 
       mkPixelGram = pkgs:
         let
@@ -30,7 +30,7 @@
 
           src = pkgs.fetchurl {
             url = "https://github.com/anglezz-awp/PixelGram/releases/download/v${version}/PixelGram-Linux-x64.tar.xz";
-            hash = "sha256-7u3z8lPIUVcfH9ooElAiWaLc249zMkyauul8tQ6dk2Q=";
+            hash = "sha256-ouiqU3GICStGyo058ycw/h0sQrncGONG1UTGnuD9Cq4=";
           };
 
           nativeBuildInputs = with pkgs; [
