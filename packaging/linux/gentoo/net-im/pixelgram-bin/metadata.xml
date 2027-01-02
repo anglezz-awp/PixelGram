@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pkgmetadata SYSTEM "https://www.gentoo.org/dtd/metadata.dtd">
+<pkgmetadata>
+	<maintainer type="person">
+		<name>anglezz</name>
+		<description>Upstream PixelGram maintainer</description>
+	</maintainer>
+	<upstream>
+		<remote-id type="github">anglezz-awp/PixelGram</remote-id>
+		<bugs-to>https://github.com/anglezz-awp/PixelGram/issues</bugs-to>
+	</upstream>
+	<use>
+		<flag name="pipewire">Enable PipeWire audio and screen sharing support</flag>
+		<flag name="pulseaudio">Enable PulseAudio sound support</flag>
+		<flag name="wayland">Enable Wayland clipboard helper (wl-clipboard)</flag>
+	</use>
+</pkgmetadata>
