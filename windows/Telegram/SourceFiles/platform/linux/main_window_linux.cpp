@@ -445,7 +445,10 @@ void MainWindow::updateGlobalMenuHook() {
 	auto canDelete = false;
 	auto canSelectAll = false;
 	const auto mimeData = QGuiApplication::clipboard()->mimeData();
-	const auto clipboardHasText = mimeData ? mimeData->hasText() : false;
+	const auto clipboardHasText = !mimeData
+		|| mimeData->hasText()
+		|| mimeData->hasImage()
+		|| mimeData->hasUrls();
 	auto markdownState = Ui::MarkdownEnabledState();
 	if (const auto edit = qobject_cast<QLineEdit*>(focused)) {
 		canCut = canCopy = canDelete = edit->hasSelectedText();
