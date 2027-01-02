@@ -14,7 +14,15 @@ on:
           - poll
       text:
         description: 'Post HTML text (or poll question when mode=poll)'
-        required: true
+        required: false
+        default: ''
+      text_b64:
+        description: 'Base64-encoded UTF-8 HTML text (safe for multiline dispatch from Windows)'
+        required: false
+        default: ''
+      edit_message_id:
+        description: 'Optional existing message_id to edit in place instead of posting a new message'
+        required: false
         default: ''
       photo_url:
         description: 'Optional image URL when mode=photo'
@@ -52,6 +60,8 @@ jobs:
           TG_CHAT_ID: ${{ vars.TG_CHAT_ID || '@pixelgram4a' }}
           MODE: ${{ inputs.mode }}
           TEXT: ${{ inputs.text }}
+          TEXT_B64: ${{ inputs.text_b64 }}
+          EDIT_MESSAGE_ID: ${{ inputs.edit_message_id }}
           PHOTO_URL: ${{ inputs.photo_url }}
           BUTTONS_JSON: ${{ inputs.buttons_json }}
           POLL_OPTIONS_JSON: ${{ inputs.poll_options_json }}
@@ -59,6 +69,7 @@ jobs:
           SILENT: ${{ inputs.silent }}
         run: |
           python3 - <<'PY'
+          import base64
           import json
           import os
           import sys
@@ -71,7 +82,9 @@ jobs:
 
           chat_id = (os.environ.get('TG_CHAT_ID') or '@pixelgram4a').strip() or '@pixelgram4a'
           mode = (os.environ.get('MODE') or 'message').strip().lower()
-          text = (os.environ.get('TEXT') or '').strip()
+          text_b64 = (os.environ.get('TEXT_B64') or '').strip()
+          text = base64.b64decode(text_b64).decode('utf-8').strip() if text_b64 else (os.environ.get('TEXT') or '').strip()
+          edit_msg_id = (os.environ.get('EDIT_MESSAGE_ID') or '').strip()
           photo_url = (os.environ.get('PHOTO_URL') or '').strip()
           buttons_raw = (os.environ.get('BUTTONS_JSON') or '').strip()
           poll_opts_raw = (os.environ.get('POLL_OPTIONS_JSON') or '').strip()
@@ -79,7 +92,7 @@ jobs:
           silent = (os.environ.get('SILENT') or '').lower() == 'true'
 
           if not text:
-              print('ERROR: text is required.')
+              print('ERROR: text or text_b64 is required.')
               sys.exit(1)
 
           reply_markup = None
@@ -95,7 +108,18 @@ jobs:
               with urllib.request.urlopen(req, timeout=30) as resp:
                   return json.loads(resp.read().decode('utf-8'))
 
-          if mode == 'poll':
+          if edit_msg_id:
+              payload = {
+                  'chat_id': chat_id,
+                  'message_id': int(edit_msg_id),
+                  'text': text[:4096],
+                  'parse_mode': 'HTML',
+                  'disable_web_page_preview': True,
+              }
+              if reply_markup:
+                  payload['reply_markup'] = reply_markup
+              res = tg_call('editMessageText', payload)
+          elif mode == 'poll':
               options = json.loads(poll_opts_raw) if poll_opts_raw else []
               if not isinstance(options, list) or len(options) < 2:
                   print('ERROR: poll requires at least 2 options in poll_options_json.')
