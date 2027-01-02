@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/settings_search.h"
 
+#include "settings/sections/settings_pixelgram.h"
 #include "base/event_filter.h"
 #include "core/deep_links/deep_links_settings.h"
 #include "core/application.h"
@@ -268,7 +269,12 @@ void Search::buildIndex() {
 	_entryIdToIndex.clear();
 
 	const auto &registry = Builder::SearchRegistry::Instance();
-	const auto rawEntries = registry.collectAll(&controller()->session());
+	auto rawEntries = registry.collectAll(&controller()->session());
+	auto pgEntries = PixelGramSearchEntries();
+	rawEntries.reserve(rawEntries.size() + pgEntries.size());
+	for (auto &pg : pgEntries) {
+		rawEntries.push_back(std::move(pg));
+	}
 
 	_entries.reserve(rawEntries.size());
 	for (const auto &entry : rawEntries) {
@@ -430,6 +436,10 @@ not_null<Ui::SettingsButton*> Search::createEntryButton(
 	if (!deeplink.isEmpty() || targetSection || !controlId.isEmpty()) {
 		button->addClickHandler([=] {
 			bumpRecentEntry(controlId);
+			if (controlId.startsWith(u"pg/action/"_q)
+				&& PixelGramHandleSearchAction(controller(), controlId)) {
+				return;
+			}
 			if (directSection) {
 				showOtherMethod()(directSection);
 			} else if (!deeplink.isEmpty()) {
@@ -532,6 +542,7 @@ void Search::rebuildResults(const QString &query) {
 			}
 		}
 
+		auto addedIndices = base::flat_set<int>();
 		if (toFilter) {
 			for (const auto entryIndex : *toFilter) {
 				const auto &indexed = _entries[entryIndex];
@@ -545,13 +556,46 @@ void Search::rebuildResults(const QString &query) {
 					}
 				}
 				if (matched > 0) {
+					addedIndices.insert(entryIndex);
 					results.push_back({
 						.index = entryIndex,
 						.matchCount = matched,
 					});
 				}
 			}
+		}
 
+		// Substring fallback for PixelGram entries so partial/compound Russian & English roots always match.
+		for (auto i = 0; i < _faqStartIndex; ++i) {
+			if (addedIndices.contains(i)) {
+				continue;
+			}
+			const auto &indexed = _entries[i];
+			if (!indexed.entry.id.startsWith(u"pg/"_q)) {
+				continue;
+			}
+			auto matched = 0;
+			for (const auto &queryWord : queryWords) {
+				if (queryWord.size() < 2) {
+					continue;
+				}
+				for (const auto &term : indexed.terms) {
+					if (term.contains(queryWord)) {
+						++matched;
+						break;
+					}
+				}
+			}
+			if (matched == int(queryWords.size()) && matched > 0) {
+				addedIndices.insert(i);
+				results.push_back({
+					.index = i,
+					.matchCount = matched,
+				});
+			}
+		}
+
+		if (!results.empty()) {
 			ranges::sort(results, [&](const auto &a, const auto &b) {
 				if (a.matchCount != b.matchCount) {
 					return a.matchCount > b.matchCount;
@@ -616,9 +660,9 @@ void Search::rebuildResults(const QString &query) {
 				addButton(button);
 			} else {
 				const auto parentsOnly = entry.id.isEmpty();
-				const auto subtitle = registry.sectionPath(
-					entry.section,
-					parentsOnly);
+				const auto subtitle = entry.id.startsWith(u"pg/"_q)
+					? PixelGramSectionSubtitle(entry.section)
+					: registry.sectionPath(entry.section, parentsOnly);
 				addButton(createEntryButton(entryIndex, subtitle));
 			}
 		}
@@ -680,9 +724,9 @@ void Search::rebuildRecentResults() {
 		}
 		const auto &entry = _entries[entryIndex].entry;
 		const auto parentsOnly = entry.id.isEmpty();
-		const auto subtitle = registry.sectionPath(
-			entry.section,
-			parentsOnly);
+		const auto subtitle = entry.id.startsWith(u"pg/"_q)
+			? PixelGramSectionSubtitle(entry.section)
+			: registry.sectionPath(entry.section, parentsOnly);
 		addButton(createEntryButton(entryIndex, subtitle));
 	}
 }

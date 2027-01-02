@@ -14,6 +14,8 @@
 -keep class com.exteragram.messenger.ExteraConfigKt { *; }
 -keep class com.exteragram.messenger.utils.** { *; }
 -keep class !org.telegram.messenger.R,!org.telegram.messenger.R$*,org.telegram.messenger.* { *; }
+-keep class org.telegram.tgnet.** { *; }
+-keep class org.telegram.tlgen.** { *; }
 -keep class org.telegram.messenger.R
 -keep class org.telegram.messenger.R$* { public static <fields>; }
 -keep class org.telegram.ui.ChatActivity { *; }

@@ -3,7 +3,7 @@
 #define MyAppPublisher "anglezz"
 #define MyAppURL "https://github.com/anglezz-awp/PixelGram"
 #define MyAppExeName "PixelGram.exe"
-#define MyAppVersion "13.6.0"
+#define MyAppVersion "13.6.1"
 #define MyAppId "7B96E8A1-9F3A-42FB-96E2-B3A6556D6872"
 #define ReleaseExe "G:\TBuild\tdesktop\out\Release\Telegram.exe"
 #define IconFile "G:\TBuild\tdesktop\Telegram\Resources\art\icon256.ico"
@@ -20,7 +20,7 @@ AppUpdatesURL={#MyAppURL}
 DefaultDirName={userappdata}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
-OutputDir=E:\PGbuild\release-13.6.0
+OutputDir=E:\PGbuild\release-13.6.1
 OutputBaseFilename=PixelGram-Windows-x64-setup
 SetupIconFile={#IconFile}
 UninstallDisplayName={#MyAppName}

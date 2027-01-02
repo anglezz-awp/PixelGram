@@ -2359,7 +2359,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.6.0"_q;
+	return u"13.6.1"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {

@@ -53,6 +53,9 @@ public class CameraZoomBar extends View {
 
     private final int touchSlop;
     private float downX, downY;
+    private float lastTouchX;
+    private float dragAnchorX;
+    private float dragAnchorNorm;
     private float dragStartZoom = 1f;
     private boolean draggingRuler = false;
     private boolean pointerDown = false;
@@ -61,9 +64,13 @@ public class CameraZoomBar extends View {
 
     private final Runnable longPressRunnable = () -> {
         if (pointerDown && !expanded) {
+            dragAnchorX = lastTouchX;
+            dragAnchorNorm = zoomToNormalized(currentZoom);
             draggingRuler = true;
+            pressedPresetIndex = -1;
             dragStartZoom = currentZoom;
             setExpanded(true);
+            if (zoomAnimator != null) zoomAnimator.cancel();
             try {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             } catch (Throwable ignored) {
@@ -289,12 +296,22 @@ public class CameraZoomBar extends View {
         return clamp((float) Math.exp(logMin + clamp(norm, 0f, 1f) * (logMax - logMin)), minZoom, maxZoom);
     }
 
-    private void applyRulerDragX(float x) {
+    private void applyRulerRelativeX(float x) {
         float w = Math.min(getWidth() - dp(12), rulerW);
         float trackPad = dp(22);
-        float left = (getWidth() - w) * 0.5f + trackPad;
         float trackW = Math.max(1f, w - trackPad * 2f);
-        float norm = clamp((x - left) / trackW, 0f, 1f);
+        // Slightly higher sweep sensitivity so holding even on the rightmost lens pill (3x/5x)
+        // comfortably reaches maxZoom (50x) without running off the screen edge.
+        float sensitivityW = Math.max(1f, trackW * 0.72f);
+        float rawNorm = dragAnchorNorm + (x - dragAnchorX) / sensitivityW;
+        float norm = clamp(rawNorm, 0f, 1f);
+        if (rawNorm < 0f) {
+            dragAnchorX = x;
+            dragAnchorNorm = 0f;
+        } else if (rawNorm > 1f) {
+            dragAnchorX = x;
+            dragAnchorNorm = 1f;
+        }
         float nextZoom = normalizedToZoom(norm);
 
         // Subtle magnetic snap & haptic tick when passing standard optical stops
@@ -335,7 +352,10 @@ public class CameraZoomBar extends View {
                 pointerDown = true;
                 downX = x;
                 downY = y;
+                lastTouchX = x;
                 dragStartZoom = currentZoom;
+                dragAnchorX = x;
+                dragAnchorNorm = zoomToNormalized(currentZoom);
                 draggingRuler = expanded;
                 lastHapticStop = -1f;
                 pressedPresetIndex = expanded ? -1 : findPresetAtX(x);
@@ -345,15 +365,17 @@ public class CameraZoomBar extends View {
                     postDelayed(longPressRunnable, 180L);
                 } else {
                     if (zoomAnimator != null) zoomAnimator.cancel();
-                    applyRulerDragX(x);
                 }
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
                 if (!pointerDown) return false;
+                lastTouchX = x;
                 float dx = Math.abs(x - downX);
                 if (!draggingRuler && dx > touchSlop) {
                     removeCallbacks(longPressRunnable);
+                    dragAnchorX = x;
+                    dragAnchorNorm = zoomToNormalized(currentZoom);
                     draggingRuler = true;
                     pressedPresetIndex = -1;
                     if (!expanded) {
@@ -363,7 +385,7 @@ public class CameraZoomBar extends View {
                 }
                 if (draggingRuler) {
                     if (zoomAnimator != null) zoomAnimator.cancel();
-                    applyRulerDragX(x);
+                    applyRulerRelativeX(x);
                 }
                 return true;
             }

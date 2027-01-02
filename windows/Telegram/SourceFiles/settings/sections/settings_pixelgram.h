@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #pragma once
 
 #include <QtCore/QString>
+#include <vector>
 #include <base/basic_types.h>
 #include "settings/settings_type.h"
 
@@ -16,6 +17,10 @@ class SessionController;
 } // namespace Window
 
 namespace Settings {
+
+namespace Builder {
+struct SearchEntry;
+} // namespace Builder
 
 [[nodiscard]] Type PixelGramId();
 [[nodiscard]] Type PixelGramGhostId();
@@ -26,6 +31,12 @@ namespace Settings {
 [[nodiscard]] Type PixelGramOtherId();
 [[nodiscard]] Type PixelGramLinkGuardId();
 [[nodiscard]] Type PixelGramAutoReplyId();
+
+[[nodiscard]] std::vector<Builder::SearchEntry> PixelGramSearchEntries();
+[[nodiscard]] QString PixelGramSectionSubtitle(Type sectionId);
+[[nodiscard]] bool PixelGramHandleSearchAction(
+	not_null<Window::SessionController*> controller,
+	const QString &controlId);
 
 void ShowPeerSpyArchive(
 	not_null<Window::SessionController*> controller,

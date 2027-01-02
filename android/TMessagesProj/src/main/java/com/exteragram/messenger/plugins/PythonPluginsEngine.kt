@@ -110,6 +110,109 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
         private const val SAFE_MODE_ENABLE_ERROR =
             "Plugins cannot be enabled while safe mode is active"
 
+        private const val TL_COMPAT_BOOTSTRAP_PY = """
+import builtins
+import types
+import java
+
+if not getattr(builtins, "_pg_tl_compat_installed", False):
+    _orig_jclass = java.jclass
+    _real_tlrpc = _orig_jclass("org.telegram.tgnet.TLRPC")
+    _alias_map = {}
+    for _line in _pg_map_text.splitlines():
+        if "=" in _line:
+            _k, _v = _line.split("=", 1)
+            _alias_map[_k] = _v
+
+    def _resolve_nested(name):
+        _fqcn = _alias_map.get(name)
+        if _fqcn is not None:
+            return _orig_jclass(_fqcn)
+        _cands = ["org.telegram.tlgen.TLGen_" + name]
+        if name.startswith("TL_"):
+            _cands.append("org.telegram.tlgen.TLMethod_" + name[3:])
+        for _cand in _cands:
+            try:
+                return _orig_jclass(_cand)
+            except Exception:
+                pass
+        return None
+
+    class _TLRPCCompat(types.ModuleType):
+        def __init__(self, real):
+            super().__init__("org.telegram.tgnet.TLRPC")
+            object.__setattr__(self, "_real", real)
+            object.__setattr__(self, "_cache", {})
+
+        def __getattr__(self, name):
+            cache = object.__getattribute__(self, "_cache")
+            if name in cache:
+                return cache[name]
+            real = object.__getattribute__(self, "_real")
+            try:
+                val = getattr(real, name)
+                cache[name] = val
+                return val
+            except AttributeError:
+                pass
+            val = _resolve_nested(name)
+            if val is not None:
+                cache[name] = val
+                return val
+            raise AttributeError("type object 'TLRPC' has no attribute '" + str(name) + "'")
+
+        def __dir__(self):
+            real = object.__getattribute__(self, "_real")
+            return sorted(set(dir(real)) | set(_alias_map.keys()))
+
+    _compat_tlrpc = _TLRPCCompat(_real_tlrpc)
+
+    class _TgnetProxy:
+        def __init__(self, mod):
+            object.__setattr__(self, "_mod", mod)
+
+        def __getattr__(self, name):
+            if name == "TLRPC":
+                return _compat_tlrpc
+            return getattr(object.__getattribute__(self, "_mod"), name)
+
+    _orig_import = builtins.__import__
+
+    def _pg_import(name, globals=None, locals=None, fromlist=(), level=0):
+        if level == 0 and name == "org.telegram.tgnet.TLRPC" and fromlist:
+            return _compat_tlrpc
+        mod = _orig_import(name, globals, locals, fromlist, level)
+        if level == 0 and name == "org.telegram.tgnet" and fromlist and ("TLRPC" in fromlist or "*" in fromlist):
+            return _TgnetProxy(mod)
+        return mod
+
+    builtins.__import__ = _pg_import
+
+    _tlrpc_prefix = "org.telegram.tgnet.TLRPC" + chr(36)
+    _jclass_cache = {}
+
+    def _pg_jclass(clsname):
+        if isinstance(clsname, str):
+            cached = _jclass_cache.get(clsname)
+            if cached is not None:
+                return cached
+        try:
+            res = _orig_jclass(clsname)
+            if isinstance(clsname, str):
+                _jclass_cache[clsname] = res
+            return res
+        except Exception:
+            if isinstance(clsname, str) and clsname.startswith(_tlrpc_prefix):
+                res = _resolve_nested(clsname[len(_tlrpc_prefix):])
+                if res is not None:
+                    _jclass_cache[clsname] = res
+                    return res
+            raise
+
+    java.jclass = _pg_jclass
+    builtins._pg_tl_compat_installed = True
+"""
+
         var SDK_VERSION: String? = null
 
         var SDK_BETA = false
@@ -220,9 +323,26 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             if (!Python.isStarted()) {
                 Python.start(AndroidPlatform(ApplicationLoader.applicationContext))
             }
-            python = Python.getInstance()
+            val instance = Python.getInstance()
+            python = instance
+            installTlCompatBridge(instance)
         } catch (e: Throwable) {
             FileLog.e("Failed to initialize Python", e)
+        }
+    }
+
+    private fun installTlCompatBridge(py: Python) {
+        try {
+            val mapText = ApplicationLoader.applicationContext.assets
+                .open("plugins_pysdk/tlrpc_compat_map.txt")
+                .bufferedReader(StandardCharsets.UTF_8)
+                .use { it.readText() }
+            val builtins = py.getBuiltins()
+            val ns = builtins.callAttr("dict")
+            ns.callAttr("__setitem__", "_pg_map_text", mapText)
+            builtins.callAttr("exec", TL_COMPAT_BOOTSTRAP_PY, ns)
+        } catch (e: Throwable) {
+            FileLog.e("Failed to install TLRPC->TLGen compatibility bridge", e)
         }
     }
 

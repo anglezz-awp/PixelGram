@@ -1727,11 +1727,62 @@ private:
 
 		content->add(object_ptr<PixelGramHeaderWidget>(content), margin);
 
+		// Live search across all PixelGram sections, subsections, toggles & parameters
+		const auto searchBoxWrap = content->add(
+			object_ptr<Ui::RpWidget>(content),
+			style::margins(
+				style::ConvertScale(12),
+				style::ConvertScale(4),
+				style::ConvertScale(12),
+				style::ConvertScale(6)));
+		searchBoxWrap->resize(searchBoxWrap->width(), style::ConvertScale(42));
+		searchBoxWrap->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(searchBoxWrap);
+			auto hq = PainterHighQualityEnabler(p);
+			const auto r = QRectF(searchBoxWrap->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+			const auto rad = style::ConvertScale(14);
+			p.setPen(QPen(PgCardBorder(), 1.));
+			p.setBrush(PgCardBg(false));
+			p.drawRoundedRect(r, rad, rad);
+		}, searchBoxWrap->lifetime());
+		const auto searchField = Ui::CreateChild<Ui::InputField>(
+			searchBoxWrap,
+			st::defaultInputField,
+			rpl::single(Tr(u"Поиск по настройкам PixelGram…"_q, u"Search PixelGram settings…"_q)));
+		searchField->show();
+		searchBoxWrap->sizeValue() | rpl::on_next([=](QSize sz) {
+			const auto padX = style::ConvertScale(14);
+			const auto fieldW = std::max(sz.width() - padX * 2, 40);
+			searchField->resizeToWidth(fieldW);
+			searchField->moveToLeft(
+				padX,
+				std::max((sz.height() - searchField->height()) / 2, 0),
+				sz.width());
+		}, searchBoxWrap->lifetime());
+
+		const auto searchResultsWrap = content->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				content,
+				object_ptr<Ui::VerticalLayout>(content)),
+			style::margins(
+				style::ConvertScale(12),
+				style::ConvertScale(2),
+				style::ConvertScale(12),
+				style::ConvertScale(6)));
+		searchResultsWrap->toggle(false, anim::type::instant);
+
+		const auto categoriesWrap = content->add(
+			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
+				content,
+				object_ptr<Ui::VerticalLayout>(content)));
+		categoriesWrap->toggle(true, anim::type::instant);
+		const auto categoriesInner = categoriesWrap->entity();
+
 		const auto &cfg = CurrentConfig();
 
 		// Core Categories (matching Android PixelGramSettingsActivity)
-		const auto coreGroup = content->add(
-			object_ptr<PgCardGroup>(content, Tr(u"Основные категории"_q, u"Core categories"_q)),
+		const auto coreGroup = categoriesInner->add(
+			object_ptr<PgCardGroup>(categoriesInner, Tr(u"Основные категории"_q, u"Core categories"_q)),
 			margin);
 
 		coreGroup->addRow(
@@ -1791,8 +1842,8 @@ private:
 		coreGroup->finish();
 
 		// Tools & Security
-		const auto toolsGroup = content->add(
-			object_ptr<PgCardGroup>(content, Tr(u"Инструменты и защита"_q, u"Tools & Security"_q)),
+		const auto toolsGroup = categoriesInner->add(
+			object_ptr<PgCardGroup>(categoriesInner, Tr(u"Инструменты и защита"_q, u"Tools & Security"_q)),
 			margin);
 
 		toolsGroup->addRow(
@@ -1841,6 +1892,75 @@ private:
 			4);
 
 		toolsGroup->finish();
+
+		const auto rebuildPgSearch = [=] {
+			const auto rawQuery = searchField->getLastText().trimmed().toLower();
+			const auto resList = searchResultsWrap->entity();
+			while (resList->count() > 0) {
+				delete resList->widgetAt(0);
+			}
+			if (rawQuery.isEmpty()) {
+				searchResultsWrap->toggle(false, anim::type::instant);
+				categoriesWrap->toggle(true, anim::type::instant);
+				return;
+			}
+			categoriesWrap->toggle(false, anim::type::instant);
+			searchResultsWrap->toggle(true, anim::type::instant);
+
+			const auto words = rawQuery.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+			const auto entries = PixelGramSearchEntries();
+			const auto group = resList->add(
+				object_ptr<PgCardGroup>(resList, Tr(u"Результаты поиска"_q, u"Search results"_q)));
+			int shown = 0;
+			for (const auto &entry : entries) {
+				QString haystack = entry.title.toLower();
+				for (const auto &kw : entry.keywords) {
+					haystack += QLatin1Char(' ') + kw.toLower();
+				}
+				haystack += QLatin1Char(' ') + PixelGramSectionSubtitle(entry.section).toLower();
+				bool ok = true;
+				for (const auto &w : words) {
+					if (!haystack.contains(w)) {
+						ok = false;
+						break;
+					}
+				}
+				if (!ok) {
+					continue;
+				}
+				const auto iconPtr = entry.icon.icon ? entry.icon.icon : &st::menuIconTune;
+				const auto sub = PixelGramSectionSubtitle(entry.section);
+				const auto entryId = entry.id;
+				const auto targetSec = entry.section;
+				group->addRow(
+					*iconPtr,
+					entry.title,
+					sub,
+					QString(),
+					[=] {
+						if (entryId.startsWith(u"pg/action/"_q)
+							&& PixelGramHandleSearchAction(controller(), entryId)) {
+							return;
+						}
+						controller()->showSettings(targetSec);
+					},
+					12);
+				++shown;
+			}
+			if (shown == 0) {
+				delete resList->widgetAt(0);
+				resList->add(
+					object_ptr<Ui::FlatLabel>(
+						resList,
+						Tr(u"Ничего не найдено"_q, u"Nothing found"_q),
+						st::boxDividerLabel),
+					style::margins(style::ConvertScale(14), style::ConvertScale(10), style::ConvertScale(14), style::ConvertScale(10)));
+			} else {
+				group->finish();
+			}
+			resList->resizeToWidth(resList->width());
+		};
+		searchField->changes() | rpl::on_next(rebuildPgSearch, content->lifetime());
 
 		Ui::AddSkip(content, 16);
 		Ui::ResizeFitChild(this, content);
@@ -3892,6 +4012,316 @@ Type PixelGramLinkGuardId() {
 
 Type PixelGramAutoReplyId() {
 	return PixelGramAutoReplySection::Id();
+}
+
+QString PixelGramSectionSubtitle(Type sectionId) {
+	if (sectionId == PixelGramGhostId()) {
+		return Tr(u"PixelGram > Призрак (Невидимка)"_q, u"PixelGram > Ghost Mode"_q);
+	} else if (sectionId == PixelGramSpyId()) {
+		return Tr(u"PixelGram > Шпион"_q, u"PixelGram > Spy Mode"_q);
+	} else if (sectionId == PixelGramSpyArchiveId()) {
+		return Tr(u"PixelGram > Шпион > Архив удалённых"_q, u"PixelGram > Spy > Deleted Archive"_q);
+	} else if (sectionId == PixelGramAppearanceId()) {
+		return Tr(u"PixelGram > Темы и вид"_q, u"PixelGram > Appearance & Themes"_q);
+	} else if (sectionId == PixelGramChatsId()) {
+		return Tr(u"PixelGram > Чаты и сообщения"_q, u"PixelGram > Chats & Messages"_q);
+	} else if (sectionId == PixelGramAutoReplyId()) {
+		return Tr(u"PixelGram > Автоответчик"_q, u"PixelGram > Auto-Reply"_q);
+	} else if (sectionId == PixelGramLinkGuardId()) {
+		return Tr(u"PixelGram > Link Guard"_q, u"PixelGram > Link Guard"_q);
+	} else if (sectionId == PixelGramOtherId()) {
+		return Tr(u"PixelGram > Прокси и прочее"_q, u"PixelGram > Proxy & Other"_q);
+	}
+	return u"PixelGram"_q;
+}
+
+bool PixelGramHandleSearchAction(
+		not_null<Window::SessionController*> controller,
+		const QString &controlId) {
+	if (controlId == u"pg/action/configs"_q) {
+		ShowConfigsBox(controller);
+		return true;
+	} else if (controlId == u"pg/action/updates"_q) {
+		PixelGram::CheckForUpdatesInteractive(controller, true);
+		return true;
+	} else if (controlId == u"pg/action/support"_q) {
+		PixelGram::ShowSupportProjectBox(controller);
+		return true;
+	} else if (controlId == u"pg/action/banner"_q) {
+		PixelGram::ShowProfileBannerBox(controller, controller->session().userId().bare);
+		return true;
+	}
+	return false;
+}
+
+std::vector<Builder::SearchEntry> PixelGramSearchEntries() {
+	std::vector<Builder::SearchEntry> out;
+	out.reserve(100);
+	const auto add = [&](
+			const QString &id,
+			const QString &titleRu,
+			const QString &titleEn,
+			Type section,
+			const style::icon &icon,
+			std::initializer_list<QString> kw) {
+		QStringList keywords;
+		keywords.reserve(int(kw.size()) + 3);
+		keywords.push_back(u"pixelgram"_q);
+		keywords.push_back(titleRu);
+		keywords.push_back(titleEn);
+		for (const auto &k : kw) {
+			keywords.push_back(k);
+		}
+		out.push_back(Builder::SearchEntry{
+			.id = id,
+			.title = Tr(titleRu, titleEn),
+			.keywords = std::move(keywords),
+			.section = section,
+			.icon = IconDescriptor{ &icon },
+		});
+	};
+
+	// --- Hub & Top-Level Actions ---
+	add(u"pg/hub/root"_q, u"Настройки PixelGram"_q, u"PixelGram Settings"_q, PixelGramId(), st::menuIconTune,
+		{ u"мод"_q, u"пиксельграм"_q, u"настройки мода"_q, u"mod"_q });
+	add(u"pg/action/configs"_q, u"Конфиги и сброс (Экспорт / Импорт JSON)"_q, u"Configs & Reset (Export / Import JSON)"_q, PixelGramId(), st::menuIconTune,
+		{ u"конфиг"_q, u"экспорт"_q, u"импорт"_q, u"сброс"_q, u"сбросить"_q, u"бэкап"_q, u"резервная копия"_q, u"json"_q, u"config"_q, u"export"_q, u"import"_q, u"reset"_q, u"backup"_q });
+	add(u"pg/action/updates"_q, u"Обновления PixelGram"_q, u"PixelGram Updates"_q, PixelGramId(), st::menuIconRestore,
+		{ u"обновление"_q, u"обновиться"_q, u"версия"_q, u"github"_q, u"update"_q, u"version"_q, u"release"_q });
+	add(u"pg/action/support"_q, u"Поддержать PixelGram (Саппортер / Донат)"_q, u"Support PixelGram (Supporter / Donate)"_q, PixelGramId(), st::menuIconInfo,
+		{ u"донат"_q, u"поддержать"_q, u"саппортер"_q, u"спонсор"_q, u"эксклюзивные баннеры"_q, u"donate"_q, u"supporter"_q, u"donor"_q });
+
+	// --- Ghost Mode (Невидимка / Призрак) ---
+	add(u"pg/ghost/section"_q, u"Призрак (Режим невидимки)"_q, u"Ghost Mode"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"невидимка"_q, u"призрак"_q, u"инкогнито"_q, u"ghost"_q, u"incognito"_q, u"stealth"_q });
+	add(u"pg/ghost/master"_q, u"Включить режим призрака (всё сразу)"_q, u"Enable Ghost Mode (all options)"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"призрак"_q, u"невидимка"_q, u"быстрое управление"_q, u"всё сразу"_q, u"ghost"_q, u"all"_q });
+	add(u"pg/ghost/online"_q, u"Не передавать статус «В сети»"_q, u"Don't send online status"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"онлайн"_q, u"в сети"_q, u"статус"_q, u"скрыть онлайн"_q, u"online"_q, u"offline"_q });
+	add(u"pg/ghost/typing"_q, u"Скрывать статус набора текста"_q, u"Hide typing indicator"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"печатает"_q, u"набор текста"_q, u"typing"_q, u"скрыть набор"_q });
+	add(u"pg/ghost/read"_q, u"Не отмечать сообщения прочитанными"_q, u"Don't mark messages as read"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"не читать"_q, u"прочитано"_q, u"галочки"_q, u"чтение"_q, u"read"_q, u"unread"_q });
+	add(u"pg/ghost/stories"_q, u"Не отмечать истории просмотренными"_q, u"Don't mark stories as viewed"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"истории"_q, u"сторис"_q, u"просмотр историй"_q, u"stories"_q, u"story"_q });
+	add(u"pg/ghost/mark_after_send"_q, u"Отмечать прочитанным при отправке сообщения"_q, u"Mark read after sending message"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"прочитать после отправки"_q, u"отправка"_q, u"mark read"_q, u"after action"_q });
+	add(u"pg/ghost/go_offline"_q, u"Автоматически переходить в офлайн"_q, u"Go offline automatically"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"офлайн"_q, u"автоофлайн"_q, u"offline"_q, u"auto offline"_q });
+	add(u"pg/ghost/story_alert"_q, u"Предупреждать перед открытием историй"_q, u"Warn before opening stories"_q, PixelGramGhostId(), st::menuIconStealth,
+		{ u"предупреждение"_q, u"истории"_q, u"сторис"_q, u"story alert"_q, u"warn"_q });
+
+	// --- Spy Mode (Шпион / Анти-удаление) ---
+	add(u"pg/spy/section"_q, u"Шпион (Анти-удаление и архив)"_q, u"Spy Mode (Anti-Delete & Archive)"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"шпион"_q, u"антиудаление"_q, u"удалённые"_q, u"spy"_q, u"anti-delete"_q });
+	add(u"pg/spy/antidelete"_q, u"Анти-удаление сообщений"_q, u"Anti-delete messages"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"удаление"_q, u"удаленные"_q, u"удалённые"_q, u"сохранять удалённые"_q, u"antidelete"_q, u"deleted"_q });
+	add(u"pg/spy/mark"_q, u"Метка удалённых сообщений"_q, u"Deleted message mark"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"метка"_q, u"текст удалено"_q, u"корзина"_q, u"своя метка"_q, u"mark"_q, u"trash"_q });
+	add(u"pg/spy/mark_color"_q, u"Цвет метки удалённых"_q, u"Deleted mark color"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"цвет метки"_q, u"удалённые"_q, u"mark color"_q });
+	add(u"pg/spy/translucent"_q, u"Полупрозрачность удалённых сообщений"_q, u"Translucent deleted messages"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"полупрозрачность"_q, u"прозрачность"_q, u"удалённые"_q, u"translucent"_q, u"opacity"_q });
+	add(u"pg/spy/revisions"_q, u"Сохранять историю изменений (редакции)"_q, u"Save message edit history"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"история редактирования"_q, u"редакции"_q, u"изменения"_q, u"edit history"_q, u"revisions"_q });
+	add(u"pg/spy/bypass"_q, u"Обход запрета копирования и пересылки"_q, u"Bypass copy & forward restrictions"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"копирование"_q, u"пересылка"_q, u"защита контента"_q, u"запрет сохранения"_q, u"bypass"_q, u"forward"_q, u"copy"_q });
+	add(u"pg/spy/peer_id"_q, u"Отображать Peer ID в профиле"_q, u"Show Peer ID in profile"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"id"_q, u"айди"_q, u"peer id"_q, u"user id"_q, u"профиль"_q });
+	add(u"pg/spy/archive"_q, u"Архив удалённых сообщений"_q, u"Deleted Messages Archive"_q, PixelGramSpyArchiveId(), st::menuIconLock,
+		{ u"архив"_q, u"база удалённых"_q, u"история удалённых"_q, u"archive"_q, u"deleted archive"_q });
+	add(u"pg/spy/autoclean"_q, u"Автоочистка архива удалённых"_q, u"Archive auto-clean"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"автоочистка"_q, u"очистка архива"_q, u"7 дней"_q, u"30 дней"_q, u"90 дней"_q, u"auto clean"_q });
+	add(u"pg/spy/export_import"_q, u"Экспорт / импорт / очистка архива удалённых"_q, u"Export / Import / Clear deleted archive"_q, PixelGramSpyId(), st::menuIconLock,
+		{ u"экспорт архива"_q, u"импорт архива"_q, u"очистить архив"_q, u"json"_q });
+
+	// --- Appearance & Themes (Кастом / Темы и вид) ---
+	add(u"pg/appearance/section"_q, u"Кастом (Темы и внешний вид)"_q, u"Appearance & Themes"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"кастом"_q, u"темы"_q, u"внешний вид"_q, u"дизайн"_q, u"material"_q, u"m3"_q, u"appearance"_q, u"theme"_q });
+	add(u"pg/action/banner"_q, u"Баннер профиля PixelGram"_q, u"PixelGram Profile Banner"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"баннер"_q, u"шапка профиля"_q, u"гиф"_q, u"видео баннер"_q, u"узор"_q, u"banner"_q, u"gif"_q, u"mp4"_q });
+	add(u"pg/appearance/badge"_q, u"Значок PixelGram рядом с ником"_q, u"Show PixelGram badge next to name"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"значок"_q, u"бейдж"_q, u"ник"_q, u"badge"_q, u"icon"_q });
+	add(u"pg/appearance/design"_q, u"Дизайн интерфейса (Material Design / Telegram)"_q, u"Interface design (Material Design / Classic)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"дизайн"_q, u"материал"_q, u"обычный"_q, u"классический"_q, u"material design"_q, u"classic"_q });
+	add(u"pg/appearance/comp_settings"_q, u"Компоненты: Настройки (карточки Material)"_q, u"Components: Settings (Material cards)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"карточки настроек"_q, u"настройки material"_q, u"components"_q });
+	add(u"pg/appearance/comp_chatlist"_q, u"Компоненты: Список чатов (карточки Material)"_q, u"Components: Chat list (Material cards)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"список чатов"_q, u"диалоги"_q, u"карточки чатов"_q, u"chat list"_q });
+	add(u"pg/appearance/comp_chats"_q, u"Компоненты: Чаты и поле ввода (Material)"_q, u"Components: Chats & input bar (Material)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"поле ввода"_q, u"чаты material"_q, u"input bar"_q });
+	add(u"pg/appearance/comp_profile"_q, u"Компоненты: Профиль и боковые панели (Material)"_q, u"Components: Profile & side panels (Material)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"профиль"_q, u"боковая панель"_q, u"profile"_q });
+	add(u"pg/appearance/comp_sidebar"_q, u"Компоненты: Папки и боковая панель (Material)"_q, u"Components: Folders & sidebar (Material)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"папки"_q, u"сайдбар"_q, u"folders"_q, u"sidebar"_q });
+	add(u"pg/appearance/comp_qr"_q, u"Компоненты: QR-код (Material Expressive)"_q, u"Components: QR code (Material Expressive)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"qr"_q, u"кьюар"_q, u"код"_q });
+	add(u"pg/appearance/comp_palette"_q, u"Компоненты: Палитра Material You"_q, u"Components: Material You palette"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"компоненты"_q, u"палитра"_q, u"material you"_q, u"цвета"_q, u"palette"_q });
+	add(u"pg/appearance/themes"_q, u"Темы Material 3 (схема цветов)"_q, u"Material 3 Themes (color scheme)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"темы"_q, u"схема"_q, u"tonal"_q, u"vibrant"_q, u"expressive"_q, u"monochrome"_q, u"rainbow"_q, u"цветовая схема"_q });
+	add(u"pg/appearance/contrast"_q, u"Контрастность М3"_q, u"M3 Contrast"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"контраст"_q, u"контрастность"_q, u"contrast"_q, u"m3"_q });
+	add(u"pg/appearance/accent"_q, u"Цвет акцента (своя палитра HEX)"_q, u"Accent color (custom HEX palette)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"акцент"_q, u"цвет"_q, u"hex"_q, u"палитра"_q, u"accent"_q, u"seed"_q, u"color"_q });
+	add(u"pg/appearance/avatar_shape"_q, u"Форма аватарок Material 3"_q, u"Material 3 Avatar Shape"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"аватар"_q, u"аватарки"_q, u"форма"_q, u"круг"_q, u"сквиркл"_q, u"печенье"_q, u"цветок"_q, u"клевер"_q, u"шестиугольник"_q, u"радиус"_q, u"угол"_q, u"squircle"_q, u"cookie"_q, u"sunflower"_q, u"clover"_q, u"hexagon"_q, u"avatar"_q });
+	add(u"pg/appearance/chat_bg"_q, u"Фон чата (обои, узор, картинка)"_q, u"Chat background (wallpaper, pattern, image)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"фон"_q, u"обои"_q, u"картинка"_q, u"градиент"_q, u"сетка"_q, u"wallpaper"_q, u"background"_q });
+	add(u"pg/appearance/snow_chat"_q, u"Снежинки на фоне чата"_q, u"Snowfall in chat background"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"снег"_q, u"снежинки"_q, u"зима"_q, u"новый год"_q, u"snow"_q, u"snowfall"_q });
+	add(u"pg/appearance/snow_dialogs"_q, u"Снежинки в списке чатов"_q, u"Snowfall in chat list"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"снег"_q, u"снежинки"_q, u"список чатов"_q, u"snow"_q, u"dialogs"_q });
+	add(u"pg/appearance/disable_custom_bg"_q, u"Отключить кастомные фоны чатов"_q, u"Disable custom chat wallpapers"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"кастомные фоны"_q, u"обои собеседника"_q, u"wallpapers"_q });
+	add(u"pg/appearance/hide_emoji_status"_q, u"Скрывать эмодзи-статусы пользователей"_q, u"Hide user emoji statuses"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"эмодзи статус"_q, u"статусы"_q, u"премиум статусы"_q, u"emoji status"_q });
+	add(u"pg/appearance/monospace"_q, u"Моноширинный шрифт сообщений"_q, u"Monospace message font"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"шрифт"_q, u"моноширинный"_q, u"roboto mono"_q, u"font"_q, u"monospace"_q });
+	add(u"pg/appearance/hide_all_chats"_q, u"Скрыть вкладку «Все чаты»"_q, u"Hide \"All Chats\" tab"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"все чаты"_q, u"вкладка"_q, u"папки"_q, u"all chats"_q, u"folder"_q });
+	add(u"pg/appearance/mono_tray"_q, u"Монохромная иконка в трее"_q, u"Monochrome tray icon"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"трей"_q, u"иконка в трее"_q, u"монохром"_q, u"tray"_q, u"monochrome"_q });
+
+	// --- Chats & Messages (Чаты и сообщения) ---
+	add(u"pg/chats/section"_q, u"Чаты и сообщения"_q, u"Chats & Messages"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"чаты"_q, u"сообщения"_q, u"пузыри"_q, u"анимации"_q, u"chats"_q, u"messages"_q });
+	add(u"pg/chats/bubble_radius"_q, u"Радиус скругления пузырей сообщений"_q, u"Bubble corner radius"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"пузыри"_q, u"скругление"_q, u"радиус"_q, u"bubble"_q, u"radius"_q });
+	add(u"pg/chats/remove_tail"_q, u"Отключить хвостик у сообщений"_q, u"Remove message bubble tails"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"хвостик"_q, u"хвосты"_q, u"пузыри"_q, u"tail"_q });
+	add(u"pg/chats/hide_share"_q, u"Скрыть стрелку пересылки рядом с сообщением"_q, u"Hide side share button next to messages"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"стрелка пересылки"_q, u"переслать"_q, u"поделиться"_q, u"share"_q, u"forward"_q });
+	add(u"pg/chats/colorful_replies"_q, u"Отключить цветные цитаты и ответы"_q, u"Disable colorful replies & quotes"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"цитаты"_q, u"ответы"_q, u"цветные ответы"_q, u"replies"_q, u"quotes"_q });
+	add(u"pg/chats/auto_spoilers"_q, u"Автораскрытие скрытых сообщений (спойлеры)"_q, u"Auto-reveal spoilers"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"спойлер"_q, u"спойлеры"_q, u"скрытый текст"_q, u"автораскрытие"_q, u"spoiler"_q });
+	add(u"pg/chats/unlimited_pins"_q, u"Бесконечные закрепы чатов"_q, u"Unlimited pinned chats"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"закреп"_q, u"закрепы"_q, u"закреплённые"_q, u"безлимитные закрепы"_q, u"pin"_q, u"pinned"_q });
+	add(u"pg/chats/streaks"_q, u"Огоньки в ЛС (стрики дней общения)"_q, u"DM chat streaks"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"огоньки"_q, u"огонёк"_q, u"стрик"_q, u"стрики"_q, u"дни общения"_q, u"streak"_q, u"fire"_q });
+	add(u"pg/chats/menu_shot"_q, u"Контекстное меню: Снимок сообщения"_q, u"Context menu: Message screenshot"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"скриншот"_q, u"снимок"_q, u"меню"_q, u"screenshot"_q, u"message shot"_q });
+	add(u"pg/chats/menu_reactions"_q, u"Контекстное меню: Список реакций"_q, u"Context menu: Reactions list"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"список реакций"_q, u"меню"_q, u"reactions"_q });
+	add(u"pg/chats/menu_views"_q, u"Контекстное меню: Просмотры сообщения"_q, u"Context menu: Message views"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"просмотры"_q, u"меню"_q, u"views"_q });
+	add(u"pg/chats/menu_hide_local"_q, u"Контекстное меню: Скрыть локально"_q, u"Context menu: Hide locally"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"скрыть локально"_q, u"меню"_q, u"hide locally"_q });
+	add(u"pg/chats/menu_author_msgs"_q, u"Контекстное меню: Сообщения автора"_q, u"Context menu: Author's messages"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"сообщения автора"_q, u"меню"_q, u"author"_q });
+	add(u"pg/chats/gift_btn"_q, u"Отображать кнопку подарка"_q, u"Show gift button"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"подарок"_q, u"кнопка подарка"_q, u"поле ввода"_q, u"gift"_q });
+	add(u"pg/chats/voice_btn"_q, u"Отображать кнопку записи голоса"_q, u"Show voice record button"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"голос"_q, u"голосовые"_q, u"микрофон"_q, u"кружок"_q, u"voice"_q });
+	add(u"pg/chats/ui_sounds"_q, u"Звуки интерфейса (UI Sound Effects)"_q, u"UI sound effects"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"звук"_q, u"звуки"_q, u"эффекты"_q, u"sound"_q, u"audio"_q });
+	add(u"pg/chats/voice_morph"_q, u"Анимация морфинга кнопки записи (M3)"_q, u"Voice button morph animation (M3)"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"морфинг"_q, u"анимация"_q, u"кнопка записи"_q, u"morph"_q });
+	add(u"pg/chats/typing_anim"_q, u"Анимация набора и стирания текста"_q, u"Fluid typing & erase animation"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"набор"_q, u"стирание"_q, u"текст"_q, u"анимация"_q, u"fluid typing"_q });
+	add(u"pg/chats/animtou"_q, u"Анимированные касания (AnimTou)"_q, u"Fluid touch ripples (AnimTou)"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"касания"_q, u"волны"_q, u"клики"_q, u"animtou"_q, u"ripple"_q });
+	add(u"pg/chats/smooth_scroll"_q, u"Плавный инерционный скролл колёсиком"_q, u"Smooth inertial mouse-wheel scroll"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"скролл"_q, u"прокрутка"_q, u"колёсико"_q, u"колесико"_q, u"инерция"_q, u"плавный"_q, u"smooth scroll"_q, u"inertial"_q });
+	add(u"pg/chats/sliding_pill"_q, u"Плавный переезд индикатора папок"_q, u"Sliding folder pill indicator"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"индикатор папок"_q, u"палочка"_q, u"папки"_q, u"анимация"_q, u"sliding pill"_q });
+	add(u"pg/chats/spring_msgs"_q, u"Пружинное появление сообщений"_q, u"Spring message pop-in"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"пружина"_q, u"появление сообщений"_q, u"анимация"_q, u"spring"_q });
+	add(u"pg/chats/reaction_bounce"_q, u"Живые реакции и отклик карточек"_q, u"Bouncy reactions & card hover motion"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"живые реакции"_q, u"отклик карточек"_q, u"анимация"_q, u"bounce"_q });
+	add(u"pg/chats/soft_reveal"_q, u"Плавное проявление медиа и баннеров"_q, u"Soft media & banner reveal"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"проявление"_q, u"медиа"_q, u"баннеры"_q, u"анимация"_q, u"soft reveal"_q });
+	add(u"pg/chats/chat_transitions"_q, u"Пружинная кнопка «Вниз» и переходы чатов"_q, u"Spring scroll-down & chat transitions"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"переходы"_q, u"кнопка вниз"_q, u"анимация"_q, u"transitions"_q });
+	add(u"pg/chats/added_stickers"_q, u"Показывать только добавленные стикеры"_q, u"Show only added stickers"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"стикеры"_q, u"добавленные"_q, u"stickers"_q });
+	add(u"pg/chats/unlimited_stickers"_q, u"Безлимитные недавние стикеры"_q, u"Unlimited recent stickers"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"недавние стикеры"_q, u"стикеры"_q, u"recent stickers"_q });
+	add(u"pg/chats/greeting_sticker"_q, u"Отключить приветственный стикер"_q, u"Disable greeting sticker"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"приветственный стикер"_q, u"стикер"_q, u"greeting"_q });
+	add(u"pg/chats/hide_reactions_bar"_q, u"Скрыть панель быстрых реакций"_q, u"Hide quick reactions bar"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"быстрые реакции"_q, u"панель реакций"_q, u"reactions bar"_q });
+	add(u"pg/chats/hide_reactions_under"_q, u"Скрыть реакции под сообщениями"_q, u"Hide reactions under messages"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"реакции под сообщениями"_q, u"скрыть реакции"_q, u"reactions"_q });
+	add(u"pg/chats/disable_reaction_anim"_q, u"Отключить анимации реакций"_q, u"Disable reaction animations"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"анимации реакций"_q, u"реакции"_q, u"reaction animations"_q });
+	add(u"pg/chats/time_seconds"_q, u"Показывать время с секундами"_q, u"Show timestamps with seconds"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"время"_q, u"секунды"_q, u"часы"_q, u"seconds"_q, u"timestamps"_q });
+	add(u"pg/chats/hd_photos"_q, u"Всегда отправлять фото в HD"_q, u"Always send photos in HD"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"hd"_q, u"качество фото"_q, u"фото"_q, u"высокое качество"_q, u"photos"_q });
+	add(u"pg/chats/online_dialogs"_q, u"Статус «в сети» в списке чатов"_q, u"Show online status in chat list"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"в сети"_q, u"онлайн"_q, u"точка онлайн"_q, u"список чатов"_q, u"online"_q });
+
+	// --- Auto-Reply (Автоответчик) ---
+	add(u"pg/autoreply/section"_q, u"Автоответчик"_q, u"Auto-Reply"_q, PixelGramAutoReplyId(), st::menuIconForward,
+		{ u"автоответ"_q, u"автоответчик"_q, u"расписание"_q, u"время"_q, u"ключевые слова"_q, u"autoreply"_q, u"auto reply"_q });
+	add(u"pg/autoreply/enable"_q, u"Включить автоответчик"_q, u"Enable Auto-Reply"_q, PixelGramAutoReplyId(), st::menuIconForward,
+		{ u"автоответ"_q, u"включить"_q, u"enable"_q });
+	add(u"pg/autoreply/quote"_q, u"Отвечать цитатой на сообщение"_q, u"Quote triggering message"_q, PixelGramAutoReplyId(), st::menuIconForward,
+		{ u"цитата"_q, u"автоответ"_q, u"quote"_q });
+	add(u"pg/autoreply/ignore_bots"_q, u"Игнорировать ботов (Автоответчик)"_q, u"Ignore bots (Auto-Reply)"_q, PixelGramAutoReplyId(), st::menuIconForward,
+		{ u"боты"_q, u"игнорировать ботов"_q, u"автоответ"_q, u"bots"_q });
+	add(u"pg/autoreply/ignore_muted"_q, u"Игнорировать чаты без звука (Автоответчик)"_q, u"Ignore muted chats (Auto-Reply)"_q, PixelGramAutoReplyId(), st::menuIconForward,
+		{ u"без звука"_q, u"мьют"_q, u"автоответ"_q, u"muted"_q });
+	add(u"pg/autoreply/rules"_q, u"Правила автоответа (время, пользователи, слова)"_q, u"Auto-Reply Rules (schedule, users, keywords)"_q, PixelGramAutoReplyId(), st::menuIconForward,
+		{ u"правила"_q, u"по времени"_q, u"по пользователю"_q, u"по содержанию"_q, u"ключевые слова"_q, u"кулдаун"_q, u"rules"_q, u"schedule"_q, u"keywords"_q });
+
+	// --- Link Guard (Защита ссылок) ---
+	add(u"pg/linkguard/section"_q, u"Link Guard (Защита ссылок)"_q, u"Link Guard"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"ссылки"_q, u"защита ссылок"_q, u"безопасность"_q, u"антифишинг"_q, u"link guard"_q, u"phishing"_q });
+	add(u"pg/linkguard/check"_q, u"Проверять ссылки перед открытием"_q, u"Check links before opening"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"проверка ссылок"_q, u"ссылки"_q, u"link inspection"_q });
+	add(u"pg/linkguard/mode"_q, u"Показывать разбор ссылки: Всегда или при подозрении"_q, u"Always show link breakdown (or suspicious only)"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"разбор"_q, u"подозрительные"_q, u"breakdown"_q, u"suspicious"_q });
+	add(u"pg/linkguard/expand"_q, u"Разворачивать короткие ссылки"_q, u"Expand shortened URLs"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"короткие ссылки"_q, u"сокращатели"_q, u"bitly"_q, u"expand"_q, u"shortened"_q });
+	add(u"pg/linkguard/rdap"_q, u"Узнавать возраст домена (RDAP)"_q, u"Check domain age (RDAP)"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"возраст домена"_q, u"rdap"_q, u"whois"_q, u"домен"_q, u"domain age"_q });
+	add(u"pg/linkguard/clean_open"_q, u"Антитрекер: Чистить метки при переходе"_q, u"Anti-Tracker: Strip tracking params on open"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"антитрекер"_q, u"utm"_q, u"метки слежения"_q, u"трекеры"_q, u"tracker"_q, u"clean"_q });
+	add(u"pg/linkguard/clean_out"_q, u"Антитрекер: Чистить метки в моих сообщениях"_q, u"Anti-Tracker: Strip trackers in outgoing messages"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"антитрекер"_q, u"исходящие"_q, u"utm"_q, u"outgoing"_q });
+	add(u"pg/linkguard/aggressive"_q, u"Агрессивная чистка меток (ref, si, spm, from)"_q, u"Aggressive tracker cleaning (ref, si, spm, from)"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"агрессивная"_q, u"ref"_q, u"si"_q, u"spm"_q, u"антитрекер"_q, u"aggressive"_q });
+	add(u"pg/linkguard/db"_q, u"Проверять по базе мошеннических сайтов"_q, u"Check against phishing & scam database"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"фишинг"_q, u"мошенники"_q, u"база"_q, u"скам"_q, u"обновить базу"_q, u"phishing"_q, u"scam"_q, u"database"_q });
+	add(u"pg/linkguard/whitelist"_q, u"Доверенные домены (Исключения Link Guard)"_q, u"Trusted Domains (Link Guard Whitelist)"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"исключения"_q, u"доверенные"_q, u"белый список"_q, u"whitelist"_q, u"trusted"_q });
+	add(u"pg/linkguard/stats"_q, u"Статистика Link Guard (вырезано меток)"_q, u"Link Guard Statistics"_q, PixelGramLinkGuardId(), st::menuIconManage,
+		{ u"статистика"_q, u"сброс статистики"_q, u"stats"_q });
+
+	// --- Proxy & Other (Прокси и прочее) ---
+	add(u"pg/other/section"_q, u"Прокси и прочее"_q, u"Proxy & Other"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"прокси"_q, u"прочее"_q, u"другое"_q, u"proxy"_q, u"other"_q });
+	add(u"pg/other/local_premium"_q, u"Локальный Telegram Premium"_q, u"Local Telegram Premium"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"премиум"_q, u"локальный премиум"_q, u"premium"_q });
+	add(u"pg/other/auto_updates"_q, u"Автопроверка обновлений при запуске"_q, u"Auto-check updates on launch"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"автопроверка"_q, u"обновления"_q, u"updates"_q });
+	add(u"pg/other/disable_ads"_q, u"Отключить рекламу и спонсор прокси"_q, u"Disable ads & proxy sponsor"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"реклама"_q, u"спонсор"_q, u"спонсор прокси"_q, u"убрать рекламу"_q, u"ads"_q, u"sponsor"_q });
+	add(u"pg/other/blur_media"_q, u"Размытие фона медиавьювера"_q, u"Blur media viewer background"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"размытие"_q, u"блюр"_q, u"медиавьювер"_q, u"просмотрщик"_q, u"blur"_q });
+	add(u"pg/other/confirm_stickers"_q, u"Подтверждать отправку стикеров"_q, u"Confirm sending stickers"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"подтверждение"_q, u"подтверждать"_q, u"стикеры"_q, u"confirm"_q, u"stickers"_q });
+	add(u"pg/other/confirm_voice"_q, u"Подтверждать отправку голосовых сообщений"_q, u"Confirm sending voice messages"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"подтверждение"_q, u"голосовые"_q, u"гс"_q, u"confirm"_q, u"voice"_q });
+	add(u"pg/other/confirm_round"_q, u"Подтверждать отправку видеосообщений (кружков)"_q, u"Confirm sending video messages"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"подтверждение"_q, u"кружки"_q, u"кружок"_q, u"видеосообщения"_q, u"confirm"_q, u"round"_q });
+	add(u"pg/other/confirm_calls"_q, u"Подтверждать перед звонком"_q, u"Confirm before calling"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"подтверждение"_q, u"звонок"_q, u"звонки"_q, u"confirm"_q, u"call"_q });
+	add(u"pg/other/webview_android"_q, u"Маскировать Webview под Android"_q, u"Spoof Webview as Android"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"webview"_q, u"мини приложения"_q, u"мини-приложения"_q, u"боты"_q, u"android"_q, u"spoof"_q });
+	add(u"pg/other/webview_size"_q, u"Увеличенная высота и ширина окна Webview"_q, u"Increased Webview window height & width"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"webview"_q, u"высота"_q, u"ширина"_q, u"размер окна"_q, u"height"_q, u"width"_q });
+	add(u"pg/other/ws_proxy"_q, u"Встроенный TG WS-Proxy"_q, u"Built-in TG WS-Proxy"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"прокси"_q, u"ws-proxy"_q, u"websocket"_q, u"впн"_q, u"обход"_q, u"proxy"_q });
+	add(u"pg/other/ws_proxy_tls"_q, u"Отключить TLS для встроенных CF-зеркал (WS-Proxy)"_q, u"Disable TLS for built-in CF mirrors (WS-Proxy)"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"tls"_q, u"wss"_q, u"зеркала"_q, u"cloudflare"_q, u"прокси"_q, u"cf"_q });
+	add(u"pg/other/ws_proxy_params"_q, u"Настройки WS-Proxy (порт, свой домен, секрет, tg://proxy)"_q, u"WS-Proxy settings (port, custom domain, secret, link)"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"порт"_q, u"домен"_q, u"секрет"_q, u"ссылка прокси"_q, u"применить прокси"_q, u"port"_q, u"domain"_q, u"secret"_q });
+
+	return out;
 }
 
 void ShowPeerSpyArchive(
