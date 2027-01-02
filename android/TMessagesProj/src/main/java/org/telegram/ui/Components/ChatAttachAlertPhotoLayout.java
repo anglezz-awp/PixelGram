@@ -2221,13 +2221,17 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                             if (cameraPanel.getTag() == null) {
                                 cameraPanel.setTag(1);
                                 AnimatorSet animatorSet = new AnimatorSet();
-                                animatorSet.playTogether(
-                                    ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 0.0f),
-                                    ObjectAnimator.ofFloat(zoomControlView, View.ALPHA, 0.0f),
-                                    ObjectAnimator.ofFloat(counterTextView, View.ALPHA, 0.0f),
-                                    ObjectAnimator.ofFloat(flashModeButton[0], View.ALPHA, 0.0f),
-                                    ObjectAnimator.ofFloat(flashModeButton[1], View.ALPHA, 0.0f),
-                                    ObjectAnimator.ofFloat(cameraPhotoRecyclerView, View.ALPHA, 0.0f));
+                                ArrayList<Animator> animators = new ArrayList<>();
+                                animators.add(ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 0.0f));
+                                animators.add(ObjectAnimator.ofFloat(zoomControlView, View.ALPHA, 0.0f));
+                                if (customZoomBar != null) {
+                                    animators.add(ObjectAnimator.ofFloat(customZoomBar, View.ALPHA, 0.0f));
+                                }
+                                animators.add(ObjectAnimator.ofFloat(counterTextView, View.ALPHA, 0.0f));
+                                animators.add(ObjectAnimator.ofFloat(flashModeButton[0], View.ALPHA, 0.0f));
+                                animators.add(ObjectAnimator.ofFloat(flashModeButton[1], View.ALPHA, 0.0f));
+                                animators.add(ObjectAnimator.ofFloat(cameraPhotoRecyclerView, View.ALPHA, 0.0f));
+                                animatorSet.playTogether(animators);
                                 animatorSet.setDuration(220);
                                 animatorSet.setInterpolator(CubicBezierInterpolator.DEFAULT);
                                 animatorSet.start();
@@ -2247,13 +2251,17 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                             closeCamera(true);
                         } else {
                             AnimatorSet animatorSet = new AnimatorSet();
-                            animatorSet.playTogether(
-                                ObjectAnimator.ofFloat(cameraView, View.TRANSLATION_Y, 0.0f),
-                                ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 1.0f),
-                                ObjectAnimator.ofFloat(counterTextView, View.ALPHA, 1.0f),
-                                ObjectAnimator.ofFloat(flashModeButton[0], View.ALPHA, 1.0f),
-                                ObjectAnimator.ofFloat(flashModeButton[1], View.ALPHA, 1.0f),
-                                ObjectAnimator.ofFloat(cameraPhotoRecyclerView, View.ALPHA, 1.0f));
+                            ArrayList<Animator> animators = new ArrayList<>();
+                            animators.add(ObjectAnimator.ofFloat(cameraView, View.TRANSLATION_Y, 0.0f));
+                            animators.add(ObjectAnimator.ofFloat(cameraPanel, View.ALPHA, 1.0f));
+                            if (customZoomBar != null && shouldShowCustomZoomBar()) {
+                                animators.add(ObjectAnimator.ofFloat(customZoomBar, View.ALPHA, 1.0f));
+                            }
+                            animators.add(ObjectAnimator.ofFloat(counterTextView, View.ALPHA, 1.0f));
+                            animators.add(ObjectAnimator.ofFloat(flashModeButton[0], View.ALPHA, 1.0f));
+                            animators.add(ObjectAnimator.ofFloat(flashModeButton[1], View.ALPHA, 1.0f));
+                            animators.add(ObjectAnimator.ofFloat(cameraPhotoRecyclerView, View.ALPHA, 1.0f));
+                            animatorSet.playTogether(animators);
                             animatorSet.setDuration(250);
                             animatorSet.setInterpolator(interpolator);
                             animatorSet.start();
@@ -2407,6 +2415,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                     selectedPhotos.clear();
                     counterTextView.setVisibility(View.INVISIBLE);
                     cameraPhotoRecyclerView.setVisibility(View.GONE);
+                    if (customZoomBar != null) {
+                        customZoomBar.requestLayout();
+                    }
                     adapter.notifyDataSetChanged();
                     cameraAttachAdapter.notifyDataSetChanged();
                     parentAlert.updateCountButton(0);
@@ -2427,6 +2438,9 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 counterTextView.setVisibility(View.VISIBLE);
                 cameraPhotoRecyclerView.setVisibility(View.VISIBLE);
                 counterTextView.setAlpha(1.0f);
+                if (customZoomBar != null) {
+                    customZoomBar.requestLayout();
+                }
                 updatePhotosCounter(false);
             }
 
@@ -5114,6 +5128,27 @@ public class ChatAttachAlertPhotoLayout extends ChatAttachAlert.AttachAlertLayou
                 } else {
                     zoomControlView.layout(right - dp(126 + 50) - navbar, 0, right - dp(126), height - navbar);
                 }
+            }
+            return true;
+        } else if (view == customZoomBar) {
+            int cw = customZoomBar.getMeasuredWidth();
+            int ch = customZoomBar.getMeasuredHeight();
+            boolean hasStrip = cameraPhotoRecyclerView != null && cameraPhotoRecyclerView.getVisibility() == View.VISIBLE;
+            boolean hasCounter = counterTextView != null && counterTextView.getVisibility() == View.VISIBLE;
+            if (isPortrait) {
+                int cx = (width - cw) / 2;
+                int cyBottom;
+                if (hasCounter) {
+                    cyBottom = bottom - dp(113 + 16 + 38 + 12) - (hasStrip ? dp(96) : 0) - navbar;
+                } else {
+                    cyBottom = bottom - dp(126 + 8) - (hasStrip ? dp(96) : 0) - navbar;
+                }
+                customZoomBar.layout(cx, cyBottom - ch, cx + cw, cyBottom);
+            } else {
+                int rightBound = right - dp(126) - (hasStrip ? dp(96) : 0) - (hasCounter ? dp(54) : 0);
+                int cx = Math.max(dp(12), (rightBound - cw) / 2);
+                int cyBottom = height - dp(16) - navbar;
+                customZoomBar.layout(cx, cyBottom - ch, cx + cw, cyBottom);
             }
             return true;
         } else if (view == counterTextView) {
