@@ -91,10 +91,9 @@ jobs:
           git -C tdesktop checkout FETCH_HEAD
           git -C tdesktop submodule update --init --recursive --depth 1
 
-          git init tdesktop/Telegram/ThirdParty/material-color-utilities
-          git -C tdesktop/Telegram/ThirdParty/material-color-utilities remote add origin https://github.com/material-foundation/material-color-utilities.git
-          git -C tdesktop/Telegram/ThirdParty/material-color-utilities fetch --depth 1 origin f2a2d16cc2ae553acd47ad6aacea05b34aeb5c52
-          git -C tdesktop/Telegram/ThirdParty/material-color-utilities checkout FETCH_HEAD
+          git clone https://github.com/material-foundation/material-color-utilities.git tdesktop/Telegram/ThirdParty/material-color-utilities
+          git -C tdesktop/Telegram/ThirdParty/material-color-utilities checkout f242efc74afc20b15753562d4afc6b6e32eb202b
+          git -C tdesktop/Telegram/ThirdParty/material-color-utilities apply --whitespace=nowarn "$GITHUB_WORKSPACE/pixelgram-src/packaging/macos/material-color-utilities.patch"
 
       - name: Apply PixelGram overlay
         env:
