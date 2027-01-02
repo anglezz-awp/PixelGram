@@ -1234,10 +1234,23 @@ void Filler::addTranslate() {
 void Filler::addToggleHideDeleted() {
 	const auto peer = _peer;
 	const auto controller = _controller;
+	const auto &cfg = PixelGram::CurrentConfig();
+	if (cfg.chatMenuShowLock && !_topic) {
+		const auto locked = PixelGram::ChatLockIsLocked(peer->id.value);
+		const auto lockLabel = locked
+			? PixelGram::I18n(u"unlock_chat_action"_q)
+			: PixelGram::I18n(u"lock_chat_action"_q);
+		_addAction(lockLabel, [=] {
+			PixelGram::ToggleChatLockForPeer(controller, peer->id.value, peer->name());
+		}, &st::menuIconLock);
+	}
+	if (!cfg.chatMenuShowDeleted) {
+		return;
+	}
 	_addAction(PixelGram::Tr(u"Посмотреть удалёнки"_q, u"View deleted messages"_q), [=] {
 		Settings::ShowPeerSpyArchive(controller, peer->id.value, peer->name());
 	}, &st::menuIconStealth);
-	if (!PixelGram::CurrentConfig().antiDelete) {
+	if (!cfg.antiDelete) {
 		return;
 	}
 	const auto hidden = PixelGram::AreDeletedMessagesHidden();

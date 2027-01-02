@@ -56,9 +56,9 @@ void LogProxy(const QString &msg) {
 	Q_UNUSED(msg);
 }
 
-constexpr auto kMaxSessions = 64;
-constexpr auto kMaxClientBufferBytes = 2 * 1024 * 1024;
-constexpr auto kMaxSplitterBufferBytes = 2 * 1024 * 1024;
+constexpr auto kMaxSessions = 128;
+constexpr auto kMaxClientBufferBytes = 4 * 1024 * 1024;
+constexpr auto kMaxSplitterBufferBytes = 4 * 1024 * 1024;
 constexpr auto kSessionIdleTimeoutMs = 120000;
 
 QString EnsureSecret() {
@@ -322,6 +322,7 @@ public:
 
 		if (_client) {
 			_client->setParent(this);
+			_client->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 			connect(_client, &QTcpSocket::readyRead, this, [this] {
 				onClientReadyRead();
 			});

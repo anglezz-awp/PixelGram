@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "data/data_wall_paper.h"
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "styles/style_window.h"
 #include "boxes/premium_preview_box.h"
@@ -364,7 +365,7 @@ void SectionWidget::PaintBackground(
 		not_null<Ui::ChatTheme*> theme,
 		not_null<QWidget*> widget,
 		QRect clip) {
-	if (const auto id = theme->background().giftId) {
+	if (const auto id = theme->background().giftId; id && !PixelGram::LiteMode()) {
 		const auto fillHeight = controller->content()->height();
 		const auto fill = QSize(widget->width(), fillHeight);
 		const auto &state = theme->backgroundState(fill);
@@ -423,6 +424,10 @@ void SectionWidget::PaintBackground(
 		QSize fill,
 		QRect clip,
 		bool paused) {
+	if (PixelGram::LiteMode()) {
+		p.fillRect(clip, st::windowBg);
+		return;
+	}
 	const auto &pgCfg = PixelGram::CurrentConfig();
 	if (pgCfg.chatBgMode != 0
 		&& PixelGram::PaintChatBackground(

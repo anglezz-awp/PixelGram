@@ -73,6 +73,7 @@ public:
 		TopControlsDescriptor descriptor);
 	~TopControls();
 
+	[[nodiscard]] bool attachToHeader(bool adjacent);
 	void move(int x, int y);
 	void resizeToWidth(int width);
 	void raise();

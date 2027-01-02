@@ -7,8 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "core/application.h"
 #include "core/pixelgram_link_guard.h"
+#include "core/pixelgram_plugins.h"
 #include "core/pixelgram_ws_proxy.h"
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
+#include "ui/pixelgram_m3_scheme.h"
 
 #include "api/api_feed_events.h"
 #include "api/api_news_interests.h"
@@ -22,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/platform/base_platform_process.h"
 #include "base/platform/base_platform_url_scheme.h"
 #include "base/battery_saving.h"
+#include "base/call_delayed.h"
 #include "base/concurrent_timer.h"
 #include "base/event_filter.h"
 #include "base/invoke_queued.h"
@@ -127,6 +131,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QMimeDatabase>
 #include <QtCore/QStandardPaths>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPixmapCache>
 #include <QtGui/QScreen>
 #include <ksandbox.h>
 
@@ -213,6 +218,9 @@ Application::Application(Cli::Activation &activation)
 , _autoLockTimer([=] { checkAutoLock(); })
 , _resetSpoilerCacheTimer([=] {
 	Ui::Text::DefaultSpoilerCache()->reset();
+})
+, _liteModeTrimTimer([=] {
+	trimMemoryForLiteMode(false);
 }) {
 	Ui::Integration::Set(&_private->uiIntegration);
 	_private->proxyRotation = std::make_unique<ProxyRotationManager>();
@@ -409,9 +417,29 @@ void Application::run() {
 
 	rpl::combine(
 		_batterySaving->value(),
-		settings().ignoreBatterySavingValue()
-	) | rpl::on_next([=](bool saving, bool ignore) {
-		PowerSaving::SetForceAll(saving && !ignore);
+		settings().ignoreBatterySavingValue(),
+		PixelGram::LiteModeValue()
+	) | rpl::on_next([=](bool saving, bool ignore, bool lite) {
+		PowerSaving::SetForceAll(lite || (saving && !ignore));
+	}, _lifetime);
+
+	PixelGram::LiteModeValue(
+	) | rpl::on_next([=](bool lite) {
+		QPixmapCache::setCacheLimit(lite ? 4096 : 10240);
+		if (lite) {
+			_liteModeTrimTimer.callEach(45 * crl::time(1000));
+			trimMemoryForLiteMode(true);
+			base::call_delayed(6 * crl::time(1000), this, [=] {
+				if (PixelGram::LiteMode()) {
+					trimMemoryForLiteMode(true);
+				}
+			});
+		} else {
+			_liteModeTrimTimer.cancel();
+		}
+		for (const auto widget : QApplication::topLevelWidgets()) {
+			widget->update();
+		}
 	}, _lifetime);
 
 	style::ShortAnimationPlaying(
@@ -2415,6 +2443,26 @@ void Application::RegisterUrlScheme() {
 
 bool IsAppLaunched() {
 	return (Application::Instance != nullptr);
+}
+
+void Application::trimMemoryForLiteMode(bool initialToggle) {
+	if (_domain && _domain->started()) {
+		const auto activeAccount = &_domain->active();
+		for (const auto &entry : _domain->accounts()) {
+			if (const auto session = entry.account->maybeSession()) {
+				session->data().checkPlayingAnimations();
+				session->data().trimMemoryForLiteMode(
+					entry.account.get() == activeAccount,
+					initialToggle);
+			}
+		}
+	}
+	Ui::Text::DefaultSpoilerCache()->reset();
+	PixelGram::Plugins().stopIfIdle();
+	PixelGram::TrimUiCaches();
+#ifdef Q_OS_WIN
+	PixelGram::TrimProcessMemoryWin();
+#endif
 }
 
 Application &App() {

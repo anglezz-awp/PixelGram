@@ -47,6 +47,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/vertical_list.h"
 #include "window/themes/window_theme.h"
 #include "window/notifications_manager.h"
+#include "window/notifications_manager_default.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
 
@@ -462,11 +463,15 @@ void NotificationsCount::prepareNotificationSampleSmall() {
 		QSize(width, height) * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	sampleImage.setDevicePixelRatio(style::DevicePixelRatio());
-	sampleImage.fill(st::notificationBg->c);
+	sampleImage.fill(Qt::transparent);
 	{
 		auto p = QPainter(&sampleImage);
 		auto hq = PainterHighQualityEnabler(p);
 
+		Window::Notifications::Default::PaintNotificationCard(
+			p,
+			QRect(0, 0, width, height),
+			st::notificationBg->c);
 		p.setPen(Qt::NoPen);
 
 		auto padding = height / 8;
@@ -515,13 +520,13 @@ void NotificationsCount::prepareNotificationSampleLarge() {
 		h * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	sampleImage.setDevicePixelRatio(style::DevicePixelRatio());
-	sampleImage.fill(st::notificationBg->c);
+	sampleImage.fill(Qt::transparent);
 	{
 		auto p = QPainter(&sampleImage);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder->b);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder->b);
+		Window::Notifications::Default::PaintNotificationCard(
+			p,
+			QRect(0, 0, w, h),
+			st::notificationBg->c);
 
 		prepareNotificationSampleUserpic();
 		p.drawPixmap(st::notifyPhotoPos.x(), st::notifyPhotoPos.y(), _notificationSampleUserpic);
@@ -693,7 +698,7 @@ NotificationsCount::SampleWidget::SampleWidget(
 		| Qt::Tool);
 	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
 	setAttribute(Qt::WA_TransparentForMouseEvents);
-	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_TranslucentBackground);
 
 	setWindowOpacity(0.);
 	show();

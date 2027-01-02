@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_web_page.h"
 #include "dialogs/ui/dialogs_message_view.h"
 #include "history/view/media/history_view_birthday_suggestion.h"
+#include "settings/pixelgram_settings.h"
 #include "history/view/media/history_view_call.h"
 #include "history/view/media/history_view_contact.h"
 #include "history/view/media/history_view_dice.h"
@@ -1237,7 +1238,9 @@ ItemPreview MediaFile::toPreview(ToPreviewOptions options) const {
 	if (_document->sticker()) {
 		return Media::toPreview(options);
 	}
-	const auto saved = (options.hideCaption || options.ignoreMessageText)
+	const auto saved = (options.hideCaption
+		|| options.ignoreMessageText
+		|| PixelGram::CurrentConfig().hideVoiceTranscriptionInDialogs)
 		? nullptr
 		: item->Get<HistoryMessageTranscription>();
 	if (saved) {

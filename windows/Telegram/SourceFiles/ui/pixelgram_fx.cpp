@@ -4,6 +4,7 @@
 #include "ui/painter.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
 #include "ui/effects/animations.h"
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/elastic_scroll.h"
@@ -217,7 +218,7 @@ private:
 	}
 
 	base::EventFilterResult handleWheel(not_null<QWheelEvent*> ev) {
-		if (!CurrentConfig().smoothInertialScroll || !_widget) {
+		if (LiteMode() || !CurrentConfig().smoothInertialScroll || !_widget) {
 			stopAndSync();
 			return base::EventFilterResult::Continue;
 		}
@@ -284,7 +285,7 @@ private:
 	}
 
 	bool step(crl::time now) {
-		if (!CurrentConfig().smoothInertialScroll || !_widget || !_widget->isVisible()) {
+		if (LiteMode() || !CurrentConfig().smoothInertialScroll || !_widget || !_widget->isVisible()) {
 			stopAndSync();
 			return false;
 		}
@@ -421,7 +422,7 @@ void InitFxOverlays(not_null<QWidget*> window) {
 }
 
 void TriggerAnimTouRipple(const QPoint &globalPos) {
-	if (!CurrentConfig().animTouRipples) {
+	if (LiteMode() || !CurrentConfig().animTouRipples) {
 		return;
 	}
 	AnimTouOverlay *target = nullptr;
@@ -513,14 +514,14 @@ RevealVeilOverlay *EnsureRevealOverlay(not_null<QWidget*> host) {
 }
 
 void TriggerChatSwitchReveal(not_null<QWidget*> host) {
-	if (!CurrentConfig().animChatTransitions) {
+	if (LiteMode() || !CurrentConfig().animChatTransitions) {
 		return;
 	}
 	EnsureRevealOverlay(host)->trigger(0.38, 155, true);
 }
 
 void TriggerSoftReveal(not_null<QWidget*> host) {
-	if (!CurrentConfig().animSoftReveal) {
+	if (LiteMode() || !CurrentConfig().animSoftReveal) {
 		return;
 	}
 	EnsureRevealOverlay(host)->trigger(0.30, 210, false);

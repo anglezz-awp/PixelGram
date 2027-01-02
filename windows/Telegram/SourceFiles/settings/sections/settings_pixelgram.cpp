@@ -7,10 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "base/weak_ptr.h"
 #include "core/version.h"
+#include "intro/pixelgram_setup.h"
+#include "mainwindow.h"
 #include "window/main_window.h"
 #include "styles/style_layers.h"
 #include "settings/sections/settings_pixelgram.h"
+#include "settings/sections/settings_pixelgram_plugins.h"
 #include "core/pixelgram_link_guard.h"
+#include "core/pixelgram_plugins.h"
 #include "core/pixelgram_ws_proxy.h"
 #include "boxes/share_box.h"
 #include "ui/basic_click_handlers.h"
@@ -50,6 +54,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/window_session_controller.h"
 #include "lang/lang_keys.h"
 #include "styles/style_settings.h"
+#include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
 #include "styles/style_boxes.h"
 #include "styles/style_menu_icons.h"
@@ -427,18 +432,18 @@ struct AccentSwatch {
 };
 
 constexpr AccentSwatch kAccentSwatches[] = {
-	{ u"Лавандовый", u"Lavender", 0xFF917BBD },
-	{ u"Коралловый", u"Coral", 0xFFE57373 },
-	{ u"Океан", u"Ocean", 0xFF3B82F6 },
-	{ u"Небесный", u"Sky", 0xFF0EA5E9 },
-	{ u"Изумрудный", u"Emerald", 0xFF10B981 },
-	{ u"Лайм", u"Lime", 0xFF65A30D },
-	{ u"Янтарный", u"Amber", 0xFFF59E0B },
-	{ u"Персиковый", u"Peach", 0xFFF97316 },
-	{ u"Розовый", u"Pink", 0xFFEC4899 },
-	{ u"Малиновый", u"Crimson", 0xFFE11D48 },
-	{ u"Индиго", u"Indigo", 0xFF6366F1 },
-	{ u"Графит", u"Graphite", 0xFF64748B },
+	{ u"Лаванда", u"Lavender", 0xFF917BBD },
+	{ u"Коралл", u"Coral", 0xFFE06C75 },
+	{ u"Небесный\n8 Pro", u"Bay\n8 Pro", 0xFF4F93F2 },
+	{ u"Оливковый\n7 Pro", u"Hazel\n7 Pro", 0xFF7B8E47 },
+	{ u"Бежевый\n6 Pro", u"Sunny\n6 Pro", 0xFFD6C09D },
+	{ u"Розовый\n11", u"Hibiscus\n11", 0xFFEC5E96 },
+	{ u"Обсидиан\n9 Pro", u"Obsidian\n9 Pro", 0xFF3E4552 },
+	{ u"Каньон\n11 Pro", u"Canyon\n11 Pro", 0xFFD86642 },
+	{ u"Индиго\n10", u"Indigo\n10", 0xFF4E62E0 },
+	{ u"Аква\n10", u"Aqua\n10", 0xFF2CA8C9 },
+	{ u"Мята\n8", u"Mint\n8", 0xFF2EB688 },
+	{ u"Ирис\n9a", u"Iris\n9a", 0xFFB068D6 },
 };
 
 class PgAccentPickerWidget final : public Ui::RpWidget {
@@ -448,7 +453,7 @@ public:
 	, _selected(initialArgb) {
 		setMouseTracking(true);
 		setCursor(style::cur_pointer);
-		resize(style::ConvertScale(340), style::ConvertScale(286));
+		resize(style::ConvertScale(340), style::ConvertScale(312));
 	}
 
 	[[nodiscard]] uint32 selectedColor() const {
@@ -501,9 +506,9 @@ protected:
 		}
 
 		// 4x3 grid of circular color swatches
-		const auto gridTop = pad + pillH + style::ConvertScale(18);
+		const auto gridTop = pad + pillH + style::ConvertScale(16);
 		const auto cellW = width() / 4;
-		const auto cellH = style::ConvertScale(72);
+		const auto cellH = style::ConvertScale(80);
 		const auto circleSize = style::ConvertScale(40);
 		auto labelFont = st::normalFont->f;
 		labelFont.setPixelSize(std::max(style::ConvertScale(10), 1));
@@ -526,8 +531,8 @@ protected:
 			p.drawEllipse(cr);
 			p.setPen(isSel ? r.onSurface : r.onSurfaceVariant);
 			p.drawText(
-				QRect(col * cellW, cy + circleSize / 2 + style::ConvertScale(4), cellW, style::ConvertScale(18)),
-				Qt::AlignCenter,
+				QRect(col * cellW, cy + circleSize / 2 + style::ConvertScale(4), cellW, style::ConvertScale(28)),
+				Qt::AlignHCenter | Qt::AlignTop,
 				Tr(kAccentSwatches[i].ru, kAccentSwatches[i].en));
 		}
 	}
@@ -535,9 +540,9 @@ protected:
 	void mousePressEvent(QMouseEvent *e) override {
 		const auto pad = style::ConvertScale(8);
 		const auto pillH = style::ConvertScale(36);
-		const auto gridTop = pad + pillH + style::ConvertScale(18);
+		const auto gridTop = pad + pillH + style::ConvertScale(16);
 		const auto cellW = width() / 4;
-		const auto cellH = style::ConvertScale(72);
+		const auto cellH = style::ConvertScale(80);
 		if (e->pos().y() < gridTop || cellW <= 0) {
 			return;
 		}
@@ -931,22 +936,43 @@ public:
 		}
 	}
 
+	void setSegmentPosition(bool isFirst, bool isLast) {
+		if (_isFirst != isFirst || _isLast != isLast) {
+			_isFirst = isFirst;
+			_isLast = isLast;
+			update();
+		}
+	}
+
 protected:
 	void paintEvent(QPaintEvent *e) override {
 		auto p = QPainter(this);
 		PainterHighQualityEnabler hq(p);
 		const auto &roles = CurrentM3Roles();
-		if (isOver() && isEnabled()) {
-			const auto inset = style::ConvertScale(6);
-			p.setPen(Qt::NoPen);
-			p.setBrush(PgAlpha(roles.onSurface, 18));
-			p.drawRoundedRect(
-				rect().adjusted(inset, 1, -inset, -1),
-				style::ConvertScale(16),
-				style::ConvertScale(16));
-		}
+		const auto rTop = double(style::ConvertScale(_isFirst ? 18 : 5));
+		const auto rBot = double(style::ConvertScale(_isLast ? 18 : 5));
+		const auto rr = QRectF(rect()).adjusted(0.0, 0.0, 0.0, 0.0);
+		QPainterPath cardPath;
+		cardPath.moveTo(rr.left() + rTop, rr.top());
+		cardPath.lineTo(rr.right() - rTop, rr.top());
+		cardPath.quadTo(rr.topRight(), QPointF(rr.right(), rr.top() + rTop));
+		cardPath.lineTo(rr.right(), rr.bottom() - rBot);
+		cardPath.quadTo(rr.bottomRight(), QPointF(rr.right() - rBot, rr.bottom()));
+		cardPath.lineTo(rr.left() + rBot, rr.bottom());
+		cardPath.quadTo(rr.bottomLeft(), QPointF(rr.left(), rr.bottom() - rBot));
+		cardPath.lineTo(rr.left(), rr.top() + rTop);
+		cardPath.quadTo(rr.topLeft(), QPointF(rr.left() + rTop, rr.top()));
+		cardPath.closeSubpath();
+
+		p.setPen(Qt::NoPen);
+		p.setBrush(PgCardBg(isOver() && isEnabled()));
+		p.drawPath(cardPath);
+
+		p.save();
+		p.setClipPath(cardPath);
 		auto ripple = PgAlpha(roles.onSurface, 26);
 		paintRipple(p, 0, 0, &ripple);
+		p.restore();
 
 		const auto pad = style::ConvertScale(16);
 		const auto badgeSize = style::ConvertScale(38);
@@ -1009,6 +1035,8 @@ private:
 	QString _subtitle;
 	QString _value;
 	int _lobes = 12;
+	bool _isFirst = true;
+	bool _isLast = true;
 };
 
 class PgCardGroup final : public Ui::VerticalLayout {
@@ -1018,7 +1046,7 @@ public:
 	, _header(std::move(header)) {
 		if (!_header.isEmpty()) {
 			const auto hdr = add(object_ptr<Ui::RpWidget>(this));
-			hdr->resize(100, style::ConvertScale(34));
+			hdr->resize(100, style::ConvertScale(32));
 			hdr->paintRequest() | rpl::on_next([=] {
 				auto p = QPainter(hdr);
 				const auto &roles = CurrentM3Roles();
@@ -1026,8 +1054,8 @@ public:
 				font.setPixelSize(std::max(style::ConvertScale(13), 1));
 				p.setFont(font);
 				p.setPen(roles.primary);
-				const auto left = style::ConvertScale(18);
-				p.drawText(QRect(left, style::ConvertScale(8), hdr->width() - 2 * left, hdr->height() - style::ConvertScale(8)), Qt::AlignLeft | Qt::AlignVCenter, _header);
+				const auto left = style::ConvertScale(8);
+				p.drawText(QRect(left, style::ConvertScale(6), hdr->width() - 2 * left, hdr->height() - style::ConvertScale(6)), Qt::AlignLeft | Qt::AlignVCenter, _header);
 			}, hdr->lifetime());
 		}
 	}
@@ -1039,28 +1067,25 @@ public:
 			QString value,
 			Fn<void()> onClick,
 			int lobes = 12) {
-		const auto row = add(object_ptr<PgHubRow>(this, icon, std::move(title), std::move(subtitle), std::move(value), lobes));
+		const auto gap = _rows.empty() ? 0 : style::ConvertScale(3);
+		const auto row = add(
+			object_ptr<PgHubRow>(this, icon, std::move(title), std::move(subtitle), std::move(value), lobes),
+			QMargins(0, gap, 0, 0));
 		row->setClickedCallback(std::move(onClick));
+		_rows.push_back(row);
 		return row;
 	}
 
 	void finish() {
-		const auto pad = add(object_ptr<Ui::RpWidget>(this));
-		pad->resize(100, style::ConvertScale(8));
-	}
-
-protected:
-	void paintEvent(QPaintEvent *e) override {
-		auto p = QPainter(this);
-		PainterHighQualityEnabler hq(p);
-		const auto radius = style::ConvertScale(22);
-		p.setPen(QPen(PgCardBorder(), 1.));
-		p.setBrush(PgCardBg());
-		p.drawRoundedRect(rect().adjusted(0, 0, -1, -1), radius, radius);
+		const auto n = int(_rows.size());
+		for (auto i = 0; i < n; ++i) {
+			_rows[i]->setSegmentPosition(i == 0, i == n - 1);
+		}
 	}
 
 private:
 	QString _header;
+	std::vector<PgHubRow*> _rows;
 };
 
 // ------------------ Top Hero Card (Android PixelGram style) ------------------
@@ -1735,29 +1760,17 @@ private:
 				style::ConvertScale(4),
 				style::ConvertScale(12),
 				style::ConvertScale(6)));
-		searchBoxWrap->resize(searchBoxWrap->width(), style::ConvertScale(42));
-		searchBoxWrap->paintRequest() | rpl::on_next([=] {
-			auto p = QPainter(searchBoxWrap);
-			auto hq = PainterHighQualityEnabler(p);
-			const auto r = QRectF(searchBoxWrap->rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-			const auto rad = style::ConvertScale(14);
-			p.setPen(QPen(PgCardBorder(), 1.));
-			p.setBrush(PgCardBg(false));
-			p.drawRoundedRect(r, rad, rad);
-		}, searchBoxWrap->lifetime());
 		const auto searchField = Ui::CreateChild<Ui::InputField>(
 			searchBoxWrap,
-			st::defaultInputField,
+			st::dialogsFilter,
 			rpl::single(Tr(u"Поиск по настройкам PixelGram…"_q, u"Search PixelGram settings…"_q)));
 		searchField->show();
+		const auto searchH = std::max(st::dialogsFilter.heightMin, style::ConvertScale(38));
+		searchBoxWrap->resize(searchBoxWrap->width(), searchH);
 		searchBoxWrap->sizeValue() | rpl::on_next([=](QSize sz) {
-			const auto padX = style::ConvertScale(14);
-			const auto fieldW = std::max(sz.width() - padX * 2, 40);
-			searchField->resizeToWidth(fieldW);
-			searchField->moveToLeft(
-				padX,
-				std::max((sz.height() - searchField->height()) / 2, 0),
-				sz.width());
+			const auto w = std::max(sz.width(), 40);
+			searchField->resizeToWidth(w);
+			searchField->moveToLeft(0, std::max((sz.height() - searchField->height()) / 2, 0), w);
 		}, searchBoxWrap->lifetime());
 
 		const auto searchResultsWrap = content->add(
@@ -1845,6 +1858,35 @@ private:
 		const auto toolsGroup = categoriesInner->add(
 			object_ptr<PgCardGroup>(categoriesInner, Tr(u"Инструменты и защита"_q, u"Tools & Security"_q)),
 			margin);
+
+		toolsGroup->addRow(
+			st::menuIconPowerUsage,
+			Tr(u"Быстрая настройка"_q, u"Quick setup"_q),
+			Tr(u"Тема, цвет и режим для слабых ПК"_q, u"Theme, color and performance"_q),
+			QString(),
+			[=] { Intro::ShowPixelGramSetup(&controller()->window()); },
+			4);
+
+		PixelGram::Plugins().ensureInitialized();
+		toolsGroup->addRow(
+			st::menuIconCustomize,
+			Tr(u"Плагины (Python)"_q, u"Plugins (Python)"_q),
+			Tr(u"Движок плагинов .plugin, каталог Telegram-каналов и хуки"_q, u"Desktop .plugin engine, Telegram channels catalog & hooks"_q),
+			PixelGram::Plugins().isRunning()
+				? Tr(u"Работает (%1)"_q, u"Running (%1)"_q).arg(PixelGram::Plugins().plugins().size())
+				: Tr(u"Выкл"_q, u"Off"_q),
+			[=] { ShowPixelGramPluginsWindow(controller()); },
+			12);
+
+		toolsGroup->addRow(
+			st::menuIconLock,
+			PixelGram::I18n(u"chat_lock_title"_q),
+			PixelGram::I18n(u"chat_lock_sub"_q),
+			PixelGram::ChatLockHasPin()
+				? Tr(u"Вкл (%1)"_q, u"On (%1)"_q).arg(PixelGram::ChatLockLockedCount())
+				: PixelGram::I18n(u"pg_off"_q),
+			[=] { PixelGram::ShowChatLockSettingsBox(controller()); },
+			4);
 
 		toolsGroup->addRow(
 			st::menuIconManage,
@@ -2738,17 +2780,57 @@ private:
 				});
 		});
 
-		AddToggle(content, rpl::single(Tr(u"Снежинки на фоне чата"_q, u"Snowfall in chat background"_q)), cfg.snowInChat, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Частицы на фоне чата (Снег / Сакура / …)"_q, u"Particles in chat background"_q)), cfg.snowInChat, [=](bool val) {
 			CurrentConfig().snowInChat = val;
 			SaveConfig();
 			preview->update();
 			repaintAllWidgets();
 		});
 
-		AddToggle(content, rpl::single(Tr(u"Снежинки в списке чатов"_q, u"Snowfall in chat list"_q)), cfg.snowInDialogs, [=](bool val) {
+		AddToggle(content, rpl::single(Tr(u"Частицы в списке чатов"_q, u"Particles in chat list"_q)), cfg.snowInDialogs, [=](bool val) {
 			CurrentConfig().snowInDialogs = val;
 			SaveConfig();
 			repaintAllWidgets();
+		});
+
+		const auto particleStyleName = [](int idx) {
+			switch (idx) {
+			case 1: return Tr(u"Сакура"_q, u"Sakura petals"_q);
+			case 2: return Tr(u"Матрица"_q, u"Matrix rain"_q);
+			case 3: return Tr(u"Дождь"_q, u"Rain"_q);
+			case 4: return Tr(u"Осенние листья"_q, u"Autumn leaves"_q);
+			default: return Tr(u"Снежинки"_q, u"Snowflakes"_q);
+			}
+		};
+		const auto particleVal = std::make_shared<rpl::variable<QString>>(
+			particleStyleName(cfg.snowParticleStyle));
+		const auto particleBtn = AddButtonWithLabel(
+			content,
+			rpl::single(Tr(u"Стиль частиц"_q, u"Particle effect style"_q)),
+			particleVal->value(),
+			st::settingsButtonNoIcon);
+		particleBtn->setClickedCallback([=] {
+			ShowChoiceBox(
+				controller(),
+				Tr(u"Стиль частиц"_q, u"Particle effect style"_q),
+				{
+					particleStyleName(0),
+					particleStyleName(1),
+					particleStyleName(2),
+					particleStyleName(3),
+					particleStyleName(4),
+				},
+				std::clamp(CurrentConfig().snowParticleStyle, 0, 4),
+				[=](int idx) {
+					CurrentConfig().snowParticleStyle = std::clamp(idx, 0, 4);
+					if (!CurrentConfig().snowInChat && !CurrentConfig().snowInDialogs) {
+						CurrentConfig().snowInChat = true;
+					}
+					SaveConfig();
+					*particleVal = particleStyleName(CurrentConfig().snowParticleStyle);
+					preview->update();
+					repaintAllWidgets();
+				});
 		});
 
 		Ui::AddSkip(content, 8);
@@ -2756,6 +2838,74 @@ private:
 		Ui::AddSkip(content, 8);
 
 		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Интерфейс"_q, u"Interface"_q)));
+
+		const auto headerTitleLabel = [](const Config &c) -> QString {
+			switch (c.dialogsHeaderTitleMode) {
+			case 0: return u"Telegram"_q;
+			case 2: return Tr(u"Имя аккаунта"_q, u"Account name"_q);
+			case 3: return u"@username"_q;
+			case 4: return c.dialogsHeaderCustomTitle.trimmed().isEmpty()
+				? Tr(u"Свой текст"_q, u"Custom text"_q)
+				: c.dialogsHeaderCustomTitle.trimmed();
+			default: return u"PixelGram"_q;
+			}
+		};
+		const auto headerTitleVal = std::make_shared<rpl::variable<QString>>(headerTitleLabel(cfg));
+		const auto headerTitleBtn = AddButtonWithLabel(
+			content,
+			rpl::single(PixelGram::I18n(u"header_title"_q)),
+			headerTitleVal->value(),
+			st::settingsButtonNoIcon);
+		headerTitleBtn->setClickedCallback([=] {
+			ShowChoiceBox(
+				controller(),
+				PixelGram::I18n(u"header_title"_q),
+				{
+					u"Telegram"_q,
+					u"PixelGram"_q,
+					Tr(u"Имя аккаунта"_q, u"Account name"_q),
+					u"@username"_q,
+					Tr(u"Свой текст…"_q, u"Custom text…"_q),
+				},
+				std::clamp(CurrentConfig().dialogsHeaderTitleMode, 0, 4),
+				[=](int idx) {
+					if (idx == 4) {
+						controller()->show(Box([=](not_null<Ui::GenericBox*> box) {
+							box->setTitle(rpl::single(PixelGram::I18n(u"header_title"_q)));
+							const auto input = box->addRow(object_ptr<Ui::InputField>(
+								box,
+								st::defaultInputField,
+								rpl::single(Tr(u"Например: PixelGram"_q, u"e.g. PixelGram"_q)),
+								CurrentConfig().dialogsHeaderCustomTitle));
+							box->addButton(rpl::single(PixelGram::I18n(u"save"_q)), [=] {
+								CurrentConfig().dialogsHeaderCustomTitle = input->getLastText().trimmed();
+								CurrentConfig().dialogsHeaderTitleMode = 4;
+								SaveConfig();
+								*headerTitleVal = headerTitleLabel(CurrentConfig());
+								controller()->widget()->updateTitle();
+								box->closeBox();
+							});
+							box->addButton(rpl::single(PixelGram::I18n(u"cancel"_q)), [=] { box->closeBox(); });
+						}));
+					} else {
+						CurrentConfig().dialogsHeaderTitleMode = std::clamp(idx, 0, 3);
+						SaveConfig();
+						*headerTitleVal = headerTitleLabel(CurrentConfig());
+						controller()->widget()->updateTitle();
+					}
+				});
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Пункт «Блокировать чат» в меню чата"_q, u"Show \"Lock chat\" in chat menu"_q)), cfg.chatMenuShowLock, [](bool val) {
+			CurrentConfig().chatMenuShowLock = val;
+			SaveConfig();
+		});
+
+		AddToggle(content, rpl::single(Tr(u"Пункты удалённых сообщений в меню чата"_q, u"Show deleted-message items in chat menu"_q)), cfg.chatMenuShowDeleted, [](bool val) {
+			CurrentConfig().chatMenuShowDeleted = val;
+			SaveConfig();
+		});
+
 		AddToggle(content, rpl::single(Tr(u"Отключить кастомные фоны чатов"_q, u"Disable custom chat wallpapers"_q)), cfg.disableCustomBackgrounds, [](bool val) {
 			CurrentConfig().disableCustomBackgrounds = val;
 			SaveConfig();
@@ -2947,6 +3097,30 @@ private:
 			CurrentConfig().uiSounds = val;
 			SaveConfig();
 		});
+
+		AddToggle(
+			content,
+			rpl::single(PixelGram::I18n(u"collapse_voice"_q)),
+			cfg.collapseVoiceTranscripts,
+			[=](bool val) {
+				CurrentConfig().collapseVoiceTranscripts = val;
+				SaveConfig();
+				controller()->session().data().requestAllViewsResize();
+			});
+
+		AddToggle(
+			content,
+			rpl::single(Tr(
+				u"Скрывать расшифровку ГС и кружков в списке чатов"_q,
+				u"Hide voice & video note transcription in chat list"_q)),
+			cfg.hideVoiceTranscriptionInDialogs,
+			[=](bool val) {
+				CurrentConfig().hideVoiceTranscriptionInDialogs = val;
+				SaveConfig();
+				for (const auto w : QApplication::allWidgets()) {
+					w->update();
+				}
+			});
 
 		AddToggle(content, rpl::single(Tr(u"Анимация морфинга кнопки записи (Material 3)"_q, u"Voice button morph animation (M3)"_q)), cfg.dynamicVoiceMorph, [](bool val) {
 			CurrentConfig().dynamicVoiceMorph = val;
@@ -3154,6 +3328,11 @@ private:
 		Ui::AddSkip(content, 8);
 
 		Ui::AddSubsectionTitle(content, rpl::single(Tr(u"Локальный прокси (WS-Proxy)"_q, u"Local Proxy (WS-Proxy)"_q)));
+
+		AddToggle(content, rpl::single(PixelGram::I18n(u"boost_network"_q)), cfg.boostNetworkSpeed, [](bool val) {
+			CurrentConfig().boostNetworkSpeed = val;
+			SaveConfig();
+		});
 
 		AddToggle(content, rpl::single(Tr(u"Встроенный TG WS-Proxy"_q, u"Built-in TG WS-Proxy"_q)), cfg.wsProxyEnabled, [](bool val) {
 			CurrentConfig().wsProxyEnabled = val;
@@ -4029,6 +4208,8 @@ QString PixelGramSectionSubtitle(Type sectionId) {
 		return Tr(u"PixelGram > Автоответчик"_q, u"PixelGram > Auto-Reply"_q);
 	} else if (sectionId == PixelGramLinkGuardId()) {
 		return Tr(u"PixelGram > Link Guard"_q, u"PixelGram > Link Guard"_q);
+	} else if (sectionId == PixelGramPluginsId()) {
+		return Tr(u"PixelGram > Плагины"_q, u"PixelGram > Plugins"_q);
 	} else if (sectionId == PixelGramOtherId()) {
 		return Tr(u"PixelGram > Прокси и прочее"_q, u"PixelGram > Proxy & Other"_q);
 	}
@@ -4168,8 +4349,8 @@ std::vector<Builder::SearchEntry> PixelGramSearchEntries() {
 		{ u"аватар"_q, u"аватарки"_q, u"форма"_q, u"круг"_q, u"сквиркл"_q, u"печенье"_q, u"цветок"_q, u"клевер"_q, u"шестиугольник"_q, u"радиус"_q, u"угол"_q, u"squircle"_q, u"cookie"_q, u"sunflower"_q, u"clover"_q, u"hexagon"_q, u"avatar"_q });
 	add(u"pg/appearance/chat_bg"_q, u"Фон чата (обои, узор, картинка)"_q, u"Chat background (wallpaper, pattern, image)"_q, PixelGramAppearanceId(), st::menuIconPalette,
 		{ u"фон"_q, u"обои"_q, u"картинка"_q, u"градиент"_q, u"сетка"_q, u"wallpaper"_q, u"background"_q });
-	add(u"pg/appearance/snow_chat"_q, u"Снежинки на фоне чата"_q, u"Snowfall in chat background"_q, PixelGramAppearanceId(), st::menuIconPalette,
-		{ u"снег"_q, u"снежинки"_q, u"зима"_q, u"новый год"_q, u"snow"_q, u"snowfall"_q });
+	add(u"pg/appearance/snow_chat"_q, u"Частицы на фоне чата (Снег, Сакура, Матрица, Дождь, Листья)"_q, u"Chat particles (Snow, Sakura, Matrix, Rain, Leaves)"_q, PixelGramAppearanceId(), st::menuIconPalette,
+		{ u"снег"_q, u"снежинки"_q, u"сакура"_q, u"матрица"_q, u"дождь"_q, u"листья"_q, u"частицы"_q, u"зима"_q, u"snow"_q, u"sakura"_q, u"matrix"_q, u"rain"_q, u"leaves"_q, u"particles"_q });
 	add(u"pg/appearance/snow_dialogs"_q, u"Снежинки в списке чатов"_q, u"Snowfall in chat list"_q, PixelGramAppearanceId(), st::menuIconPalette,
 		{ u"снег"_q, u"снежинки"_q, u"список чатов"_q, u"snow"_q, u"dialogs"_q });
 	add(u"pg/appearance/disable_custom_bg"_q, u"Отключить кастомные фоны чатов"_q, u"Disable custom chat wallpapers"_q, PixelGramAppearanceId(), st::menuIconPalette,
@@ -4216,6 +4397,8 @@ std::vector<Builder::SearchEntry> PixelGramSearchEntries() {
 		{ u"голос"_q, u"голосовые"_q, u"микрофон"_q, u"кружок"_q, u"voice"_q });
 	add(u"pg/chats/ui_sounds"_q, u"Звуки интерфейса (UI Sound Effects)"_q, u"UI sound effects"_q, PixelGramChatsId(), st::menuIconChatBubble,
 		{ u"звук"_q, u"звуки"_q, u"эффекты"_q, u"sound"_q, u"audio"_q });
+	add(u"pg/chats/hide_voice_transcription"_q, u"Скрывать расшифровку ГС и кружков в списке чатов"_q, u"Hide voice & video note transcription in chat list"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"гс"_q, u"голосовые"_q, u"кружки"_q, u"расшифровка"_q, u"транскрипция"_q, u"список чатов"_q, u"voice"_q, u"transcription"_q, u"video message"_q });
 	add(u"pg/chats/voice_morph"_q, u"Анимация морфинга кнопки записи (M3)"_q, u"Voice button morph animation (M3)"_q, PixelGramChatsId(), st::menuIconChatBubble,
 		{ u"морфинг"_q, u"анимация"_q, u"кнопка записи"_q, u"morph"_q });
 	add(u"pg/chats/typing_anim"_q, u"Анимация набора и стирания текста"_q, u"Fluid typing & erase animation"_q, PixelGramChatsId(), st::menuIconChatBubble,
@@ -4266,6 +4449,10 @@ std::vector<Builder::SearchEntry> PixelGramSearchEntries() {
 		{ u"без звука"_q, u"мьют"_q, u"автоответ"_q, u"muted"_q });
 	add(u"pg/autoreply/rules"_q, u"Правила автоответа (время, пользователи, слова)"_q, u"Auto-Reply Rules (schedule, users, keywords)"_q, PixelGramAutoReplyId(), st::menuIconForward,
 		{ u"правила"_q, u"по времени"_q, u"по пользователю"_q, u"по содержанию"_q, u"ключевые слова"_q, u"кулдаун"_q, u"rules"_q, u"schedule"_q, u"keywords"_q });
+
+	// --- Plugins (Плагины на ПК) ---
+	add(u"pg/plugins/section"_q, u"Плагины (Python)"_q, u"Plugins (Python)"_q, PixelGramPluginsId(), st::menuIconCustomize,
+		{ u"плагины"_q, u"плагин"_q, u"python"_q, u"каталог"_q, u"движок"_q, u"plugins"_q, u"plugin"_q, u"extera"_q });
 
 	// --- Link Guard (Защита ссылок) ---
 	add(u"pg/linkguard/section"_q, u"Link Guard (Защита ссылок)"_q, u"Link Guard"_q, PixelGramLinkGuardId(), st::menuIconManage,
@@ -4320,6 +4507,16 @@ std::vector<Builder::SearchEntry> PixelGramSearchEntries() {
 		{ u"tls"_q, u"wss"_q, u"зеркала"_q, u"cloudflare"_q, u"прокси"_q, u"cf"_q });
 	add(u"pg/other/ws_proxy_params"_q, u"Настройки WS-Proxy (порт, свой домен, секрет, tg://proxy)"_q, u"WS-Proxy settings (port, custom domain, secret, link)"_q, PixelGramOtherId(), st::menuIconStorage,
 		{ u"порт"_q, u"домен"_q, u"секрет"_q, u"ссылка прокси"_q, u"применить прокси"_q, u"port"_q, u"domain"_q, u"secret"_q });
+	add(u"pg/other/boost_network"_q, u"Ускорение загрузок и сети"_q, u"Boost downloads & network"_q, PixelGramOtherId(), st::menuIconStorage,
+		{ u"ускорение"_q, u"загрузка"_q, u"скорость"_q, u"сеть"_q, u"прокси"_q, u"boost"_q, u"download"_q, u"speed"_q });
+	add(u"pg/chats/collapse_voice"_q, u"Сворачивать расшифровку ГС по умолчанию"_q, u"Collapse voice transcripts by default"_q, PixelGramChatsId(), st::menuIconChatBubble,
+		{ u"расшифровка"_q, u"гс"_q, u"голос"_q, u"сворачивать"_q, u"voice"_q, u"transcript"_q, u"collapse"_q });
+	add(u"pg/appearance/header_title"_q, u"Заголовок окна"_q, u"Window header title"_q, PixelGramAppearanceId(), st::menuIconCustomize,
+		{ u"заголовок"_q, u"название окна"_q, u"шапка"_q, u"header"_q, u"title"_q });
+	add(u"pg/appearance/chat_menu"_q, u"Настройка пунктов меню чата (блокировка и удалённые)"_q, u"Customize chat menu items (lock & deleted)"_q, PixelGramAppearanceId(), st::menuIconCustomize,
+		{ u"меню чата"_q, u"три точки"_q, u"удалённые"_q, u"блокировка"_q, u"chat menu"_q });
+	add(u"pg/security/chat_lock"_q, u"Блокировка чатов (PIN / пароль)"_q, u"Chat lock (PIN / password)"_q, PixelGramId(), st::menuIconLock,
+		{ u"замок"_q, u"блокировка"_q, u"пароль"_q, u"пин"_q, u"pin"_q, u"lock"_q, u"passcode"_q, u"защита"_q });
 
 	return out;
 }

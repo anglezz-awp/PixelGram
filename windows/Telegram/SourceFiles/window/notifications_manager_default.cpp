@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/emoji_config.h"
 #include "ui/empty_userpic.h"
 #include "ui/painter.h"
+#include "ui/pixelgram_m3_scheme.h"
 #include "ui/power_saving.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
@@ -46,11 +47,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtGui/QGuiApplication>
 #include <QtGui/QScreen>
+#include <QtGui/QPainterPath>
 
 namespace Window {
 namespace Notifications {
 namespace Default {
 namespace {
+
+[[nodiscard]] qreal CardRadius(QRect bounds) {
+	return std::min(
+		style::ConvertScale(PixelGram::M3Tokens::CornerLargeIncreased),
+		bounds.height() / 2);
+}
 
 [[nodiscard]] QPoint notificationStartPosition() {
 	const auto corner = Core::App().settings().notificationsCorner();
@@ -70,6 +78,23 @@ internal::Widget::Direction notificationShiftDirection() {
 }
 
 } // namespace
+
+void PaintNotificationCard(QPainter &p, QRect bounds, const QColor &bg) {
+	const auto radius = CardRadius(bounds);
+	const auto border = st::notifyBorderWidth;
+	const auto half = border / 2.;
+	auto outline = st::windowFg->c;
+	outline.setAlpha(PixelGram::M3Tokens::StatePressedAlpha);
+	p.save();
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setPen(QPen(outline, border));
+	p.setBrush(bg);
+	p.drawRoundedRect(
+		QRectF(bounds).adjusted(half, half, -half, -half),
+		radius,
+		radius);
+	p.restore();
+}
 
 std::unique_ptr<Manager> Create(System *system) {
 	return std::make_unique<Manager>(system);
@@ -532,7 +557,7 @@ Widget::Widget(
 		| Qt::NoDropShadowWindowHint
 		| Qt::Tool);
 	setAttribute(Qt::WA_MacAlwaysShowToolWindow);
-	setAttribute(Qt::WA_OpaquePaintEvent);
+	setAttribute(Qt::WA_TranslucentBackground);
 
 	Ui::Platform::InitOnTopPanel(this);
 
@@ -650,19 +675,6 @@ QPoint Widget::computePosition(int height) const {
 	return QPoint(_startPosition.x(), _startPosition.y() + realShift);
 }
 
-Background::Background(QWidget *parent) : RpWidget(parent) {
-	setAttribute(Qt::WA_OpaquePaintEvent);
-}
-
-void Background::paintEvent(QPaintEvent *e) {
-	auto p = QPainter(this);
-
-	p.fillRect(rect(), st::notificationBg);
-	p.fillRect(0, 0, st::notifyBorderWidth, height(), st::notifyBorder);
-	p.fillRect(width() - st::notifyBorderWidth, 0, st::notifyBorderWidth, height(), st::notifyBorder);
-	p.fillRect(st::notifyBorderWidth, height() - st::notifyBorderWidth, width() - 2 * st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-}
-
 Notification::Notification(
 	not_null<Manager*> manager,
 	not_null<History*> history,
@@ -739,9 +751,6 @@ Notification::Notification(
 			prepareActionsCache();
 		}
 		update();
-		if (_background) {
-			_background->update();
-		}
 	}, lifetime());
 
 	show();
@@ -803,46 +812,40 @@ bool Notification::checkLastInput(
 }
 
 void Notification::replyResized() {
-	changeHeight(st::notifyMinHeight + _replyArea->height() + st::notifyBorderWidth);
+	changeHeight(st::notifyMinHeight + _replyArea->height() + st::notifyPhotoPos.y());
 }
 
 void Notification::replyCancel() {
 	unlinkHistoryInManager();
 }
 
-void Notification::updateGeometry(int x, int y, int width, int height) {
-	if (height > st::notifyMinHeight) {
-		if (!_background) {
-			_background.create(this);
-		}
-		_background->setGeometry(0, st::notifyMinHeight, width, height - st::notifyMinHeight);
-	} else if (_background) {
-		_background.destroy();
-	}
-	Widget::updateGeometry(x, y, width, height);
-}
-
 void Notification::paintEvent(QPaintEvent *e) {
 	repaintText();
 
 	auto p = QPainter(this);
-	p.setClipRect(e->rect());
+	PaintNotificationCard(p, rect(), st::notificationBg->c);
 	p.drawImage(0, 0, _cache);
-
-	auto buttonsTop = st::notifyTextTop + st::semiboldFont->height;
-	if (a_actionsOpacity.animating()) {
-		p.setOpacity(a_actionsOpacity.value(1.));
+	if (isReplying()) {
+		const auto pad = st::notifyPhotoPos.x();
+		auto divider = st::windowFg->c;
+		divider.setAlpha(PixelGram::M3Tokens::StatePressedAlpha);
+		p.fillRect(pad, st::notifyMinHeight - st::lineWidth,
+			width() - 2 * pad, st::lineWidth, divider);
+	} else if (a_actionsOpacity.animating() || _actionsVisible) {
+		const auto border = st::notifyBorderWidth;
+		const auto radius = CardRadius(rect()) - border;
+		auto clip = QPainterPath();
+		clip.addRoundedRect(
+			QRectF(rect().adjusted(border, border, -border, -border)),
+			radius,
+			radius);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setClipPath(clip);
+		p.setOpacity(a_actionsOpacity.value(_actionsVisible ? 1. : 0.));
 		Ui::DrawPixmapRight(
 			p,
-			st::notifyBorderWidth,
-			buttonsTop,
-			width(),
-			_buttonsCache);
-	} else if (_actionsVisible) {
-		Ui::DrawPixmapRight(
-			p,
-			st::notifyBorderWidth,
-			buttonsTop,
+			border,
+			st::notifyTextTop + st::semiboldFont->height,
 			width(),
 			_buttonsCache);
 	}
@@ -922,20 +925,15 @@ void Notification::updateNotifyDisplay() {
 			: Data::ItemNotificationType::Reaction));
 	_hideReplyButton = options.hideReplyButton;
 
-	int32 w = width(), h = height();
+	const auto w = width();
 	auto img = QImage(
-		size() * style::DevicePixelRatio(),
+		QSize(w, st::notifyMinHeight) * style::DevicePixelRatio(),
 		QImage::Format_ARGB32_Premultiplied);
 	img.setDevicePixelRatio(style::DevicePixelRatio());
-	img.fill(st::notificationBg->c);
+	img.fill(Qt::transparent);
 
 	{
 		auto p = QPainter(&img);
-		p.fillRect(0, 0, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(w - st::notifyBorderWidth, 0, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(st::notifyBorderWidth, h - st::notifyBorderWidth, w - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorder);
-		p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, h - st::notifyBorderWidth, st::notifyBorder);
-
 		if (!options.hideNameAndPhoto) {
 			if (_fromScheduled && _history->peer->isSelf()) {
 				Ui::EmptyUserpic::PaintSavedMessages(p, st::notifyPhotoPos.x(), st::notifyPhotoPos.y(), width(), st::notifyPhotoSize);
@@ -1148,17 +1146,14 @@ void Notification::showReplyField() {
 	}
 	stopHiding();
 
-	_background.create(this);
-	_background->setGeometry(0, st::notifyMinHeight, width(), st::notifySendReply.height + st::notifyBorderWidth);
-	_background->show();
-
+	const auto pad = st::notifyPhotoPos.x();
 	_replyArea.create(
 		this,
 		st::notifyReplyArea,
 		Ui::InputField::Mode::MultiLine,
 		tr::lng_message_ph());
-	_replyArea->resize(width() - st::notifySendReply.width - 2 * st::notifyBorderWidth, st::notifySendReply.height);
-	_replyArea->moveToLeft(st::notifyBorderWidth, st::notifyMinHeight);
+	_replyArea->resize(width() - st::notifySendReply.width - 2 * pad, st::notifySendReply.height);
+	_replyArea->moveToLeft(pad, st::notifyMinHeight);
 	_replyArea->show();
 	_replyArea->setFocus();
 	_replyArea->setMaxLength(
@@ -1196,7 +1191,7 @@ void Notification::showReplyField() {
 	}, _replyArea->lifetime());
 
 	_replySend.create(this, st::notifySendReply);
-	_replySend->moveToRight(st::notifyBorderWidth, st::notifyMinHeight);
+	_replySend->moveToRight(pad, st::notifyMinHeight);
 	_replySend->show();
 	_replySend->setClickedCallback([this] { sendReply(); });
 
@@ -1377,11 +1372,10 @@ void HideAllButton::paintEvent(QPaintEvent *e) {
 	auto p = QPainter(this);
 	p.setClipRect(e->rect());
 
-	p.fillRect(rect(), _mouseOver ? st::lightButtonBgOver : st::lightButtonBg);
-	p.fillRect(0, 0, width(), st::notifyBorderWidth, st::notifyBorder);
-	p.fillRect(0, height() - st::notifyBorderWidth, width(), st::notifyBorderWidth, st::notifyBorder);
-	p.fillRect(0, st::notifyBorderWidth, st::notifyBorderWidth, height() - 2 * st::notifyBorderWidth, st::notifyBorder);
-	p.fillRect(width() - st::notifyBorderWidth, st::notifyBorderWidth, st::notifyBorderWidth, height() - 2 * st::notifyBorderWidth, st::notifyBorder);
+	PaintNotificationCard(
+		p,
+		rect(),
+		_mouseOver ? st::lightButtonBgOver->c : st::lightButtonBg->c);
 
 	p.setFont(st::defaultLinkButton.font);
 	p.setPen(_mouseOver ? st::lightButtonFgOver : st::lightButtonFg);

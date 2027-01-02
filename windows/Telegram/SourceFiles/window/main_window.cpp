@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h" // session->content()->windowShown().
 #include "platform/platform_specific.h"
 #include "platform/platform_window_title.h"
+#include "settings/pixelgram_settings.h"
 #include "storage/localstorage.h"
 #include "tray.h"
 #include "ui/boxes/confirm_box.h"
@@ -614,6 +615,18 @@ void MainWindow::handleStateChanged(Qt::WindowState state) {
 	updateControlsGeometry();
 	if (state == Qt::WindowMinimized) {
 		controller().updateIsActiveBlur();
+		if (PixelGram::CurrentConfig().chatLockOnBackground && PixelGram::ChatLockHasPin()) {
+			if (const auto sc = _controller->sessionController()) {
+				if (const auto key = sc->activeChatCurrent()) {
+					if (const auto peer = key.peer()) {
+						if (PixelGram::ChatLockIsLocked(peer->id.value)) {
+							sc->showPeerHistory(PeerId(0), Window::SectionShow());
+						}
+					}
+				}
+			}
+			PixelGram::ChatLockOnAppBackground();
+		}
 	} else {
 		controller().updateIsActiveFocus();
 	}
@@ -993,16 +1006,45 @@ void MainWindow::updateTitle() {
 		setDialogTitle(separateSharedMediaTitle + suffix, nullptr);
 		return;
 	}
+	const auto &pgCfg = PixelGram::CurrentConfig();
+	const auto pgAppTitle = [&]() -> QString {
+		switch (pgCfg.dialogsHeaderTitleMode) {
+		case 0: return u"Telegram"_q;
+		case 2:
+			if (session) {
+				const auto n = session->session().user()->name().trimmed();
+				if (!n.isEmpty()) return n;
+			}
+			return u"PixelGram"_q;
+		case 3:
+			if (session) {
+				const auto u = session->session().user()->username().trimmed();
+				if (!u.isEmpty()) return u"@"_q + u;
+				const auto n = session->session().user()->name().trimmed();
+				if (!n.isEmpty()) return n;
+			}
+			return u"PixelGram"_q;
+		case 4:
+			if (!pgCfg.dialogsHeaderCustomTitle.trimmed().isEmpty()) {
+				return pgCfg.dialogsHeaderCustomTitle.trimmed();
+			}
+			return u"PixelGram"_q;
+		default:
+			return u"PixelGram"_q;
+		}
+	}();
 	const auto key = session ? session->activeChatCurrent() : Dialogs::Key();
 	const auto thread = key ? key.thread() : nullptr;
 	if (!thread || settings.hideChatName) {
-		const auto title = user.isEmpty() ? u"Telegram"_q : user;
+		const auto title = user.isEmpty() ? pgAppTitle : user;
 		setDialogTitle(title + added + suffix, thread);
 		return;
 	}
 	const auto history = thread->owningHistory();
 	const auto topic = thread->asTopic();
-	const auto name = topic
+	const auto name = PixelGram::ChatLockNeedsUnlock(history->peer->id.value)
+		? PixelGram::I18n(u"locked_chat"_q)
+		: topic
 		? topic->title()
 		: history->peer->isSelf()
 		? tr::lng_saved_messages(tr::now)

@@ -62,6 +62,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
 
+#include <QtGui/QPainterPath>
 #include <QtGui/QtEvents>
 
 namespace Window {
@@ -156,8 +157,60 @@ void FiltersMenu::setup() {
 		auto p = QPainter(&_outer);
 		const auto width = _outer.width();
 		const auto height = _outer.height();
-		p.fillRect(QRect(0, 0, width - 1, height), st::windowFiltersButton.textBg);
-		p.fillRect(QRect(width - 1, 0, 1, height), st::windowShadowFgFallback->c);
+		if (PixelGram::CurrentConfig().materialSidebar) {
+			const auto &roles = PixelGram::CurrentM3Roles();
+			const auto pageBg = roles.surface.isValid()
+				? roles.surface
+				: st::windowBg->c;
+			p.fillRect(clip, pageBg);
+
+			// Floating MD3 Expressive Navigation Rail capsule wrapping menu + folders
+			const auto insetX = style::ConvertScale(6);
+			const auto topY = style::ConvertScale(8);
+			const auto bottomReserve = _pgSettingsBtn
+				? (_pgSettingsBtn->height() + style::ConvertScale(18))
+				: style::ConvertScale(10);
+			const auto contentH = _menu.height()
+				+ (_container ? _container->height() : 0)
+				+ style::ConvertScale(12);
+			const auto maxH = std::max(
+				style::ConvertScale(96),
+				height - topY - bottomReserve);
+			const auto railH = std::clamp(
+				contentH,
+				std::min(maxH, style::ConvertScale(120)),
+				maxH);
+			const auto railRect = QRectF(
+				insetX,
+				topY,
+				std::max(width - insetX * 2, style::ConvertScale(40)),
+				railH);
+			const auto radius = std::min(
+				double(style::ConvertScale(20)),
+				railRect.width() / 2.0);
+			auto hq = PainterHighQualityEnabler(p);
+			auto capsuleBg = roles.surfaceContainerLow.isValid()
+				? roles.surfaceContainerLow
+				: (roles.surfaceContainer.isValid()
+					? roles.surfaceContainer
+					: st::windowFiltersButton.textBg->c);
+			if (std::abs(capsuleBg.lightness() - pageBg.lightness()) < 5) {
+				capsuleBg = Ui::BlendColors(
+					pageBg,
+					roles.onSurface.isValid() ? roles.onSurface : st::windowFg->c,
+					0.06);
+			}
+			auto stroke = roles.outlineVariant.isValid()
+				? roles.outlineVariant
+				: st::windowSubTextFg->c;
+			stroke.setAlpha(42);
+			p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
+			p.setBrush(capsuleBg);
+			p.drawRoundedRect(railRect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+		} else {
+			p.fillRect(QRect(0, 0, width - 1, height), st::windowFiltersButton.textBg);
+			p.fillRect(QRect(width - 1, 0, 1, height), st::windowShadowFgFallback->c);
+		}
 	}, _outer.lifetime());
 
 	_divider = base::make_unique_q<Ui::RpWidget>(&_outer);
@@ -166,22 +219,71 @@ void FiltersMenu::setup() {
 		auto p = QPainter(_divider.get());
 		p.fillRect(_divider->rect(), st::windowShadowFgFallback->c);
 	}, _divider->lifetime());
-	_divider->show();
+
+	// Floating detached MD3 Settings squircle button at bottom of Navigation Rail
+	_pgSettingsBtn = base::make_unique_q<Ui::AbstractButton>(&_outer);
+	_pgSettingsBtn->setAccessibleName(tr::lng_menu_settings(tr::now));
+	_pgSettingsBtn->setClickedCallback([=] {
+		_session->showSettings();
+	});
+	_pgSettingsBtn->paintRequest(
+	) | rpl::on_next([=] {
+		if (!_pgSettingsBtn || !PixelGram::CurrentConfig().materialSidebar) {
+			return;
+		}
+		auto p = QPainter(_pgSettingsBtn.get());
+		auto hq = PainterHighQualityEnabler(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto pageBg = roles.surface.isValid() ? roles.surface : st::windowBg->c;
+		auto baseBg = roles.surfaceContainer.isValid()
+			? roles.surfaceContainer
+			: st::windowFiltersButton.textBg->c;
+		if (std::abs(baseBg.lightness() - pageBg.lightness()) < 5) {
+			baseBg = Ui::BlendColors(
+				pageBg,
+				roles.onSurface.isValid() ? roles.onSurface : st::windowFg->c,
+				0.07);
+		}
+		const auto hoverBg = roles.surfaceContainerHigh.isValid()
+			? roles.surfaceContainerHigh
+			: Ui::BlendColors(baseBg, st::windowFg->c, 0.08);
+		const auto bg = (_pgSettingsBtn->isOver() || _pgSettingsBtn->isDown())
+			? hoverBg
+			: baseBg;
+		auto stroke = roles.outlineVariant.isValid()
+			? roles.outlineVariant
+			: st::windowSubTextFg->c;
+		stroke.setAlpha(46);
+		const auto r = double(style::ConvertScale(15));
+		p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
+		p.setBrush(bg);
+		p.drawRoundedRect(
+			QRectF(_pgSettingsBtn->rect()).adjusted(0.5, 0.5, -0.5, -0.5),
+			r,
+			r);
+		const auto &icon = st::menuIconSettings;
+		const auto ix = (_pgSettingsBtn->width() - icon.width()) / 2;
+		const auto iy = (_pgSettingsBtn->height() - icon.height()) / 2;
+		const auto iconFg = roles.onSurfaceVariant.isValid()
+			? roles.onSurfaceVariant
+			: st::windowSubTextFg->c;
+		icon.paint(p, ix, iy, _pgSettingsBtn->width(), iconFg);
+	}, _pgSettingsBtn->lifetime());
+
+	style::PaletteChanged(
+	) | rpl::on_next([=] {
+		updateM3RailLayout();
+		_outer.update();
+	}, _outer.lifetime());
 
 	_parent->heightValue(
-	) | rpl::on_next([=](int height) {
-		const auto width = st::windowFiltersWidth;
-		_outer.setGeometry({ 0, 0, width, height });
-		_menu.resizeToWidth(width - 1);
-		_menu.move(0, 0);
-		_scroll.setGeometry(
-			{ 0, _menu.height(), width - 1, height - _menu.height() });
-		_container->resizeToWidth(width - 1);
-		_container->move(0, 0);
-		if (_divider) {
-			_divider->setGeometry(width - 1, 0, 1, height);
-			_divider->raise();
-		}
+	) | rpl::on_next([=](int) {
+		updateM3RailLayout();
+	}, _outer.lifetime());
+
+	_container->heightValue(
+	) | rpl::on_next([=](int) {
+		_outer.update();
 	}, _outer.lifetime());
 
 	auto premium = Data::AmPremiumValue(&_session->session());
@@ -534,7 +636,11 @@ void FiltersMenu::refresh() {
 	}
 	_reorder->start();
 
-	_container->resizeToWidth(_outer.width() - 1);
+	if (PixelGram::CurrentConfig().materialSidebar) {
+		updateM3RailLayout();
+	} else {
+		_container->resizeToWidth(_outer.width() - 1);
+	}
 	syncActivePill(false);
 	if (_divider) {
 		_divider->raise();
@@ -551,11 +657,63 @@ void FiltersMenu::refresh() {
 	_transition->finish(layout());
 }
 
+void FiltersMenu::updateM3RailLayout() {
+	const auto width = st::windowFiltersWidth;
+	const auto height = _parent->height();
+	_outer.setGeometry({ 0, 0, width, height });
+
+	const auto m3Rail = PixelGram::CurrentConfig().materialSidebar;
+	if (m3Rail) {
+		const auto insetX = style::ConvertScale(6);
+		const auto innerW = std::max(width - insetX * 2, style::ConvertScale(40));
+		const auto topPad = style::ConvertScale(14);
+		const auto btnSize = std::min(innerW, style::ConvertScale(46));
+		const auto bottomMargin = style::ConvertScale(10);
+		if (_pgSettingsBtn) {
+			_pgSettingsBtn->setGeometry(
+				(width - btnSize) / 2,
+				std::max(topPad, height - bottomMargin - btnSize),
+				btnSize,
+				btnSize);
+			_pgSettingsBtn->show();
+			_pgSettingsBtn->raise();
+		}
+		_menu.resizeToWidth(innerW);
+		_menu.move(insetX, topPad);
+		const auto scrollTop = topPad + _menu.height();
+		const auto scrollBottom = height - bottomMargin - btnSize - style::ConvertScale(12);
+		const auto scrollH = std::max(0, scrollBottom - scrollTop);
+		_scroll.setGeometry({ insetX, scrollTop, innerW, scrollH });
+		_container->resizeToWidth(innerW);
+		_container->move(0, 0);
+		if (_divider) {
+			_divider->hide();
+		}
+	} else {
+		if (_pgSettingsBtn) {
+			_pgSettingsBtn->hide();
+		}
+		_menu.resizeToWidth(width - 1);
+		_menu.move(0, 0);
+		_scroll.setGeometry(
+			{ 0, _menu.height(), width - 1, height - _menu.height() });
+		_container->resizeToWidth(width - 1);
+		_container->move(0, 0);
+		if (_divider) {
+			_divider->setGeometry(width - 1, 0, 1, height);
+			_divider->show();
+			_divider->raise();
+		}
+	}
+	_outer.update();
+}
+
 void FiltersMenu::syncActivePill(bool animated) {
 	if (!_list) {
 		return;
 	}
-	if (!PixelGram::CurrentConfig().animSlidingPill) {
+	const auto m3Rail = PixelGram::CurrentConfig().materialSidebar;
+	if (!m3Rail && !PixelGram::CurrentConfig().animSlidingPill) {
 		_pgPillAnim.stop();
 		if (_pgPillOverlay) {
 			_pgPillOverlay->hide();
@@ -581,7 +739,11 @@ void FiltersMenu::syncActivePill(bool animated) {
 		_list->sizeValue() | rpl::on_next([=](QSize s) {
 			if (_pgPillOverlay) {
 				_pgPillOverlay->setGeometry(QRect(QPoint(), s));
-				_pgPillOverlay->raise();
+				if (PixelGram::CurrentConfig().materialSidebar) {
+					_pgPillOverlay->lower();
+				} else {
+					_pgPillOverlay->raise();
+				}
 			}
 		}, overlay->lifetime());
 		style::PaletteChanged() | rpl::on_next([=] {
@@ -590,7 +752,8 @@ void FiltersMenu::syncActivePill(bool animated) {
 			}
 		}, overlay->lifetime());
 		overlay->paintRequest() | rpl::on_next([=] {
-			if (!_pgPillOverlay || !PixelGram::CurrentConfig().animSlidingPill) {
+			const auto isM3 = PixelGram::CurrentConfig().materialSidebar;
+			if (!_pgPillOverlay || (!isM3 && !PixelGram::CurrentConfig().animSlidingPill)) {
 				return;
 			}
 			const auto it = _filters.find(_activeFilterId);
@@ -604,26 +767,50 @@ void FiltersMenu::syncActivePill(bool animated) {
 			const auto curH = animating
 				? _pgPillHeight
 				: std::max(it->second->height(), 28);
-			auto stretch = 0.0;
-			if (animating) {
-				const auto dist = std::max(1.0, double(std::abs(_pgPillToY - _pgPillFromY)));
-				const auto frac = std::clamp(std::abs(_pgPillToY - curY) / dist, 0.0, 1.0);
-				stretch = std::sin(3.14159265358979323846 * frac) * style::ConvertScale(10);
-			}
 			auto p = QPainter(_pgPillOverlay.get());
 			PainterHighQualityEnabler hq(p);
-			const auto pillW = style::ConvertScale(4);
-			const auto pillH = std::max(style::ConvertScale(20), curH / 2) + int(std::lround(stretch));
-			const auto pillY = int(std::lround(curY + (curH - pillH) / 2.0));
 			const auto &roles = PixelGram::CurrentM3Roles();
-			auto color = roles.primary.isValid() ? roles.primary : st::windowActiveTextFg->c;
-			color.setAlphaF(0.95);
-			p.setPen(Qt::NoPen);
-			p.setBrush(color);
-			p.drawRoundedRect(
-				QRectF(style::ConvertScale(2), pillY, pillW, pillH),
-				pillW / 2.0,
-				pillW / 2.0);
+			if (isM3) {
+				// Smoothly gliding MD3 Expressive rounded active indicator pill behind active icon
+				const auto showText = (_mode != Ui::ChatsFiltersTabsMode::IconsOnly);
+				const auto pillW = std::min(
+					_pgPillOverlay->width() - style::ConvertScale(8),
+					showText ? style::ConvertScale(48) : style::ConvertScale(44));
+				const auto pillH = showText
+					? style::ConvertScale(34)
+					: std::min(curH - style::ConvertScale(6), style::ConvertScale(44));
+				const auto pillX = (_pgPillOverlay->width() - pillW) / 2.0;
+				const auto pillY = showText
+					? (curY + style::ConvertScale(6))
+					: (curY + (curH - pillH) / 2.0);
+				const auto r = showText
+					? double(style::ConvertScale(14))
+					: double(style::ConvertScale(15));
+				auto fill = roles.secondaryContainer.isValid()
+					? roles.secondaryContainer
+					: st::windowFiltersButton.textBgActive->c;
+				p.setPen(Qt::NoPen);
+				p.setBrush(fill);
+				p.drawRoundedRect(QRectF(pillX, pillY, pillW, pillH), r, r);
+			} else {
+				auto stretch = 0.0;
+				if (animating) {
+					const auto dist = std::max(1.0, double(std::abs(_pgPillToY - _pgPillFromY)));
+					const auto frac = std::clamp(std::abs(_pgPillToY - curY) / dist, 0.0, 1.0);
+					stretch = std::sin(3.14159265358979323846 * frac) * style::ConvertScale(10);
+				}
+				const auto pillW = style::ConvertScale(4);
+				const auto pillH = std::max(style::ConvertScale(20), curH / 2) + int(std::lround(stretch));
+				const auto pillY = int(std::lround(curY + (curH - pillH) / 2.0));
+				auto color = roles.primary.isValid() ? roles.primary : st::windowActiveTextFg->c;
+				color.setAlphaF(0.95);
+				p.setPen(Qt::NoPen);
+				p.setBrush(color);
+				p.drawRoundedRect(
+					QRectF(style::ConvertScale(2), pillY, pillW, pillH),
+					pillW / 2.0,
+					pillW / 2.0);
+			}
 		}, overlay->lifetime());
 	}
 	const auto hadPill = _pgPillOverlay->isVisible();
@@ -634,9 +821,17 @@ void FiltersMenu::syncActivePill(bool animated) {
 	_pgPillToY = targetY;
 	_pgPillHeight = targetH;
 	_pgPillOverlay->setGeometry(_list->rect());
-	_pgPillOverlay->raise();
+	if (m3Rail) {
+		_pgPillOverlay->lower();
+	} else {
+		_pgPillOverlay->raise();
+	}
 	_pgPillOverlay->show();
-	if (animated && hadPill && fromY != targetY) {
+	const auto shouldAnimate = animated
+		&& hadPill
+		&& fromY != targetY
+		&& PixelGram::CurrentConfig().animSlidingPill;
+	if (shouldAnimate) {
 		_pgPillAnim.start([=] {
 			if (_pgPillOverlay) {
 				_pgPillOverlay->update();

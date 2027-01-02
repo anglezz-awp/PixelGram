@@ -192,3 +192,15 @@ introQrStepMargins: margins(20px, 8px, 0px, 0px);
 introQrSkipTop: 360px;
 introQrCenterSize: 44px;
 introQrPlane: icon {{ "intro_qr_plane", activeButtonFg }};
+
+pgSetupWidth: 356px;
+pgSetupHeight: 404px;
+pgSetupInset: 20px;
+pgSetupGap: 8px;
+pgSetupHeader: 26px;
+pgSetupPreview: 96px;
+pgSetupRow: 56px;
+pgSetupAction: 44px;
+pgSetupHeading: font(23px semibold);
+pgSetupLabel: font(14px semibold);
+pgSetupSmall: font(12px);

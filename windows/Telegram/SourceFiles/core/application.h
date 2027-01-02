@@ -348,6 +348,7 @@ public:
 
 	void checkAutoLock(crl::time lastNonIdleTime = 0);
 	void checkAutoLockIn(crl::time time);
+	void trimMemoryForLiteMode(bool initialToggle);
 	void localPasscodeChanged();
 
 	[[nodiscard]] bool preventsQuit(QuitReason reason);
@@ -507,6 +508,7 @@ private:
 	crl::time _shouldLockAt = 0;
 	base::Timer _autoLockTimer;
 	base::Timer _resetSpoilerCacheTimer;
+	base::Timer _liteModeTrimTimer;
 
 	QList<QUrl> _urlsToOpen;
 	std::optional<QPointer<QWidget>> _startUrlActivated;

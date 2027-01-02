@@ -9,6 +9,7 @@
 #include <base/basic_types.h>
 #include <rpl/producer.h>
 #include <optional>
+#include <set>
 
 class QPainter;
 class UserData;
@@ -182,6 +183,25 @@ struct Config {
 	bool timeWithSeconds = false;
 	bool alwaysSendHdPhotos = false;
 	bool showOnlineStatusInDialogs = true;
+	bool hideVoiceTranscriptionInDialogs = false;
+	bool collapseVoiceTranscripts = true;
+	bool boostNetworkSpeed = true;
+
+	// Customizable Window / Dialogs Header Title (0=Telegram, 1=PixelGram, 2=Name, 3=@username, 4=Custom)
+	int dialogsHeaderTitleMode = 1;
+	QString dialogsHeaderCustomTitle;
+
+	// Chat 3-dot / context menu toggles
+	bool chatMenuShowDeleted = true;
+	bool chatMenuShowLock = true;
+
+	// Per-chat passcode lock (kept strictly local, NEVER exported to JSON configs)
+	QString chatLockPinHash;
+	QString chatLockPinSalt;
+	int chatLockType = 0; // 0 = PIN 4, 1 = PIN 6, 2 = Alphanumeric password
+	bool chatLockOnBackground = true;
+	int64 chatLockAutoLockMs = 300000; // -1=off, 0=immediate, >0=ms
+	std::set<uint64> lockedChatIds;
 
 	// Link Guard
 	bool linkGuardCheckEnabled = true;
@@ -205,7 +225,7 @@ struct Config {
 	double m3ContrastLevel = 0.0;
 
 	// Interface Design (master & per-component toggles)
-	bool classicTelegramSettings = true;
+	bool classicTelegramSettings = false;
 	bool materialChatList = true;
 	bool materialChats = true;
 	bool materialProfile = true;
@@ -218,6 +238,7 @@ struct Config {
 	QString chatBgImagePath;
 	bool snowInDialogs = false;
 	bool snowInChat = false;
+	int snowParticleStyle = 0; // 0=Snow, 1=Sakura, 2=Matrix, 3=Rain, 4=Autumn Leaves
 
 	// Auto-Updater (GitHub Releases)
 	bool autoCheckUpdates = true;
@@ -294,6 +315,8 @@ inline Config &ModifyConfig() { return CurrentConfig(); }
 void SaveConfig();
 void LoadConfig();
 [[nodiscard]] bool IsRussian();
+[[nodiscard]] QString ActiveLangCode();
+[[nodiscard]] QString I18n(QStringView key);
 [[nodiscard]] QString Tr(QStringView ru, QStringView en);
 [[nodiscard]] QString GenerateRandomSecret();
 [[nodiscard]] bool IsValidHexSecret(const QString &secret);
@@ -467,5 +490,29 @@ void MaybeResolveDmStreak(
 	int64 hintDateSec = 0);
 [[nodiscard]] std::optional<DmStreakInfo> GetDmStreak(uint64 selfUid, uint64 peerUid);
 [[nodiscard]] QString FormatDmStreakBadge(uint64 selfUid, uint64 peerUid);
+
+// Per-Chat Passcode Lock (salted SHA-256, PIN 4/6 or Password)
+[[nodiscard]] bool ChatLockHasPin();
+[[nodiscard]] bool ChatLockIsLocked(uint64 peerId);
+[[nodiscard]] bool ChatLockNeedsUnlock(uint64 peerId);
+void ChatLockMarkUnlocked(uint64 peerId);
+void ChatLockOnChatExit(uint64 peerId);
+void ChatLockOnAppBackground();
+void ChatLockClearUnlocks();
+[[nodiscard]] int ChatLockLockedCount();
+[[nodiscard]] QString ChatLockAutoLockLabel(int64 ms);
+void ShowChatLockSetPinBox(
+	not_null<Window::SessionController*> controller,
+	Fn<void()> onSuccess = nullptr);
+void ShowChatLockVerifyBox(
+	not_null<Window::SessionController*> controller,
+	const QString &title,
+	Fn<void()> onSuccess);
+void ToggleChatLockForPeer(
+	not_null<Window::SessionController*> controller,
+	uint64 peerId,
+	const QString &peerName);
+void ShowChatLockSettingsBox(
+	not_null<Window::SessionController*> controller);
 
 } // namespace PixelGram

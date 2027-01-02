@@ -24,6 +24,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "intro/intro_qr.h"
 #include "intro/intro_signup.h"
 #include "intro/intro_start.h"
+#include "intro/pixelgram_setup.h"
+#include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
+#include "ui/widgets/checkbox.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
@@ -131,6 +135,18 @@ Widget::Widget(
 	default: Unexpected("Enter point in Intro::Widget::Widget.");
 	}
 
+	_lite.create(
+		this,
+		PixelGram::Tr(u"Для слабых ПК"_q, u"Potato Mode"_q),
+		PixelGram::LiteMode(),
+		st::defaultCheckbox,
+		st::defaultToggle);
+	_lite->checkedChanges() | rpl::on_next([](bool enabled) {
+		PixelGram::SetLiteMode(enabled);
+	}, _lite->lifetime());
+	PixelGram::LiteModeValue() | rpl::on_next([=](bool enabled) {
+		_lite->setChecked(enabled, Ui::Checkbox::NotifyAboutChange::DontNotify);
+	}, _lite->lifetime());
 	setupStep();
 	fixOrder();
 
@@ -457,6 +473,7 @@ void Widget::fixOrder() {
 	if (_changeLanguage) _changeLanguage->raise();
 	_settings->raise();
 	_proxy->raise();
+	_lite->raise();
 	_back->raise();
 	floatPlayerRaiseAll();
 	_connecting->raise();
@@ -467,6 +484,7 @@ void Widget::moveToStep(Step *step, StackAction action, Animate animate) {
 	_back->raise();
 	_settings->raise();
 	_proxy->raise();
+	_lite->raise();
 	if (_update) {
 		_update->raise();
 	}
@@ -716,6 +734,7 @@ void Widget::showTerms(Fn<void()> callback) {
 
 void Widget::showControls() {
 	getStep()->show();
+	updateControlsGeometry();
 	setupNextButton();
 	_next->toggle(_nextShown, anim::type::instant);
 	_nextShownAnimation.stop();
@@ -769,6 +788,7 @@ void Widget::setupNextButton() {
 }
 
 void Widget::hideControls() {
+	_lite->hide();
 	getStep()->hide();
 	_next->hide(anim::type::instant);
 	_connecting->setForceHidden(true);
@@ -860,6 +880,22 @@ void Widget::updateControlsGeometry() {
 			_settings->y());
 	}
 	_back->moveToLeft(0, controlsTop);
+	if (_lite) {
+		const auto left = getStep()->hasBack() ? _back->width() : skip;
+		const auto available = getStep()->hasCover()
+			? width() - 2 * skip
+			: width() - rightButtonsWidth - 2 * skip - left
+				- (_update ? _update->width() + skip : 0)
+				- (_testModeLabel ? _testModeLabel->width() + skip : 0);
+		const auto text = PixelGram::Tr(u"Для слабых ПК"_q, u"Potato Mode"_q);
+		const auto compact = available < st::normalFont->width(text) + st::introBackButton.width;
+		_lite->setText(compact ? QString() : text);
+		_lite->setToolTip(text);
+		_lite->setAccessibleName(text);
+		_lite->moveToLeft(left, skip + (_settings->height() - _lite->height()) / 2);
+		_lite->setVisible(!_showAnimation && (getStep()->hasCover()
+			|| available >= _lite->width()));
+	}
 
 	auto nextTopTo = getStep()->contentTop() + st::introNextTop;
 	auto nextTop = anim::interpolate(_nextTopFrom, nextTopTo, shown);

@@ -3611,6 +3611,27 @@ void SessionController::showPeerHistory(
 		PeerId peerId,
 		const SectionShow &params,
 		MsgId msgId) {
+	if (const auto prevKey = activeChatCurrent()) {
+		if (const auto prevPeer = prevKey.peer()) {
+			if (prevPeer->id != peerId) {
+				PixelGram::ChatLockOnChatExit(prevPeer->id.value);
+			}
+		}
+	}
+	if (peerId && PixelGram::ChatLockNeedsUnlock(peerId.value)) {
+		const auto peer = session().data().peerLoaded(peerId);
+		const auto title = peer
+			? (PixelGram::I18n(u"unlock_chat"_q) + u": "_q + peer->name())
+			: PixelGram::I18n(u"unlock_chat"_q);
+		const auto weak = base::make_weak(this);
+		PixelGram::ShowChatLockVerifyBox(this, title, [weak, peerId, params, msgId] {
+			PixelGram::ChatLockMarkUnlocked(peerId.value);
+			if (const auto strong = weak.get()) {
+				strong->showPeerHistory(peerId, params, msgId);
+			}
+		});
+		return;
+	}
 	if (const auto peer = session().data().peerLoaded(peerId)) {
 		if (const auto channel = peer->asChannel()) {
 			if (channel->isCommunity()) {
@@ -3628,6 +3649,12 @@ void SessionController::showPeerHistory(
 void SessionController::showMessage(
 		not_null<const HistoryItem*> item,
 		const SectionShow &params) {
+	const auto targetPeerId = item->history()->peer->id;
+	if (PixelGram::ChatLockNeedsUnlock(targetPeerId.value)) {
+		const auto msgId = item->id;
+		showPeerHistory(targetPeerId, params, msgId);
+		return;
+	}
 	_window->invokeForSessionController(
 		&item->history()->session().account(),
 		item->history()->peer,

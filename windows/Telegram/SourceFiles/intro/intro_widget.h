@@ -19,6 +19,7 @@ class Account;
 } // namespace Main
 
 namespace Ui {
+class Checkbox;
 class IconButton;
 class RoundButton;
 class LinkButton;
@@ -203,6 +204,7 @@ private:
 
 	object_ptr<Ui::FadeWrap<Ui::IconButton>> _back;
 	object_ptr<Ui::FadeWrap<Ui::RoundButton>> _update = { nullptr };
+	object_ptr<Ui::Checkbox> _lite = { nullptr };
 	object_ptr<Ui::FadeWrap<Ui::RoundButton>> _settings;
 	object_ptr<Ui::FadeWrap<Ui::RoundButton>> _proxy;
 	object_ptr<Ui::FadeWrap<Ui::FlatLabel>> _testModeLabel = { nullptr };

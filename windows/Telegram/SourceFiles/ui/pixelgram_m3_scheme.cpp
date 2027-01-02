@@ -1,5 +1,6 @@
 #include "ui/pixelgram_m3_scheme.h"
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
 #include "ui/style/style_core_palette.h"
 #include "ui/style/style_core_icon.h"
 #include "ui/style/style_core.h"
@@ -1012,6 +1013,44 @@ QString ChatBgModeTitle(int mode) {
 	}
 }
 
+namespace {
+
+struct BgCacheKey {
+	int w = 0;
+	int h = 0;
+	int mode = 0;
+	int dpr100 = 100;
+	QRgb surface = 0;
+	QRgb primary = 0;
+	QRgb secondaryContainer = 0;
+	QString imagePath;
+	qint64 mtime = 0;
+
+	bool operator==(const BgCacheKey &o) const = default;
+};
+
+struct BgCacheSlot {
+	BgCacheKey key;
+	QPixmap pixmap;
+	uint64 lastUsed = 0;
+};
+
+constexpr int kBgCacheSlots = 4;
+
+struct UiCacheState {
+	BgCacheSlot bg[kBgCacheSlots];
+	uint64 tick = 0;
+	QPixmap snowDark;
+	QPixmap snowLight;
+};
+
+UiCacheState &CacheState() {
+	static UiCacheState state;
+	return state;
+}
+
+} // namespace
+
 bool PaintChatBackground(
 		QPainter &p,
 		const QRect &fullRect,
@@ -1027,24 +1066,8 @@ bool PaintChatBackground(
 	const auto h = fullRect.height();
 	const auto dpr = std::max(1.0, p.device() ? p.device()->devicePixelRatioF() : 1.0);
 
-	// Cache rendered chat background per (size, mode, palette, image mtime) so high-refresh snow
-	// and typing never re-rasterize thousands of pattern primitives every frame.
-	struct BgCacheKey {
-		int w = 0;
-		int h = 0;
-		int mode = 0;
-		int dpr100 = 100;
-		QRgb surface = 0;
-		QRgb primary = 0;
-		QRgb secondaryContainer = 0;
-		QString imagePath;
-		qint64 mtime = 0;
-
-		bool operator==(const BgCacheKey &o) const = default;
-	};
-	static BgCacheKey kBgKey;
-	static QPixmap kBgPixmap;
-
+	// 4-slot LRU cache per (size, mode, palette, image mtime) so Custom preview card
+	// and main chat background never evict each other during scroll or snow frames.
 	qint64 mtime = 0;
 	if (mode == 8 && !imagePath.isEmpty()) {
 		const auto fi = QFileInfo(imagePath);
@@ -1062,9 +1085,27 @@ bool PaintChatBackground(
 		.mtime = mtime,
 	};
 
-	if (!(kBgKey == key) || kBgPixmap.isNull()) {
-		kBgKey = key;
-		kBgPixmap = QPixmap();
+	auto &cache = CacheState();
+	BgCacheSlot *hit = nullptr;
+	int lruIdx = 0;
+	for (int i = 0; i < kBgCacheSlots; ++i) {
+		if (!cache.bg[i].pixmap.isNull() && cache.bg[i].key == key) {
+			hit = &cache.bg[i];
+			hit->lastUsed = ++cache.tick;
+			break;
+		}
+		if (cache.bg[i].pixmap.isNull()
+			|| (!cache.bg[lruIdx].pixmap.isNull()
+				&& cache.bg[i].lastUsed < cache.bg[lruIdx].lastUsed)) {
+			lruIdx = i;
+		}
+	}
+
+	if (!hit) {
+		hit = &cache.bg[lruIdx];
+		hit->key = key;
+		hit->pixmap = QPixmap();
+		hit->lastUsed = ++cache.tick;
 
 		QPixmap buf(int(std::ceil(w * dpr)), int(std::ceil(h * dpr)));
 		buf.setDevicePixelRatio(dpr);
@@ -1179,16 +1220,16 @@ bool PaintChatBackground(
 		}
 		bp.end();
 		if (ok) {
-			kBgPixmap = std::move(buf);
+			hit->pixmap = std::move(buf);
 		}
 	}
 
-	if (kBgPixmap.isNull()) {
+	if (!hit || hit->pixmap.isNull()) {
 		return false;
 	}
 	p.save();
 	p.setClipRect(clipRect, Qt::IntersectClip);
-	p.drawPixmap(fullRect.topLeft(), kBgPixmap);
+	p.drawPixmap(fullRect.topLeft(), hit->pixmap);
 	p.restore();
 	return true;
 }
@@ -1196,9 +1237,8 @@ bool PaintChatBackground(
 namespace {
 
 const QPixmap &SnowCrystalPixmap(bool isDark) {
-	static QPixmap kDark;
-	static QPixmap kLight;
-	auto &slot = isDark ? kDark : kLight;
+	auto &cache = CacheState();
+	auto &slot = isDark ? cache.snowDark : cache.snowLight;
 	if (!slot.isNull()) {
 		return slot;
 	}
@@ -1248,7 +1288,7 @@ void PaintSnowfall(
 		bool isDark,
 		bool dense,
 		QWidget *host) {
-	if (bounds.width() <= 0 || bounds.height() <= 0) {
+	if (LiteMode() || bounds.isEmpty()) {
 		return;
 	}
 	static QElapsedTimer kEpoch = [] {
@@ -1268,12 +1308,17 @@ void PaintSnowfall(
 	};
 
 	const auto tSec = kEpoch.nsecsElapsed() * 1e-9;
+	const auto particleStyle = std::clamp(CurrentConfig().snowParticleStyle, 0, 4);
 	const auto &crystal = SnowCrystalPixmap(isDark);
 	const auto w = double(bounds.width());
 	const auto h = double(bounds.height());
-	const auto count = dense ? 48 : 24;
-	const auto swayAmp = double(style::ConvertScale(8));
-	const auto topPad = double(style::ConvertScale(6));
+	const auto count = (particleStyle == 3)
+		? (dense ? 56 : 30)
+		: (particleStyle == 2)
+			? (dense ? 26 : 16)
+			: (dense ? 48 : 24);
+	const auto swayAmp = double(style::ConvertScale(particleStyle == 1 || particleStyle == 4 ? 14 : 8));
+	const auto topPad = double(style::ConvertScale(10));
 	const auto baseTint = isDark ? QColor(255, 255, 255) : QColor(0x4B, 0x7B, 0xEC);
 
 	p.save();
@@ -1281,46 +1326,161 @@ void PaintSnowfall(
 	p.translate(bounds.topLeft());
 	p.setRenderHint(QPainter::Antialiasing, true);
 
-	for (int i = 0; i < count; ++i) {
-		const auto k = i % 16;
-		const auto xBase = kPts[k][0];
-		const auto yBase = kPts[k][1];
-		const auto s = kPts[k][2];
-		const auto speed = kPts[k][3] * (dense ? 0.22 : 0.28);
-		auto yFrac = std::fmod(yBase + i * 0.137 + tSec * speed, 1.15);
-		if (yFrac < 0.0) {
-			yFrac += 1.15;
+	if (particleStyle == 2) {
+		// Matrix digital rain (60-240 Hz crisp glyphs with bright head + fading tail)
+		static const QString kGlyphs = u"01ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ"_q;
+		auto mf = QFont(u"Consolas"_q);
+		mf.setStyleHint(QFont::Monospace);
+		mf.setPixelSize(std::max(style::ConvertScale(12), 9));
+		mf.setWeight(QFont::DemiBold);
+		p.setFont(mf);
+		const auto stepY = double(style::ConvertScale(14));
+		const auto tailLen = 5;
+		const auto headColor = isDark ? QColor(0xD8, 0xFF, 0xE2) : QColor(0x0B, 0x7A, 0x3E);
+		const auto trailColor = isDark ? QColor(0x2E, 0xE6, 0x72) : QColor(0x16, 0x9C, 0x52);
+		for (int i = 0; i < count; ++i) {
+			const auto k = i % 16;
+			const auto colX = w * std::fmod(kPts[k][0] + (i / 16) * 0.293, 0.96) + style::ConvertScale(4);
+			const auto speed = kPts[k][3] * (dense ? 0.55 : 0.68);
+			auto yFrac = std::fmod(kPts[k][1] + i * 0.173 + tSec * speed, 1.35);
+			if (yFrac < 0.0) yFrac += 1.35;
+			const auto headY = h * yFrac - topPad;
+			const auto tick = int(std::floor(tSec * 7.5)) + i * 11;
+			for (int j = 0; j < tailLen; ++j) {
+				const auto gy = headY - j * stepY;
+				if (gy < -stepY || gy > h + stepY) continue;
+				const auto fade = SnowFade(gy / h) * (1.0 - double(j) / double(tailLen));
+				const auto alpha = int(std::round((j == 0 ? 210.0 : 155.0) * fade * (dense ? 0.78 : 0.68)));
+				if (alpha <= 4) continue;
+				auto c = (j == 0) ? headColor : trailColor;
+				c.setAlpha(alpha);
+				p.setPen(c);
+				const auto ch = kGlyphs.at((tick + j * 7 + i * 3) % kGlyphs.size());
+				p.drawText(QPointF(colX, gy), QString(ch));
+			}
 		}
-		const auto sway = std::sin(tSec * 1.4 + i * 1.3) * swayAmp;
-		const auto px = w * std::fmod(xBase + (i / 16) * 0.327, 1.0) + sway;
-		const auto py = h * yFrac - topPad;
-		auto alpha = isDark ? ((i % 2 == 0) ? 0x9E : 0x6A) : ((i % 2 == 0) ? 0x8C : 0x58);
-		alpha = int(std::round(alpha * SnowFade(py / h) * (dense ? 0.66 : 0.58)));
-		if (alpha <= 0) {
-			continue;
-		}
-		if (i % 3 == 0) {
-			const auto half = style::ConvertScale(65) * 0.1 * s;
-			const auto angle = std::fmod(tSec * ((i % 2 == 0) ? 28.0 : -22.0) + i * 37.0, 360.0);
-			p.save();
-			p.setOpacity(alpha / 255.0);
-			p.translate(px, py);
-			p.rotate(angle);
-			p.drawPixmap(QRectF(-half, -half, half * 2.0, half * 2.0), crystal, crystal.rect());
-			p.restore();
-		} else {
-			auto dotColor = baseTint;
-			dotColor.setAlpha(alpha);
-			p.setPen(Qt::NoPen);
-			p.setBrush(dotColor);
-			const auto r = style::ConvertScale(23) * 0.1 * s;
-			p.drawEllipse(QPointF(px, py), r, r);
+	} else {
+		static const QColor kSakuraDark[3] = {
+			QColor(0xFF, 0xB8, 0xD6), QColor(0xFF, 0x94, 0xC2), QColor(0xFF, 0xD4, 0xE6)
+		};
+		static const QColor kSakuraLight[3] = {
+			QColor(0xE8, 0x6B, 0x9F), QColor(0xF0, 0x82, 0xB2), QColor(0xD9, 0x55, 0x8C)
+		};
+		static const QColor kAutumnColors[4] = {
+			QColor(0xE8, 0x96, 0x35), QColor(0xD6, 0x4E, 0x38), QColor(0xE0, 0x6E, 0x2F), QColor(0xE6, 0xB8, 0x45)
+		};
+
+		for (int i = 0; i < count; ++i) {
+			const auto k = i % 16;
+			const auto xBase = kPts[k][0];
+			const auto yBase = kPts[k][1];
+			const auto s = kPts[k][2];
+			const auto speedMul = (particleStyle == 3)
+				? (dense ? 1.55 : 1.75)
+				: (particleStyle == 1 || particleStyle == 4)
+					? (dense ? 0.19 : 0.24)
+					: (dense ? 0.22 : 0.28);
+			const auto speed = kPts[k][3] * speedMul;
+			auto yFrac = std::fmod(yBase + i * 0.137 + tSec * speed, 1.18);
+			if (yFrac < 0.0) {
+				yFrac += 1.18;
+			}
+			const auto sway = (particleStyle == 3)
+				? (-yFrac * style::ConvertScale(36))
+				: (std::sin(tSec * (particleStyle == 0 ? 1.4 : 1.8) + i * 1.3) * swayAmp);
+			auto px = w * std::fmod(xBase + (i / 16) * 0.327, 1.0) + sway;
+			if (particleStyle == 3 && px < 0.0) px += w;
+			const auto py = h * yFrac - topPad;
+			auto alpha = isDark ? ((i % 2 == 0) ? 0xA8 : 0x72) : ((i % 2 == 0) ? 0x96 : 0x60);
+			alpha = int(std::round(alpha * SnowFade(py / h) * (dense ? 0.70 : 0.62)));
+			if (alpha <= 0) {
+				continue;
+			}
+
+			if (particleStyle == 1) {
+				// Sakura tumbling cherry blossom petal
+				const auto col = isDark ? kSakuraDark[i % 3] : kSakuraLight[i % 3];
+				const auto rx = style::ConvertScale(5.6) * s;
+				const auto ry = style::ConvertScale(3.1) * s;
+				const auto angle = std::fmod(tSec * ((i % 2 == 0) ? 42.0 : -34.0) + i * 51.0, 360.0);
+				const auto tumble = 0.45 + 0.55 * std::abs(std::cos(tSec * 2.1 + i * 1.7));
+				p.save();
+				p.translate(px, py);
+				p.rotate(angle);
+				p.scale(1.0, tumble);
+				auto c = col;
+				c.setAlpha(alpha);
+				p.setPen(Qt::NoPen);
+				p.setBrush(c);
+				QPainterPath petal;
+				petal.moveTo(-rx, 0);
+				petal.cubicTo(-rx * 0.4, -ry * 1.35, rx * 0.65, -ry * 1.15, rx, -ry * 0.25);
+				petal.lineTo(rx * 0.65, 0);
+				petal.lineTo(rx, ry * 0.25);
+				petal.cubicTo(rx * 0.65, ry * 1.15, -rx * 0.4, ry * 1.35, -rx, 0);
+				p.drawPath(petal);
+				p.restore();
+			} else if (particleStyle == 3) {
+				// Rain sleek slanted droplets
+				auto rc = isDark ? QColor(0x9A, 0xCA, 0xFF) : QColor(0x3B, 0x82, 0xE0);
+				rc.setAlpha(alpha);
+				const auto len = style::ConvertScale(11.0) * s;
+				QPen pen(rc, std::max(1.0, style::ConvertScale(1.25)));
+				pen.setCapStyle(Qt::RoundCap);
+				p.setPen(pen);
+				p.drawLine(QPointF(px, py), QPointF(px - len * 0.24, py + len));
+			} else if (particleStyle == 4) {
+				// Autumn leaves fluttering maple/oval leaf
+				auto lc = kAutumnColors[i % 4];
+				lc.setAlpha(alpha);
+				const auto rx = style::ConvertScale(6.4) * s;
+				const auto ry = style::ConvertScale(3.6) * s;
+				const auto angle = std::fmod(tSec * ((i % 2 == 0) ? 35.0 : -29.0) + i * 43.0, 360.0);
+				const auto flutter = 0.42 + 0.58 * std::abs(std::cos(tSec * 1.7 + i * 1.4));
+				p.save();
+				p.translate(px, py);
+				p.rotate(angle);
+				p.scale(1.0, flutter);
+				p.setPen(Qt::NoPen);
+				p.setBrush(lc);
+				QPainterPath leaf;
+				leaf.moveTo(-rx, 0);
+				leaf.quadTo(0, -ry * 1.5, rx, 0);
+				leaf.quadTo(0, ry * 1.5, -rx, 0);
+				p.drawPath(leaf);
+				auto stem = lc.darker(135);
+				stem.setAlpha(std::min(255, alpha + 25));
+				p.setPen(QPen(stem, std::max(0.9, style::ConvertScale(1.0))));
+				p.drawLine(QPointF(-rx * 1.15, 0), QPointF(rx * 0.85, 0));
+				p.restore();
+			} else {
+				// Default Snow (style 0)
+				if (i % 3 == 0) {
+					const auto half = style::ConvertScale(65) * 0.1 * s;
+					const auto angle = std::fmod(tSec * ((i % 2 == 0) ? 28.0 : -22.0) + i * 37.0, 360.0);
+					p.save();
+					p.setOpacity(alpha / 255.0);
+					p.translate(px, py);
+					p.rotate(angle);
+					p.drawPixmap(QRectF(-half, -half, half * 2.0, half * 2.0), crystal, crystal.rect());
+					p.restore();
+				} else {
+					auto dotColor = baseTint;
+					dotColor.setAlpha(alpha);
+					p.setPen(Qt::NoPen);
+					p.setBrush(dotColor);
+					const auto r = style::ConvertScale(23) * 0.1 * s;
+					p.drawEllipse(QPointF(px, py), r, r);
+				}
+			}
 		}
 	}
 
 	p.restore();
 
-	if (host && host->isVisible() && (!host->window() || !host->window()->isMinimized())
+	if (host && host->isVisible()
+		&& !host->visibleRegion().isEmpty()
+		&& (!host->window() || !host->window()->isMinimized())
 		&& !host->property("_pgSnowPending").toBool()) {
 		host->setProperty("_pgSnowPending", true);
 		auto hz = 60.0;
@@ -1330,11 +1490,14 @@ void PaintSnowfall(
 				hz = r;
 			}
 		}
-		const auto intervalMs = std::max(4, int(std::floor(1000.0 / hz)));
+		const auto minIntervalMs = dense ? 4 : 33;
+		const auto intervalMs = std::max(minIntervalMs, int(std::floor(1000.0 / hz)));
 		QTimer::singleShot(intervalMs, Qt::PreciseTimer, host, [wPtr = QPointer<QWidget>(host)] {
 			if (wPtr) {
 				wPtr->setProperty("_pgSnowPending", false);
-				if (wPtr->isVisible() && (!wPtr->window() || !wPtr->window()->isMinimized())) {
+				if (wPtr->isVisible()
+					&& !wPtr->visibleRegion().isEmpty()
+					&& (!wPtr->window() || !wPtr->window()->isMinimized())) {
 					wPtr->update();
 				}
 			}
@@ -1342,4 +1505,40 @@ void PaintSnowfall(
 	}
 }
 
+void TrimUiCaches() {
+	if (!QApplication::instance()) {
+		return;
+	}
+	auto &cache = CacheState();
+	for (auto &slot : cache.bg) {
+		slot.pixmap = QPixmap();
+		slot.key = {};
+		slot.lastUsed = 0;
+	}
+	cache.snowDark = QPixmap();
+	cache.snowLight = QPixmap();
+	QPixmapCache::clear();
+}
+
 } // namespace PixelGram
+
+#ifdef Q_OS_WIN
+#include <malloc.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+namespace PixelGram {
+void TrimProcessMemoryWin() {
+	_heapmin();
+	::SetProcessWorkingSetSize(
+		::GetCurrentProcess(),
+		static_cast<SIZE_T>(-1),
+		static_cast<SIZE_T>(-1));
+}
+} // namespace PixelGram
+#endif

@@ -20,6 +20,14 @@ class IconButton;
 class PlainShadow;
 class RpWidget;
 
+enum class ChatHeaderPart {
+	Standalone,
+	Top,
+	Bottom,
+};
+
+void PaintChatHeader(QPainter &p, QRect bounds, ChatHeaderPart part);
+
 class PinnedBar final {
 public:
 	PinnedBar(
@@ -28,6 +36,7 @@ public:
 		rpl::producer<> customEmojiPausedChanges);
 	~PinnedBar();
 
+	void setAttachedToHeader(bool attached);
 	void show();
 	void hide();
 	void raise();
@@ -72,6 +81,7 @@ private:
 	rpl::event_stream<> _contextMenuRequested;
 	Fn<QRect(QRect)> _shadowGeometryPostprocess;
 	bool _shouldBeShown = false;
+	bool _attachedToHeader = false;
 	bool _forceHidden = false;
 
 	rpl::lifetime _contentLifetime;

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_widget.h"
 
 #include "settings/pixelgram_settings.h"
+#include "ui/chat/compose_width.h"
 #include "ui/pixelgram_fx.h"
 #include "ui/pixelgram_ui_feedback.h"
 #include "api/api_bot.h"
@@ -257,10 +258,8 @@ constexpr auto kCommonModifiers = 0
 	| Qt::ShiftModifier
 	| Qt::MetaModifier
 	| Qt::ControlModifier;
-constexpr auto kComposeFloatingSideMargin = 16;
 constexpr auto kComposeFloatingBottomMargin = 10;
 constexpr auto kComposeFloatingSendGap = 8;
-constexpr auto kComposeFloatingMaxWidth = 800;
 constexpr auto kComposeFloatingPillRadiusFull = 26.;
 constexpr auto kComposeFloatingPillRadiusExtraLarge = 20.;
 const auto kPsaAboutPrefix = "cloud_lng_about_psa_";
@@ -8318,9 +8317,7 @@ void HistoryWidget::moveFieldControls() {
 		return;
 	}
 
-	const auto totalWidth = std::min(
-		std::max(width() - 2 * kComposeFloatingSideMargin, 120),
-		kComposeFloatingMaxWidth);
+	const auto totalWidth = Ui::FloatingComposeWidth(width());
 	const auto startLeft = (width() - totalWidth) / 2;
 	const auto sendWidth = _send->width();
 	const auto sendOutsideWidth = sendWidth
@@ -8458,9 +8455,7 @@ void HistoryWidget::updateFieldSize() {
 			- _send->width()
 			- _tabbedSelectorToggle->width();
 	} else {
-		const auto totalWidth = std::min(
-			std::max(width() - 2 * kComposeFloatingSideMargin, 120),
-			kComposeFloatingMaxWidth);
+		const auto totalWidth = Ui::FloatingComposeWidth(width());
 		const auto sendWidth = _send->width();
 		const auto sendOutsideWidth = sendWidth
 			+ (sendWidth > 0 ? kComposeFloatingSendGap : 0);
@@ -9137,6 +9132,15 @@ void HistoryWidget::updateControlsGeometry() {
 	if (pinnedBar) {
 		pinnedBar->move(0, pinnedBarTop);
 		pinnedBar->resizeToWidth(innerWidth);
+	}
+	const auto attached = pinnedBar
+		&& pinnedBar->height() > 0
+		&& !pinnedBarTop
+		&& !tabsLeftSkip
+		&& _topBars->y() == _topBar->bottomNoMargins();
+	_topBar->setHasAttachedBottomBar(attached);
+	if (pinnedBar) {
+		pinnedBar->setAttachedToHeader(attached);
 	}
 	const auto sponsoredMessageBarTop = pinnedBarTop
 		+ (pinnedBar ? pinnedBar->height() : 0);
@@ -12359,9 +12363,7 @@ void HistoryWidget::drawField(QPainter &p, const QRect &rect) {
 		}
 		pill = QRect(0, backyClassic, width(), backhClassic);
 	} else if (pill.isEmpty()) {
-		const auto totalWidth = std::min(
-			std::max(width() - 2 * kComposeFloatingSideMargin, 120),
-			kComposeFloatingMaxWidth);
+		const auto totalWidth = Ui::FloatingComposeWidth(width());
 		const auto startLeft = (width() - totalWidth) / 2;
 		const auto sendOutsideWidth = _send->width()
 			+ (_send->width() > 0 ? kComposeFloatingSendGap : 0);

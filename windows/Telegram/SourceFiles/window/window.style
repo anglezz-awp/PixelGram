@@ -50,10 +50,10 @@ adaptiveChatWideWidth: 880px;
 notifyBorder: windowShadowFgFallback;
 notifyBorderWidth: 1px;
 notifySlowHide: 4000;
-notifyPhotoSize: 62px;
+notifyPhotoSize: 52px;
 notifyMacPhotoSize: 64px;
-notifyPhotoPos: point(9px, 9px);
-notifyClosePos: point(1px, 2px);
+notifyPhotoPos: point(14px, 14px);
+notifyClosePos: point(6px, 6px);
 notifyClose: IconButton {
 	width: 30px;
 	height: 30px;
@@ -67,15 +67,15 @@ notifyClose: IconButton {
 	rippleAreaSize: 20px;
 	ripple: defaultRippleAnimationBgOver;
 }
-notifyItemTop: 12px;
+notifyItemTop: 16px;
 notifyTextLeft: 12px;
-notifyTextTop: 7px;
+notifyTextTop: 12px;
 notifyWaitLongHide: 3000;
 notifyFastAnim: 150;
 notifyWidth: 320px;
 notifyMinHeight: 80px;
-notifyDeltaX: 6px;
-notifyDeltaY: 7px;
+notifyDeltaX: 12px;
+notifyDeltaY: 10px;
 notifyActionsDuration: 200;
 
 notifyHideAllHeight: 36px;

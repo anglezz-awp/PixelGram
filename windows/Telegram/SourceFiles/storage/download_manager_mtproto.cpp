@@ -15,17 +15,47 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/facade.h"
 #include "mtproto/mtproto_auth_key.h"
 #include "mtproto/mtproto_response.h"
+#include "settings/pixelgram_settings.h"
 
 namespace Storage {
 namespace {
 
 constexpr auto kKillSessionTimeout = 15 * crl::time(1000);
 constexpr auto kStartWaitedInSession = 4 * kDownloadPartSize;
+constexpr auto kBoostStartWaitedInSession = 12 * kDownloadPartSize;
 constexpr auto kMaxWaitedInSession = 16 * kDownloadPartSize;
+constexpr auto kBoostMaxWaitedInSession = 24 * kDownloadPartSize;
 constexpr auto kStartSessionsCount = 1;
+constexpr auto kBoostStartSessionsCount = 4;
 constexpr auto kMaxSessionsCount = 8;
-constexpr auto kMaxTaskDataParts = 2 * kMaxSessionsCount
-	* (kMaxWaitedInSession / kDownloadPartSize);
+constexpr auto kBoostMaxSessionsCount = 12;
+constexpr auto kHardMaxSessionsCount = kBoostMaxSessionsCount;
+constexpr auto kMaxTaskDataParts = 2 * kHardMaxSessionsCount
+	* (kBoostMaxWaitedInSession / kDownloadPartSize);
+
+int EffectiveStartWaited() {
+	return PixelGram::CurrentConfig().boostNetworkSpeed
+		? kBoostStartWaitedInSession
+		: kStartWaitedInSession;
+}
+
+int EffectiveMaxWaited() {
+	return PixelGram::CurrentConfig().boostNetworkSpeed
+		? kBoostMaxWaitedInSession
+		: kMaxWaitedInSession;
+}
+
+int EffectiveStartSessions() {
+	return PixelGram::CurrentConfig().boostNetworkSpeed
+		? kBoostStartSessionsCount
+		: kStartSessionsCount;
+}
+
+int EffectiveMaxSessions() {
+	return PixelGram::CurrentConfig().boostNetworkSpeed
+		? kBoostMaxSessionsCount
+		: kMaxSessionsCount;
+}
 constexpr auto kMaxTrackedSessionRemoves = 64;
 constexpr auto kRetryAddSessionTimeout = 8 * crl::time(1000);
 constexpr auto kRetryAddSessionSuccesses = 3;
@@ -112,11 +142,11 @@ void DownloadManagerMtproto::Queue::removeSession(int index) {
 }
 
 DownloadManagerMtproto::DcSessionBalanceData::DcSessionBalanceData()
-: maxWaitedAmount(kStartWaitedInSession) {
+: maxWaitedAmount(EffectiveStartWaited()) {
 }
 
 DownloadManagerMtproto::DcBalanceData::DcBalanceData()
-: sessions(kStartSessionsCount) {
+: sessions(EffectiveStartSessions()) {
 }
 
 DownloadManagerMtproto::DownloadManagerMtproto(not_null<ApiWrap*> api)
@@ -182,11 +212,12 @@ void DownloadManagerMtproto::checkSendNextAfterSuccess(MTP::DcId dcId) {
 bool DownloadManagerMtproto::trySendNextPart(MTP::DcId dcId, Queue &queue) {
 	const auto &balanceData = _balanceData[dcId];
 	const auto &sessions = balanceData.sessions;
+	const auto maxWaited = EffectiveMaxWaited();
 	const auto bestIndex = [&] {
-		const auto proj = [](const DcSessionBalanceData &data) {
+		const auto proj = [&](const DcSessionBalanceData &data) {
 			return (data.requested < data.maxWaitedAmount)
 				? data.requested
-				: kMaxWaitedInSession;
+				: maxWaited;
 		};
 		const auto j = ranges::min_element(sessions, ranges::less(), proj);
 		return (j->requested + kDownloadPartSize <= j->maxWaitedAmount)
@@ -263,20 +294,24 @@ void DownloadManagerMtproto::requestSucceeded(
 		});
 		return;
 	}
+	const auto maxWaited = EffectiveMaxWaited();
 	if (amountAtRequestStart == data.maxWaitedAmount
-		&& data.maxWaitedAmount < kMaxWaitedInSession) {
+		&& data.maxWaitedAmount < maxWaited) {
 		data.maxWaitedAmount = std::min(
 			data.maxWaitedAmount + kDownloadPartSize,
-			kMaxWaitedInSession);
+			maxWaited);
 		DEBUG_LOG(("Download (%1,%2) increased max waited amount %3."
 			).arg(dcId
 			).arg(index
 			).arg(data.maxWaitedAmount));
 	}
 	data.successes = std::min(data.successes + 1, kMaxTrackedSuccesses);
+	const auto reqSuccesses = PixelGram::CurrentConfig().boostNetworkSpeed
+		? 1
+		: kRetryAddSessionSuccesses;
 	const auto notEnough = ranges::any_of(
 		dc.sessions,
-		_1 < (dc.sessionRemoveTimes + 1) * kRetryAddSessionSuccesses,
+		_1 < (dc.sessionRemoveTimes + 1) * reqSuccesses,
 		&DcSessionBalanceData::successes);
 	if (notEnough) {
 		return;
@@ -287,7 +322,7 @@ void DownloadManagerMtproto::requestSucceeded(
 	if (dc.timeouts > 0) {
 		--dc.timeouts;
 		return;
-	} else if (dc.sessions.size() == kMaxSessionsCount) {
+	} else if (int(dc.sessions.size()) >= EffectiveMaxSessions()) {
 		return;
 	}
 	const auto now = crl::now();
@@ -354,9 +389,9 @@ void DownloadManagerMtproto::removeSession(MTP::DcId dcId) {
 	auto &session = dc.sessions.back();
 
 	// Make sure we don't send anything to that session while redirecting.
-	session.requested += kMaxWaitedInSession * kMaxSessionsCount;
+	session.requested += kBoostMaxWaitedInSession * kHardMaxSessionsCount;
 	queue.removeSession(index);
-	Assert(session.requested == kMaxWaitedInSession * kMaxSessionsCount);
+	Assert(session.requested == kBoostMaxWaitedInSession * kHardMaxSessionsCount);
 
 	dc.sessions.pop_back();
 	// A part migrated here from another datacenter keeps the session alive.
@@ -428,7 +463,7 @@ bool DownloadManagerMtproto::killSessions(MTP::DcId dcId, bool retry) {
 	}
 	auto &instance = api().instance();
 	auto allRetired = true;
-	for (auto j = 0; j != kMaxSessionsCount; ++j) {
+	for (auto j = 0; j != kHardMaxSessionsCount; ++j) {
 		if (!instance.killSessionIfIdle(MTP::downloadDcId(dcId, j))) {
 			allRetired = false;
 		}

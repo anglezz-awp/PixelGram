@@ -99,5 +99,9 @@ void PaintSnowfall(
 	bool isDark,
 	bool dense,
 	QWidget *host = nullptr);
+void TrimUiCaches();
+#ifdef Q_OS_WIN
+void TrimProcessMemoryWin();
+#endif
 
 } // namespace PixelGram

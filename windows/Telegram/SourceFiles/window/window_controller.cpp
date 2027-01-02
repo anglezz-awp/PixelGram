@@ -32,6 +32,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_thread.h"
 #include "export/export_manager.h"
 #include "intro/intro_widget.h"
+#include "intro/pixelgram_setup.h"
+#include "settings/pixelgram_performance.h"
 #include "lang/lang_hardcoded.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
@@ -475,6 +477,14 @@ void Controller::setupMain(
 
 	if (const auto id = Ui::Emoji::NeedToSwitchBackToId()) {
 		Ui::Emoji::LoadAndSwitchTo(&_sessionController->session(), id);
+	}
+
+	if (isPrimary() && !PixelGram::InitialSetupDone()) {
+		crl::on_main(this, [=] {
+			if (_sessionController && !PixelGram::InitialSetupDone()) {
+				Intro::ShowPixelGramSetup(this);
+			}
+		});
 	}
 }
 

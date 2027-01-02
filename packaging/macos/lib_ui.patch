@@ -5578,7 +5578,7 @@ index 25055755..51759fa9 100644
  }
  
 diff --git a/ui/widgets/side_bar_button.cpp b/ui/widgets/side_bar_button.cpp
-index 4a2dda17..d67b174a 100644
+index 4a2dda17..5e47d8ce 100644
 --- a/ui/widgets/side_bar_button.cpp
 +++ b/ui/widgets/side_bar_button.cpp
 @@ -18,6 +18,7 @@ namespace {
@@ -5600,41 +5600,50 @@ index 4a2dda17..d67b174a 100644
  SideBarButton::SideBarButton(
  	not_null<QWidget*> parent,
  	const TextWithEntities &title,
-@@ -180,9 +185,31 @@ int SideBarButton::resizeGetHeight(int newWidth) {
+@@ -44,7 +49,7 @@ SideBarButton::SideBarButton(
+ 		title,
+ 		kMarkupTextOptions,
+ 		_context);
+-	setAttribute(Qt::WA_OpaquePaintEvent);
++	setAttribute(Qt::WA_OpaquePaintEvent, !gMaterialSideBarPill);
+ 
+ 	style::PaletteChanged(
+ 	) | rpl::on_next([this] {
+@@ -180,9 +185,30 @@ int SideBarButton::resizeGetHeight(int newWidth) {
  void SideBarButton::paintEvent(QPaintEvent *e) {
  	auto p = QPainter(this);
  	const auto clip = e->rect();
 -
 -	const auto &bg = _active ? _st.textBgActive : _st.textBg;
+-	p.fillRect(clip, bg);
 +	const auto &bg = (!gMaterialSideBarPill && _active) ? _st.textBgActive : _st.textBg;
- 	p.fillRect(clip, bg);
++	if (!gMaterialSideBarPill) {
++		p.fillRect(clip, bg);
++	}
 +	if (gMaterialSideBarPill) {
 +		const auto over = (isOver() || isDown()) && !isDisabled();
-+		if (_active || over) {
++		if (over && !_active) {
 +			PainterHighQualityEnabler hq(p);
 +			p.setPen(Qt::NoPen);
-+			const auto pillWidth = 56;
-+			const auto pillHeight = 32;
-+			const auto pillX = (width() - pillWidth) / 2;
++			const auto pillW = _showText ? style::ConvertScale(48) : style::ConvertScale(44);
++			const auto pillH = _showText ? style::ConvertScale(34) : style::ConvertScale(44);
++			const auto pillX = (width() - pillW) / 2;
 +			const auto iconY = iconTop();
-+			const auto iconH = _showIcon ? computeIcon().height() : 24;
-+			const auto pillY = iconY + (iconH - pillHeight) / 2;
-+			const auto pillRect = QRect(pillX, pillY, pillWidth, pillHeight);
-+
-+			if (_active) {
-+				p.setBrush(_st.textBgActive);
-+			} else {
-+				auto hoverColor = _st.textBgActive->c;
-+				hoverColor.setAlpha(36);
-+				p.setBrush(hoverColor);
-+			}
-+			p.drawRoundedRect(pillRect, 16.0, 16.0);
++			const auto iconH = _showIcon ? computeIcon().height() : style::ConvertScale(24);
++			const auto pillY = _showText
++				? (iconY + (iconH - pillH) / 2)
++				: ((height() - pillH) / 2);
++			const auto r = _showText ? style::ConvertScale(14) : style::ConvertScale(15);
++			auto hoverColor = _st.textBgActive->c;
++			hoverColor.setAlpha(46);
++			p.setBrush(hoverColor);
++			p.drawRoundedRect(QRectF(pillX, pillY, pillW, pillH), r, r);
 +		}
 +	}
  
  	RippleButton::paintRipple(p, 0, 0);
  
-@@ -226,7 +253,7 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
+@@ -226,7 +252,7 @@ void SideBarButton::paintEvent(QPaintEvent *e) {
  		const auto r = _st.badgeHeight / 2;
  		p.drawRoundedRect(x, y, _iconCacheBadgeWidth, _st.badgeHeight, r, r);
  

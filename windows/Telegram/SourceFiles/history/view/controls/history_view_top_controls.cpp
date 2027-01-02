@@ -127,6 +127,23 @@ TopControls::TopControls(
 
 TopControls::~TopControls() = default;
 
+bool TopControls::attachToHeader(bool adjacent) {
+	const auto pinned = _pinnedBar ? _pinnedBar.get() : _hidingPinnedBar.get();
+	const auto rootAttached = adjacent && _repliesRootViewHeight > 0;
+	const auto pinAttached = adjacent
+		&& !rootAttached
+		&& !_groupCallBarHeight
+		&& !_requestsBarHeight
+		&& _pinnedBarHeight > 0;
+	if (_repliesRootView) {
+		_repliesRootView->setAttachedToHeader(rootAttached);
+	}
+	if (pinned) {
+		pinned->setAttachedToHeader(pinAttached);
+	}
+	return rootAttached || pinAttached;
+}
+
 void TopControls::move(int x, int y) {
 	_wrap->move(x, y);
 }

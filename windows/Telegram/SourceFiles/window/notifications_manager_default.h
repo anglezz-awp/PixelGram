@@ -29,6 +29,9 @@ class InputField;
 namespace Window {
 namespace Notifications {
 namespace Default {
+
+void PaintNotificationCard(QPainter &p, QRect bounds, const QColor &bg);
+
 namespace internal {
 class Widget;
 class Notification;
@@ -192,15 +195,6 @@ private:
 
 };
 
-class Background : public Ui::RpWidget {
-public:
-	Background(QWidget *parent);
-
-protected:
-	void paintEvent(QPaintEvent *e) override;
-
-};
-
 class Notification final : public Widget {
 public:
 	Notification(
@@ -265,7 +259,6 @@ private:
 	void showReplyField();
 	void sendReply();
 	void changeHeight(int newHeight);
-	void updateGeometry(int x, int y, int width, int height) override;
 	void actionsOpacityCallback();
 	void repaintText();
 	void paintTitle(QPainter &p);
@@ -303,7 +296,6 @@ private:
 	bool _fromScheduled = false;
 	object_ptr<Ui::IconButton> _close;
 	object_ptr<Ui::RoundButton> _reply;
-	object_ptr<Background> _background = { nullptr };
 	object_ptr<Ui::InputField> _replyArea = { nullptr };
 	object_ptr<Ui::IconButton> _replySend = { nullptr };
 	bool _waitingForInput = true;

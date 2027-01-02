@@ -1,4 +1,5 @@
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
 /*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
@@ -855,6 +856,14 @@ void MainMenu::setupMenu() {
 			PixelGram::SaveConfig();
 		}, _menu->lifetime());
 	}
+
+	addAction(
+		rpl::single(PixelGram::Tr(u"Для слабых ПК"_q, u"Potato Mode"_q)),
+		{ &st::menuIconPowerUsage }
+	)->toggleOn(PixelGram::LiteModeValue())->toggledChanges(
+	) | rpl::on_next([](bool enabled) {
+		PixelGram::SetLiteMode(enabled);
+	}, _menu->lifetime());
 
 	if (PixelGram::CurrentConfig().drawerNightMode) {
 		_nightThemeToggle = addAction(

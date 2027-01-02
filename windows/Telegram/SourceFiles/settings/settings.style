@@ -689,7 +689,7 @@ settingsColorSampleCenterRadius: 2px;
 settingsColorSamplePadding: margins(8px, 2px, 8px, 2px);
 settingsColorSampleSkip: 6px;
 settingsColorButton: SettingsButton(settingsButton) {
-	padding: margins(60px, 10px, 48px, 10px);
+	padding: margins(78px, 10px, 48px, 10px);
 }
 settingsColorRadioMargin: 17px;
 settingsColorRadioSkip: 13px;

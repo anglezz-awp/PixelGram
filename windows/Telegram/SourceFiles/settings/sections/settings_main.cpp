@@ -1781,6 +1781,11 @@ void Main::setupContent(const rpl::variable<Type> *selection) {
 	const auto window = controller();
 	const auto session = &window->session();
 	if (PixelGram::CurrentConfig().classicTelegramSettings) {
+		content->paintRequest() | rpl::on_next([=] {
+			auto p = QPainter(content);
+			p.fillRect(content->rect(), st::boxBg);
+		}, content->lifetime());
+
 		const auto cover = content->add(object_ptr<Cover>(
 			content,
 			window,

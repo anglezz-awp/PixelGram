@@ -72,9 +72,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtWidgets/QApplication>
 
 #include <QtWidgets/QScrollBar>
-#include <QtGui/QAbstractTextDocumentLayout>
-#include <QtGui/QTextBlock>
-#include <QtGui/QTextLayout>
+#include <QtGui/QTextDocument>
 
 namespace {
 
@@ -756,237 +754,110 @@ void InitMessageFieldGeometry(not_null<Ui::InputField*> field) {
 
 namespace {
 
+constexpr auto kInkDuration = crl::time(240);
+constexpr auto kEraseDuration = crl::time(150);
+
 class TypingFeedbackOverlay final : public Ui::RpWidget {
 public:
-	TypingFeedbackOverlay(not_null<QWidget*> parent, not_null<Ui::InputField*> field)
+	TypingFeedbackOverlay(
+		not_null<QWidget*> parent,
+		not_null<Ui::InputField*> field)
 	: RpWidget(parent)
-	, _field(field) {
+	, _edit(field->rawTextEdit()) {
 		setAttribute(Qt::WA_TransparentForMouseEvents);
-		setAttribute(Qt::WA_NoSystemBackground);
-		resize(parent->size());
-		show();
-
-		const auto textEdit = _field->rawTextEdit();
-		_lastLen = _field->getTextWithTags().text.length();
-
-		const auto liveCaretRect = [=]() -> QRect {
-			const auto cursor = textEdit->textCursor();
-			const auto block = cursor.block();
-			const auto layout = block.layout();
-			const auto docLayout = textEdit->document()
-				? textEdit->document()->documentLayout()
-				: nullptr;
-			if (layout && docLayout) {
-				const auto posInBlock = cursor.positionInBlock();
-				const auto line = layout->lineForTextPosition(posInBlock);
-				if (line.isValid()) {
-					const auto blockRect = docLayout->blockBoundingRect(block);
-					const auto hScroll = textEdit->horizontalScrollBar()
-						? textEdit->horizontalScrollBar()->value()
-						: 0;
-					const auto vScroll = textEdit->verticalScrollBar()
-						? textEdit->verticalScrollBar()->value()
-						: 0;
-					const auto cx = int(std::round(
-						blockRect.left() + line.cursorToX(posInBlock) - hScroll));
-					const auto cy = int(std::round(
-						blockRect.top() + line.y() - vScroll));
-					const auto ch = std::max(1, int(std::round(line.height())));
-					return QRect(cx, cy, std::max(2, textEdit->cursorWidth()), ch);
-				}
-			}
-			return textEdit->cursorRect();
-		};
-
-		const auto syncCaretImmediate = [=] {
-			const auto live = liveCaretRect();
-			_prevCaretRect = live;
-			_targetCaretRect = live;
-			_caretAnim.stop();
-			update();
-		};
-
-		base::install_event_filter(this, parent, [=](not_null<QEvent*> e) {
-			if (e->type() == QEvent::Resize) {
-				resize(parent->size());
-				syncCaretImmediate();
-			}
-			return base::EventFilterResult::Continue;
-		});
-
-		if (const auto vbar = textEdit->verticalScrollBar()) {
-			QObject::connect(vbar, &QScrollBar::valueChanged, this, [=](int) {
-				syncCaretImmediate();
-			});
-		}
-		if (const auto hbar = textEdit->horizontalScrollBar()) {
-			QObject::connect(hbar, &QScrollBar::valueChanged, this, [=](int) {
-				syncCaretImmediate();
-			});
-		}
-
-		_field->changes(
-		) | rpl::on_next([=] {
-			const auto &cfg = PixelGram::CurrentConfig();
-			if (!cfg.typingAnimation) {
+		hide();
+		const auto doc = _edit->document();
+		QObject::connect(doc, &QTextDocument::contentsChange, this, [=](
+				int start, int removed, int added) {
+			if (!enabled() || added == removed || added > 2 || removed > 2) {
+				stop();
 				return;
 			}
-			const auto curLen = _field->getTextWithTags().text.length();
-			const auto curRect = liveCaretRect();
-			_targetCaretRect = curRect;
-			if (curLen > _lastLen) {
-				_burstType = BurstType::Typing;
-				_burstPos = curRect.center();
-				_burstAnim.start([=] { update(); }, 0., 1., 220, anim::easeOutCirc);
-			} else if (curLen < _lastLen) {
-				const auto diff = _lastLen - curLen;
-				if (diff > 1) {
-					_burstType = BurstType::SelectionErase;
-					_eraseSpanWidth = std::min(float64(diff * 10), float64(width() * 0.8));
-					_burstPos = curRect.center();
-					_burstAnim.start([=] { update(); }, 0., 1., 280, anim::easeOutCirc);
-				} else {
-					_burstType = BurstType::Erase;
-					_burstPos = curRect.center();
-					_burstAnim.start([=] { update(); }, 0., 1., 180, anim::easeOutCirc);
+			const auto revision = doc->revision();
+			crl::on_main(this, [=] {
+				if (revision == doc->revision()
+					&& enabled()
+					&& _edit->textCursor().position() == start + added) {
+					play(start, added);
 				}
-			}
-			_lastLen = curLen;
-			update();
-		}, lifetime());
-
-		QObject::connect(textEdit, &QTextEdit::cursorPositionChanged, this, [=] {
-			const auto &cfg = PixelGram::CurrentConfig();
-			if (!cfg.typingAnimation) {
-				return;
-			}
-			const auto target = liveCaretRect();
-			if (_targetCaretRect != target) {
-				const auto bigJump = _targetCaretRect.isValid()
-					&& (std::abs(target.y() - _targetCaretRect.y()) > target.height() * 2);
-				if (bigJump || !_targetCaretRect.isValid()) {
-					_prevCaretRect = target;
-					_targetCaretRect = target;
-					_caretAnim.stop();
-					update();
-				} else {
-					_prevCaretRect = _targetCaretRect;
-					_targetCaretRect = target;
-					_caretAnim.start([=] { update(); }, 0., 1., 120, anim::easeOutCirc);
-				}
-			}
+			});
 		});
+		for (const auto bar : {
+				_edit->verticalScrollBar(),
+				_edit->horizontalScrollBar() }) {
+			QObject::connect(bar, &QScrollBar::valueChanged, this, [=] {
+				stop();
+			});
+		}
+		PowerSaving::Changes() | rpl::on_next([=] { stop(); }, lifetime());
 	}
 
 protected:
-	void paintEvent(QPaintEvent *e) override {
-		const auto &cfg = PixelGram::CurrentConfig();
-		if (!cfg.typingAnimation || !cfg.materialChats) {
+	void paintEvent(QPaintEvent *) override {
+		if (!enabled()) {
 			return;
 		}
-
 		auto p = QPainter(this);
-		PainterHighQualityEnabler hq(p);
+		auto hq = PainterHighQualityEnabler(p);
+		const auto t = _progress.value(1.);
+		const auto opacity = 1. - t * t;
 		const auto &roles = PixelGram::CurrentM3Roles();
-
-		// Paint burst ripple
-		if (_burstAnim.animating()) {
-			const auto progress = _burstAnim.value(1.);
-			p.setPen(Qt::NoPen);
-			if (_burstType == BurstType::Typing) {
-				auto color = roles.primary;
-				color.setAlphaF(std::clamp((1. - progress) * 0.45, 0., 1.));
-				p.setBrush(color);
-				const auto r = 4. + 16. * progress;
-				p.drawEllipse(QPointF(_burstPos), r, r);
-			} else if (_burstType == BurstType::SelectionErase) {
-				auto color = roles.error;
-				color.setAlphaF(std::clamp((1. - progress) * 0.35, 0., 1.));
-				p.setBrush(color);
-				const auto pillW = std::max(20.0, _eraseSpanWidth * (1.0 + 0.25 * progress));
-				const auto pillH = 22. * (1.0 - 0.2 * progress);
-				p.drawRoundedRect(QRectF(_burstPos.x() - pillW / 2., _burstPos.y() - pillH / 2., pillW, pillH), pillH / 2., pillH / 2.);
-			} else {
-				auto color = roles.error;
-				color.setAlphaF(std::clamp((1. - progress) * 0.35, 0., 1.));
-				p.setBrush(color);
-				const auto r = 14. * (1. - 0.4 * progress);
-				p.drawEllipse(QPointF(_burstPos), r, r);
-			}
-		}
-
-		// Paint smooth floating caret anchored to exact QTextLayout line geometry
-		if (_field->rawTextEdit()->hasFocus()) {
-			const auto textEdit = _field->rawTextEdit();
-			QRect liveTarget;
-			const auto cursor = textEdit->textCursor();
-			const auto block = cursor.block();
-			const auto layout = block.layout();
-			const auto docLayout = textEdit->document()
-				? textEdit->document()->documentLayout()
-				: nullptr;
-			if (layout && docLayout) {
-				const auto posInBlock = cursor.positionInBlock();
-				const auto line = layout->lineForTextPosition(posInBlock);
-				if (line.isValid()) {
-					const auto blockRect = docLayout->blockBoundingRect(block);
-					const auto hScroll = textEdit->horizontalScrollBar()
-						? textEdit->horizontalScrollBar()->value()
-						: 0;
-					const auto vScroll = textEdit->verticalScrollBar()
-						? textEdit->verticalScrollBar()->value()
-						: 0;
-					const auto cx = int(std::round(
-						blockRect.left() + line.cursorToX(posInBlock) - hScroll));
-					const auto cy = int(std::round(
-						blockRect.top() + line.y() - vScroll));
-					const auto ch = std::max(1, int(std::round(line.height())));
-					liveTarget = QRect(cx, cy, std::max(2, textEdit->cursorWidth()), ch);
-				}
-			}
-			if (!liveTarget.isValid()) {
-				liveTarget = textEdit->cursorRect();
-			}
-			if (liveTarget.isValid() && rect().intersects(liveTarget)) {
-				const auto animating = _caretAnim.animating() && _prevCaretRect.isValid();
-				const auto t = animating ? _caretAnim.value(1.) : 1.;
-				const auto x = animating
-					? anim::interpolate(_prevCaretRect.x(), liveTarget.x(), t)
-					: liveTarget.x();
-				const auto y = animating
-					? anim::interpolate(_prevCaretRect.y(), liveTarget.y(), t)
-					: liveTarget.y();
-				const auto h = animating
-					? anim::interpolate(_prevCaretRect.height(), liveTarget.height(), t)
-					: liveTarget.height();
-				const auto w = std::max(2, liveTarget.width());
-				const auto caret = QRectF(x, y, w, h);
-
-				auto caretColor = roles.primary;
-				caretColor.setAlpha(220);
-				p.setPen(Qt::NoPen);
-				p.setBrush(caretColor);
-				p.drawRoundedRect(caret, w / 2., w / 2.);
-			}
-		}
+		auto ink = _erasing ? roles.secondary : roles.primary;
+		const auto span = width() * (_erasing ? 1. - t : 1. - (1. - t) * (1. - t));
+		const auto x = (width() - span) / 2.;
+		const auto line = std::max(1., height() / 10.);
+		const auto y = height() - line;
+		p.setPen(Qt::NoPen);
+		ink.setAlphaF(0.16 * opacity);
+		p.setBrush(ink);
+		p.drawRoundedRect(QRectF(x, 0, span, height()), line * 2, line * 2);
+		ink.setAlphaF(0.9 * opacity);
+		p.setBrush(ink);
+		p.drawRoundedRect(QRectF(x, y, span, line), line / 2., line / 2.);
 	}
 
 private:
-	enum class BurstType {
-		Typing,
-		Erase,
-		SelectionErase,
-	};
+	[[nodiscard]] bool enabled() const {
+		return _edit->hasFocus()
+			&& !anim::Disabled()
+			&& !On(PowerSaving::kChatEffects)
+			&& PixelGram::CurrentConfig().typingAnimation;
+	}
 
-	const not_null<Ui::InputField*> _field;
-	int _lastLen = 0;
-	BurstType _burstType = BurstType::Typing;
-	QPoint _burstPos;
-	float64 _eraseSpanWidth = 0.;
-	QRect _prevCaretRect;
-	QRect _targetCaretRect;
-	Ui::Animations::Simple _burstAnim;
-	Ui::Animations::Simple _caretAnim;
+	void stop() {
+		_progress.stop();
+		hide();
+	}
+
+	void play(int start, int added) {
+		auto cursor = _edit->textCursor();
+		const auto end = _edit->cursorRect(cursor);
+		cursor.setPosition(start);
+		const auto begin = _edit->cursorRect(cursor);
+		if (begin.top() != end.top()) {
+			stop();
+			return;
+		}
+		_erasing = !added;
+		const auto w = std::max(std::abs(end.x() - begin.x()), end.height() / 2);
+		const auto x = _erasing && !_edit->isLeftToRight()
+			? end.x() - w
+			: std::min(begin.x(), end.x());
+		setGeometry(x, end.y(), w, end.height());
+		raise();
+		show();
+		_progress.start([=] {
+			if (_progress.animating()) {
+				update();
+			} else {
+				hide();
+			}
+		}, 0., 1., _erasing ? kEraseDuration : kInkDuration);
+	}
+
+	const not_null<QTextEdit*> _edit;
+	Ui::Animations::Simple _progress;
+	bool _erasing = false;
 };
 
 void InitMessageFieldTypingAnimation(not_null<Ui::InputField*> field) {

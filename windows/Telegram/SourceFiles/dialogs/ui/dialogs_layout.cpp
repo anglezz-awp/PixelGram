@@ -1794,7 +1794,18 @@ void RowPainter::Paint(
 			if ((forum || monoforum) && !plain) {
 				rect.setHeight(context.st->topicsHeight + rect.height());
 			}
-			if (PixelGram::CurrentConfig().streamerModeActive) {
+			if (peer && PixelGram::ChatLockNeedsUnlock(peer->id.value)) {
+				p.setFont(st::dialogsTextFont);
+				p.setPen(context.active
+					? st::dialogsTextFgActive
+					: st::dialogsTextFg);
+				const auto lockedLabel = QString::fromUtf8("\xF0\x9F\x94\x92 ")
+					+ PixelGram::I18n(u"locked_chat"_q);
+				p.drawText(
+					rect,
+					Qt::AlignLeft | Qt::AlignVCenter,
+					st::dialogsTextFont->elided(lockedLabel, rect.width()));
+			} else if (PixelGram::CurrentConfig().streamerModeActive) {
 				PainterHighQualityEnabler q(p);
 				p.setPen(Qt::NoPen);
 				auto barColor = context.active ? st::dialogsTextPaletteActive.linkFg->c : st::dialogsTextPalette.linkFg->c;

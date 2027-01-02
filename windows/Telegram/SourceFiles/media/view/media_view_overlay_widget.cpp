@@ -1,4 +1,5 @@
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
 #include "ui/image/image_prepare.h"
 #include "window/window_controller.h"
 #include "mainwidget.h"
@@ -5028,7 +5029,7 @@ void OverlayWidget::show(OpenRequest request) {
 
 	_openedFrom = request.controller() ? base::make_weak(&request.controller()->window()) : nullptr;
 	const auto window = _openedFrom.get();
-	if (PixelGram::CurrentConfig().blurMediaBackground) {
+	if (!PixelGram::LiteMode() && PixelGram::CurrentConfig().blurMediaBackground) {
 		if (_backgroundBlurImage.isNull() && window) {
 			if (const auto winWidget = window->widget()) {
 				const auto snapSize = winWidget->size();

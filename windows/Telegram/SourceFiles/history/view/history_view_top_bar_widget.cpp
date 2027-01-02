@@ -52,6 +52,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_shared_media.h"
 #include "support/support_helper.h"
 #include "ui/boxes/report_box_graphics.h" // Ui::ReportReason
+#include "ui/chat/pinned_bar.h"
 #include "ui/controls/button_context_menu.h"
 #include "ui/controls/userpic.h"
 #include "ui/effects/radial_animation.h"
@@ -123,19 +124,18 @@ protected:
 		PainterHighQualityEnabler hq(p);
 
 		const auto &roles = PixelGram::CurrentM3Roles();
-		const auto baseBg = roles.surfaceContainerHigh.isValid()
+		const auto hoverBg = roles.surfaceContainerHigh.isValid()
 			? roles.surfaceContainerHigh
-			: st::windowBgOver->c;
-		const auto hoverBg = roles.surfaceContainerHighest.isValid()
-			? roles.surfaceContainerHighest
 			: (roles.secondaryContainer.isValid() ? roles.secondaryContainer : st::windowBgOver->c);
 
 		const auto over = iconOverOpacity();
-		const auto bg = anim::color(baseBg, hoverBg, over);
-
-		p.setPen(Qt::NoPen);
-		p.setBrush(bg);
-		p.drawEllipse(rect());
+		if (over > 0.) {
+			auto bg = hoverBg;
+			bg.setAlphaF(std::clamp(over * 0.85, 0., 1.));
+			p.setPen(Qt::NoPen);
+			p.setBrush(bg);
+			p.drawEllipse(rect().adjusted(2, 2, -2, -2));
+		}
 
 		paintRipple(p, QPoint(0, 0));
 
@@ -639,6 +639,13 @@ int TopBarWidget::resizeGetHeight(int newWidth) {
 	return st::topBarHeight;
 }
 
+void TopBarWidget::setHasAttachedBottomBar(bool attached) {
+	if (_hasAttachedBottomBar != attached) {
+		_hasAttachedBottomBar = attached;
+		update();
+	}
+}
+
 void TopBarWidget::paintEvent(QPaintEvent *e) {
 	if (_animatingMode) {
 		return;
@@ -654,27 +661,9 @@ void TopBarWidget::paintEvent(QPaintEvent *e) {
 	const auto slidingTop = std::max(selectedButtonsTop, searchFieldTop);
 
 	if (PixelGram::CurrentConfig().materialChats) {
-		const auto &roles = PixelGram::CurrentM3Roles();
-		auto pillBg = roles.surfaceContainerHigh.isValid()
-			? roles.surfaceContainerHigh
-			: st::topBarBg->c;
-		pillBg.setAlpha(242);
-		const auto insetX = style::ConvertScale(8);
-		const auto insetY = style::ConvertScale(4);
-		const auto pillRect = QRectF(
-			insetX,
-			insetY,
-			std::max(width() - insetX * 2, style::ConvertScale(80)),
-			std::max(st::topBarHeight - insetY * 2, style::ConvertScale(32)));
-		const auto radius = std::min(
-			double(style::ConvertScale(PixelGram::M3Tokens::CornerLarge)),
-			pillRect.height() / 2.);
-		auto hq = PainterHighQualityEnabler(p);
-		auto stroke = roles.outlineVariant.isValid() ? roles.outlineVariant : st::windowSubTextFg->c;
-		stroke.setAlpha(PixelGram::M3Tokens::OutlineHairlineAlpha);
-		p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
-		p.setBrush(pillBg);
-		p.drawRoundedRect(pillRect.adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+		Ui::PaintChatHeader(p, rect(), _hasAttachedBottomBar
+			? Ui::ChatHeaderPart::Top
+			: Ui::ChatHeaderPart::Standalone);
 	} else {
 		p.fillRect(QRect(0, 0, width(), st::topBarHeight), st::topBarBg);
 	}
@@ -1413,17 +1402,17 @@ void TopBarWidget::updateControlsGeometry() {
 	_clear->moveToRight(st::topBarActionSkip, selectedButtonsTop);
 
 	const auto m3Pad = PixelGram::CurrentConfig().materialChats
-		? style::ConvertScale(14)
+		? style::ConvertScale(PixelGram::M3Tokens::ChatBarHorizontalInset)
 		: 0;
 	if (!_cancelChoose->isHidden()) {
-		_leftTaken = m3Pad ? style::ConvertScale(8) : 0;
+		_leftTaken = m3Pad;
 		_cancelChoose->moveToLeft(_leftTaken, otherButtonsTop);
 		_leftTaken += _cancelChoose->width();
 	} else if (_back->isHidden()) {
 		_leftTaken = st::topBarArrowPadding.right() + m3Pad;
 	} else {
 		_leftTaken = anim::interpolate(
-			m3Pad ? style::ConvertScale(8) : 0,
+			m3Pad,
 			(_narrowWidth - _back->width()) / 2,
 			_narrowRatio);
 		_back->moveToLeft(_leftTaken, backButtonTop);
@@ -1522,7 +1511,7 @@ void TopBarWidget::updateControlsGeometry() {
 	const auto buttonSize = style::ConvertScale(42);
 	const auto buttonGap = style::ConvertScale(6);
 	const auto m3ButtonsTop = otherButtonsTop + (height() - buttonSize) / 2;
-	_rightTaken = style::ConvertScale(8);
+	_rightTaken = m3Pad;
 
 	for (const auto &b : { _call.data(), _groupCall.data(), _search.data(), _infoToggle.data(), _menuToggle.data() }) {
 		if (b) {

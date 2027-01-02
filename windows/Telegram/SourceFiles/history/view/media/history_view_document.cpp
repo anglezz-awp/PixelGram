@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_float.h" // Media::Player::RoundPainter.
 #include "media/player/media_player_instance.h"
 #include "storage/localstorage.h"
+#include "settings/pixelgram_settings.h"
 #include "ui/chat/chat_style.h"
 #include "ui/effects/animation_value_f.h"
 #include "ui/effects/voice_once_particles.h"
@@ -692,7 +693,8 @@ QSize Document::countOptimalSize() {
 					_parent->skipBlockHeight());
 			}
 		};
-		voice->transcribeCollapsed = saved && !savedShown;
+		const auto collapseSavedDefault = PixelGram::CurrentConfig().collapseVoiceTranscripts;
+		voice->transcribeCollapsed = saved && !savedShown && !collapseSavedDefault;
 		voice->transcribeLayoutWidth = 0;
 		if (!voice->transcribeCollapsed
 			|| !transcribes->entry(_realParent).searched) {
@@ -705,9 +707,15 @@ QSize Document::countOptimalSize() {
 					false);
 			}
 			voice->transcribe->setLoading(false);
-			voice->transcribe->setOpened(true, nullptr);
-			setTranscribeText(tr::marked(saved->text), {});
-			timedTranscribe = !saved->units.empty();
+			if (collapseSavedDefault && !savedShown) {
+				voice->transcribe->setOpened(false, nullptr);
+				voice->transcribeText = {};
+				timedTranscribe = false;
+			} else {
+				voice->transcribe->setOpened(true, nullptr);
+				setTranscribeText(tr::marked(saved->text), {});
+				timedTranscribe = !saved->units.empty();
+			}
 		} else if (!Api::CanUseCloudTranscription(history->peer)
 			|| (media && media->ttlSeconds())
 			|| IsHostedInstantViewMedia(_parent)

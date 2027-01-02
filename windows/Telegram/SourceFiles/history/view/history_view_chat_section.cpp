@@ -4961,6 +4961,8 @@ void ChatWidget::updateControlsGeometry() {
 		+ (_subsectionTabs ? _subsectionTabs->topSkip() : 0);
 	_topControls->move(tabsLeftSkip, topControlsTop);
 	_topControls->resizeToWidth(innerWidth);
+	_topBar->setHasAttachedBottomBar(_topControls->attachToHeader(
+		!tabsLeftSkip && topControlsTop == subsectionTabsTop));
 	const auto top = topControlsTop + _topControls->height();
 
 	auto bottom = height();

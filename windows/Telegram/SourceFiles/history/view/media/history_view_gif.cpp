@@ -48,6 +48,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_playback_progress.h"
 #include "media/media_common.h"
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
 #include "storage/storage_account.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/chat/chat_style.h"
@@ -623,7 +624,7 @@ bool Gif::underCursor(bool fullFeatured) const {
 }
 
 bool Gif::autoplayEnabled() const {
-	if (_parent->context() == Context::MediaEditor) {
+	if (PixelGram::LiteMode() || _parent->context() == Context::MediaEditor) {
 		return false;
 	} else if (_realParent->isSponsored()) {
 		return true;

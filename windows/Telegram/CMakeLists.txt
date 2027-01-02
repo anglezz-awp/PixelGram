@@ -748,6 +748,8 @@ PRIVATE
     core/proxy_rotation_manager.h
     core/pixelgram_link_guard.cpp
     core/pixelgram_link_guard.h
+    core/pixelgram_plugins.cpp
+    core/pixelgram_plugins.h
     core/pixelgram_ws_proxy.cpp
     core/pixelgram_ws_proxy.h
     ayu/features/forward/ayu_forward.cpp
@@ -2492,6 +2494,8 @@ PRIVATE
     settings/sections/settings_language.h
     settings/sections/settings_pixelgram.cpp
     settings/sections/settings_pixelgram.h
+    settings/sections/settings_pixelgram_plugins.cpp
+    settings/sections/settings_pixelgram_plugins.h
     ui/pixelgram_m3_scheme.cpp
     ui/pixelgram_m3_scheme.h
     ui/pixelgram_avatar_shapes.cpp

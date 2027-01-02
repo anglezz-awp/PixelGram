@@ -31,6 +31,7 @@ struct SearchEntry;
 [[nodiscard]] Type PixelGramOtherId();
 [[nodiscard]] Type PixelGramLinkGuardId();
 [[nodiscard]] Type PixelGramAutoReplyId();
+[[nodiscard]] Type PixelGramPluginsId();
 
 [[nodiscard]] std::vector<Builder::SearchEntry> PixelGramSearchEntries();
 [[nodiscard]] QString PixelGramSectionSubtitle(Type sectionId);

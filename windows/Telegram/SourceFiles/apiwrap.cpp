@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "apiwrap.h"
 #include "core/pixelgram_link_guard.h"
+#include "core/pixelgram_plugins.h"
 
 #include "api/api_agent_providers.h"
 #include "api/api_ai_compose_styles.h"
@@ -5337,6 +5338,25 @@ void ApiWrap::sendMessage(
 		Fn<void(bool)> finished,
 		bool commandOnly) {
 	PixelGram::LinkGuard::CleanOutgoing(message.textWithTags);
+	if (!message.textWithTags.text.isEmpty() && message.action.history) {
+		auto &plugins = PixelGram::Plugins();
+		plugins.ensureInitialized();
+		const auto outcome = plugins.processOutgoingMessage(
+			&session(),
+			message.action.history->peer.get(),
+			message.textWithTags.text,
+			int64(message.action.replyTo.messageId.msg.bare));
+		if (outcome.cancel) {
+			if (finished) {
+				finished(false);
+			}
+			return;
+		}
+		if (outcome.modified) {
+			message.textWithTags.text = outcome.newText;
+			message.textWithTags.tags.clear();
+		}
+	}
 
 	const auto history = message.action.history;
 	const auto peer = history->peer;

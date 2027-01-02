@@ -6,6 +6,8 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_i18n_data.h"
+#include "settings/pixelgram_performance.h"
 #include "base/random.h"
 #include "api/api_common.h"
 #include "apiwrap.h"
@@ -21,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/launcher.h"
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDateTime>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QMutex>
 #include <QtCore/QProcess>
 #include <QtCore/QStorageInfo>
@@ -50,7 +53,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/fields/password_input.h"
 #include "ui/widgets/labels.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/discrete_sliders.h"
 #include "ui/wrap/vertical_layout.h"
 #include "ui/painter.h"
@@ -90,6 +95,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QMouseEvent>
 #include <QtWidgets/QFileDialog>
 #include <cmath>
+#include <cstring>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -120,6 +126,8 @@ namespace PixelGram {
 namespace {
 
 Config globalConfig;
+rpl::variable<bool> liteMode = false;
+bool initialSetupDone = false;
 bool loaded = false;
 
 QString ConfigFilePath() {
@@ -569,10 +577,41 @@ Config &CurrentConfig() {
 	return globalConfig;
 }
 
+bool LiteMode() {
+	return liteMode.current();
+}
+
+rpl::producer<bool> LiteModeValue() {
+	(void)CurrentConfig();
+	return liteMode.value();
+}
+
+void SetLiteMode(bool enabled) {
+	(void)CurrentConfig();
+	if (LiteMode() == enabled) {
+		return;
+	}
+	liteMode = enabled;
+	SaveConfig();
+}
+
+bool InitialSetupDone() {
+	(void)CurrentConfig();
+	return initialSetupDone;
+}
+
+void FinishInitialSetup() {
+	initialSetupDone = true;
+	SaveConfig();
+}
+
 void SaveConfig() {
 	QJsonObject root;
 	const auto &cfg = CurrentConfig();
 	Ui::Text::SetAutoRevealSpoilers(cfg.autoRevealSpoilers);
+
+	root["liteMode"] = LiteMode();
+	root["initialSetupDone"] = initialSetupDone;
 
 	// Base / Spy Mode
 	root["antiDelete"] = cfg.antiDelete;
@@ -725,6 +764,28 @@ void SaveConfig() {
 	root["chatBgImagePath"] = cfg.chatBgImagePath;
 	root["snowInDialogs"] = cfg.snowInDialogs;
 	root["snowInChat"] = cfg.snowInChat;
+	root["snowParticleStyle"] = cfg.snowParticleStyle;
+	root["hideVoiceTranscriptionInDialogs"] = cfg.hideVoiceTranscriptionInDialogs;
+	root["collapseVoiceTranscripts"] = cfg.collapseVoiceTranscripts;
+	root["boostNetworkSpeed"] = cfg.boostNetworkSpeed;
+	root["dialogsHeaderTitleMode"] = cfg.dialogsHeaderTitleMode;
+	root["dialogsHeaderCustomTitle"] = cfg.dialogsHeaderCustomTitle;
+	root["chatMenuShowDeleted"] = cfg.chatMenuShowDeleted;
+	root["chatMenuShowLock"] = cfg.chatMenuShowLock;
+	root["chatLockPinHash"] = cfg.chatLockPinHash;
+	root["chatLockPinSalt"] = cfg.chatLockPinSalt;
+	root["chatLockType"] = cfg.chatLockType;
+	root["chatLockOnBackground"] = cfg.chatLockOnBackground;
+	root["chatLockAutoLockMs"] = qint64(cfg.chatLockAutoLockMs);
+	{
+		QJsonArray lockedArr;
+		for (const auto id : cfg.lockedChatIds) {
+			if (id != 0) {
+				lockedArr.append(QString::number(id));
+			}
+		}
+		root["lockedChatIds"] = lockedArr;
+	}
 	root["autoCheckUpdates"] = cfg.autoCheckUpdates;
 	root["ignoredUpdateTag"] = cfg.ignoredUpdateTag;
 	root["snoozedUpdateTag"] = cfg.snoozedUpdateTag;
@@ -788,12 +849,138 @@ void SaveConfig() {
 }
 
 bool IsRussian() {
+	return ActiveLangCode() == u"ru"_q;
+}
+
+QString ActiveLangCode() {
 	const auto id = Lang::GetInstance().id().toLower();
-	return id == u"ru"_q || id.startsWith(u"ru-"_q) || id.startsWith(u"ru_"_q);
+	if (id == u"ru"_q || id.startsWith(u"ru-"_q) || id.startsWith(u"ru_"_q)) return u"ru"_q;
+	if (id == u"uk"_q || id.startsWith(u"uk-"_q) || id.startsWith(u"uk_"_q) || id == u"ua"_q) return u"uk"_q;
+	if (id == u"be"_q || id.startsWith(u"be-"_q) || id.startsWith(u"be_"_q) || id == u"by"_q) return u"be"_q;
+	if (id == u"kk"_q || id.startsWith(u"kk-"_q) || id.startsWith(u"kk_"_q) || id == u"kz"_q) return u"kk"_q;
+	if (id == u"uz"_q || id.startsWith(u"uz-"_q) || id.startsWith(u"uz_"_q)) return u"uz"_q;
+	if (id == u"az"_q || id.startsWith(u"az-"_q) || id.startsWith(u"az_"_q)) return u"az"_q;
+	if (id == u"de"_q || id.startsWith(u"de-"_q) || id.startsWith(u"de_"_q)) return u"de"_q;
+	if (id == u"es"_q || id.startsWith(u"es-"_q) || id.startsWith(u"es_"_q)) return u"es"_q;
+	if (id == u"fr"_q || id.startsWith(u"fr-"_q) || id.startsWith(u"fr_"_q)) return u"fr"_q;
+	if (id == u"pt"_q || id.startsWith(u"pt-"_q) || id.startsWith(u"pt_"_q)) return u"pt"_q;
+	if (id == u"tr"_q || id.startsWith(u"tr-"_q) || id.startsWith(u"tr_"_q)) return u"tr"_q;
+	return u"en"_q;
+}
+
+namespace {
+
+int ActiveLangIndex() {
+	const auto l = ActiveLangCode();
+	if (l == u"ru"_q) return 0;
+	if (l == u"en"_q) return 1;
+	if (l == u"uk"_q) return 2;
+	if (l == u"be"_q) return 3;
+	if (l == u"kk"_q) return 4;
+	if (l == u"uz"_q) return 5;
+	if (l == u"az"_q) return 6;
+	if (l == u"de"_q) return 7;
+	if (l == u"es"_q) return 8;
+	if (l == u"fr"_q) return 9;
+	if (l == u"pt"_q) return 10;
+	if (l == u"tr"_q) return 11;
+	return 1;
+}
+
+struct I18nEntry {
+	const char *key;
+	const char *v[12]; // ru, en, uk, be, kk, uz, az, de, es, fr, pt, tr
+};
+
+const I18nEntry kI18nTable[] = {
+	{ "back", { "Назад", "Back", "Назад", "Назад", "Артқа", "Orqaga", "Geri", "Zurück", "Atrás", "Retour", "Voltar", "Geri" } },
+	{ "cancel", { "Отмена", "Cancel", "Скасувати", "Адмяніць", "Бас тарту", "Bekor qilish", "Ləğv et", "Abbrechen", "Cancelar", "Annuler", "Cancelar", "İptal" } },
+	{ "save", { "Сохранить", "Save", "Зберегти", "Захаваць", "Сақтау", "Saqlash", "Saxla", "Speichern", "Guardar", "Enregistrer", "Salvar", "Kaydet" } },
+	{ "close", { "Закрыть", "Close", "Закрити", "Закрыць", "Жабу", "Yopish", "Bağla", "Schließen", "Cerrar", "Fermer", "Fechar", "Kapat" } },
+	{ "confirm", { "Подтвердить", "Confirm", "Підтвердити", "Пацвердзіць", "Растау", "Tasdiqlash", "Təsdiqlə", "Bestätigen", "Confirmar", "Confirmer", "Confirmar", "Onayla" } },
+	{ "pg_off", { "Выкл", "Off", "Вимк", "Выкл", "Өшірулі", "O'chiq", "Sönülü", "Aus", "Desact.", "Désact.", "Desl.", "Kapalı" } },
+	{ "locked_chat", { "Заблокированный чат", "Locked chat", "Заблокований чат", "Заблакіраваны чат", "Құлыпталған чат", "Qulflangan chat", "Kilidlənmiş çat", "Gesperrter Chat", "Chat bloqueado", "Discussion verrouillée", "Conversa bloqueada", "Kilitli sohbet" } },
+	{ "unlock_chat", { "Разблокировка чата", "Unlock chat", "Розблокування чату", "Разблакіроўка чата", "Чатты ашу", "Chatni ochish", "Çatı aç", "Chat entsperren", "Desbloquear chat", "Déverrouiller le chat", "Desbloquear conversa", "Sohbet kilidini aç" } },
+	{ "lock_chat_action", { "Заблокировать чат", "Lock chat", "Заблокувати чат", "Заблакіраваць чат", "Чатты құлыптау", "Chatni qulflash", "Çatı kilidlə", "Chat sperren", "Bloquear chat", "Verrouiller le chat", "Bloquear conversa", "Sohbeti kilitle" } },
+	{ "unlock_chat_action", { "Снять блокировку", "Unlock chat", "Зняти блокування", "Зняць блакіроўку", "Құлыпты алу", "Qulfni ochish", "Kilidi aç", "Sperre aufheben", "Quitar bloqueo", "Déverrouiller", "Desbloquear", "Kilidi kaldır" } },
+	{ "chat_lock_title", { "Блокировка чатов", "Chat lock", "Блокування чатів", "Блакіроўка чатаў", "Чаттарды құлыптау", "Chatlarni qulflash", "Çat kilidi", "Chat-Sperre", "Bloqueo de chats", "Verrouillage des chats", "Bloqueio de conversas", "Sohbet kilidi" } },
+	{ "chat_lock_sub", { "PIN или пароль на отдельные чаты", "PIN or password for individual chats", "PIN або пароль на окремі чати", "PIN ці пароль на асобныя чаты", "Жеке чаттарға PIN немесе құпия сөз", "Alohida chatlar uchun PIN yoki parol", "Ayrı çatlar üçün PIN və ya şifrə", "PIN oder Passwort für einzelne Chats", "PIN o contraseña para chats", "Code ou mot de passe par chat", "PIN ou senha por conversa", "Sohbet bazlı PIN veya şifre" } },
+	{ "choose_lock_type", { "Тип код-пароля", "Passcode type", "Тип код-пароля", "Тып код-пароля", "Код-пароль түрі", "Kod-parol turi", "Kod növü", "Passcode-Typ", "Tipo de bloqueo", "Type de code", "Tipo de bloqueio", "Kilit türü" } },
+	{ "type_pin4", { "PIN (4 цифры)", "PIN (4 digits)", "PIN (4 цифри)", "PIN (4 лічбы)", "PIN (4 сан)", "PIN (4 raqam)", "PIN (4 rəqəm)", "PIN (4 Ziffern)", "PIN (4 dígitos)", "PIN (4 chiffres)", "PIN (4 dígitos)", "PIN (4 hane)" } },
+	{ "type_pin6", { "PIN (6 цифр)", "PIN (6 digits)", "PIN (6 цифр)", "PIN (6 лічбаў)", "PIN (6 сан)", "PIN (6 raqam)", "PIN (6 rəqəm)", "PIN (6 Ziffern)", "PIN (6 dígitos)", "PIN (6 chiffres)", "PIN (6 dígitos)", "PIN (6 hane)" } },
+	{ "type_password", { "Пароль (буквы и цифры)", "Password (letters & digits)", "Пароль (літери й цифри)", "Пароль (літары і лічбы)", "Құпия сөз (әріптер мен сандар)", "Parol (harf va raqamlar)", "Şifrə (hərf və rəqəmlər)", "Passwort (Buchstaben & Ziffern)", "Contraseña (letras y números)", "Mot de passe (lettres et chiffres)", "Senha (letras e números)", "Parola (harf ve rakam)" } },
+	{ "enter_passcode", { "Введите код-пароль", "Enter passcode", "Введіть код-пароль", "Увядзіце код-пароль", "Код-парольді енгізіңіз", "Kod-parolni kiriting", "Kodu daxil edin", "Passcode eingeben", "Introduce el código", "Entrez le code", "Digite o código", "Şifreyi girin" } },
+	{ "enter_password", { "Введите пароль", "Enter password", "Введіть пароль", "Увядзіце пароль", "Құпия сөзді енгізіңіз", "Parolni kiriting", "Şifrəni daxil edin", "Passwort eingeben", "Introduce la contraseña", "Entrez le mot de passe", "Digite a senha", "Parolayı girin" } },
+	{ "create_passcode", { "Придумайте код-пароль", "Create passcode", "Придумайте код-пароль", "Прыдумайце код-пароль", "Код-пароль ойлап табыңыз", "Kod-parol yarating", "Kod yaradın", "Passcode erstellen", "Crea un código", "Créer un code", "Criar código", "Şifre oluştur" } },
+	{ "create_password", { "Придумайте пароль", "Create password", "Придумайте пароль", "Прыдумайце пароль", "Құпия сөз ойлап табыңыз", "Parol yarating", "Şifrə yaradın", "Passwort erstellen", "Crea una contraseña", "Créer un mot de passe", "Criar senha", "Parola oluştur" } },
+	{ "repeat_passcode", { "Повторите код-пароль", "Re-enter passcode", "Повторіть код-пароль", "Паўтарыце код-пароль", "Код-парольді қайталаңыз", "Kod-parolni takrorlang", "Kodu təkrarlayın", "Passcode wiederholen", "Repite el código", "Répétez le code", "Repita o código", "Şifreyi tekrar girin" } },
+	{ "wrong_passcode", { "Неверный код-пароль", "Wrong passcode", "Невірний код-пароль", "Няправільны код-пароль", "Қате код-пароль", "Noto'g'ri kod-parol", "Yanlış kod", "Falscher Passcode", "Código incorrecto", "Code incorrect", "Código incorreto", "Yanlış şifre" } },
+	{ "mismatch_passcode", { "Коды не совпадают", "Passcodes don't match", "Коди не збігаються", "Коды не супадаюць", "Кодтар сәйкес келмейді", "Kodlar mos kelmadi", "Kodlar uyğun gəlmir", "Passcodes stimmen nicht überein", "Los códigos no coinciden", "Les codes ne correspondent pas", "Os códigos não coincidem", "Şifreler eşleşmiyor" } },
+	{ "autolock_title", { "Автоблокировка", "Auto-lock", "Автоблокування", "Аўтаблакіроўка", "Автоқұлыптау", "Avtoqulflash", "Avtokilid", "Auto-Sperre", "Bloqueo automático", "Verrouillage auto", "Bloqueio automático", "Otomatik kilit" } },
+	{ "autolock_immediate", { "Сразу при выходе", "Immediately on exit", "Одразу при виході", "Адразу пры выхадзе", "Шыққанда бірден", "Chiqishda darhol", "Çıxdıqda dərhal", "Sofort beim Verlassen", "Al salir", "Immédiatement", "Ao sair", "Çıkışta hemen" } },
+	{ "autolock_1m", { "1 мин", "1 min", "1 хв", "1 хв", "1 мин", "1 daq", "1 dəq", "1 Min.", "1 min", "1 min", "1 min", "1 dk" } },
+	{ "autolock_5m", { "5 мин", "5 min", "5 хв", "5 хв", "5 мин", "5 daq", "5 dəq", "5 Min.", "5 min", "5 min", "5 min", "5 dk" } },
+	{ "autolock_15m", { "15 мин", "15 min", "15 хв", "15 хв", "15 мин", "15 daq", "15 dəq", "15 Min.", "15 min", "15 min", "15 min", "15 dk" } },
+	{ "autolock_1h", { "1 час", "1 hour", "1 год", "1 гадз", "1 сағ", "1 soat", "1 saat", "1 Std.", "1 hora", "1 heure", "1 hora", "1 saat" } },
+	{ "lock_on_bg", { "Блокировать при сворачивании окна", "Lock when window is minimized", "Блокувати при згортанні вікна", "Блакіраваць пры згортванні акна", "Терезе кішірейтілгенде құлыптау", "Oyna yig'ilganda qulflash", "Pəncərə kiçildildikdə kilidlə", "Beim Minimieren sperren", "Bloquear al minimizar", "Verrouiller à la réduction", "Bloquear ao minimizar", "Küçültüldüğünde kilitle" } },
+	{ "change_passcode", { "Изменить код-пароль", "Change passcode", "Змінити код-пароль", "Змяніць код-пароль", "Код-парольді өзгерту", "Kod-parolni o'zgartirish", "Kodu dəyiş", "Passcode ändern", "Cambiar código", "Changer le code", "Alterar código", "Şifreyi değiştir" } },
+	{ "set_passcode", { "Задать код-пароль", "Set passcode", "Задати код-пароль", "Задаць код-пароль", "Код-пароль орнату", "Kod-parol o'rnatish", "Kod təyin et", "Passcode festlegen", "Crear código", "Définir un code", "Definir código", "Şifre belirle" } },
+	{ "lock_all_now", { "Заблокировать открытые чаты сейчас", "Lock unlocked chats now", "Заблокувати відкриті чати зараз", "Заблакіраваць адкрытыя чаты зараз", "Ашық чаттарды қазір құлыптау", "Ochiq chatlarni hozir qulflash", "Açıq çatları indi kilidlə", "Entsperrte Chats jetzt sperren", "Bloquear chats ahora", "Verrouiller maintenant", "Bloquear agora", "Sohbetleri şimdi kilitle" } },
+	{ "disable_lock", { "Отключить блокировку чатов", "Disable chat lock", "Вимкнути блокування чатів", "Адключыць блакіроўку чатаў", "Чат құлпын өшіру", "Chat qulfini o'chirish", "Çat kilidini söndür", "Chat-Sperre deaktivieren", "Desactivar bloqueo", "Désactiver le verrouillage", "Desativar bloqueio", "Sohbet kilidini kapat" } },
+	{ "header_title", { "Заголовок окна", "Window header title", "Заголовок вікна", "Загаловак акна", "Терезе тақырыбы", "Oyna sarlavhasi", "Pəncərə başlığı", "Fenstertitel", "Título de ventana", "Titre de la fenêtre", "Título da janela", "Pencere başlığı" } },
+	{ "boost_network", { "Ускорение загрузок и сети", "Boost downloads & network", "Прискорення завантажень і мережі", "Паскарэнне загрузак і сеткі", "Жүктеу мен желіні жылдамдату", "Yuklash va tarmoqni tezlashtirish", "Yükləmə və şəbəkə sürətləndirmə", "Downloads & Netzwerk beschleunigen", "Acelerar descargas y red", "Accélérer téléchargements", "Acelerar downloads e rede", "İndirme ve ağı hızlandır" } },
+	{ "collapse_voice", { "Сворачивать расшифровку ГС по умолчанию", "Collapse voice transcripts by default", "Згортати розшифровку ГП за замовчуванням", "Згортваць расшыфроўку ГП па змаўчанні", "Дауыстық мәтінді әдепкіде жинау", "Ovozli matnni sukut bo'yicha yig'ish", "Səsli mətni standart olaraq yığ", "Sprachtranskripte standardmäßig einklappen", "Contraer transcripciones por defecto", "Réduire les transcriptions par défaut", "Recolher transcrições por padrão", "Sesli metinleri varsayılan daralt" } },
+	{ "hub_ghost", { "Призрак", "Ghost Mode", "Привид", "Прывід", "Елес режимі", "Arvoh rejimi", "Kabus rejimi", "Geistermodus", "Modo fantasma", "Mode fantôme", "Modo fantasma", "Hayalet modu" } },
+	{ "hub_spy", { "Шпион", "Spy Mode", "Шпигун", "Шпіён", "Тыңшы", "Josus rejimi", "Casus rejimi", "Spionagemodus", "Modo espía", "Mode espion", "Modo espião", "Casus modu" } },
+	{ "hub_custom", { "Кастом", "Appearance", "Кастом", "Кастам", "Көркемдеу", "Ko'rinish", "Görünüş", "Design", "Apariencia", "Apparence", "Aparência", "Görünüm" } },
+	{ "hub_chats", { "Чаты", "Chats", "Чати", "Чаты", "Чаттар", "Chatlar", "Çatlar", "Chats", "Chats", "Discussions", "Conversas", "Sohbetler" } },
+	{ "hub_plugins", { "Плагины (Python)", "Plugins (Python)", "Плагіни (Python)", "Плагіны (Python)", "Плагиндер (Python)", "Plaginlar (Python)", "Plaginlər (Python)", "Plugins (Python)", "Plugins (Python)", "Plugins (Python)", "Plugins (Python)", "Eklentiler (Python)" } },
+	{ "hub_proxy", { "Прокси и прочее", "Proxy & Other", "Проксі та інше", "Проксі і іншае", "Прокси және т.б.", "Proksi va boshqalar", "Proksi və digər", "Proxy & Sonstiges", "Proxy y otros", "Proxy et autres", "Proxy e outros", "Proxy ve diğer" } },
+};
+
+} // namespace
+
+QString I18n(QStringView key) {
+	const auto idx = ActiveLangIndex();
+	const auto utf8 = key.toUtf8();
+	for (const auto &e : kI18nTable) {
+		if (utf8 == e.key) {
+			return QString::fromUtf8(e.v[idx]);
+		}
+	}
+	return key.toString();
 }
 
 QString Tr(QStringView ru, QStringView en) {
-	return IsRussian() ? ru.toString() : en.toString();
+	const auto idx = ActiveLangIndex();
+	if (idx == 0) {
+		return ru.toString();
+	}
+	if (idx >= 2 && idx <= 11) {
+		const auto enUtf8 = en.toUtf8();
+		const auto *beginPtr = std::begin(details::kTrLocalizedTable);
+		const auto *endPtr = std::end(details::kTrLocalizedTable);
+		const auto *it = std::lower_bound(
+			beginPtr,
+			endPtr,
+			enUtf8.constData(),
+			[](const details::TrLocalizedRow &row, const char *target) {
+				return std::strcmp(row.en, target) < 0;
+			});
+		if (it != endPtr && std::strcmp(it->en, enUtf8.constData()) == 0) {
+			const auto *translated = it->langs[idx - 2];
+			if (translated && translated[0] != '\0') {
+				return QString::fromUtf8(translated);
+			}
+		}
+		const auto ruUtf8 = ru.toUtf8();
+		for (const auto &e : kI18nTable) {
+			if (ruUtf8 == e.v[0] || enUtf8 == e.v[1]) {
+				return QString::fromUtf8(e.v[idx]);
+			}
+		}
+	}
+	return en.toString();
 }
 
 QString GenerateRandomSecret() {
@@ -938,6 +1125,7 @@ void LoadConfig() {
 	}
 	const auto root = doc.object();
 	auto &cfg = globalConfig;
+	initialSetupDone = root["initialSetupDone"].toBool();
 
 	if (root.contains("antiDelete")) cfg.antiDelete = root["antiDelete"].toBool();
 	if (root.contains("antiDeleteMark")) cfg.antiDeleteMark = static_cast<AntiDeleteMark>(root["antiDeleteMark"].toInt());
@@ -1098,6 +1286,28 @@ void LoadConfig() {
 	if (root.contains("classicTelegramSettings")) cfg.classicTelegramSettings = root["classicTelegramSettings"].toBool();
 	if (root.contains("materialChatList")) cfg.materialChatList = root["materialChatList"].toBool();
 	if (root.contains("materialChats")) cfg.materialChats = root["materialChats"].toBool();
+	if (root.contains("hideVoiceTranscriptionInDialogs")) cfg.hideVoiceTranscriptionInDialogs = root["hideVoiceTranscriptionInDialogs"].toBool();
+	if (root.contains("collapseVoiceTranscripts")) cfg.collapseVoiceTranscripts = root["collapseVoiceTranscripts"].toBool(true);
+	if (root.contains("boostNetworkSpeed")) cfg.boostNetworkSpeed = root["boostNetworkSpeed"].toBool(true);
+	if (root.contains("dialogsHeaderTitleMode")) cfg.dialogsHeaderTitleMode = std::clamp(root["dialogsHeaderTitleMode"].toInt(1), 0, 4);
+	if (root.contains("dialogsHeaderCustomTitle")) cfg.dialogsHeaderCustomTitle = root["dialogsHeaderCustomTitle"].toString();
+	if (root.contains("chatMenuShowDeleted")) cfg.chatMenuShowDeleted = root["chatMenuShowDeleted"].toBool(true);
+	if (root.contains("chatMenuShowLock")) cfg.chatMenuShowLock = root["chatMenuShowLock"].toBool(true);
+	if (root.contains("chatLockPinHash")) cfg.chatLockPinHash = root["chatLockPinHash"].toString();
+	if (root.contains("chatLockPinSalt")) cfg.chatLockPinSalt = root["chatLockPinSalt"].toString();
+	if (root.contains("chatLockType")) cfg.chatLockType = std::clamp(root["chatLockType"].toInt(0), 0, 2);
+	if (root.contains("chatLockOnBackground")) cfg.chatLockOnBackground = root["chatLockOnBackground"].toBool(true);
+	if (root.contains("chatLockAutoLockMs")) cfg.chatLockAutoLockMs = static_cast<int64>(root["chatLockAutoLockMs"].toDouble(300000));
+	cfg.lockedChatIds.clear();
+	if (root.contains("lockedChatIds")) {
+		for (const auto &v : root["lockedChatIds"].toArray()) {
+			bool ok = false;
+			const auto id = v.toString().toULongLong(&ok);
+			if (ok && id != 0) {
+				cfg.lockedChatIds.insert(id);
+			}
+		}
+	}
 	if (root.contains("materialProfile")) cfg.materialProfile = root["materialProfile"].toBool();
 	if (root.contains("materialSidebar")) cfg.materialSidebar = root["materialSidebar"].toBool();
 	if (root.contains("materialQrCode")) cfg.materialQrCode = root["materialQrCode"].toBool();
@@ -1109,6 +1319,7 @@ void LoadConfig() {
 	}
 	if (root.contains("snowInDialogs")) cfg.snowInDialogs = root["snowInDialogs"].toBool();
 	if (root.contains("snowInChat")) cfg.snowInChat = root["snowInChat"].toBool();
+	if (root.contains("snowParticleStyle")) cfg.snowParticleStyle = std::clamp(root["snowParticleStyle"].toInt(), 0, 4);
 	if (root.contains("autoCheckUpdates")) cfg.autoCheckUpdates = root["autoCheckUpdates"].toBool();
 	if (root.contains("ignoredUpdateTag")) cfg.ignoredUpdateTag = root["ignoredUpdateTag"].toString();
 	if (root.contains("snoozedUpdateTag")) cfg.snoozedUpdateTag = root["snoozedUpdateTag"].toString();
@@ -1213,6 +1424,7 @@ void LoadConfig() {
 			cfg.autoReplyRules.push_back(std::move(r));
 		}
 	}
+	liteMode = root["liteMode"].toBool();
 	if (!IsValidHexSecret(cfg.wsProxySecret)) {
 		cfg.wsProxySecret = GenerateRandomSecret();
 		SaveConfig();
@@ -1240,30 +1452,34 @@ bool MaybeShowStoryGhostAlert(
 		return false;
 	}
 	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
-		box->setWidth(400);
+		box->setWidth(st::boxWideWidth);
 		box->setTitle(rpl::single(Tr(u"Предупреждение"_q, u"Warning"_q)));
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
 			rpl::single(Tr(
-				u"Внимание: Невидимка для историй сейчас выключена!\n\n"
+				u"Невидимка для историй сейчас выключена.\n\n"
 				"Автор увидит ваш просмотр. Включить невидимку перед открытием?"_q,
 				u"Story Ghost Mode is currently disabled.\n\n"
 				"The author will see that you viewed this story. Enable Ghost Mode before opening?"_q)),
 			st::boxLabel),
-			st::boxRowPadding);
+			st::boxRowPadding + style::margins(0, 0, 0, st::boxLittleSkip));
 
-		box->addButton(rpl::single(Tr(u"Включить невидимку"_q, u"Enable Ghost Mode"_q)), [=] {
+		box->addButton(rpl::single(Tr(u"Включить"_q, u"Enable"_q)), [=] {
 			CurrentConfig().dontReadStories = true;
 			SaveConfig();
 			box->closeBox();
 			callback();
 		});
 
-		box->addButton(rpl::single(Tr(u"Открыть без предупреждений"_q, u"Open without warnings"_q)), [=] {
+		box->addButton(rpl::single(Tr(u"Открыть так"_q, u"Open anyway"_q)), [=] {
 			CurrentConfig().storyGhostAlert = false;
 			SaveConfig();
 			box->closeBox();
 			callback();
+		});
+
+		box->addLeftButton(tr::lng_cancel(), [=] {
+			box->closeBox();
 		});
 	}));
 	return true;
@@ -1502,7 +1718,15 @@ QString ExportConfigJson() {
 	SaveConfig();
 	QFile file(ConfigFilePath());
 	if (file.open(QIODevice::ReadOnly)) {
-		return QString::fromUtf8(file.readAll());
+		const auto doc = QJsonDocument::fromJson(file.readAll());
+		if (doc.isObject()) {
+			auto obj = doc.object();
+			obj.remove("chatLockPinHash");
+			obj.remove("chatLockPinSalt");
+			obj.remove("lockedChatIds");
+			obj.remove("firebaseRefreshToken");
+			return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Indented));
+		}
 	}
 	return QString();
 }
@@ -1597,6 +1821,7 @@ bool ImportConfigJson(const QString &json) {
 void ResetConfigToDefaults() {
 	const auto secret = globalConfig.wsProxySecret;
 	globalConfig = Config();
+	liteMode = false;
 	globalConfig.wsProxySecret = secret.isEmpty() ? GenerateRandomSecret() : secret;
 	SaveConfig();
 }
@@ -4823,7 +5048,7 @@ void PaintProfileBanner(
 	}
 
 	// Progressive bottom blur over lower half of the banner (smooth frosted dissolve into profile)
-	if (pxW >= 16 && pxH >= 24) {
+	if (!LiteMode() && pxW >= 16 && pxH >= 24) {
 		p.end();
 		sBannerBuf.setDevicePixelRatio(1.0);
 		const auto stripY = int(pxH * 0.42);
@@ -6488,6 +6713,530 @@ QString FormatDmStreakBadge(uint64 selfUid, uint64 peerUid) {
 		? QString::fromUtf8("\xF0\x9F\x94\xA5")
 		: QString::fromUtf8("\xE2\x8F\xB3");
 	return prefix + QString::number(info->days);
+}
+
+// ============================================================================
+// Per-Chat Passcode Lock (Salted SHA-256, PIN 4 / PIN 6 / Password)
+// ============================================================================
+namespace {
+
+QMutex gChatLockMutex;
+std::unordered_map<uint64, qint64> gUnlockedAtMs;
+QElapsedTimer gChatLockClock;
+
+qint64 ChatLockNowMs() {
+	if (!gChatLockClock.isValid()) {
+		gChatLockClock.start();
+	}
+	return gChatLockClock.elapsed();
+}
+
+QString ChatLockHashSecret(const QString &salt, const QString &secret) {
+	const auto input = (salt + u":"_q + secret).toUtf8();
+	return QString::fromLatin1(
+		QCryptographicHash::hash(input, QCryptographicHash::Sha256).toHex().toLower());
+}
+
+bool ConstantTimeEqual(const QByteArray &a, const QByteArray &b) {
+	if (a.size() != b.size() || a.isEmpty()) {
+		return false;
+	}
+	unsigned char diff = 0;
+	for (int i = 0; i < a.size(); ++i) {
+		diff |= static_cast<unsigned char>(a[i] ^ b[i]);
+	}
+	return diff == 0;
+}
+
+bool ChatLockVerifySecret(const QString &secret) {
+	const auto &cfg = CurrentConfig();
+	if (cfg.chatLockPinHash.isEmpty() || cfg.chatLockPinSalt.isEmpty()) {
+		return false;
+	}
+	const auto actual = ChatLockHashSecret(cfg.chatLockPinSalt, secret);
+	return ConstantTimeEqual(actual.toUtf8(), cfg.chatLockPinHash.toUtf8());
+}
+
+void ChatLockStoreSecret(int lockType, const QString &secret) {
+	auto &cfg = CurrentConfig();
+	auto saltBytes = std::array<uint8_t, 16>();
+	base::RandomFill(saltBytes.data(), saltBytes.size());
+	const auto salt = QString::fromLatin1(
+		QByteArray(reinterpret_cast<const char*>(saltBytes.data()), int(saltBytes.size())).toHex().toLower());
+	cfg.chatLockType = std::clamp(lockType, 0, 2);
+	cfg.chatLockPinSalt = salt;
+	cfg.chatLockPinHash = ChatLockHashSecret(salt, secret);
+	SaveConfig();
+}
+
+void RepaintAllWindowsForChatLock() {
+	for (const auto w : QApplication::topLevelWidgets()) {
+		if (w) {
+			w->update();
+		}
+	}
+}
+
+Ui::PasswordInput *AddPasswordRow(
+		not_null<Ui::GenericBox*> box,
+		const QString &placeholder) {
+	const auto wrap = box->addRow(
+		object_ptr<Ui::RpWidget>(box),
+		st::boxRowPadding);
+	const auto field = Ui::CreateChild<Ui::PasswordInput>(
+		wrap,
+		st::defaultInputField,
+		rpl::single(placeholder));
+	const auto h = std::max(field->height(), st::defaultInputField.heightMin);
+	wrap->resize(wrap->width(), h);
+	field->setGeometry(0, 0, wrap->width(), h);
+	wrap->widthValue() | rpl::on_next([=](int w) {
+		field->setGeometry(0, 0, w, h);
+	}, wrap->lifetime());
+	return field;
+}
+
+void ShowChatLockCreateInputBox(
+		not_null<Window::SessionController*> controller,
+		int lockType,
+		Fn<void()> onSuccess) {
+	const auto isPin = (lockType == 0 || lockType == 1);
+	const auto requiredLen = (lockType == 0) ? 4 : (lockType == 1 ? 6 : 4);
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(st::boxWideWidth);
+		box->setTitle(rpl::single(I18n(isPin ? u"create_passcode"_q : u"create_password"_q)));
+
+		const auto first = AddPasswordRow(
+			box,
+			I18n(isPin ? u"enter_passcode"_q : u"enter_password"_q));
+		const auto repeat = AddPasswordRow(
+			box,
+			I18n(u"repeat_passcode"_q));
+		const auto errLabel = box->addRow(
+			object_ptr<Ui::FlatLabel>(box, rpl::single(QString()), st::boxLabel),
+			st::boxRowPadding);
+		errLabel->setTextColorOverride(st::boxTextFgError->c);
+
+		const auto submitting = std::make_shared<bool>(false);
+		const auto submit = [=] {
+			if (*submitting) {
+				return;
+			}
+			const auto s1 = first->getLastText();
+			const auto s2 = repeat->getLastText();
+			if (isPin) {
+				bool allDigits = (s1.size() == requiredLen);
+				for (const auto ch : s1) {
+					if (!ch.isDigit()) {
+						allDigits = false;
+						break;
+					}
+				}
+				if (!allDigits) {
+					errLabel->setText(I18n(lockType == 0 ? u"type_pin4"_q : u"type_pin6"_q));
+					first->showError();
+					return;
+				}
+			} else if (s1.size() < 4) {
+				errLabel->setText(Tr(u"Минимум 4 символа"_q, u"At least 4 characters"_q));
+				first->showError();
+				return;
+			}
+			if (s1 != s2) {
+				errLabel->setText(I18n(u"mismatch_passcode"_q));
+				repeat->showError();
+				QTimer::singleShot(0, repeat, [=] {
+					repeat->setText(QString());
+					repeat->setFocusFast();
+				});
+				return;
+			}
+			*submitting = true;
+			ChatLockStoreSecret(lockType, s1);
+			const auto weakCtrl = base::make_weak(controller);
+			QTimer::singleShot(0, box, [=] {
+				box->closeBox();
+				if (onSuccess) {
+					crl::on_main(weakCtrl, [onSuccess] {
+						onSuccess();
+					});
+				}
+			});
+		};
+
+		QObject::connect(first, &Ui::PasswordInput::submitted, [=] {
+			repeat->setFocusFast();
+		});
+		QObject::connect(repeat, &Ui::PasswordInput::submitted, submit);
+		box->setFocusCallback([=] { first->setFocusFast(); });
+		box->addButton(rpl::single(I18n(u"save"_q)), submit);
+		box->addButton(rpl::single(I18n(u"cancel"_q)), [=] { box->closeBox(); });
+	}));
+}
+
+void OpenChatLockSettingsContent(not_null<Window::SessionController*> controller) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(st::boxWideWidth);
+		box->setTitle(rpl::single(I18n(u"chat_lock_title"_q)));
+
+		const auto &cfg = CurrentConfig();
+		const auto hasPin = ChatLockHasPin();
+		const auto typeName = (cfg.chatLockType == 0)
+			? I18n(u"type_pin4"_q)
+			: (cfg.chatLockType == 1 ? I18n(u"type_pin6"_q) : I18n(u"type_password"_q));
+		const auto statusText = hasPin
+			? Tr(
+				u"Активно • %1 • Заблокировано чатов: %2"_q,
+				u"Active • %1 • Locked chats: %2"_q).arg(typeName).arg(ChatLockLockedCount())
+			: Tr(
+				u"Код-пароль не задан. Нажмите правую кнопку мыши на любой чат → «Заблокировать чат» или задайте код ниже."_q,
+				u"No passcode set. Right-click any chat → \"Lock chat\" or set a passcode below."_q);
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(box, rpl::single(statusText), st::boxLabel),
+			st::boxRowPadding + style::margins(0, 0, 0, st::boxLittleSkip));
+
+		const auto setBtn = box->addRow(
+			object_ptr<Ui::SettingsButton>(
+				box,
+				rpl::single(I18n(hasPin ? u"change_passcode"_q : u"set_passcode"_q)),
+				st::settingsButtonNoIcon),
+			QMargins(0, 0, 0, 0));
+		setBtn->setClickedCallback([=] {
+			box->closeBox();
+			ShowChatLockSetPinBox(controller, [=] {
+				OpenChatLockSettingsContent(controller);
+			});
+		});
+
+		if (hasPin) {
+			const auto autoLockBtn = box->addRow(
+				object_ptr<Ui::SettingsButton>(
+					box,
+					rpl::single(I18n(u"autolock_title"_q) + u": "_q + ChatLockAutoLockLabel(CurrentConfig().chatLockAutoLockMs)),
+					st::settingsButtonNoIcon),
+				QMargins(0, 0, 0, 0));
+			autoLockBtn->setClickedCallback([=] {
+				static constexpr int64 kVals[] = { -1, 0, 60000, 300000, 900000, 3600000 };
+				controller->show(Box([=](not_null<Ui::GenericBox*> picker) {
+					picker->setTitle(rpl::single(I18n(u"autolock_title"_q)));
+					for (const auto ms : kVals) {
+						const auto selected = (CurrentConfig().chatLockAutoLockMs == ms);
+						const auto label = (selected ? u"✓ "_q : u"   "_q) + ChatLockAutoLockLabel(ms);
+						const auto b = picker->addRow(
+							object_ptr<Ui::SettingsButton>(picker, rpl::single(label), st::settingsButtonNoIcon),
+							QMargins(0, 0, 0, 0));
+						b->setClickedCallback([=] {
+							CurrentConfig().chatLockAutoLockMs = ms;
+							SaveConfig();
+							picker->closeBox();
+							box->closeBox();
+							OpenChatLockSettingsContent(controller);
+						});
+					}
+					picker->addButton(rpl::single(I18n(u"cancel"_q)), [=] { picker->closeBox(); });
+				}));
+			});
+
+			const auto bgToggle = box->addRow(
+				object_ptr<Ui::SettingsButton>(
+					box,
+					rpl::single(I18n(u"lock_on_bg"_q)),
+					st::settingsButtonNoIcon),
+				QMargins(0, 0, 0, 0));
+			bgToggle->toggleOn(rpl::single(CurrentConfig().chatLockOnBackground));
+			bgToggle->toggledValue() | rpl::skip(1) | rpl::on_next([](bool v) {
+				CurrentConfig().chatLockOnBackground = v;
+				SaveConfig();
+			}, bgToggle->lifetime());
+
+			const auto lockNowBtn = box->addRow(
+				object_ptr<Ui::SettingsButton>(
+					box,
+					rpl::single(I18n(u"lock_all_now"_q)),
+					st::settingsButtonNoIcon),
+				QMargins(0, 0, 0, 0));
+			lockNowBtn->setClickedCallback([=] {
+				ChatLockClearUnlocks();
+				RepaintAllWindowsForChatLock();
+				controller->showToast(Tr(u"Все защищённые чаты заблокированы"_q, u"All locked chats re-locked"_q));
+			});
+
+			if (!CurrentConfig().lockedChatIds.empty()) {
+				box->addRow(
+					object_ptr<Ui::FlatLabel>(
+						box,
+						rpl::single(Tr(u"Заблокированные чаты (клик — снять):"_q, u"Locked chats (click to remove):"_q)),
+						st::boxLabel),
+					st::boxRowPadding + style::margins(0, st::boxLittleSkip, 0, 0));
+				auto &data = controller->session().data();
+				for (const auto rawId : CurrentConfig().lockedChatIds) {
+					const auto peer = data.peerLoaded(PeerId(rawId));
+					const auto title = peer
+						? (u"🔒 "_q + peer->name())
+						: u"🔒 Chat #%1"_q.arg(rawId);
+					const auto row = box->addRow(
+						object_ptr<Ui::SettingsButton>(box, rpl::single(title), st::settingsButtonNoIcon),
+						QMargins(0, 0, 0, 0));
+					row->setClickedCallback([=] {
+						CurrentConfig().lockedChatIds.erase(rawId);
+						{
+							QMutexLocker lock(&gChatLockMutex);
+							gUnlockedAtMs.erase(rawId);
+						}
+						SaveConfig();
+						RepaintAllWindowsForChatLock();
+						box->closeBox();
+						OpenChatLockSettingsContent(controller);
+					});
+				}
+			}
+
+			const auto disableBtn = box->addRow(
+				object_ptr<Ui::SettingsButton>(
+					box,
+					rpl::single(I18n(u"disable_lock"_q)),
+					st::settingsButtonNoIcon),
+				style::margins(0, st::boxLittleSkip, 0, 0));
+			disableBtn->setClickedCallback([=] {
+				auto &c = CurrentConfig();
+				c.lockedChatIds.clear();
+				c.chatLockPinHash.clear();
+				c.chatLockPinSalt.clear();
+				c.chatLockType = 0;
+				ChatLockClearUnlocks();
+				SaveConfig();
+				RepaintAllWindowsForChatLock();
+				box->closeBox();
+				controller->showToast(Tr(u"Блокировка чатов отключена"_q, u"Chat lock disabled"_q));
+			});
+		}
+
+		box->addButton(rpl::single(I18n(u"close"_q)), [=] { box->closeBox(); });
+	}));
+}
+
+} // namespace
+
+bool ChatLockHasPin() {
+	const auto &cfg = CurrentConfig();
+	return !cfg.chatLockPinHash.isEmpty() && !cfg.chatLockPinSalt.isEmpty();
+}
+
+bool ChatLockIsLocked(uint64 peerId) {
+	if (peerId == 0 || !ChatLockHasPin()) {
+		return false;
+	}
+	return CurrentConfig().lockedChatIds.count(peerId) > 0;
+}
+
+bool ChatLockNeedsUnlock(uint64 peerId) {
+	if (!ChatLockIsLocked(peerId)) {
+		return false;
+	}
+	QMutexLocker lock(&gChatLockMutex);
+	const auto it = gUnlockedAtMs.find(peerId);
+	if (it == gUnlockedAtMs.end()) {
+		return true;
+	}
+	const auto timeout = CurrentConfig().chatLockAutoLockMs;
+	if (timeout > 0 && (ChatLockNowMs() - it->second) >= timeout) {
+		gUnlockedAtMs.erase(it);
+		return true;
+	}
+	return false;
+}
+
+void ChatLockMarkUnlocked(uint64 peerId) {
+	if (peerId == 0) {
+		return;
+	}
+	QMutexLocker lock(&gChatLockMutex);
+	gUnlockedAtMs[peerId] = ChatLockNowMs();
+}
+
+void ChatLockOnChatExit(uint64 peerId) {
+	if (peerId == 0 || !ChatLockIsLocked(peerId)) {
+		return;
+	}
+	QMutexLocker lock(&gChatLockMutex);
+	const auto timeout = CurrentConfig().chatLockAutoLockMs;
+	if (timeout == 0) {
+		gUnlockedAtMs.erase(peerId);
+	} else if (gUnlockedAtMs.find(peerId) != gUnlockedAtMs.end()) {
+		gUnlockedAtMs[peerId] = ChatLockNowMs();
+	}
+}
+
+void ChatLockOnAppBackground() {
+	if (!CurrentConfig().chatLockOnBackground || !ChatLockHasPin()) {
+		return;
+	}
+	ChatLockClearUnlocks();
+	RepaintAllWindowsForChatLock();
+}
+
+void ChatLockClearUnlocks() {
+	QMutexLocker lock(&gChatLockMutex);
+	gUnlockedAtMs.clear();
+}
+
+int ChatLockLockedCount() {
+	return ChatLockHasPin() ? int(CurrentConfig().lockedChatIds.size()) : 0;
+}
+
+QString ChatLockAutoLockLabel(int64 ms) {
+	if (ms < 0) return I18n(u"pg_off"_q);
+	if (ms == 0) return I18n(u"autolock_immediate"_q);
+	if (ms == 60000) return I18n(u"autolock_1m"_q);
+	if (ms == 300000) return I18n(u"autolock_5m"_q);
+	if (ms == 900000) return I18n(u"autolock_15m"_q);
+	return I18n(u"autolock_1h"_q);
+}
+
+void ShowChatLockSetPinBox(
+		not_null<Window::SessionController*> controller,
+		Fn<void()> onSuccess) {
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setTitle(rpl::single(I18n(u"choose_lock_type"_q)));
+		const std::pair<QString, int> opts[] = {
+			{ I18n(u"type_pin4"_q), 0 },
+			{ I18n(u"type_pin6"_q), 1 },
+			{ I18n(u"type_password"_q), 2 },
+		};
+		for (const auto &[label, type] : opts) {
+			const auto b = box->addRow(
+				object_ptr<Ui::SettingsButton>(box, rpl::single(label), st::settingsButtonNoIcon),
+				QMargins(0, 0, 0, 0));
+			b->setClickedCallback([=] {
+				box->closeBox();
+				ShowChatLockCreateInputBox(controller, type, onSuccess);
+			});
+		}
+		box->addButton(rpl::single(I18n(u"cancel"_q)), [=] { box->closeBox(); });
+	}));
+}
+
+void ShowChatLockVerifyBox(
+		not_null<Window::SessionController*> controller,
+		const QString &title,
+		Fn<void()> onSuccess) {
+	if (!ChatLockHasPin()) {
+		if (onSuccess) onSuccess();
+		return;
+	}
+	const auto lockType = CurrentConfig().chatLockType;
+	const auto isPin = (lockType == 0 || lockType == 1);
+	const auto autoSubmitLen = (lockType == 0) ? 4 : (lockType == 1 ? 6 : 0);
+	controller->show(Box([=](not_null<Ui::GenericBox*> box) {
+		box->setWidth(st::boxWideWidth);
+		box->setTitle(rpl::single(title.isEmpty() ? I18n(u"unlock_chat"_q) : title));
+
+		const auto input = AddPasswordRow(
+			box,
+			I18n(isPin ? u"enter_passcode"_q : u"enter_password"_q));
+		const auto errLabel = box->addRow(
+			object_ptr<Ui::FlatLabel>(box, rpl::single(QString()), st::boxLabel),
+			st::boxRowPadding);
+		errLabel->setTextColorOverride(st::boxTextFgError->c);
+
+		const auto checking = std::make_shared<bool>(false);
+		const auto check = [=] {
+			if (*checking) {
+				return;
+			}
+			const auto entered = input->getLastText();
+			if (entered.isEmpty()) {
+				return;
+			}
+			if (ChatLockVerifySecret(entered)) {
+				*checking = true;
+				const auto weakCtrl = base::make_weak(controller);
+				QTimer::singleShot(0, box, [=] {
+					box->closeBox();
+					if (onSuccess) {
+						crl::on_main(weakCtrl, [onSuccess] {
+							onSuccess();
+						});
+					}
+				});
+			} else {
+				*checking = true;
+				errLabel->setText(I18n(u"wrong_passcode"_q));
+				input->showError();
+				QTimer::singleShot(0, input, [=] {
+					input->setText(QString());
+					input->setFocusFast();
+					*checking = false;
+				});
+			}
+		};
+
+		QObject::connect(input, &Ui::PasswordInput::submitted, [=] {
+			QTimer::singleShot(0, box, check);
+		});
+		if (autoSubmitLen > 0) {
+			QObject::connect(input, &Ui::PasswordInput::changed, [=] {
+				if (!*checking && input->getLastText().size() >= autoSubmitLen) {
+					QTimer::singleShot(0, box, check);
+				}
+			});
+		}
+		box->setFocusCallback([=] { input->setFocusFast(); });
+		box->addButton(rpl::single(I18n(u"confirm"_q)), check);
+		box->addButton(rpl::single(I18n(u"cancel"_q)), [=] { box->closeBox(); });
+	}));
+}
+
+void ToggleChatLockForPeer(
+		not_null<Window::SessionController*> controller,
+		uint64 peerId,
+		const QString &peerName) {
+	if (peerId == 0) {
+		return;
+	}
+	const auto applyToggle = [=] {
+		auto &locked = CurrentConfig().lockedChatIds;
+		const auto wasLocked = locked.count(peerId) > 0;
+		if (wasLocked) {
+			locked.erase(peerId);
+			{
+				QMutexLocker lock(&gChatLockMutex);
+				gUnlockedAtMs.erase(peerId);
+			}
+			SaveConfig();
+			RepaintAllWindowsForChatLock();
+			controller->showToast(Tr(u"Блокировка снята: "_q, u"Unlocked: "_q) + peerName);
+		} else {
+			locked.insert(peerId);
+			ChatLockMarkUnlocked(peerId);
+			SaveConfig();
+			RepaintAllWindowsForChatLock();
+			controller->showToast(Tr(u"Чат заблокирован: "_q, u"Chat locked: "_q) + peerName);
+		}
+	};
+	if (!ChatLockHasPin()) {
+		ShowChatLockSetPinBox(controller, applyToggle);
+		return;
+	}
+	if (ChatLockIsLocked(peerId)) {
+		ShowChatLockVerifyBox(
+			controller,
+			I18n(u"unlock_chat_action"_q),
+			applyToggle);
+	} else {
+		applyToggle();
+	}
+}
+
+void ShowChatLockSettingsBox(not_null<Window::SessionController*> controller) {
+	if (ChatLockHasPin()) {
+		ShowChatLockVerifyBox(
+			controller,
+			I18n(u"chat_lock_title"_q),
+			[=] { OpenChatLockSettingsContent(controller); });
+	} else {
+		OpenChatLockSettingsContent(controller);
+	}
 }
 
 } // namespace PixelGram

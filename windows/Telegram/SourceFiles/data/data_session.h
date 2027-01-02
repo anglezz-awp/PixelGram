@@ -532,6 +532,9 @@ public:
 		HistoryView::ElementDelegate *textLayoutsDelegate,
 		int visibleTop,
 		int visibleBottom);
+	void trimMemoryForLiteMode(
+		bool isActiveSession,
+		bool unloadActiveHeavy = false);
 
 	void registerShownSpoiler(not_null<ViewElement*> view);
 	void hideShownSpoilers();

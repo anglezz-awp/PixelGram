@@ -81,6 +81,8 @@ public:
 	}
 	void setAnimatingMode(bool enabled);
 
+	void setHasAttachedBottomBar(bool attached);
+
 	void setActiveChat(
 		ActiveChat activeChat,
 		SendActionPainter *sendAction);
@@ -231,6 +233,7 @@ private:
 	bool _canForward = false;
 	bool _canSendNow = false;
 	bool _searchMode = false;
+	bool _hasAttachedBottomBar = false;
 
 	Ui::Animations::Simple _selectedShown;
 	Ui::Animations::Simple _searchShown;

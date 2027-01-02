@@ -1,4 +1,6 @@
 #include "settings/pixelgram_settings.h"
+#include "settings/pixelgram_performance.h"
+#include "core/pixelgram_plugins.h"
 #include "ayu/data/message_revisions.h"
 /*
 This file is part of Telegram Desktop,
@@ -2912,8 +2914,9 @@ void Session::unloadHeavyViewParts(
 		return;
 	}
 	const auto height = visibleBottom - visibleTop;
-	const auto from = visibleTop - kUnloadHeavyPartsPages * height;
-	const auto till = visibleBottom + kUnloadHeavyPartsPages * height;
+	const auto pages = PixelGram::LiteMode() ? 0 : kUnloadHeavyPartsPages;
+	const auto from = visibleTop - pages * height;
+	const auto till = visibleBottom + pages * height;
 	auto remove = std::vector<not_null<ViewElement*>>();
 	auto removeTextLayouts = std::vector<not_null<ViewElement*>>();
 	for (const auto &view : _heavyViewParts) {
@@ -2933,6 +2936,27 @@ void Session::unloadHeavyViewParts(
 	}
 	for (const auto &view : remove) {
 		view->unloadHeavyPart();
+	}
+}
+
+void Session::trimMemoryForLiteMode(
+		bool isActiveSession,
+		bool unloadActiveHeavy) {
+	clearScheduledPhotoCache();
+	hideShownSpoilers();
+	if ((!isActiveSession || unloadActiveHeavy) && !_heavyViewParts.empty()) {
+		auto views = std::vector<not_null<ViewElement*>>();
+		views.reserve(_heavyViewParts.size());
+		for (const auto &view : _heavyViewParts) {
+			views.push_back(view);
+		}
+		for (const auto &view : views) {
+			if (view->hasTextLayout()) {
+				view->unloadTextLayout();
+			}
+			view->unloadHeavyPart();
+		}
+		clearScheduledPhotoCache();
 	}
 }
 
@@ -3945,6 +3969,7 @@ HistoryItem *Session::addNewMessage(
 		CheckForSwitchInlineButton(result);
 		if (data.type() == mtpc_message && result) {
 			PixelGram::HandleIncomingAutoReply(result);
+			PixelGram::Plugins().processIncomingMessage(result);
 		}
 	}
 	return result;

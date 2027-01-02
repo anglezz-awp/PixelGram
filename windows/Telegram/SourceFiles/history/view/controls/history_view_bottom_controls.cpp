@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/controls/history_view_bottom_controls.h"
 
 #include "settings/pixelgram_settings.h"
+#include "ui/chat/compose_width.h"
 
 #include "api/api_news_feed.h"
 #include "apiwrap.h"
@@ -42,10 +43,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace HistoryView {
 namespace {
 
-constexpr auto kBottomFloatingSideMargin = 16;
 constexpr auto kBottomFloatingTopMargin = 4;
 constexpr auto kBottomFloatingBottomMargin = 10;
-constexpr auto kBottomFloatingMaxWidth = 800;
 constexpr auto kBottomOverlayIconInset = 4;
 
 } // namespace
@@ -661,7 +660,7 @@ void BottomControls::resizeEvent(QResizeEvent *e) {
 		? (height() - kBottomFloatingBottomMargin - buttonHeight)
 		: (height() - buttonHeight);
 	const auto buttonWidth = material
-		? std::min(std::max(w - 2 * kBottomFloatingSideMargin, 120), kBottomFloatingMaxWidth)
+		? Ui::FloatingComposeWidth(w)
 		: w;
 	const auto buttonLeft = material ? ((w - buttonWidth) / 2) : 0;
 	const auto fullRect = QRect(buttonLeft, buttonTop, buttonWidth, buttonHeight);

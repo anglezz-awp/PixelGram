@@ -23,6 +23,44 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace Ui {
 
+void PaintChatHeader(QPainter &p, QRect bounds, ChatHeaderPart part) {
+	using namespace PixelGram::M3Tokens;
+	const auto &roles = PixelGram::CurrentM3Roles();
+	const auto side = style::ConvertScale(ChatBarHorizontalInset);
+	const auto gap = style::ConvertScale(ChatBarVerticalInset);
+	const auto radius = style::ConvertScale(CornerLarge);
+	const auto top = (part == ChatHeaderPart::Bottom) ? -radius : gap;
+	const auto bottom = (part == ChatHeaderPart::Top) ? -radius : gap;
+	const auto card = QRectF(bounds.adjusted(side, top, -side, -bottom));
+	if (card.isEmpty()) {
+		return;
+	}
+
+	p.save();
+	p.setClipRect(bounds, Qt::IntersectClip);
+	p.setRenderHint(QPainter::Antialiasing);
+	p.setBrush(roles.surfaceContainer.isValid()
+		? roles.surfaceContainer
+		: st::historyPinnedBg->c);
+	p.setPen(Qt::NoPen);
+	p.drawRoundedRect(card, radius, radius);
+	if (part == ChatHeaderPart::Bottom) {
+		auto divider = roles.onSurface.isValid()
+			? roles.onSurface
+			: st::windowFg->c;
+		divider.setAlpha(StatePressedAlpha);
+		p.fillRect(side, 0, bounds.width() - 2 * side, st::lineWidth, divider);
+	}
+	p.restore();
+}
+
+void PinnedBar::setAttachedToHeader(bool attached) {
+	if (_attachedToHeader != attached) {
+		_attachedToHeader = attached;
+		_wrap.update();
+	}
+}
+
 PinnedBar::PinnedBar(
 	not_null<QWidget*> parent,
 	Fn<bool()> customEmojiPaused,
@@ -41,32 +79,19 @@ PinnedBar::PinnedBar(
 		return (shown == _shadow->isHidden());
 	}));
 
+	_wrap.paintRequest(
+	) | rpl::on_next([=] {
+		if (PixelGram::CurrentConfig().materialChats) {
+			auto p = QPainter(&_wrap);
+			PaintChatHeader(p, _wrap.rect(), _attachedToHeader
+				? ChatHeaderPart::Bottom
+				: ChatHeaderPart::Standalone);
+		}
+	}, lifetime());
 	_wrap.entity()->paintRequest(
 	) | rpl::on_next([=](QRect clip) {
-		auto p = QPainter(_wrap.entity());
-		if (PixelGram::CurrentConfig().materialChats) {
-			const auto &roles = PixelGram::CurrentM3Roles();
-			auto cardBg = roles.surfaceContainer.isValid()
-				? roles.surfaceContainer
-				: st::historyPinnedBg->c;
-			cardBg.setAlpha(238);
-			const auto insetX = style::ConvertScale(8);
-			const auto insetY = style::ConvertScale(2);
-			const auto cardRect = QRectF(
-				insetX,
-				insetY,
-				std::max(_wrap.entity()->width() - insetX * 2, style::ConvertScale(64)),
-				std::max(_wrap.entity()->height() - insetY * 2, style::ConvertScale(24)));
-			const auto r = std::min(
-				double(style::ConvertScale(PixelGram::M3Tokens::ChatPanelRadius)),
-				cardRect.height() / 2.);
-			auto hq = PainterHighQualityEnabler(p);
-			auto stroke = roles.outlineVariant.isValid() ? roles.outlineVariant : st::windowSubTextFg->c;
-			stroke.setAlpha(PixelGram::M3Tokens::OutlineHairlineAlpha);
-			p.setPen(QPen(stroke, std::max(1.0, style::ConvertScale(1.0))));
-			p.setBrush(cardBg);
-			p.drawRoundedRect(cardRect.adjusted(0.5, 0.5, -0.5, -0.5), r, r);
-		} else {
+		if (!PixelGram::CurrentConfig().materialChats) {
+			auto p = QPainter(_wrap.entity());
 			p.fillRect(clip, st::historyPinnedBg);
 		}
 	}, lifetime());
@@ -165,7 +190,7 @@ void PinnedBar::setRightButton(object_ptr<Ui::RpWidget> button) {
 
 void PinnedBar::updateControlsGeometry(QRect wrapGeometry) {
 	const auto pad = PixelGram::CurrentConfig().materialChats
-		? style::ConvertScale(10)
+		? style::ConvertScale(PixelGram::M3Tokens::ChatBarHorizontalInset)
 		: 0;
 	const auto innerW = std::max(wrapGeometry.width() - pad * 2, style::ConvertScale(40));
 	_bar->widget()->moveToLeft(pad, 0);

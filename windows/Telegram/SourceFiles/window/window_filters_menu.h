@@ -75,6 +75,7 @@ private:
 	void openFiltersSettings();
 	void setupDragAndDrop();
 	void syncActivePill(bool animated);
+	void updateM3RailLayout();
 
 	const not_null<SessionController*> _session;
 	const not_null<Ui::RpWidget*> _parent;
@@ -109,6 +110,7 @@ private:
 	Ui::Animations::Simple _scrollToAnimation;
 	Ui::Animations::Simple _pgPillAnim;
 	base::weak_qptr<Ui::RpWidget> _pgPillOverlay;
+	base::unique_qptr<Ui::AbstractButton> _pgSettingsBtn;
 	int _pgPillFromY = 0;
 	int _pgPillToY = 0;
 	int _pgPillHeight = 0;

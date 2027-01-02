@@ -46,6 +46,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/core_settings.h"
 #include "core/shortcuts.h"
 #include "settings/pixelgram_settings.h"
+#include "ui/chat/compose_width.h"
 #include "ui/pixelgram_m3_scheme.h"
 #include "core/ui_integration.h"
 #include "data/components/ephemeral_messages.h"
@@ -175,11 +176,9 @@ constexpr auto kStarEffectDuration = 2 * crl::time(1000);
 constexpr auto kStarEffectRotationMax = 12;
 constexpr auto kStarEffectScaleMin = 0.3;
 constexpr auto kStarEffectScaleMax = 0.7;
-constexpr auto kFloatingSideMargin = 16;
 constexpr auto kFloatingTopMargin = 4;
 constexpr auto kFloatingBottomMargin = 10;
 constexpr auto kFloatingSendGap = 8;
-constexpr auto kFloatingMaxWidth = 800;
 constexpr auto kFloatingPillRadiusFull = 26.;
 constexpr auto kFloatingPillRadiusExtraLarge = 20.;
 
@@ -5687,7 +5686,7 @@ void ComposeControls::updateControlsGeometry(QSize size) {
 		&& !_agentPill
 		&& PixelGram::CurrentConfig().materialChats;
 	const auto totalWidth = floating
-		? std::min(std::max(size.width() - 2 * kFloatingSideMargin, 120), kFloatingMaxWidth)
+		? Ui::FloatingComposeWidth(size.width())
 		: size.width();
 	const auto startLeft = floating ? (size.width() - totalWidth) / 2 : 0;
 	const auto sendOutsideWidth = floating
@@ -6534,9 +6533,7 @@ void ComposeControls::paintBackground(QPainter &p, QRect full, QRect clip) {
 				_pillRect.height() / 2.);
 			p.drawRoundedRect(QRectF(_pillRect).adjusted(0.5, 0.5, -0.5, -0.5), r, r);
 		} else {
-			const auto w = std::min(
-				std::max(full.width() - 2 * kFloatingSideMargin, 120),
-				kFloatingMaxWidth);
+			const auto w = Ui::FloatingComposeWidth(full.width());
 			const auto left = (full.width() - w) / 2;
 			const auto h = std::max(
 				full.height() - kFloatingTopMargin - kFloatingBottomMargin,
