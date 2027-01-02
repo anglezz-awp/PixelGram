@@ -859,13 +859,25 @@ public class FileLoadOperation {
     // Snapshot the policy for this operation, including its connection pool.
     // Streams use it too, like TDLib, which shares one downloader between streaming and downloads.
     private void updateDownloadByteBudget() {
+        boolean boost = org.pixelgram.PixelGramConfig.boostNetworkSpeed;
         useDownloadByteBudget = !MessagesController.getInstance(currentAccount).config.downloadImprovementKillswitch.get() &&
                 totalBytesCount > 0 && key == null && !encryptFile && !isPreloadVideoOperation && preloadPrefixSize == 0;
         if (useDownloadByteBudget) {
             boolean premium = UserConfig.getInstance(currentAccount).isPremium();
-            downloadConnectionsCount = premium ? ConnectionsManager.DownloadConnectionsCount : 2;
-            int byteBudget = (premium ? 16 : 2) * 1024 * 1024;
-            currentMaxDownloadRequests = byteBudget / currentDownloadChunkSize;
+            int rawConns = (premium || boost) ? Math.max(ConnectionsManager.DownloadConnectionsCount, 4) : 2;
+            // downloadConnectionsCount must stay a power of 2 because startDownloadRequest masks with (count - 1).
+            downloadConnectionsCount = rawConns >= 8 ? 8 : (rawConns >= 4 ? 4 : 2);
+            int byteBudget = (premium ? 16 : (boost ? 6 : 2)) * 1024 * 1024;
+            int byBudget = byteBudget / Math.max(1, currentDownloadChunkSize);
+            int minReq = boost ? Math.max(currentMaxDownloadRequests, 12) : currentMaxDownloadRequests;
+            int maxCap = currentDownloadChunkSize <= 32 * 1024 ? (boost ? 16 : 12) : 32;
+            currentMaxDownloadRequests = Math.max(minReq, Math.min(maxCap, byBudget));
+        } else if (preloadPrefixSize > 0 && key == null && !encryptFile && !isPreloadVideoOperation) {
+            boolean premium = UserConfig.getInstance(currentAccount).isPremium();
+            if (premium || boost) {
+                int rawConns = Math.max(ConnectionsManager.DownloadConnectionsCount, 4);
+                downloadConnectionsCount = rawConns >= 8 ? 8 : 4;
+            }
         }
     }
 
@@ -892,8 +904,17 @@ public class FileLoadOperation {
                 currentMaxDownloadRequests = maxDownloadRequestsAnimation;
             } else {
                 boolean bigChunk = totalBytesCount >= bigFileSizeFrom;
-                currentDownloadChunkSize = bigChunk ? downloadChunkSizeBig : downloadChunkSize;
-                currentMaxDownloadRequests = bigChunk ? maxDownloadRequestsBig : maxDownloadRequests;
+                if (bigChunk) {
+                    currentDownloadChunkSize = downloadChunkSizeBig;
+                    currentMaxDownloadRequests = maxDownloadRequestsBig;
+                } else if (key == null && !encryptFile && totalBytesCount >= 512 * 1024) {
+                    // Use 128 KB chunks for short videos (e.g. 6s clips) instead of 32 KB so streaming avoids excessive RTT overhead.
+                    currentDownloadChunkSize = org.pixelgram.PixelGramConfig.boostNetworkSpeed ? downloadChunkSizeBig : 1024 * 128;
+                    currentMaxDownloadRequests = Math.max(maxDownloadRequests, 8);
+                } else {
+                    currentDownloadChunkSize = downloadChunkSize;
+                    currentMaxDownloadRequests = maxDownloadRequests;
+                }
                 updateDownloadByteBudget();
             }
         }

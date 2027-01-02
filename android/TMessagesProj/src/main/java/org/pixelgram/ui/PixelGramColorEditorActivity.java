@@ -97,7 +97,72 @@ public class PixelGramColorEditorActivity extends BaseFragment {
         ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         listView.setOnItemClickListener((v, pos) -> onRowClick(v, pos));
+        listView.setOnItemLongClickListener((v, pos) -> {
+            showColorSlotInfo(pos);
+            return true;
+        });
         return fragmentView;
+    }
+
+    private void showColorSlotInfo(int position) {
+        Activity act = getParentActivity();
+        if (act == null || act.isFinishing() || position < 0) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        int slot = position - 1;
+        String[] titlesRu = {
+                "Основной цвет (Primary)", "Фон верхней панели", "Текст и иконки панели",
+                "Фон карточек", "Исходящее сообщение", "Текст исходящего",
+                "Входящее сообщение", "Фон панели ввода", "Кнопка отправки / микрофона",
+                "Значки непрочитанного"
+        };
+        String[] descRu = {
+                "Задаёт главный акцент для кнопок, активных тумблеров и ссылок (переопределяет базовый цвет M3).",
+                "Меняет заливку верхней шапки (ActionBar) в чатах и настройках.",
+                "Меняет цвет заголовка и иконок действий на верхней панели.",
+                "Задаёт цвет фона скруглённых карточек и блоков в настройках.",
+                "Переопределяет цвет пузыря ваших отправленных сообщений.",
+                "Меняет цвет текста внутри ваших отправленных сообщений.",
+                "Переопределяет цвет пузыря сообщений от собеседника.",
+                "Меняет фон нижней строки ввода текста в чате.",
+                "Задаёт цвет кнопок отправки, микрофона и кружка справа от поля ввода.",
+                "Меняет цвет кружков-счётчиков непрочитанных сообщений."
+        };
+        String[] titlesEn = {
+                "Primary Accent", "ActionBar Background", "ActionBar Text & Icons",
+                "Cards Background", "Outgoing Bubble", "Outgoing Text",
+                "Incoming Bubble", "Composer Background", "Send / Mic Button",
+                "Unread Badges"
+        };
+        String[] descEn = {
+                "Overrides the main accent used for buttons, active switches, and links.",
+                "Changes the top ActionBar fill color across chats and settings.",
+                "Changes the title and icon tint in the top ActionBar.",
+                "Sets the background fill of rounded cards in settings.",
+                "Overrides the bubble fill color of your outgoing messages.",
+                "Changes the text color inside outgoing message bubbles.",
+                "Overrides the bubble fill color of incoming messages.",
+                "Changes the bottom chat message input bar background.",
+                "Sets the color of send, microphone, and video-note buttons.",
+                "Changes unread message counter badge colors."
+        };
+        String title;
+        String desc;
+        if (slot >= 0 && slot < titlesRu.length) {
+            title = ru ? titlesRu[slot] : titlesEn[slot];
+            desc = ru ? descRu[slot] : descEn[slot];
+        } else if (position == SLOT_COUNT + 1) {
+            title = ru ? "Сбросить цвета элементов" : "Reset element colors";
+            desc = ru ? "Сбрасывает все ручные переопределения цветов элементов обратно к автоматической палитре Material You."
+                    : "Clears all per-element color overrides and restores automatic Material You colors.";
+        } else {
+            return;
+        }
+        PixelHaptics.tick(listView);
+        new AlertDialog.Builder(act)
+                .setTitle(title)
+                .setMessage(desc)
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     private void onRowClick(View view, int position) {

@@ -561,6 +561,7 @@ final class RoundVideoCameraController {
         Handler handler = cameraHandler;
         if (!active || handler == null) return false;
         handler.post(() -> {
+            if (torchEnabled == enabled && !torchVerificationPending) return;
             torchEnabled = enabled;
             torchVerificationPending = isTorchAvailable();
             torchVerificationFrames = 0;
@@ -1241,36 +1242,41 @@ final class RoundVideoCameraController {
         warmCameraSelection = previousSelection;
         applySelection(targetSelection);
         activeFacing = facing;
-        try {
-            repeatingBuilder = createRepeatingRequestBuilder(
-                    cameraDevice,
-                    recordingSurface,
-                    targetSelection,
-                    true,
-                    false
-            );
-            captureSession.setRepeatingRequest(
-                    repeatingBuilder.build(),
-                    captureCallback,
-                    cameraHandler
-            );
-            if (warmCameraSelection != null) {
-                warmRepeatingBuilder = createRepeatingRequestBuilder(
-                        warmCameraDevice,
-                        secondaryRecordingSurface,
-                        warmCameraSelection,
-                        false,
+        // Skip redundant setRepeatingRequest() calls when both concurrent sessions already stream at 1x with torch off
+        // (avoids OnePlus/Qualcomm HAL front-camera stalls during rapid dual role swaps).
+        boolean needRequestUpdate = torchEnabled || standbyTorchEnabled || Math.abs(currentZoomRatio - 1f) > 0.01f;
+        if (needRequestUpdate) {
+            try {
+                repeatingBuilder = createRepeatingRequestBuilder(
+                        cameraDevice,
+                        recordingSurface,
+                        targetSelection,
+                        true,
                         false
                 );
-                warmCaptureSession.setRepeatingRequest(
-                        warmRepeatingBuilder.build(),
+                captureSession.setRepeatingRequest(
+                        repeatingBuilder.build(),
                         captureCallback,
                         cameraHandler
                 );
+                if (warmCameraSelection != null) {
+                    warmRepeatingBuilder = createRepeatingRequestBuilder(
+                            warmCameraDevice,
+                            secondaryRecordingSurface,
+                            warmCameraSelection,
+                            false,
+                            false
+                    );
+                    warmCaptureSession.setRepeatingRequest(
+                            warmRepeatingBuilder.build(),
+                            captureCallback,
+                            cameraHandler
+                    );
+                }
+            } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
+                fallbackFromDualMode("role switch request failed", e, false);
+                return true;
             }
-        } catch (CameraAccessException | IllegalArgumentException | IllegalStateException e) {
-            fallbackFromDualMode("role switch request failed", e, false);
-            return true;
         }
         activeInputSecondary = !activeInputSecondary;
         long switchStartedNs = cameraSwitchStartedNs;

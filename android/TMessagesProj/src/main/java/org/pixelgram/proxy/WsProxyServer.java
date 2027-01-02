@@ -131,7 +131,7 @@ public final class WsProxyServer {
     private static final long DNS_CACHE_TTL_MS = 5L * 60_000L;
     private static final int MAX_DNS_CACHE_ENTRIES = 256;
     private static final int WS_READ_SO_TIMEOUT_MS = 105_000; // CF closes idle /apiws at ~90s
-    private static final long ZERO_DOWN_TIMEOUT_MS = 6_000L;
+    private static final long ZERO_DOWN_TIMEOUT_MS = 10_000L;
     private static final long BULK_STALL_TIMEOUT_MS = 60_000L;
     private static final long BULK_STALL_MIN_TX_BYTES = 256 * 1024L;
     private static final long WATCHDOG_PERIOD_MS = 2_000L;
@@ -1265,6 +1265,9 @@ public final class WsProxyServer {
         private Cipher relayEnc;
         private Cipher relayDec;
         private byte[] relayInit;
+        // Per-session reusable RX cipher buffers (guarded by rxLock) to cut GC churn on high-speed video streams.
+        private byte[] rxPlainBuf = new byte[0];
+        private byte[] rxOutBuf = new byte[0];
         private MsgSplitter plainSplitter;
         private long protoTag;
         private short dcIdx;
@@ -1560,7 +1563,6 @@ public final class WsProxyServer {
                     }
                     try {
                         boolean firstRx = false;
-                        byte[] outData;
                         synchronized (rxLock) {
                             Cipher dec;
                             synchronized (stateLock) {
@@ -1576,20 +1578,26 @@ public final class WsProxyServer {
                                 }
                             }
                             recordRx();
-                            byte[] plain = dec.update(binary);
-                            outData = cltEnc.update(plain);
+                            int bLen = binary.length;
+                            if (rxPlainBuf.length < bLen) {
+                                int cap = Math.max(bLen, Math.max(64 * 1024, rxPlainBuf.length * 2));
+                                rxPlainBuf = new byte[cap];
+                                rxOutBuf = new byte[cap];
+                            }
+                            int pLen = dec.update(binary, 0, bLen, rxPlainBuf, 0);
+                            int oLen = cltEnc.update(rxPlainBuf, 0, pLen, rxOutBuf, 0);
                             OutputStream out = clientOut;
-                            if (out != null) {
+                            if (out != null && oLen > 0) {
                                 synchronized (out) {
-                                    out.write(outData);
+                                    out.write(rxOutBuf, 0, oLen);
                                     out.flush();
                                 }
                             }
+                            rxBytes.addAndGet(oLen);
                         }
                         if (firstRx) {
                             markEndpointSuccess(ep);
                         }
-                        rxBytes.addAndGet(outData.length);
                     } catch (Throwable e) {
                         handleUpstreamDrop(holder, "rx_" + e.getClass().getSimpleName());
                     }
@@ -1643,8 +1651,7 @@ public final class WsProxyServer {
                     if (sock != null) {
                         sock.setTcpNoDelay(true);
                         sock.setKeepAlive(true);
-                        sock.setSendBufferSize(SOCK_BUF_BYTES);
-                        sock.setReceiveBufferSize(SOCK_BUF_BYTES);
+                        // Leave SO_RCVBUF / SO_SNDBUF untouched post-connect so Linux TCP window autotuning scales freely.
                         sock.setSoTimeout(WS_READ_SO_TIMEOUT_MS);
                     }
                 } catch (Throwable ignored) {

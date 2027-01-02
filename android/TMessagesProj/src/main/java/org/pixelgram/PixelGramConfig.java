@@ -231,7 +231,7 @@ public final class PixelGramConfig {
     public static long profileBannerUpdatedAt = 0L;
     public static String firebaseRefreshToken = "";
     public static String firebaseUid = "";
-    public static boolean boostNetworkSpeed = false;
+    public static boolean boostNetworkSpeed = true;
     public static boolean cameraAdvanced = false;
     public static boolean cameraSeamlessSwitch = true;
     public static boolean cameraExtendedFps = true;
@@ -1164,7 +1164,15 @@ public final class PixelGramConfig {
         profileBannerUpdatedAt = p.getLong("profileBannerUpdatedAt", 0L);
         firebaseRefreshToken = p.getString("firebaseRefreshToken", "");
         firebaseUid = p.getString("firebaseUid", "");
-        boostNetworkSpeed = p.getBoolean("boostNetworkSpeed", false);
+        if (!p.getBoolean("boostNetworkSpeedDefault_v1", false)) {
+            boostNetworkSpeed = true;
+            p.edit()
+                    .putBoolean("boostNetworkSpeed", true)
+                    .putBoolean("boostNetworkSpeedDefault_v1", true)
+                    .apply();
+        } else {
+            boostNetworkSpeed = p.getBoolean("boostNetworkSpeed", true);
+        }
         cameraAdvanced = p.getBoolean("cameraAdvanced", false);
         cameraSeamlessSwitch = p.getBoolean("cameraSeamlessSwitch", true);
         cameraExtendedFps = p.getBoolean("cameraExtendedFps", true);
@@ -1589,7 +1597,7 @@ public final class PixelGramConfig {
         autoRevealSpoilers = false;
         unlimitedPinnedChats = true;
         dmStreaksEnabled = true;
-        boostNetworkSpeed = false;
+        boostNetworkSpeed = true;
         cameraAdvanced = false;
         cameraSeamlessSwitch = true;
         cameraExtendedFps = true;

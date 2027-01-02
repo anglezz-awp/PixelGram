@@ -297,6 +297,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
 
         listView = new RecyclerListView(context);
+        updateRows();
         PixelGramUiHelper.configureListView(listView);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listAdapter = new ListAdapter(context);
@@ -312,6 +313,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     }
 
     private void showCustomSettingInfo(int position) {
+        if (position < 0) return;
         android.app.Activity act = getParentActivity();
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
@@ -331,6 +333,38 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             title = ru ? "Дизайн" : "Design";
             desc = ru ? "Обычный дизайн сохраняет эффекты Telegram. Полный Material Design использует однотонный фон, скруглённые сообщения и непрозрачные панели без стекла. При возврате восстановятся прежние настройки."
                     : "Regular design keeps Telegram effects. Full Material Design uses solid surfaces, rounded bubbles and opaque panels. Switching back restores your layout.";
+        } else if (position == materialComponentsToggleRow) {
+            title = ru ? "Настроить компоненты отдельно" : "Customize components separately";
+            desc = ru ? "Раскрывает 7 независимых переключателей Material Design: можно включить стиль только для нужных разделов (настройки, список чатов, чаты, профиль, папки, элементы или медиаплеер), не трогая остальные."
+                    : "Expands 7 independent Material Design switches so you can style individual areas (settings, chat list, chats, profile, folders, controls, or media viewer).";
+        } else if (position == matSettingsRow) {
+            title = ru ? "Настройки (карточки Material)" : "Settings (Material cards)";
+            desc = ru ? "Включает скруглённые непрозрачные карточки Material Design на экранах настроек Telegram и PixelGram (вместо стекла и прозрачности)."
+                    : "Enables solid rounded Material Design cards in Telegram and PixelGram settings screens.";
+        } else if (position == matChatListRow) {
+            title = ru ? "Список чатов (карточки Material)" : "Chat list (Material cards)";
+            desc = ru ? "Оформляет диалоги на главном экране отдельными скруглёнными карточками Material 3 с тональным контрастом и аккуратными пилюлями времени."
+                    : "Renders chat list rows as elevated rounded Material 3 cards with subtle time pills.";
+        } else if (position == matChatsRow) {
+            title = ru ? "Чаты и поле ввода (Material)" : "Chats & input bar (Material)";
+            desc = ru ? "Применяет Material Design к пузырям сообщений, шапке и панели ввода внутри переписок (скрывает ползунок скругления и хвостик пузыря)."
+                    : "Applies Material Design styling to message bubbles, chat header, and input bar.";
+        } else if (position == matProfileRow) {
+            title = ru ? "Профиль и диалоги (Material)" : "Profile & dialogs (Material)";
+            desc = ru ? "Оформляет экран профиля, всплывающие окна и диалоги в едином стиле карточек Material 3."
+                    : "Applies Material 3 card styling to profiles and pop-up dialogs.";
+        } else if (position == matFoldersRow) {
+            title = ru ? "Папки и нижняя панель (Material)" : "Folders & bottom bar (Material)";
+            desc = ru ? "Переключает вкладки папок и нижнюю панель навигации на капсулы и поверхности Material 3."
+                    : "Switches folder tabs and bottom navigation bar to Material 3 pill indicators and surfaces.";
+        } else if (position == matControlsRow) {
+            title = ru ? "Переключатели и элементы (Material)" : "Switches & controls (Material)";
+            desc = ru ? "Перекрашивает тумблеры, ползунки, чекбоксы и кнопки в форму и оттенки Material 3 Expressive."
+                    : "Restyles switches, sliders, checkboxes, and buttons with Material 3 Expressive shapes.";
+        } else if (position == matMediaRow) {
+            title = ru ? "Медиаплеер и просмотр (Material)" : "Media viewer & player (Material)";
+            desc = ru ? "Оформляет элементы управления фото/видео просмотрщика и аудиоплеера в стиле Material 3."
+                    : "Applies Material 3 styling to media viewer and audio player controls.";
         } else if (position == systemColorRow) {
             title = ru ? "Системный цвет" : "System color";
             desc = ru ? "Берёт акцент из настроек цвета Android. Выключите, чтобы вернуть сохранённый HEX. Выбор нового цвета вручную отключает синхронизацию."
@@ -345,11 +379,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             title = ru ? "Контрастность M3" : "M3 Contrast";
             desc = ru ? "Регулирует контраст между фоном, карточками и текстом." : "Adjusts contrast level.";
         } else if (position == m3SeedRow) {
-            title = ru ? "Акцент" : "Accent";
-            desc = ru ? "Выбор базового цвета акцента из палитры или по HEX-коду, от которого строятся кнопки, иконки и пузыри." : "Pick base accent color.";
+            title = ru ? "Цветовая палитра" : "Color Palette";
+            desc = ru ? "Выбор базовой палитры Pixel / PixelGram или своего HEX-цвета, от которого автоматически строятся кнопки, иконки и пузыри." : "Pick a Pixel palette or custom HEX color used to build buttons, icons, and bubbles.";
         } else if (position == transparencyRow) {
-            title = ru ? "Прозрачность карточек" : "Transparency";
-            desc = ru ? "Настраивает полупрозрачность карточек и элементов интерфейса." : "Adjusts card translucency.";
+            title = ru ? "Прозрачность стекла" : "Glass Transparency";
+            desc = ru ? "Настраивает полупрозрачность карточек и элементов интерфейса (доступно при выключенном Material для настроек)." : "Adjusts card translucency.";
         } else if (position == elementColorsRow) {
             title = ru ? "Цвета кнопок и элементов" : "Button & Element Colors";
             desc = ru ? "Ручная настройка цветов шапки, карточек, входящих/исходящих пузырей и текста." : "Customize individual element colors.";
@@ -378,7 +412,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             title = ru ? "Форма аватаров" : "Avatar Shape";
             desc = ru ? "Меняет форму аватарок: круг, квадрат, печенье, подсолнух, клевер, шестиугольник или свой радиус." : "Changes avatar shape across the app.";
         } else if (position == avatarRadiusRow) {
-            title = ru ? "Скругление аватаров" : "Avatar Radius";
+            title = ru ? "Радиус аватара" : "Avatar Radius";
             desc = ru ? "Задаёт радиус скругления углов аватарок в режиме «Свой радиус»." : "Custom corner radius for avatars.";
         } else if (position == bubbleRadiusRow) {
             title = ru ? "Скругление пузырей" : "Bubble Radius";
@@ -467,10 +501,18 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             desc = ru ? "Показывает точные числа просмотров и подписчиков вместо сокращений 1.2K / 3.4M." : "Shows exact numbers instead of 1.2K / 3.4M.";
         } else if (position == bottomBarRow) {
             title = ru ? "Настройки нижней панели" : "Bottom bar settings";
-            desc = ru ? "Позволяет скрыть лишние вкладки («Контакты», «Звонки», «Настройки», «Профиль») в нижней панели." : "Choose which tabs to show in the bottom bar.";
+            desc = ru ? "Позволяет скрыть лишние вкладки («Новости / Лента», «Контакты», «Звонки», «Настройки», «Профиль») в нижней панели." : "Choose which tabs (Feed, Contacts, Calls, Settings, Profile) to show in the bottom bar.";
         } else if (position == threeDotsMenuRow) {
             title = ru ? "Меню трёх точек (чаты)" : "Chats 3-dot menu";
             desc = ru ? "Позволяет выбрать, какие пункты будут показаны в меню трёх точек на экране чатов." : "Customize items shown in the chats 3-dot menu.";
+        } else if (position == resetPresetRow) {
+            title = ru ? "Сбросить текущий пресет" : "Reset current preset";
+            desc = ru ? "Возвращает только активный пресет оформления к исходным настройкам. Остальные пресеты не затрагиваются."
+                    : "Restores only the active customization preset to defaults without touching others.";
+        } else if (position == resetThemeColorsRow) {
+            title = ru ? "Сбросить цвета темы" : "Reset theme colors";
+            desc = ru ? "Сбрасывает базовый акцент, вариант палитры, контрастность и все ручные цвета элементов к значениям по умолчанию."
+                    : "Resets accent seed, palette variant, contrast, and all per-element color overrides to defaults.";
         }
         if (title == null) return;
         PixelHaptics.tick(listView);
@@ -1477,6 +1519,135 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 c.drawText(after ? "12 418" : "12.4K", post.right - AndroidUtilities.dp(10), post.bottom - AndroidUtilities.dp(9), textPaint);
                 textPaint.setTypeface(Typeface.DEFAULT);
                 textPaint.setTextAlign(Paint.Align.LEFT);
+            } else if (pos == materialComponentsToggleRow) {
+                paint.setColor(r.surfaceContainerLowest);
+                c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
+                if (!after) {
+                    paint.setColor(r.primaryContainer);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), midY - AndroidUtilities.dp(15), bodyR - AndroidUtilities.dp(8), midY + AndroidUtilities.dp(15)), AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                    textPaint.setColor(r.onPrimaryContainer);
+                    textPaint.setTextSize(AndroidUtilities.dp(9.5f));
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(ru ? "Всё разом ▼" : "All at once ▼", midX, midY + AndroidUtilities.dp(3.5f), textPaint);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                } else {
+                    String[] chips = ru ? new String[]{"Чаты", "Папки", "Профиль", "Медиа"} : new String[]{"Chats", "Tabs", "Profile", "Media"};
+                    for (int k = 0; k < 4; k++) {
+                        float ry = bodyTop + AndroidUtilities.dp(11 + k * 23);
+                        paint.setColor(r.surfaceContainerHigh);
+                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), ry, bodyR - AndroidUtilities.dp(8), ry + AndroidUtilities.dp(18)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+                        textPaint.setColor(r.onSurface);
+                        textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                        c.drawText(chips[k], bodyL + AndroidUtilities.dp(14), ry + AndroidUtilities.dp(12), textPaint);
+                        paint.setColor(k != 3 ? r.primary : r.outline);
+                        c.drawRoundRect(new RectF(bodyR - AndroidUtilities.dp(28), ry + AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(13), ry + AndroidUtilities.dp(14)), AndroidUtilities.dp(5), AndroidUtilities.dp(5), paint);
+                    }
+                }
+            } else if (pos == matSettingsRow || pos == matChatListRow || pos == matChatsRow
+                    || pos == matProfileRow || pos == matFoldersRow || pos == matControlsRow || pos == matMediaRow) {
+                paint.setColor(r.surfaceContainerLowest);
+                c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
+                float cr = AndroidUtilities.dp(after ? 12 : 4);
+                paint.setColor(after ? r.primaryContainer : r.surfaceContainerHigh);
+                if (pos == matControlsRow) {
+                    c.drawRoundRect(new RectF(midX - AndroidUtilities.dp(22), midY - AndroidUtilities.dp(12), midX + AndroidUtilities.dp(22), midY + AndroidUtilities.dp(12)), AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                    paint.setColor(after ? r.primary : r.onSurfaceVariant);
+                    c.drawCircle(after ? midX + AndroidUtilities.dp(10) : midX - AndroidUtilities.dp(10), midY, AndroidUtilities.dp(8), paint);
+                } else if (pos == matFoldersRow) {
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), midY - AndroidUtilities.dp(14), bodyR - AndroidUtilities.dp(8), midY + AndroidUtilities.dp(14)), AndroidUtilities.dp(after ? 14 : 5), AndroidUtilities.dp(after ? 14 : 5), paint);
+                    paint.setColor(after ? r.primary : r.outline);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(12), midY - AndroidUtilities.dp(10), midX - AndroidUtilities.dp(2), midY + AndroidUtilities.dp(10)), AndroidUtilities.dp(after ? 10 : 4), AndroidUtilities.dp(after ? 10 : 4), paint);
+                } else if (pos == matMediaRow) {
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(14), bodyR - AndroidUtilities.dp(8), bodyBtm - AndroidUtilities.dp(14)), cr, cr, paint);
+                    paint.setColor(after ? r.primary : r.onSurfaceVariant);
+                    c.drawCircle(midX, midY, AndroidUtilities.dp(14), paint);
+                } else {
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(12), bodyR - AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(46)), cr, cr, paint);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(54), bodyR - AndroidUtilities.dp(8), bodyBtm - AndroidUtilities.dp(12)), cr, cr, paint);
+                    textPaint.setColor(after ? r.onPrimaryContainer : r.onSurfaceVariant);
+                    textPaint.setTextSize(AndroidUtilities.dp(8.5f));
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(after ? "Material 3" : (ru ? "Обычный" : "Classic"), midX, bodyTop + AndroidUtilities.dp(32), textPaint);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                }
+            } else if (pos == profileBannerRow || pos == profileBadgeRow) {
+                paint.setColor(r.surfaceContainerLowest);
+                c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
+                paint.setColor(pos == profileBannerRow && after ? r.primary : r.surfaceContainerHigh);
+                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(6), bodyR - AndroidUtilities.dp(6), bodyTop + AndroidUtilities.dp(48)), AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                paint.setColor(r.primaryContainer);
+                c.drawCircle(midX, bodyTop + AndroidUtilities.dp(48), AndroidUtilities.dp(16), paint);
+                textPaint.setColor(r.onSurface);
+                textPaint.setTextSize(AndroidUtilities.dp(10f));
+                textPaint.setTypeface(AndroidUtilities.bold());
+                textPaint.setTextAlign(Paint.Align.CENTER);
+                c.drawText(pos == profileBadgeRow && after ? "Alex ✦" : "Alex", midX, bodyTop + AndroidUtilities.dp(82), textPaint);
+                textPaint.setTypeface(Typeface.DEFAULT);
+                textPaint.setTextAlign(Paint.Align.LEFT);
+            } else if (pos == scrollMotionBlurRow || pos == scrollMotionBlurStrengthRow) {
+                paint.setColor(r.surfaceContainerLowest);
+                c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
+                for (int k = 0; k < 3; k++) {
+                    float ry = bodyTop + AndroidUtilities.dp(16 + k * 28);
+                    paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primaryContainer, after ? 110 : 230));
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(10), ry, bodyR - AndroidUtilities.dp(10), ry + AndroidUtilities.dp(18)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+                    if (after) {
+                        paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primary, 75));
+                        c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(10), ry - AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(10), ry + AndroidUtilities.dp(22)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
+                    }
+                }
+                if (pos == scrollMotionBlurStrengthRow) {
+                    paint.setColor(r.primary);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(12), bodyBtm - AndroidUtilities.dp(12), after ? bodyR - AndroidUtilities.dp(16) : midX - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(8)), AndroidUtilities.dp(2), AndroidUtilities.dp(2), paint);
+                }
+            } else if (pos == animSlidingPillRow || pos == animSpringMessagesRow || pos == animReactionBounceRow
+                    || pos == animSoftRevealRow || pos == animSpringPageDownRow) {
+                paint.setColor(r.surfaceContainerLowest);
+                c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
+                if (pos == animSlidingPillRow) {
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), midY - AndroidUtilities.dp(14), bodyR - AndroidUtilities.dp(8), midY + AndroidUtilities.dp(14)), AndroidUtilities.dp(14), AndroidUtilities.dp(14), paint);
+                    paint.setColor(r.primary);
+                    float pl = after ? midX - AndroidUtilities.dp(6) : bodyL + AndroidUtilities.dp(12);
+                    float pr = after ? bodyR - AndroidUtilities.dp(12) : midX - AndroidUtilities.dp(2);
+                    c.drawRoundRect(new RectF(pl, midY - AndroidUtilities.dp(10), pr, midY + AndroidUtilities.dp(10)), AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                } else if (pos == animSpringPageDownRow) {
+                    float fx = bodyR - AndroidUtilities.dp(24), fy = bodyBtm - AndroidUtilities.dp(24);
+                    paint.setColor(r.primary);
+                    c.drawCircle(fx, fy - (after ? AndroidUtilities.dp(6) : 0), AndroidUtilities.dp(after ? 14 : 11), paint);
+                    textPaint.setColor(r.onPrimary);
+                    textPaint.setTextSize(AndroidUtilities.dp(12));
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText("↓", fx, fy + AndroidUtilities.dp(after ? -2 : 4), textPaint);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                } else if (pos == animReactionBounceRow) {
+                    paint.setColor(r.primaryContainer);
+                    float padR = after ? AndroidUtilities.dp(2) : AndroidUtilities.dp(8);
+                    c.drawRoundRect(new RectF(bodyL + padR, midY - AndroidUtilities.dp(after ? 15 : 11), bodyR - padR, midY + AndroidUtilities.dp(after ? 15 : 11)), AndroidUtilities.dp(14), AndroidUtilities.dp(14), paint);
+                    textPaint.setColor(r.onPrimaryContainer);
+                    textPaint.setTextSize(AndroidUtilities.dp(after ? 12 : 9.5f));
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText("👍 12", midX, midY + AndroidUtilities.dp(4), textPaint);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                } else {
+                    int al = (pos == animSoftRevealRow && !after) ? 255 : 230;
+                    paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primaryContainer, al));
+                    float inset = (pos == animSpringMessagesRow && after) ? AndroidUtilities.dp(6) : AndroidUtilities.dp(14);
+                    c.drawRoundRect(new RectF(bodyL + inset, midY - AndroidUtilities.dp(16), bodyR - inset, midY + AndroidUtilities.dp(16)), AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                    textPaint.setColor(r.onPrimaryContainer);
+                    textPaint.setTextSize(AndroidUtilities.dp(9.5f));
+                    textPaint.setTextAlign(Paint.Align.CENTER);
+                    c.drawText(after ? (ru ? "Плавно" : "Smooth") : (ru ? "Резко" : "Instant"), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
+                    textPaint.setTextAlign(Paint.Align.LEFT);
+                }
+            } else if (pos == resetPresetRow || pos == resetThemeColorsRow) {
+                paint.setColor(after ? r.surfaceContainerLowest : r.primaryContainer);
+                c.drawRoundRect(new RectF(bodyL, midY - AndroidUtilities.dp(18), bodyR, midY + AndroidUtilities.dp(18)), AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
+                textPaint.setColor(after ? r.onSurface : r.onPrimaryContainer);
+                textPaint.setTextSize(AndroidUtilities.dp(10));
+                textPaint.setTextAlign(Paint.Align.CENTER);
+                c.drawText(after ? (ru ? "По умолчанию" : "Defaults") : (ru ? "Свои правки" : "Customized"), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
+                textPaint.setTextAlign(Paint.Align.LEFT);
             } else {
                 paint.setColor(after ? r.primaryContainer : r.surfaceContainerLowest);
                 rect.set(bodyL, midY - AndroidUtilities.dp(18), bodyR, midY + AndroidUtilities.dp(18));
@@ -1648,6 +1819,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             PixelGramConfig.save();
             org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
             PixelGramUiHelper.animateSwitch(view, newVal);
+            updateRows();
+            if (listAdapter != null) listAdapter.notifyDataSetChanged();
             Theme.refreshThemeColors(true, false);
             AndroidUtilities.runOnUIThread(() -> {
                 if (LaunchActivity.instance != null) LaunchActivity.instance.rebuildAllFragments(true);
@@ -2211,28 +2384,29 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         M3SchemeGenerator.Roles curRoles = PixelGramUiHelper.getRoles();
         int currentSeed = M3SchemeGenerator.resolveEffectiveSeed() | 0xFF000000;
 
+        final int obsidianSeed = 0xFF3E4552;
         final int[] presetColors = new int[]{
-                0xFF917BBD, // Lavender (default)
-                0xFFE06C75, // Coral
-                0xFF3B82F6, // Ocean Blue
-                0xFF0EA5E9, // Sky
-                0xFF10B981, // Emerald
-                0xFF65A30D, // Lime
-                0xFFF59E0B, // Amber
-                0xFFF97316, // Peach
-                0xFFEC4899, // Pink
-                0xFFE11D48, // Crimson
-                0xFF6366F1, // Indigo
-                0xFF64748B  // Graphite
+                0xFF917BBD, // Lavender (PixelGram default — kept)
+                0xFFE06C75, // Coral (PixelGram / Pixel 4 — kept)
+                0xFF4F93F2, // Pixel 8 Pro — Bay (Sky Blue)
+                0xFF7B8E47, // Pixel 7 Pro — Hazel (Rich Olive)
+                0xFFDCA652, // Pixel 6 Pro — Sorta Sunny (Warm Sand)
+                0xFFEC5E96, // Pixel 11 — Hibiscus (Pink)
+                obsidianSeed, // Pixel 9 Pro — Obsidian (Smoked Graphite, Neutral)
+                0xFFD86642, // Pixel 11 Pro — Canyon (Terracotta)
+                0xFF4E62E0, // Pixel 10 — Indigo
+                0xFF2CA8C9, // Pixel 10 — Aqua (Frost)
+                0xFF2EB688, // Pixel 8 — Mint
+                0xFFB068D6  // Pixel 9a — Iris (Orchid)
         };
         final String[] presetNames = ru ? new String[]{
-                "Лавандовый", "Коралловый", "Океан", "Небесный",
-                "Изумрудный", "Лайм", "Янтарный", "Персиковый",
-                "Розовый", "Малиновый", "Индиго", "Графит"
+                "Лаванда", "Коралл", "Небесный\n8 Pro", "Оливковый\n7 Pro",
+                "Бежевый\n6 Pro", "Розовый\n11", "Обсидиан\n9 Pro", "Каньон\n11 Pro",
+                "Индиго\n10", "Аква\n10", "Мята\n8", "Ирис\n9a"
         } : new String[]{
-                "Lavender", "Coral", "Ocean", "Sky",
-                "Emerald", "Lime", "Amber", "Peach",
-                "Pink", "Crimson", "Indigo", "Graphite"
+                "Lavender", "Coral", "Bay\n8 Pro", "Hazel\n7 Pro",
+                "Sunny\n6 Pro", "Hibiscus\n11", "Obsidian\n9 Pro", "Canyon\n11 Pro",
+                "Indigo\n10", "Aqua\n10", "Mint\n8", "Iris\n9a"
         };
 
         android.widget.LinearLayout root = new android.widget.LinearLayout(act);
@@ -2260,9 +2434,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         }
         final Runnable[] refreshPreviewRef = new Runnable[1];
         final int[] chosen = new int[]{currentSeed};
+        final int[] chosenVariant = new int[]{PixelGramConfig.m3Variant};
+        final boolean[] variantChanged = new boolean[]{false};
+        final boolean wasObsidianPreset = currentSeed == obsidianSeed && PixelGramConfig.m3Variant == M3SchemeGenerator.VARIANT_NEUTRAL;
         refreshPreviewRef[0] = () -> {
             M3SchemeGenerator.Roles tr = M3SchemeGenerator.resolveRoles(
-                    chosen[0], Theme.isCurrentThemeDark(), PixelGramConfig.m3Variant, PixelGramConfig.m3ContrastLevel, 0);
+                    chosen[0], Theme.isCurrentThemeDark(), chosenVariant[0], PixelGramConfig.m3ContrastLevel, 0);
             shapes[0].setColor(tr.accentFill);
             samples[0].setTextColor(tr.onAccentFill);
             shapes[1].setColor(tr.surface);
@@ -2311,13 +2488,24 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
                 label.setTextColor(curRoles.onSurfaceVariant);
                 label.setGravity(Gravity.CENTER);
-                label.setSingleLine(true);
+                label.setSingleLine(false);
+                label.setMaxLines(2);
                 label.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 cell.addView(label, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
 
                 cell.setBackground(Theme.createRadSelectorDrawable(Theme.getColor(Theme.key_listSelector), 12, 12));
                 cell.setOnClickListener(v -> {
                     chosen[0] = color;
+                    if (color == obsidianSeed) {
+                        chosenVariant[0] = M3SchemeGenerator.VARIANT_NEUTRAL;
+                        variantChanged[0] = true;
+                    } else if (wasObsidianPreset || (variantChanged[0] && chosenVariant[0] == M3SchemeGenerator.VARIANT_NEUTRAL)) {
+                        chosenVariant[0] = M3SchemeGenerator.VARIANT_TONAL_SPOT;
+                        variantChanged[0] = true;
+                    } else {
+                        chosenVariant[0] = PixelGramConfig.m3Variant;
+                        variantChanged[0] = false;
+                    }
                     for (int k = 0; k < presetColors.length; k++) {
                         boolean sel = (presetColors[k] | 0xFF000000) == color;
                         ringBgs[k].setStroke(AndroidUtilities.dp(sel ? 3 : 1), sel ? curRoles.onSurface : Color.argb(45, 0, 0, 0));
@@ -2353,13 +2541,16 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         root.addView(paletteBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 2));
 
         dlgRef[0] = new AlertDialog.Builder(act)
-                .setTitle(ru ? "Цвет акцента" : "Accent Color")
+                .setTitle(ru ? "Цветовая палитра" : "Color Palette")
                 .setView(root)
                 .setPositiveButton(ru ? "Применить" : "Apply", (d, w) -> {
                     PixelGramConfig.customColorPrimary = 0;
                     PixelGramConfig.m3UseSystemAccent = false;
                     PixelGramConfig.m3Enabled = true;
                     PixelGramConfig.m3SeedColor = chosen[0] | 0xFF000000;
+                    if (variantChanged[0]) {
+                        PixelGramConfig.m3Variant = chosenVariant[0];
+                    }
                     PixelGramConfig.save();
                     PixelHaptics.success();
                     PixelSoundEngine.playSuccess();
@@ -3394,7 +3585,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                             div);
                 } else if (position == m3SeedRow) {
                     String hex = String.format("#%06X", M3SchemeGenerator.resolveEffectiveSeed() & 0xFFFFFF);
-                    cell.setTextAndValue(ru ? "Акцент" : "Accent", hex, div);
+                    cell.setTextAndValue(ru ? "Цветовая палитра" : "Color Palette", hex, div);
                 } else if (position == elementColorsRow) {
                     cell.setTextAndValue(ru ? "Цвета кнопок и элементов" : "Button & Element Colors",
                             ru ? "Настроить" : "Edit", div);

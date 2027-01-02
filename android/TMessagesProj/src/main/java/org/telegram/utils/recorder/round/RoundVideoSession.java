@@ -832,6 +832,9 @@ public final class RoundVideoSession {
             disableCameraEffects();
             flashRestoreAfterSwitch = keepFlash && state == State.RECORDING;
             cameraSwitching = cameraController.setCameraFacing(facing);
+            if (!cameraSwitching) {
+                flashRestoreAfterSwitch = false;
+            }
         }
         notifyCapabilities();
         notifyState();
@@ -1754,7 +1757,7 @@ public final class RoundVideoSession {
                 trimEndMs,
                 previewPlaying,
                 cameraSwitching,
-                flashEnabled,
+                flashEnabled || flashRestoreAfterSwitch,
                 zoomProgress
         );
     }

@@ -129,7 +129,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
             desc = ru ? "Сохраняет все настройки PixelGram (темы, цвета, прокси, призрак, шпион) в JSON-файл на устройстве." : "Saves all PixelGram settings to a JSON file.";
         } else if (pos == shareTextRow) {
             title = ru ? "Поделиться конфигом (.json)" : "Share config (.json)";
-            desc = ru ? "Сохраняет настройки во временный файл pixelgram_config.json и отправляет его как файл (не обрезается в Telegram)." : "Shares full settings as a .json file attachment.";
+            desc = ru ? "Сохраняет настройки во временный файл pixelgram_config_ГГГГММДД_ЧЧмм.json и отправляет его как файл (не обрезается в Telegram)." : "Shares full settings as a timestamped .json file attachment.";
         } else if (pos == importFileRow) {
             title = ru ? "Импорт из файла" : "Import from file";
             desc = ru ? "Загружает и применяет настройки PixelGram из ранее сохранённого JSON-файла." : "Imports PixelGram settings from a JSON file.";

@@ -109,7 +109,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final TextureView textureView;
     private final BackupImageView textureOverlayView;
     private final LinearLayout buttonsLayout;
-    private final boolean gcamMode = org.pixelgram.PixelGramConfig.useMaterialChats();
+    private final boolean gcamMode = org.pixelgram.PixelGramConfig.customCameraEnabled;
     private final org.pixelgram.ui.CameraZoomBar zoomBar;
     private final LinearLayout gcamContainer;
     private final LinearLayout gcamModeRow;
@@ -694,7 +694,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
             zoomBar.setAlpha(0f);
             zoomBar.setVisibility(GONE);
             zoomBar.setListener((ratio, fromUser) -> {
-                if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
+                if (dualOn || session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
                 if (zoomDialAnimator != null) zoomDialAnimator.cancel();
                 if (zoomResetAnimator != null) zoomResetAnimator.cancel();
                 float min = capabilities == null ? 1f : Math.min(1f, capabilities.getMinimumZoomRatio());
@@ -1658,6 +1658,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private void toggleDual() {
         if (session == null || stateInfo == null || !stateInfo.canControlCamera()) return;
         dualOn = !dualOn;
+        if (zoomBar != null) {
+            boolean showBar = shouldShowZoomBar();
+            zoomBar.setVisibility(showBar ? VISIBLE : GONE);
+            zoomBar.setAlpha(showBar && opened ? 1f : 0f);
+        }
         if (!dualOn && !dualSwapped && pipK > 0.95f && swapK < 0.001f) startPipExit();
         if (!dualOn && dualSwapped) startSwap(); // tucked away: the main camera is the main picture again
         syncShapeCut();
@@ -2987,7 +2992,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 capabilities.getRequestedFacing() == RoundVideoSession.CameraFacing.FRONT
                         ? RoundVideoSession.CameraFacing.BACK
                         : RoundVideoSession.CameraFacing.FRONT;
-        if (dualOn && pipK > 0.95f) { // both cameras on screen: the flip is the PiP's swap
+        if (dualOn) { // both cameras active: always swap via GL instead of triggering Camera2 role-switch requests
             startSwap();
             flipGlyph.spin();
             return;
@@ -3244,6 +3249,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private boolean shouldShowZoomBar() {
         return gcamMode
+                && !dualOn
                 && capabilities != null
                 && capabilities.isZoomSupported()
                 && stateInfo != null
@@ -3320,11 +3326,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                             0f,
                             1f
                     );
-            session.setZoomRatio(zoomRatioShown);
-            if (!dualOn) {
-                if (zoomBar != null) zoomBar.setZoomRatio(zoomRatioShown);
-                else zoomDial.holdDial(zoomRatioShown);
+            if (dualOn) {
+                return true;
             }
+            session.setZoomRatio(zoomRatioShown);
+            if (zoomBar != null) zoomBar.setZoomRatio(zoomRatioShown);
+            else zoomDial.holdDial(zoomRatioShown);
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && pinchZoomActive) {

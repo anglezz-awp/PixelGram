@@ -217,7 +217,7 @@ public class PixelGramSpyActivity extends BaseFragment {
             desc = ru ? "Сохраняет сообщения, которые собеседник удалил для всех, и помечает их в чате." : "Keeps messages deleted by others and marks them in chat.";
         } else if (position == antiDeleteMarkRow) {
             title = ru ? "Метка удалённых" : "Deleted mark";
-            desc = ru ? "Выбирает, как обозначать удалённые сообщения в чате: словом «удалено», иконкой 🗑 или без метки." : "Chooses how deleted messages are marked in chat.";
+            desc = ru ? "Выбирает, как обозначать удалённые сообщения в чате: словом «удалено», иконкой 🗑, без метки или своим текстом/эмодзи." : "Chooses how deleted messages are marked: text, 🗑 icon, hidden, or custom text/emoji.";
         } else if (position == antiDeleteMarkColorRow) {
             title = ru ? "Цвет метки удалённых" : "Deleted mark color";
             desc = ru ? "Задаёт цвет текстовой или иконочной метки удалённого сообщения рядом со временем." : "Sets the tint color of the deleted-message mark near the timestamp.";
@@ -343,6 +343,13 @@ public class PixelGramSpyActivity extends BaseFragment {
                 tp.setTextSize(AndroidUtilities.dp(10));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
                 c.drawText(after ? (ru ? "14:10 → 14:25" : "14:10 → 14:25") : (ru ? "был(а) недавно" : "recently"), midX, midY + AndroidUtilities.dp(4), tp);
+            } else if (position == spyExclusionsRow) {
+                p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
+                rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+                tp.setTextSize(AndroidUtilities.dp(10.5f));
+                tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
+                c.drawText(after ? (ru ? "Без выбранных ✓" : "Excluded ✓") : (ru ? "Все чаты" : "All chats"), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == dbAutoCleanRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));

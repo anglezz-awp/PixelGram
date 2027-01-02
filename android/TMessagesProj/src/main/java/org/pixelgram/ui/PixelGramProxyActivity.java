@@ -175,7 +175,7 @@ public class PixelGramProxyActivity extends BaseFragment {
             } else if (position == customDomainRow) {
                 c.drawText(after ? "ws.myhost.com" : "auto-host", midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == portRow) {
-                c.drawText(after ? "127.0.0.1:1080" : "port :auto", midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? "127.0.0.1:10808" : "port :auto", midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == timeoutRow) {
                 c.drawText(after ? (ru ? "Таймаут: 5 сек" : "Timeout: 5s") : "default", midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == tlsRow) {

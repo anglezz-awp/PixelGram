@@ -153,8 +153,8 @@ public class PixelGramSettingsActivity extends BaseFragment {
         String desc = null;
         if (position == notificationsRow) {
             title = ru ? "Уведомления и Push-служба" : "Notifications & Push Service";
-            desc = ru ? "Управляет фоновой службой уведомлений (Foreground Push Service). Когда служба включена, PixelGram держит постоянное соединение в фоне, чтобы уведомления о сообщениях и звонках приходили мгновенно даже без Google Play Services или при жёстком энергосбережении."
-                    : "Controls the background push service so messages arrive instantly even without Google Play Services.";
+            desc = ru ? "Управляет доставкой уведомлений: при работающем Firebase Push постоянное уведомление в шторке не требуется, а фоновая Foreground-служба включается только как резерв (например, без Google Play Services или при жёстком энергосбережении)."
+                    : "Manages notifications delivery: with Firebase Push active no persistent notification is needed; the foreground service serves only as a fallback when Play Services are unavailable.";
         } else if (position == visualRow) {
             title = ru ? "Кастом" : "Custom";
             desc = ru ? "Темы Material You, цвета акцента, формы аватаров, фон чата, скругления, снежинки и настройки интерфейса." : "Themes, colors, shapes, backgrounds, and UI tweaks.";
@@ -172,7 +172,8 @@ public class PixelGramSettingsActivity extends BaseFragment {
             desc = ru ? "Автоматические ответы в личных чатах по расписанию, выбранным пользователям и ключевым словам." : "Automatic replies in private chats by time schedule, target users, and message keywords.";
         } else if (position == pluginsRow) {
             title = ru ? "Плагины" : "Plugins";
-            desc = ru ? "Установка и управление .plugin скриптами, безопасный режим и конструктор команд." : "Install and manage .plugin scripts, safe mode and builder.";
+            desc = ru ? "Движок Python-плагинов (совместим с exteraGram): установка и управление .plugin файлами, настройки плагинов и безопасный режим с анализом сбоев (кнопка «i» в шапке)."
+                    : "Python plugin engine (exteraGram-compatible): install and manage .plugin files, configure plugin settings, and open safe mode / crash analyzer from the header info button.";
         } else if (position == securityBrowserRow) {
             title = ru ? "Безопасность и браузер" : "Security & Browser";
             desc = ru ? "Настройки встроенного браузера, приватности и защиты данных." : "In-app browser and security options.";
@@ -199,7 +200,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? r2.onPrimaryContainer : r2.onSurfaceVariant);
-                c.drawText(after ? "🧩 .plugin (JS)" : (ru ? "Стандарт" : "Default"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? "🐍 .plugin (Python)" : (ru ? "Стандарт" : "Default"), midX, midY + AndroidUtilities.dp(4), tp);
             });
             return;
         }

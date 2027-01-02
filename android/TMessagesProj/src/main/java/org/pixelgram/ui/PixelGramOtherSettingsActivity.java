@@ -63,6 +63,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     private int homeSpacerRow;
 
     private int camHeaderRow;
+    private int camStockRoundRow;
     private int camAdvancedRow;
     private int camSeamlessRow;
     private int camFpsRow;
@@ -109,6 +110,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         homeSpacerRow = rowCount++;
 
         camHeaderRow = rowCount++;
+        camStockRoundRow = rowCount++;
         camAdvancedRow = rowCount++;
         if (PixelGramConfig.cameraAdvanced) {
             camSeamlessRow = rowCount++;
@@ -167,6 +169,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
     }
 
     private void showSettingPreviewDialog(int position) {
+        if (position < 0) return;
         Activity act = getParentActivity();
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
@@ -212,6 +215,9 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         } else if (position == archivePullRow) {
             title = ru ? "Открывать архив свайпом вниз" : "Open archive on pull down";
             desc = ru ? "Отпустите список после появления скрытого архива, чтобы сразу открыть его." : "Pull down until the hidden archive appears and release to open it.";
+        } else if (position == camStockRoundRow) {
+            title = ru ? "Стоковая камера в кружках" : "Stock video circle camera";
+            desc = ru ? "Возвращает стандартную камеру Telegram при записи кружков вместо интерфейса GCam от PixelGram. По умолчанию выключено (активен GCam)." : "Uses Telegram's stock round-video UI instead of PixelGram's GCam deck. Off by default (GCam enabled).";
         } else if (position == camAdvancedRow) {
             title = ru ? "Расширенные настройки камеры" : "Advanced camera";
             desc = ru ? "Настройки камеры для видеосообщений. Доступные режимы зависят от устройства." : "Video message camera controls depend on device support.";
@@ -226,7 +232,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             desc = ru ? "Запрашивает стабилизацию видео при записи кружков, если камера поддерживает её." : "Requests stabilization for video messages when supported.";
         } else if (position == camRoundDefaultRow) {
             title = ru ? "Камера в видеосообщениях" : "Video message camera";
-            desc = ru ? "Выбирает, какая камера открывается по умолчанию при записи кружка: фронтальная или задняя." : "Selects front or rear camera by default for video circles.";
+            desc = ru ? "Выбирает, какая камера открывается по умолчанию при записи кружка: фронтальная, задняя, последняя использованная или спрашивать при каждой записи." : "Selects which camera opens for video circles: front, rear, last used, or ask on record.";
         } else if (position == camAttachRow) {
             title = ru ? "Камера в нижней панели" : "Camera in attach bar";
             desc = ru ? "Показывает живую кнопку камеры прямо на нижней панели вложений вместо сетки галереи." : "Shows live camera tile in the attachment panel.";
@@ -403,6 +409,17 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 canvas.drawText(after ? (ru ? "↓ Сразу Архив" : "↓ Open Archive") : (ru ? "↓ Показать Архив" : "↓ Reveal Archive"), midX, rect.centerY() + AndroidUtilities.dp(3), textPaint);
+                textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
+            } else if (pos == camStockRoundRow) {
+                paint.setColor(0xFF1A1C22);
+                rect.set(bodyL + AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(2), bodyR - AndroidUtilities.dp(4), bodyBtm - AndroidUtilities.dp(4));
+                canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
+                paint.setColor(after ? 0xFF3E424D : roles.primary);
+                canvas.drawCircle(midX, midY - AndroidUtilities.dp(10), AndroidUtilities.dp(14), paint);
+                textPaint.setColor(Color.WHITE);
+                textPaint.setTextSize(AndroidUtilities.dp(9f));
+                textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
+                canvas.drawText(after ? (ru ? "Сток TG" : "Stock TG") : "GCam PixelGram", midX, bodyBtm - AndroidUtilities.dp(11), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camAdvancedRow) {
                 paint.setColor(0xFF1A1C22);
@@ -766,6 +783,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             PixelGramConfig.openArchiveOnPullDown = !PixelGramConfig.openArchiveOnPullDown;
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.openArchiveOnPullDown);
+        } else if (position == camStockRoundRow) {
+            PixelGramConfig.customCameraEnabled = !PixelGramConfig.customCameraEnabled;
+            PixelGramConfig.save();
+            PixelGramUiHelper.animateSwitch(view, !PixelGramConfig.customCameraEnabled);
         } else if (position == camAdvancedRow) {
             PixelGramConfig.cameraAdvanced = !PixelGramConfig.cameraAdvanced;
             PixelGramConfig.save();
@@ -1021,6 +1042,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     tc.setTextAndCheck(ru ? "Локальный Premium" : "Local Premium", PixelGramConfig.localPremium, div);
                 } else if (position == archivePullRow) {
                     tc.setTextAndCheck(ru ? "Открывать архив свайпом вниз" : "Open archive on pull down", PixelGramConfig.openArchiveOnPullDown, div);
+                } else if (position == camStockRoundRow) {
+                    tc.setTextAndCheck(ru ? "Стоковая камера в кружках" : "Stock video circle camera", !PixelGramConfig.customCameraEnabled, div);
                 } else if (position == camAdvancedRow) {
                     int cnt = (PixelGramConfig.cameraSeamlessSwitch ? 1 : 0) + (PixelGramConfig.cameraExtendedFps ? 1 : 0) + (PixelGramConfig.cameraStabilization ? 1 : 0);
                     tc.setTextAndCheck((ru ? "Расширенные настройки  " : "Advanced settings  ") + cnt + "/3", PixelGramConfig.cameraAdvanced, div);
