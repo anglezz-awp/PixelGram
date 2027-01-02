@@ -34,11 +34,19 @@ Data::StatisticalChart StatisticalChartFromJSON(const QByteArray &json) {
 	}
 
 	const auto hiddenLinesRaw = root.value(u"hidden"_q).toArray();
+#if defined __GNUC__ && !defined __clang__
+// GCC 15 -O3 sees UB on a loop path of vector::assign that never runs.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Waggressive-loop-optimizations"
+#endif // __GNUC__ && !__clang__
 	const auto hiddenLines = ranges::views::all(
 		hiddenLinesRaw
 	) | ranges::views::transform([](const auto &q) {
 		return q.toString();
 	}) | ranges::to_vector;
+#if defined __GNUC__ && !defined __clang__
+#pragma GCC diagnostic pop
+#endif // __GNUC__ && !__clang__
 
 	auto result = Data::StatisticalChart();
 
@@ -89,13 +97,6 @@ Data::StatisticalChart StatisticalChartFromJSON(const QByteArray &json) {
 			}
 			result.lines.push_back(std::move(line));
 		}
-		if (result.x.size() > 1) {
-			result.timeStep = std::max(1., result.x[1] - result.x[0]);
-		} else {
-			constexpr auto kOneDay = 3600 * 24 * 1000;
-			result.timeStep = kOneDay;
-		}
-		result.measure();
 	}
 	if (result.x.empty()
 		|| ranges::any_of(result.lines, [&](const auto &line) {
@@ -104,6 +105,11 @@ Data::StatisticalChart StatisticalChartFromJSON(const QByteArray &json) {
 		LOG(("API Error: Mismatched columns from stats graph received."));
 		return {};
 	}
+	constexpr auto kOneDay = 3600 * 24 * 1000;
+	result.timeStep = (result.x.size() > 1)
+		? std::max(1., result.x[1] - result.x[0])
+		: kOneDay;
+	result.measure();
 	if (result.maxValue == result.minValue) {
 		if (result.minValue) {
 			result.minValue = 0;

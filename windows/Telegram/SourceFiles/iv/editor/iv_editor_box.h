@@ -76,7 +76,9 @@ struct ShowWindowDescriptor {
 	std::shared_ptr<State> state;
 	QString title;
 	QString submitLabel;
+	bool simpleTextOnly = false;
 	SubmitType submitType = SubmitType::Send;
+	bool changed = false;
 	QRect centerOver;
 	Fn<bool()> discarded;
 	Fn<void(std::shared_ptr<ChatHelpers::Show>)> showCreated;

@@ -7,10 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/text/text.h" // Ui::kQFixedMax.
-#include "data/data_peer_id.h"
-#include "data/data_msg_id.h"
 #include "base/qt/qt_compare.h"
+#include "data/data_msg_id.h"
+#include "data/data_peer_id.h"
+#include "ui/text/text.h" // Ui::kQFixedMax.
 
 struct AudioAlbumThumbLocation;
 class HistoryItem;
@@ -40,6 +40,8 @@ namespace Data {
 struct FileOrigin;
 struct EmojiStatusCollectible;
 
+class DocumentMedia;
+
 struct UploadState {
 	explicit UploadState(int64 size) : size(size) {
 	}
@@ -48,6 +50,7 @@ struct UploadState {
 	bool waitingForAlbum = false;
 	bool preparing = false;
 	float64 prepareProgress = 0.;
+	std::shared_ptr<DocumentMedia> playbackPreview;
 };
 
 Storage::Cache::Key DocumentCacheKey(int32 dcId, uint64 id);

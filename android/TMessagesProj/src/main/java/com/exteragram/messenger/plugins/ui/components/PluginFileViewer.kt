@@ -160,13 +160,13 @@ object PluginFileViewer {
     private fun createMessageObject(file: File, fileName: String): MessageObject {
         val fileText = file.readText(Charsets.UTF_8)
 
-        val page = TL_iv.TL_page().apply {
+        val page = org.telegram.tlgen.TLGen_Page_page().apply {
             local = file
             url = fileName
         }
         MarkdownUtils.appendPreformattedBlocks(page.blocks, fileText, "python", MAX_BLOCK_LENGTH)
 
-        val webPage = TLRPC.TL_webPage().apply {
+        val webPage = org.telegram.tlgen.TLGen_WebPage_webPage().apply {
             id = file.absolutePath.hashCode().toLong()
             url = fileName
             display_url = fileName
@@ -181,10 +181,10 @@ object PluginFileViewer {
             date = (System.currentTimeMillis() / 1000L).toInt()
             this.message = fileName
             out = true
-            peer_id = TLRPC.TL_peerUser().apply {
+            peer_id = org.telegram.tlgen.TLGen_Peer_peerUser().apply {
                 user_id = userId
             }
-            from_id = TLRPC.TL_peerUser().apply {
+            from_id = org.telegram.tlgen.TLGen_Peer_peerUser().apply {
                 user_id = userId
             }
             media = TLRPC.TL_messageMediaWebPage().apply {

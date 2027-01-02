@@ -10,19 +10,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "lang/lang_keys.h"
 #include "ui/boxes/choose_date_time.h"
+#include "ui/effects/credits_graphics.h"
 #include "ui/layers/generic_box.h"
-#include "ui/vertical_list.h"
 #include "ui/text/format_values.h"
 #include "ui/text/text_utilities.h"
-#include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/fields/number_input.h"
-#include "ui/effects/credits_graphics.h"
+#include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
 #include "ui/wrap/slide_wrap.h"
-#include "styles/style_settings.h"
-#include "styles/style_layers.h"
+#include "ui/vertical_list.h"
+
 #include "styles/style_info.h"
+#include "styles/style_layers.h"
+#include "styles/style_settings.h"
 
 namespace Ui {
 namespace {
@@ -166,7 +167,9 @@ void EditInviteLinkBox(
 	});
 
 	auto credits = (Ui::NumberInput*)(nullptr);
-	if (!isPublic && fillSubscription) {
+	if (!isPublic
+		&& fillSubscription
+		&& (link.isEmpty() || subscriptionLocked)) {
 		Ui::AddSkip(container);
 		const auto &[subscription, input] = fillSubscription();
 		credits = input.get();
@@ -225,7 +228,7 @@ void EditInviteLinkBox(
 				.label = label,
 				.expireDate = expireDate,
 				.usageLimit = usageLimit,
-				.subscriptionCredits = credits
+				.subscriptionCredits = state->subscription.current()
 					? credits->getLastText().toInt()
 					: 0,
 				.requestApproval = state->requestApproval.current(),

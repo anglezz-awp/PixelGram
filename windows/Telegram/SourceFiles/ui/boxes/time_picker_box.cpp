@@ -9,10 +9,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/event_filter.h"
 #include "lang/lang_keys.h"
-#include "ui/layers/generic_box.h"
 #include "ui/effects/animation_value.h"
-#include "ui/ui_utility.h"
+#include "ui/layers/generic_box.h"
 #include "ui/widgets/vertical_drum_picker.h"
+#include "ui/ui_utility.h"
+
 #include "styles/style_chat_helpers.h"
 
 namespace Ui {
@@ -38,6 +39,30 @@ std::vector<TimeId> DefaultTimePickerValues() {
 	};
 }
 
+not_null<RpWidget*> AddTimePickerRow(not_null<GenericBox*> box) {
+	const auto content = box->addRow(
+		object_ptr<FixedHeightWidget>(
+			box,
+			st::historyMessagesTTLPickerHeight));
+
+	const auto itemHeight = st::historyMessagesTTLPickerItemHeight;
+	content->paintRequest(
+	) | rpl::on_next([=](const QRect &r) {
+		auto p = QPainter(content);
+
+		p.fillRect(r, Qt::transparent);
+
+		const auto lineRect = QRect(
+			0,
+			content->height() / 2,
+			content->width(),
+			st::defaultInputField.borderActive);
+		p.fillRect(lineRect.translated(0, itemHeight / 2), st::activeLineFg);
+		p.fillRect(lineRect.translated(0, -itemHeight / 2), st::activeLineFg);
+	}, content->lifetime());
+	return content;
+}
+
 Fn<TimeId()> TimePickerBox(
 		not_null<GenericBox*> box,
 		std::vector<TimeId> values,
@@ -50,18 +75,18 @@ Fn<TimeId()> TimePickerBox(
 		if (it == begin(values)) {
 			return 0;
 		}
+		if (it == end(values)) {
+			return int(values.size()) - 1;
+		}
 		const auto left = *(it - 1);
 		const auto right = *it;
 		const auto shift = (std::abs(v - left) < std::abs(v - right))
-			? -1
+			? 1
 			: 0;
 		return int(std::distance(begin(values), it - shift));
 	}();
 
-	const auto content = box->addRow(object_ptr<Ui::FixedHeightWidget>(
-		box,
-		st::historyMessagesTTLPickerHeight));
-
+	const auto content = AddTimePickerRow(box);
 	const auto font = st::boxTextFont;
 	const auto maxPhraseWidth = [&] {
 		// We have to use QFontMetricsF instead of
@@ -92,21 +117,6 @@ Fn<TimeId()> TimePickerBox(
 	) | rpl::on_next([=](const QSize &s) {
 		picker->resize(maxPhraseWidth, s.height());
 		picker->moveToLeft((s.width() - picker->width()) / 2, 0);
-	}, content->lifetime());
-
-	content->paintRequest(
-	) | rpl::on_next([=](const QRect &r) {
-		auto p = QPainter(content);
-
-		p.fillRect(r, Qt::transparent);
-
-		const auto lineRect = QRect(
-			0,
-			content->height() / 2,
-			content->width(),
-			st::defaultInputField.borderActive);
-		p.fillRect(lineRect.translated(0, itemHeight / 2), st::activeLineFg);
-		p.fillRect(lineRect.translated(0, -itemHeight / 2), st::activeLineFg);
 	}, content->lifetime());
 
 	base::install_event_filter(content, [=](not_null<QEvent*> e) {

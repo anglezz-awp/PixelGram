@@ -16,22 +16,23 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_photo_media.h"
 #include "data/data_session.h"
 #include "data/data_story.h"
+#include "history/view/history_view_item_preview.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
-#include "history/view/history_view_item_preview.h"
 #include "info/statistics/info_statistics_common.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "ui/controls/userpic_button.h"
+#include "ui/controls/userpic_painter.h"
 #include "ui/effects/outline_segments.h" // UnreadStoryOutlineGradient
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/spoiler_mess.h"
+#include "ui/text/format_values.h"
+#include "ui/text/text_options.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
 #include "ui/rect.h"
-#include "ui/text/format_values.h"
-#include "ui/text/text_options.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_dialogs.h"
 #include "styles/style_layers.h"
@@ -91,11 +92,14 @@ MessagePreview::MessagePreview(
 			.session = &item->history()->session(),
 			.repaint = [=] { update(); },
 		}));
-	if (item->media() && item->media()->hasSpoiler()) {
+	const auto media = item->computeUnavailableReason().isEmpty()
+		? item->media()
+		: nullptr;
+	if (media && media->hasSpoiler()) {
 		_spoiler = std::make_unique<Ui::SpoilerAnimation>([=] { update(); });
 	}
 	if (_preview.isNull()) {
-		if (const auto media = item->media()) {
+		if (media) {
 			if (const auto photo = media->photo()) {
 				_photoMedia = photo->createMediaView();
 				_photoMedia->wanted(Data::PhotoSize::Large, item->fullId());
@@ -107,12 +111,10 @@ MessagePreview::MessagePreview(
 		}
 		if ((!_documentMedia || _documentMedia->thumbnailSize().isNull())
 			&& !_photoMedia) {
-			const auto userpic = Ui::CreateChild<Ui::UserpicButton>(
+			_userpic = lifetime().make_state<Ui::UserpicPainter>(
 				this,
 				item->history()->peer,
 				st::statisticsRecentPostUserpic);
-			userpic->move(st::peerListBoxItem.photoPosition);
-			userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
 		}
 	}
 }
@@ -290,6 +292,12 @@ void MessagePreview::paintEvent(QPaintEvent *e) {
 					_spoiler->index(crl::now(), paused)),
 				_cornerCache);
 		}
+	}
+	if (_userpic) {
+		const auto area = QRect(
+			st::peerListBoxItem.photoPosition,
+			st::statisticsRecentPostUserpic.size);
+		_userpic->paint(p, area);
 	}
 	const auto topTextTop = st::peerListBoxItem.namePosition.y();
 	const auto bottomTextTop = st::peerListBoxItem.statusPosition.y();

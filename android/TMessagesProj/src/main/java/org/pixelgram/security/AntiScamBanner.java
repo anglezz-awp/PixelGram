@@ -121,7 +121,7 @@ public final class AntiScamBanner {
         return getDismissed().contains(String.valueOf(userId));
     }
 
-    public static Warning evaluate(int account, TLRPC.User user, TLRPC.Chat chat, TLRPC.EncryptedChat encryptedChat, List<MessageObject> messages) {
+    public static Warning evaluate(int account, org.telegram.tlgen.TLGen_User user, org.telegram.tlgen.TLGen_Chat chat, TLRPC.EncryptedChat encryptedChat, List<MessageObject> messages) {
         if (!PixelGramConfig.antiScamBannerEnabled || user == null || chat != null || encryptedChat != null) {
             return null;
         }

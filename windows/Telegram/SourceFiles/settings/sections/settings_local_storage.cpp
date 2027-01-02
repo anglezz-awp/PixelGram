@@ -7,41 +7,41 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "settings/sections/settings_local_storage.h"
 
-#include "settings.h"
-#include "settings/settings_common.h"
-#include "data/data_session.h"
-#include "lottie/lottie_icon.h"
 #include "base/call_delayed.h"
-#include "base/random.h"
+#include "data/data_session.h"
 #include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "settings/settings_common.h"
+#include "settings.h"
 #include "statistics/view/stack_linear_chart_common.h"
-#include "storage/storage_account.h"
 #include "storage/cache/storage_cache_database.h"
+#include "storage/storage_account.h"
 #include "tgw/tgw_storage.h"
-#include "ui/text/format_values.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/continuous_sliders.h"
-#include "ui/widgets/labels.h"
-#include "ui/wrap/padding_wrap.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/wrap/vertical_layout.h"
 #include "ui/effects/animated_string.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/drifting_particles.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/effects/shake_animation.h"
-#include "ui/emoji_config.h"
 #include "ui/layers/generic_box.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
+#include "ui/text/format_values.h"
 #include "ui/text/text_entity.h"
 #include "ui/text/text_utilities.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/continuous_sliders.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/tooltip.h"
+#include "ui/wrap/padding_wrap.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/emoji_config.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
-#include "ui/widgets/tooltip.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_background_preview_box.h"
 #include "styles/style_boxes.h"
 #include "styles/style_edit_peer_members.h"
@@ -1491,7 +1491,10 @@ void LocalStorage::showFinished() {
 
 	_shown = true;
 	if (auto pending = base::take(_pendingStats)) {
-		update(std::move(pending->stats), std::move(pending->statsBig));
+		update(
+			std::move(pending->stats),
+			std::move(pending->statsBig),
+			std::move(pending->statsSecret));
 	}
 	if (_clearButton) {
 		controller()->checkHighlightControl(
@@ -1520,16 +1523,28 @@ void LocalStorage::updateRow(
 
 void LocalStorage::update(
 		Database::Stats &&stats,
-		Database::Stats &&statsBig) {
+		Database::Stats &&statsBig,
+		Database::Stats &&statsSecret) {
 	if (!_shown && !isVisible()) {
 		_pendingStats = PendingStats{
 			.stats = std::move(stats),
 			.statsBig = std::move(statsBig),
+			.statsSecret = std::move(statsSecret),
 		};
 		return;
 	}
 	_stats = std::move(stats);
 	_statsBig = std::move(statsBig);
+	_statsSecret = std::move(statsSecret);
+	for (const auto &[tag, summary] : _statsSecret.tagged) {
+		const auto i = _stats.tagged.find(tag);
+		if (i == _stats.tagged.end()) {
+			_stats.tagged.emplace(tag, summary);
+		} else {
+			i->second.count += summary.count;
+			i->second.totalSize += summary.totalSize;
+		}
+	}
 	for (const auto &entry : _rows) {
 		if (entry.first == kFakeMediaCacheTag) {
 			updateRow(entry.second, &_statsBig.full);
@@ -1735,6 +1750,8 @@ auto LocalStorage::summary() const -> Database::TaggedSummary {
 	auto result = _stats.full;
 	result.count += _statsBig.full.count;
 	result.totalSize += _statsBig.full.totalSize;
+	result.count += _statsSecret.full.count;
+	result.totalSize += _statsSecret.full.totalSize;
 	return result;
 }
 
@@ -1764,6 +1781,7 @@ void LocalStorage::startClearing() {
 	if (_allSelected.current()) {
 		_db->clear();
 		_dbBig->clear();
+		_session->data().clearSecretChatMediaCaches();
 		Ui::Emoji::ClearIrrelevantCache();
 		Tgw::EraseStorage(&_session->account());
 		return;
@@ -1775,8 +1793,14 @@ void LocalStorage::startClearing() {
 		const auto tag = kChartTags[i];
 		if (tag == kFakeMediaCacheTag) {
 			_dbBig->clear();
+			_session->data().clearSecretChatMediaCaches();
 		} else {
 			_db->clearByTag(uint8(tag));
+			if (tag != Data::kStickerCacheTag) {
+				_session->data().clearSecretChatMediaCaches(
+					uint8(
+					tag));
+			}
 		}
 	}
 }
@@ -1786,7 +1810,8 @@ void LocalStorage::finishClearing() {
 		|| !_clearingStarted
 		|| !_minDurationPassed
 		|| _stats.clearing
-		|| _statsBig.clearing) {
+		|| _statsBig.clearing
+		|| _statsSecret.clearing) {
 		return;
 	}
 	_clearRequested = false;
@@ -1824,11 +1849,16 @@ void LocalStorage::setupContent() {
 
 	rpl::combine(
 		_db->statsOnMain(),
-		_dbBig->statsOnMain()
+		_dbBig->statsOnMain(),
+		_session->data().secretChatMediaCacheStatsOnMain()
 	) | rpl::on_next([=](
 			Database::Stats &&stats,
-			Database::Stats &&statsBig) {
-		update(std::move(stats), std::move(statsBig));
+			Database::Stats &&statsBig,
+			Database::Stats &&statsSecret) {
+		update(
+			std::move(stats),
+			std::move(statsBig),
+			std::move(statsSecret));
 	}, content->lifetime());
 
 	Ui::ResizeFitChild(this, content);
@@ -1899,7 +1929,8 @@ void LocalStorage::setupControls(not_null<Ui::VerticalLayout*> container) {
 			const auto percent = int(base::SafeRound(
 				sizes[index] / float64(total) * 100.));
 			if (percent > 0) {
-				result.append(u" · "_q).append(QString::number(percent) + '%');
+				result.append(u" \u00B7 "_q).append(
+					QString::number(percent) + '%');
 			}
 		}
 		return result;
@@ -2110,6 +2141,7 @@ void LocalStorage::applyLimits() {
 	updateBig.totalTimeLimit = _timeLimit;
 	_session->local().updateCacheSettings(update, updateBig);
 	_session->data().cache().updateSettings(update);
+	_session->data().cacheBigFile().updateSettings(updateBig);
 }
 
 Type LocalStorageId() {

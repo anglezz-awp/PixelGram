@@ -67,6 +67,8 @@ public:
 		const std::shared_ptr<FilePrepareResult> &file);
 
 	void pause(FullMsgId itemId);
+	void unpause(FullMsgId itemId);
+	[[nodiscard]] bool isPaused(FullMsgId itemId) const;
 	void cancel(FullMsgId itemId);
 	void cancelAll();
 
@@ -113,7 +115,6 @@ public:
 		return _nonPremiumDelays.events();
 	}
 
-	void unpause();
 	void stopSessions();
 
 private:
@@ -146,14 +147,14 @@ private:
 		const base::flat_set<uchar> &used);
 	[[nodiscard]] Entry *chooseEntryForNextRequest();
 	[[nodiscard]] SendResult sendPart(not_null<Entry*> entry, uchar dcIndex);
-	[[nodiscard]] auto sendPendingPart(not_null<Entry*> entry, uchar dcIndex)
-		-> SendResult;
 	[[nodiscard]] auto sendDocPart(not_null<Entry*> entry, uchar dcIndex)
 		-> SendResult;
 	[[nodiscard]] auto sendSlicedPart(not_null<Entry*> entry, uchar dcIndex)
 		-> SendResult;
 	[[nodiscard]] QByteArray readDocPart(not_null<Entry*> entry);
+	void readSecretPart(not_null<Entry*> entry);
 	void removeDcIndex();
+	void retireDcIndex(int dcIndex);
 
 	template <typename Prepared>
 	void sendPreparedRequest(Prepared &&prepared, Request &&request);
@@ -161,6 +162,7 @@ private:
 	void maybeFinishFront();
 	void finishFront();
 
+	void classifyRequest(const Request &request);
 	void partLoaded(const MTPBool &result, mtpRequestId requestId);
 	void partFailed(const MTP::Error &error, mtpRequestId requestId);
 	Request finishRequest(mtpRequestId requestId);
@@ -194,17 +196,18 @@ private:
 
 	base::flat_map<mtpRequestId, Request> _requests;
 	std::vector<int> _sentPerDcIndex;
+	int _activeDcIndicesCount = 0;
 
 	// Fast requests since the latest dc index addition.
 	base::flat_set<uchar> _dcIndicesWithFastRequests;
 	crl::time _latestDcIndexAdded = 0;
 	crl::time _latestDcIndexRemoved = 0;
-	std::vector<Request> _pendingFromRemovedDcIndices;
 
 	base::flat_map<FullMsgId, FullMsgId> _videoIdToCoverId;
 	base::flat_map<FullMsgId, UploadedMedia> _videoWaitingCover;
 
 	FullMsgId _pausedId;
+	base::flat_set<FullMsgId> _pausedItems;
 	base::Timer _nextTimer, _stopSessionsTimer;
 
 	rpl::event_stream<UploadedMedia> _photoReady;

@@ -257,19 +257,19 @@ public final class ScamBaseController {
         }
         Registry reg = queue.get(index);
         try {
-            TLRPC.TL_contacts_resolveUsername req = new TLRPC.TL_contacts_resolveUsername();
+            org.telegram.tlgen.TLMethod_contacts_resolveUsername req = new org.telegram.tlgen.TLMethod_contacts_resolveUsername();
             req.username = reg.username;
             ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-                if (error != null || !(response instanceof TLRPC.TL_contacts_resolvedPeer)) {
+                if (error != null || !(response instanceof org.telegram.tlgen.TLGen_contacts_ResolvedPeer)) {
                     AndroidUtilities.runOnUIThread(() -> fetchNextRegistry(account, queue, index + 1, onDone), 250);
                     return;
                 }
-                TLRPC.TL_contacts_resolvedPeer res = (TLRPC.TL_contacts_resolvedPeer) response;
+                org.telegram.tlgen.TLGen_contacts_ResolvedPeer res = (org.telegram.tlgen.TLGen_contacts_ResolvedPeer) response;
                 if (res.chats == null || res.chats.isEmpty()) {
                     AndroidUtilities.runOnUIThread(() -> fetchNextRegistry(account, queue, index + 1, onDone), 250);
                     return;
                 }
-                TLRPC.Chat chat = res.chats.get(0);
+                org.telegram.tlgen.TLGen_Chat chat = res.chats.get(0);
                 if (chat == null || !ChatObject.isChannel(chat)) {
                     AndroidUtilities.runOnUIThread(() -> fetchNextRegistry(account, queue, index + 1, onDone), 250);
                     return;
@@ -285,8 +285,8 @@ public final class ScamBaseController {
 
     private static void loadBatch(int account, Registry reg, long channelId, long accessHash,
                                   int offsetId, int page, Set<Long> collected, Runnable onRegistryDone) {
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
-        TLRPC.TL_inputPeerChannel peer = new TLRPC.TL_inputPeerChannel();
+        org.telegram.tlgen.TLMethod_messages_getHistory req = new org.telegram.tlgen.TLMethod_messages_getHistory();
+        org.telegram.tlgen.TLGen_InputPeer_inputPeerChannel peer = new org.telegram.tlgen.TLGen_InputPeer_inputPeerChannel();
         peer.channel_id = channelId;
         peer.access_hash = accessHash;
         req.peer = peer;
@@ -294,11 +294,11 @@ public final class ScamBaseController {
         req.limit = 100;
 
         ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
-            if (error != null || !(response instanceof TLRPC.messages_Messages)) {
+            if (error != null || !(response instanceof org.telegram.tlgen.TLGen_messages_Messages)) {
                 finishRegistry(reg, collected, onRegistryDone);
                 return;
             }
-            TLRPC.messages_Messages msgs = (TLRPC.messages_Messages) response;
+            org.telegram.tlgen.TLGen_messages_Messages msgs = (org.telegram.tlgen.TLGen_messages_Messages) response;
             if (msgs.messages == null || msgs.messages.isEmpty()) {
                 finishRegistry(reg, collected, onRegistryDone);
                 return;

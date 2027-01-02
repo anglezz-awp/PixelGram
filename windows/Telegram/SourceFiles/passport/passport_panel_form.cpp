@@ -7,24 +7,22 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "passport/passport_panel_form.h"
 
-#include "passport/passport_panel_controller.h"
-#include "passport/ui/passport_form_row.h"
-#include "lang/lang_keys.h"
 #include "boxes/abstract_box.h"
 #include "core/click_handler_types.h"
 #include "data/data_user.h"
-#include "ui/controls/userpic_button.h"
-#include "ui/effects/animations.h"
+#include "lang/lang_keys.h"
+#include "passport/ui/passport_form_row.h"
+#include "passport/passport_panel_controller.h"
+#include "ui/controls/userpic.h"
 #include "ui/effects/scroll_content_shadow.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/scroll_area.h"
-#include "ui/widgets/labels.h"
-#include "ui/widgets/box_content_divider.h"
-#include "ui/wrap/vertical_layout.h"
-#include "ui/wrap/padding_wrap.h"
 #include "ui/text/text_utilities.h"
-#include "ui/text/text_options.h"
+#include "ui/widgets/box_content_divider.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
+#include "ui/widgets/scroll_area.h"
+#include "ui/wrap/vertical_layout.h"
 #include "ui/ui_utility.h"
+
 #include "styles/style_passport.h"
 
 namespace Passport {
@@ -63,11 +61,8 @@ not_null<Ui::RpWidget*> PanelForm::setupContent() {
 		inner->resizeToWidth(width);
 	}, inner->lifetime());
 
-	_userpic = inner->add(
-		object_ptr<Ui::UserpicButton>(
-			inner,
-			bot,
-			st::passportFormUserpic),
+	inner->add(
+		object_ptr<Ui::Userpic>(inner, bot, st::passportFormUserpic),
 		st::passportFormUserpicPadding,
 		style::al_top);
 

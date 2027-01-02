@@ -7,7 +7,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "data/data_peer_id.h"
+
+class DocumentData;
+
 namespace Media {
+
+[[nodiscard]] bool AllowSystemMediaControls(
+	const DocumentData *document,
+	PeerId context);
 
 class SystemMediaControlsVideoDelegate {
 public:
@@ -18,6 +26,8 @@ public:
 	virtual void smtcNext() = 0;
 	virtual void smtcPrevious() = 0;
 	virtual void smtcSeek(crl::time position) = 0;
+	virtual void smtcSetVolume(float64 volume) = 0;
+	virtual void smtcSetSpeed(float64 speed) = 0;
 
 protected:
 	~SystemMediaControlsVideoDelegate() = default;
@@ -30,15 +40,19 @@ public:
 		QString artist;
 		crl::time position = 0;
 		crl::time duration = 0;
+		float64 speed = 1.;
 		bool playing = false;
 		bool nextAvailable = false;
 		bool previousAvailable = false;
+		bool seekable = false;
+		bool speedControllable = false;
 	};
 
 	virtual void videoStart(
 		not_null<SystemMediaControlsVideoDelegate*> delegate,
 		VideoState state) = 0;
 	virtual void videoUpdate(VideoState state) = 0;
+	virtual void videoSeeked() = 0;
 	virtual void videoSetThumbnail(const QImage &thumbnail) = 0;
 	virtual void videoFinish(
 		not_null<SystemMediaControlsVideoDelegate*> delegate) = 0;

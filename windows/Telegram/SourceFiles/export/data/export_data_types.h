@@ -434,7 +434,6 @@ struct File {
 		Unavailable,
 		FileType,
 		FileSize,
-		DateLimits,
 	};
 	FileLocation location;
 	int64 size = 0;
@@ -452,8 +451,8 @@ struct Image {
 	File file;
 };
 
-// td_export does not link lib_ui, so the svg/svgz reader guard lives here.
-[[nodiscard]] bool IsSvgFormat(const QByteArray &format);
+// td_export does not link lib_ui, so the image format guard lives here.
+[[nodiscard]] bool IsSupportedFormat(const QByteArray &format);
 
 std::pair<QString, QSize> WriteImageThumb(
 	const QString &basePath,
@@ -970,7 +969,7 @@ struct ActionTopicCreate {
 
 struct ActionTopicEdit {
 	Utf8String title;
-	std::optional<uint64> iconEmojiId = 0;
+	std::optional<uint64> iconEmojiId;
 };
 
 struct ActionSuggestProfilePhoto {
@@ -1032,7 +1031,9 @@ struct ActionPrizeStars {
 struct ActionStarGift {
 	uint64 giftId = 0;
 	int64 stars = 0;
+	Utf8String title;
 	std::vector<TextPart> text;
+	int32 num = 0;
 	bool anonymous = false;
 	bool limited = false;
 
@@ -1042,6 +1043,7 @@ struct ActionStarGift {
 	bool offerAccepted = false;
 	bool offerDeclined = false;
 	bool offerExpired = false;
+	bool offerOutcome = false;
 };
 
 struct ActionPaidMessagesRefunded {
@@ -1117,6 +1119,7 @@ struct ActionGramTransfer {
 	Utf8String peerAddress;
 	Utf8String transactionId;
 	Utf8String comment;
+	Utf8String onrampProviderName;
 	bool commentEncrypted = false;
 };
 
@@ -1130,6 +1133,10 @@ struct ActionWalletTonConnectRequest {
 };
 
 struct ActionNoPaidMessagesTokenUsed {
+};
+
+struct ActionBotInvite {
+	UserId inviterId = 0;
 };
 
 struct ServiceAction {
@@ -1196,7 +1203,8 @@ struct ServiceAction {
 		ActionManagedBotCreated,
 		ActionGramTransfer,
 		ActionWalletTonConnectRequest,
-		ActionNoPaidMessagesTokenUsed> content;
+		ActionNoPaidMessagesTokenUsed,
+		ActionBotInvite> content;
 };
 
 ServiceAction ParseServiceAction(
@@ -1442,12 +1450,6 @@ MessagesSlice ParseMessagesSlice(
 	const QString &mediaFolder);
 MessagesSlice AdjustMigrateMessageIds(MessagesSlice slice);
 
-bool SingleMessageBefore(
-	const MTPmessages_Messages &data,
-	TimeId date);
-bool SingleMessageAfter(
-	const MTPmessages_Messages &data,
-	TimeId date);
 bool SkipMessageByDate(const Message &message, const Settings &settings);
 
 Utf8String FormatPhoneNumber(const Utf8String &phoneNumber);
@@ -1458,6 +1460,7 @@ Utf8String FormatDateTime(
 	QChar timeSeparator = QChar(':'),
 	QChar separator = QChar(' '));
 Utf8String FormatMoneyAmount(int64 amount, const Utf8String &currency);
+Utf8String FormatDecimalAmount(bool negative, uint64 whole, uint64 nano);
 Utf8String FormatGramsAmount(int64 nanos);
 Utf8String FormatFileSize(int64 size);
 Utf8String FormatDuration(int64 seconds);

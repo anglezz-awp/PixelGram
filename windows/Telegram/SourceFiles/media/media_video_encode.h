@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "media/media_video_canvas.h"
+
+struct AVCodecContext;
+
 namespace Media::Encode {
 
 struct AnimatedEntity {
@@ -24,10 +28,12 @@ struct AnimatedEntity {
 	};
 
 	Kind kind = Kind::Lottie;
+	QString path;
 	QByteArray bytes;
 	QRectF geometry;
 	float64 rotation = 0.;
 	bool flipped = false;
+	bool round = false;
 	std::optional<Cutout> cutout;
 
 	crl::time from = 0;
@@ -65,6 +71,8 @@ struct VideoSource {
 	enum class Mode {
 		Mp4,
 		WebmSticker,
+		RoundVideoPrefix,
+		RoundVideoSend,
 	};
 
 	QString path;
@@ -93,6 +101,10 @@ struct VideoSource {
 
 	crl::time coverPosition = -1;
 
+	std::optional<CanvasBackground> canvas;
+
+	QRect canvasMediaRect;
+
 	std::vector<MusicTrack> music;
 };
 
@@ -119,12 +131,15 @@ struct SourceInfo {
 	QSize display;
 	int rotation = 0;
 	crl::time duration = 0;
+	crl::time videoDuration = 0;
 	float64 fps = 0.;
 	int64 fileSize = 0;
 	int64 videoBitrate = 0;
 	int64 audioBitrate = 0;
 	int audioChannels = 0;
 	bool videoRemuxable = false;
+	bool videoH264 = false;
+	bool videoYuv420 = false;
 	bool audioRemuxable = false;
 	bool hasAudio = false;
 
@@ -145,7 +160,13 @@ struct TranscodeResult {
 	}
 };
 
-[[nodiscard]] Result Run(Job &&job, Fn<bool(float64)> progress = nullptr);
+[[nodiscard]] Result Run(
+	Job &&job,
+	Fn<bool(float64)> progress = nullptr,
+	Fn<QString()> reserveOutput = nullptr);
+
+// Only the part [from, till) as an m4a file.
+[[nodiscard]] QByteArray CutMusic(const MusicTrack &track);
 
 // Retries with harder quality ceilings until the result fits maxBytes.
 [[nodiscard]] Result RunWebmSticker(
@@ -156,9 +177,20 @@ struct TranscodeResult {
 // Writes a temporary mp4 the caller owns and must remove.
 [[nodiscard]] TranscodeResult TranscodeVideo(
 	const VideoSource &source,
-	Fn<bool(float64)> progress = nullptr);
+	Fn<bool(float64)> progress = nullptr,
+	Fn<QString()> reserveOutput = nullptr);
 
-[[nodiscard]] SourceInfo ProbeSource(const QString &path);
+inline constexpr auto kRoundVideoTimescale = 90'000;
+
+void SetupRoundVideoEncoder(not_null<AVCodecContext*> encoder);
+
+[[nodiscard]] SourceInfo ProbeSource(
+	const QString &path,
+	const QByteArray &bytes = {});
+
+[[nodiscard]] bool IsFaststartMp4(const QString &path);
+
+[[nodiscard]] bool CanSkipTranscode(const VideoSource &source);
 
 // Zero when nothing can be guessed.
 [[nodiscard]] int64 EstimateTranscodedSize(

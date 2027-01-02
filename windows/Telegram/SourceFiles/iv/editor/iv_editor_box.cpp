@@ -9,51 +9,54 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <QtCore/QDir>
 
+#include "api/api_updates.h"
+#include "base/qt/qt_key_modifiers.h"
 #include "base/algorithm.h"
 #include "base/event_filter.h"
 #include "base/flat_map.h"
 #include "base/options.h"
-#include "base/qt/qt_key_modifiers.h"
 #include "base/unique_qptr.h"
 #include "base/weak_qptr.h"
+#include "boxes/compose_ai_box.h"
 #include "boxes/create_ai_box.h"
 #include "boxes/premium_preview_box.h"
 #include "chat_helpers/compose/compose_show.h"
+#include "chat_helpers/tabbed_selector.h"
 #include "data/data_file_origin.h"
 #include "data/data_msg_id.h"
 #include "data/data_types.h"
 #include "dialogs/ui/dialogs_pill.h"
 #include "history/view/controls/history_view_compose_ai_button.h"
-#include "boxes/compose_ai_box.h"
-#include "ui/emoji_config.h"
-#include "ui/painter.h"
-#include "chat_helpers/tabbed_selector.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/editor/iv_editor_state.h"
 #include "iv/editor/iv_editor_toolbar_pill.h"
 #include "iv/editor/iv_editor_widget.h"
 #include "iv/editor/iv_editor_window.h"
 #include "lang/lang_keys.h"
+#include "main/main_session.h"
 #include "menu/menu_checked_action.h"
 #include "menu/menu_send_details.h"
-#include "styles/style_settings.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/compose_ai_button_factory.h"
 #include "ui/controls/send_button.h"
-#include "ui/delayed_activation.h"
 #include "ui/effects/premium_graphics.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/layers/generic_box.h"
-#include "ui/rp_widget.h"
-#include "ui/ui_utility.h"
-#include "ui/widgets/buttons.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/elastic_scroll.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
-#include "ui/widgets/elastic_scroll.h"
 #include "ui/widgets/shadow.h"
 #include "ui/widgets/tooltip.h"
+#include "ui/delayed_activation.h"
+#include "ui/emoji_config.h"
+#include "ui/painter.h"
 #include "ui/rect_part.h"
+#include "ui/rp_widget.h"
+#include "ui/ui_utility.h"
+
+#include "styles/style_settings.h"
 
 #include <crl/crl_on_main.h>
 #include <rpl/never.h>
@@ -73,8 +76,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <memory>
 #include <vector>
 
-#include "styles/style_chat_helpers.h"
 #include "styles/style_basic.h"
+#include "styles/style_chat_helpers.h"
 #include "styles/style_iv.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
@@ -1804,7 +1807,8 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 			}
 		});
 	}
-	if (!base::options::value<bool>(Ui::kOptionHideAiButton)) {
+	if (!descriptor.simpleTextOnly
+		&& !base::options::value<bool>(Ui::kOptionHideAiButton)) {
 		const auto session = descriptor.session;
 		_aiPill = object_ptr<ToolbarPill>(
 			_bottom.data(),
@@ -1938,9 +1942,10 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 		const auto session = descriptor.session;
 		const auto state = _state;
 		const auto editor = not_null<Widget*>(_editor.data());
+		const auto simpleOnly = descriptor.simpleTextOnly;
 		const auto premium = lock->lifetime().make_state<bool>(true);
 		const auto refresh = [=] {
-			const auto locked = !*premium
+			const auto locked = !simpleOnly && !*premium
 				&& !state->articleEmpty()
 				&& !Iv::CanSerializeAsSimple(state->richPage(), session);
 			lock->setVisible(locked);
@@ -2003,6 +2008,18 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 		}
 	}, _lifetime);
 
+	const auto updates = &descriptor.session->updates();
+	rpl::single(
+		updates->simRestricted()
+	) | rpl::then(
+		updates->simRestrictionChanges()
+	) | rpl::on_next([=](bool restricted) {
+		if (restricted) {
+			editor->releaseKeyboard();
+		}
+		window->setDisabled(restricted);
+	}, _lifetime);
+
 	layout();
 	_top->show();
 	_bottomFade->show();
@@ -2015,7 +2032,9 @@ void WindowHost::Impl::setupWindow(ShowWindowDescriptor &&descriptor) {
 	_bottom->raise();
 	window->show();
 	editor->activateInitialNodeAtEnd();
-	_initialPage = _state->richPage();
+	if (!descriptor.changed) {
+		_initialPage = _state->richPage();
+	}
 }
 
 void WindowHost::Impl::setupBottomAiStar(
@@ -2445,13 +2464,10 @@ bool WindowHost::Impl::showDiscardConfirmation() {
 }
 
 bool WindowHost::Impl::confirmCancel() {
-	if (!articleChanged()) {
-		if (_changedCancelled && !articleEmptyForDiscard()) {
-			return _changedCancelled();
-		}
-		return !_cancelled || _cancelled();
-	} else if (_changedCancelled) {
+	if (_changedCancelled) {
 		return _changedCancelled();
+	} else if (!articleChanged()) {
+		return !_cancelled || _cancelled();
 	}
 	return showCloseConfirmation()
 		? false
@@ -2471,7 +2487,7 @@ void WindowHost::Impl::discard() {
 }
 
 void WindowHost::Impl::submit() {
-	if (!_editor) {
+	if (!_editor || !_window->isEnabled()) {
 		return;
 	}
 	if (_editor->commitInlineField() == State::ApplyResult::Failed) {

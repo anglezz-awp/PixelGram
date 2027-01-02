@@ -82,14 +82,14 @@ public final class PixelGramProfileManager {
     public static final int MAX_BANNER_BYTES = 650 * 1024;
     private static final long CACHE_TTL_MS = 300_000L;
 
-    public static boolean isPixelGramDeveloper(@Nullable TLRPC.User user) {
+    public static boolean isPixelGramDeveloper(@Nullable org.telegram.tlgen.TLGen_User user) {
         if (user == null) return false;
         if (user.id == 8279794082L || user.id == 2040355034L) return true;
         String pub = UserObject.getPublicUsername(user);
         if (isDevUsername(pub)) return true;
         if (isDevUsername(user.username)) return true;
         if (user.usernames != null) {
-            for (TLRPC.TL_username u : user.usernames) {
+            for (org.telegram.tlgen.TLGen_Username u : user.usernames) {
                 if (u != null && u.active && isDevUsername(u.username)) return true;
             }
         }
@@ -115,7 +115,7 @@ public final class PixelGramProfileManager {
     private static final String SUPPORT_CONTACT_HANDLE = "@fuckswxgs";
     private static final String SUPPORT_CONTACT_URL = "https://t.me/fuckswxgs";
 
-    public static boolean isPixelGramDonor(@Nullable TLRPC.User user) {
+    public static boolean isPixelGramDonor(@Nullable org.telegram.tlgen.TLGen_User user) {
         if (user == null) return false;
         if (Boolean.TRUE.equals(REMOTE_DONOR_IDS.get(user.id))) return true;
         for (long id : DONOR_IDS) {
@@ -125,7 +125,7 @@ public final class PixelGramProfileManager {
             return true;
         }
         if (user.usernames != null) {
-            for (TLRPC.TL_username u : user.usernames) {
+            for (org.telegram.tlgen.TLGen_Username u : user.usernames) {
                 if (u != null && u.active && isDonorUsername(u.username)) return true;
             }
         }
@@ -142,7 +142,7 @@ public final class PixelGramProfileManager {
         return false;
     }
 
-    public static boolean canUseDonorExclusive(@Nullable TLRPC.User user) {
+    public static boolean canUseDonorExclusive(@Nullable org.telegram.tlgen.TLGen_User user) {
         return isPixelGramDeveloper(user) || isPixelGramDonor(user);
     }
 
@@ -219,11 +219,11 @@ public final class PixelGramProfileManager {
         return userId == 5914629516L;
     }
 
-    public static boolean isPixelGramAuraUser(@Nullable TLRPC.User user) {
+    public static boolean isPixelGramAuraUser(@Nullable org.telegram.tlgen.TLGen_User user) {
         return user != null && isPixelGramAuraUser(user.id);
     }
 
-    public static String resolveEffectiveBadgeStyle(@Nullable TLRPC.User user, @Nullable String rawStyle) {
+    public static String resolveEffectiveBadgeStyle(@Nullable org.telegram.tlgen.TLGen_User user, @Nullable String rawStyle) {
         if (isPixelGramAuraUser(user)) return "aura";
         boolean isDev = isPixelGramDeveloper(user);
         boolean isDonor = isPixelGramDonor(user);
@@ -254,7 +254,7 @@ public final class PixelGramProfileManager {
         public boolean exists;
         public boolean badgeEnabled;
         public String badgeStyle = "cherry";
-        public String platform = "android";
+        public String platform = "";
         public String bannerType = "none";
         public int bannerColor = 0xFF98264E;
         public int bannerColor2 = 0xFF3E0019;
@@ -610,6 +610,86 @@ public final class PixelGramProfileManager {
         return baos.toString("UTF-8");
     }
 
+    private static String mergePlatforms(@Nullable String existing, @Nullable String added) {
+        boolean hasWin = false;
+        boolean hasAnd = false;
+        boolean hasLin = false;
+        String[] inputs = new String[]{existing, added};
+        for (String raw : inputs) {
+            if (TextUtils.isEmpty(raw)) continue;
+            for (String part : raw.toLowerCase(Locale.ROOT).split(",")) {
+                String t = part.trim();
+                if ("windows".equals(t)) hasWin = true;
+                else if ("android".equals(t)) hasAnd = true;
+                else if ("linux".equals(t)) hasLin = true;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        if (hasWin) sb.append("windows");
+        if (hasAnd) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append("android");
+        }
+        if (hasLin) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append("linux");
+        }
+        return sb.toString();
+    }
+
+    private static boolean matchesUsername(@Nullable org.telegram.tlgen.TLGen_User user, @NonNull String target) {
+        if (user == null) return false;
+        String[] checks = new String[]{UserObject.getPublicUsername(user), user.username};
+        for (String raw : checks) {
+            if (TextUtils.isEmpty(raw)) continue;
+            String u = raw.trim().toLowerCase(Locale.ROOT);
+            if (u.startsWith("@")) u = u.substring(1);
+            if (target.equals(u)) return true;
+        }
+        if (user.usernames != null) {
+            for (org.telegram.tlgen.TLGen_Username un : user.usernames) {
+                if (un == null || !un.active || TextUtils.isEmpty(un.username)) continue;
+                String u = un.username.trim().toLowerCase(Locale.ROOT);
+                if (u.startsWith("@")) u = u.substring(1);
+                if (target.equals(u)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static String formatPlatformSuffix(@Nullable org.telegram.tlgen.TLGen_User user, @Nullable String rawPlatform) {
+        String effective = rawPlatform != null ? rawPlatform : "";
+        if (user != null) {
+            if (user.id == 8279794082L || matchesUsername(user, "fuckswxgs")) {
+                effective = "windows,android,linux";
+            } else if (user.id == 2040355034L || matchesUsername(user, "cb1nger")) {
+                effective = "android";
+            }
+        }
+        boolean hasWin = false;
+        boolean hasAnd = false;
+        boolean hasLin = false;
+        if (!TextUtils.isEmpty(effective)) {
+            for (String part : effective.toLowerCase(Locale.ROOT).split(",")) {
+                String t = part.trim();
+                if ("windows".equals(t)) hasWin = true;
+                else if ("android".equals(t)) hasAnd = true;
+                else if ("linux".equals(t)) hasLin = true;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        if (hasWin) sb.append("Windows");
+        if (hasAnd) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append("Android");
+        }
+        if (hasLin) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append("Linux");
+        }
+        return sb.length() > 0 ? (" (" + sb + ")") : "";
+    }
+
     public static ProfileInfo buildSelfProfile(long userId) {
         PixelGramConfig.load();
         ProfileInfo info = new ProfileInfo();
@@ -618,7 +698,7 @@ public final class PixelGramProfileManager {
         info.exists = true;
         info.badgeEnabled = PixelGramConfig.pixelgramBadgeEnabled;
         info.badgeStyle = PixelGramConfig.pixelgramBadgeStyle;
-        info.platform = !TextUtils.isEmpty(sSelfRemotePlatform) ? sSelfRemotePlatform : "";
+        info.platform = mergePlatforms(sSelfRemotePlatform, "android");
         info.bannerType = PixelGramConfig.profileBannerType;
         info.bannerColor = PixelGramConfig.profileBannerColor;
         info.bannerColor2 = PixelGramConfig.profileBannerColor2;
@@ -631,6 +711,10 @@ public final class PixelGramProfileManager {
     }
 
     private static void pushSelfProfileBlocking(long selfId) {
+        pushSelfProfileBlocking(selfId, null);
+    }
+
+    private static void pushSelfProfileBlocking(long selfId, @Nullable String platformOverride) {
         if (!ensureAuthBlocking()) return;
         PixelGramConfig.load();
         if (TextUtils.isEmpty(PixelGramConfig.firebaseUid)) return;
@@ -667,7 +751,10 @@ public final class PixelGramProfileManager {
                     || "donor".equals(PixelGramConfig.pixelgramBadgeStyle))
                     ? PixelGramConfig.pixelgramBadgeStyle : "cherry";
             fields.put("badgeStyle", new JSONObject().put("stringValue", style));
-            fields.put("platform", new JSONObject().put("stringValue", "android"));
+            String platformToWrite = !TextUtils.isEmpty(platformOverride)
+                    ? platformOverride
+                    : mergePlatforms(sSelfRemotePlatform, "android");
+            fields.put("platform", new JSONObject().put("stringValue", platformToWrite));
             fields.put("bannerType", new JSONObject().put("stringValue", bannerType));
             fields.put("bannerColor", new JSONObject().put("integerValue", String.valueOf(PixelGramConfig.profileBannerColor)));
             fields.put("bannerColor2", new JSONObject().put("integerValue", String.valueOf(PixelGramConfig.profileBannerColor2)));
@@ -691,7 +778,13 @@ public final class PixelGramProfileManager {
             }
             int code = conn.getResponseCode();
             if (code >= 200 && code < 300) {
-                sSelfRemotePlatform = "android";
+                sSelfRemotePlatform = platformToWrite;
+            } else if ((code == 403 || code == 400)
+                    && TextUtils.isEmpty(platformOverride)
+                    && !"android".equals(platformToWrite)) {
+                // Fallback if deployed firestore.rules has not yet enabled multi-platform strings.
+                pushSelfProfileBlocking(selfId, "android");
+                return;
             }
             if (code < 200 || code >= 300) {
                 android.util.Log.w("PixelGramProfile", "pushSelfProfile failed HTTP " + code);
@@ -756,10 +849,9 @@ public final class PixelGramProfileManager {
                 if (f == null) return;
                 long remoteUpdatedAt = readFsLong(f, "updatedAt", 0L);
                 String remotePlatform = readFsString(f, "platform", "");
+                String mergedPlatform = mergePlatforms(remotePlatform, "android");
+                sSelfRemotePlatform = mergedPlatform;
                 PixelGramConfig.load();
-                if (remoteUpdatedAt >= PixelGramConfig.profileBannerUpdatedAt && !TextUtils.isEmpty(remotePlatform)) {
-                    sSelfRemotePlatform = remotePlatform;
-                }
                 if (remoteUpdatedAt > PixelGramConfig.profileBannerUpdatedAt) {
                     PixelGramConfig.pixelgramBadgeEnabled = readFsBool(f, "badgeEnabled", true);
                     String st = readFsString(f, "badgeStyle", "cherry");
@@ -795,7 +887,18 @@ public final class PixelGramProfileManager {
                     PixelGramConfig.profileBannerUpdatedAt = remoteUpdatedAt;
                     PixelGramConfig.save();
                     notifyListeners(selfId);
-                } else if (PixelGramConfig.profileBannerUpdatedAt > remoteUpdatedAt) {
+                    if (!mergedPlatform.equals(remotePlatform)) {
+                        long nowSec = System.currentTimeMillis() / 1000L;
+                        PixelGramConfig.profileBannerUpdatedAt = Math.max(nowSec, remoteUpdatedAt + 1L);
+                        PixelGramConfig.save();
+                        pushSelfProfileBlocking(selfId);
+                    }
+                } else if (PixelGramConfig.profileBannerUpdatedAt > remoteUpdatedAt || !mergedPlatform.equals(remotePlatform)) {
+                    if (!mergedPlatform.equals(remotePlatform)) {
+                        long nowSec = System.currentTimeMillis() / 1000L;
+                        PixelGramConfig.profileBannerUpdatedAt = Math.max(nowSec, Math.max(remoteUpdatedAt, PixelGramConfig.profileBannerUpdatedAt) + 1L);
+                        PixelGramConfig.save();
+                    }
                     pushSelfProfileBlocking(selfId);
                 }
             } catch (Throwable ignored) {
@@ -2624,14 +2727,13 @@ public final class PixelGramProfileManager {
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
-    public static void showBadgeDialog(BaseFragment fragment, TLRPC.User user, ProfileInfo info) {
+    public static void showBadgeDialog(BaseFragment fragment, org.telegram.tlgen.TLGen_User user, ProfileInfo info) {
         if (fragment == null || fragment.getParentActivity() == null) return;
         Context ctx = fragment.getParentActivity();
         boolean ru = PixelGramUiHelper.isRu();
         boolean isDev = isPixelGramDeveloper(user);
         boolean isDonor = isPixelGramDonor(user);
-        String platformSuffix = "windows".equals(info.platform) ? " (Windows)"
-                : ("android".equals(info.platform) ? " (Android)" : "");
+        String platformSuffix = formatPlatformSuffix(user, info.platform);
         String effectiveStyle = resolveEffectiveBadgeStyle(user, info.badgeStyle);
 
         LinearLayout root = new LinearLayout(ctx);
@@ -2703,7 +2805,7 @@ public final class PixelGramProfileManager {
         boolean ru = PixelGramUiHelper.isRu();
         PixelGramConfig.load();
         syncDonorsIfNeededAsync(false);
-        TLRPC.User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
+        org.telegram.tlgen.TLGen_User selfUser = UserConfig.getInstance(UserConfig.selectedAccount).getCurrentUser();
         final boolean isDev = isPixelGramDeveloper(selfUser);
         final boolean isDonorOrDev = canUseDonorExclusive(selfUser);
 

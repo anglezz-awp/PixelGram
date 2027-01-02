@@ -112,7 +112,7 @@ object PluginRepositoryLinks {
         }
     }
 
-    private fun showAddAlert(fragment: BaseFragment, controller: PluginCatalogController, chat: TLRPC.Chat) {
+    private fun showAddAlert(fragment: BaseFragment, controller: PluginCatalogController, chat: org.telegram.tlgen.TLGen_Chat) {
         val activity = fragment.parentActivity ?: return
         val dialog = AlertDialog.Builder(activity, fragment.resourceProvider)
             .setTitle(LocaleController.getString(R.string.PluginCatalogAddRepository))

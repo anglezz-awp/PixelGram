@@ -27,7 +27,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <winrt/Windows.Security.Credentials.h>
 #include <winrt/Windows.Security.Cryptography.h>
 #include <winrt/Windows.Storage.Streams.h>
-#include <winrt/Windows.UI.h>
 #include <tbs.h>
 
 // The wrap key is stored nowhere: it is HKDF-SHA256 over the signature a
@@ -64,7 +63,11 @@ using winrt::Windows::Foundation::IAsyncOperation;
 using AsyncStatus = winrt::Windows::Foundation::AsyncStatus;
 using winrt::Windows::Storage::Streams::IBuffer;
 using winrt::Windows::Security::Cryptography::CryptographicBuffer;
-using winrt::Windows::UI::WindowId;
+// ABI::Windows::UI::WindowId (Windows 11 24H2 SDK 10.0.26100+).
+struct WindowIdAbi {
+	uint64_t value = 0;
+};
+using WindowId = WindowIdAbi;
 
 constexpr auto kPayloadVersion = quint32(1);
 constexpr auto kCredentialIdSize = 16;
@@ -77,10 +80,6 @@ constexpr auto kPromptFocusAttempts = 50;
 
 TBS_RESULT(WINAPI *GetTpmDeviceInfo)(UINT32, PVOID) = nullptr;
 
-// ABI::Windows::UI::WindowId, as windows.ui.interop.h declares the export.
-struct WindowIdAbi {
-	uint64_t value = 0;
-};
 HRESULT(WINAPI *GetWindowIdFromWindow)(HWND, WindowIdAbi*) = nullptr;
 
 struct Payload {

@@ -1966,13 +1966,13 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     override fun executeUpdateHook(
         updateName: String,
         account: Int,
-        update: TLRPC.Update?,
+        update: org.telegram.tlgen.TLGen_Update?,
         pluginId: String
-    ): PluginsController.HookResult<TLRPC.Update> {
+    ): PluginsController.HookResult<org.telegram.tlgen.TLGen_Update> {
         return executeHook(
             pluginId,
             update,
-            TLRPC.Update::class.java,
+            org.telegram.tlgen.TLGen_Update::class.java,
             PluginsConstants.UPDATE,
             { instance, value ->
                 instance.callAttr(
@@ -1994,13 +1994,13 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
     override fun executeUpdatesHook(
         containerName: String,
         account: Int,
-        updates: TLRPC.Updates?,
+        updates: org.telegram.tlgen.TLGen_Updates?,
         pluginId: String
-    ): PluginsController.HookResult<TLRPC.Updates> {
+    ): PluginsController.HookResult<org.telegram.tlgen.TLGen_Updates> {
         return executeHook(
             pluginId,
             updates,
-            TLRPC.Updates::class.java,
+            org.telegram.tlgen.TLGen_Updates::class.java,
             PluginsConstants.UPDATES,
             { instance, value ->
                 instance.callAttr(
@@ -2348,8 +2348,29 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
                 }
             }
 
-            class PythonSdkUpdateInfo : TLRPC.TL_help_appUpdate() {
+            class PythonSdkUpdateInfo : org.telegram.tlgen.TLGen_help_AppUpdate() {
+                @JvmField var can_not_skip: Boolean = false
+                @JvmField var id: Int = 0
+                @JvmField var version: String? = null
+                @JvmField var text: String? = null
+                @JvmField var entities: ArrayList<TLRPC.MessageEntity> = ArrayList()
+                @JvmField var document: TLRPC.Document? = null
+                @JvmField var url: String? = null
+                @JvmField var sticker: TLRPC.Document? = null
                 var message: TLRPC.Message? = null
+
+                fun toAppUpdate(): org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate {
+                    return org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate().also {
+                        it.can_not_skip = can_not_skip
+                        it.id = id
+                        it.version = version
+                        it.text = text
+                        it.entities = entities
+                        it.document = document
+                        it.url = url
+                        it.sticker = sticker
+                    }
+                }
                 internal var account = UserConfig.selectedAccount
                 var available = false
                 var channel: String? = null
@@ -2634,7 +2655,7 @@ class PythonPluginsEngine : PluginsController.PluginsEngine {
             }
 
             @JvmStatic
-            fun parsePythonSdkUpdateResponse(res: TLRPC.messages_Messages): PythonSdkUpdateInfo? {
+            fun parsePythonSdkUpdateResponse(res: org.telegram.tlgen.TLGen_messages_Messages): PythonSdkUpdateInfo? {
                 val update = PythonSdkUpdateInfo()
                 for (msg in res.messages) {
                     if (msg !is TLRPC.TL_message || TextUtils.isEmpty(msg.message) || msg.media !is TLRPC.TL_messageMediaDocument) {

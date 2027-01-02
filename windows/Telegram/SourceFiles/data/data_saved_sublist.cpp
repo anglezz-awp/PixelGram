@@ -27,6 +27,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "window/notifications_manager.h"
 
+#include <QtGui/QPainter>
+
 namespace Data {
 namespace {
 
@@ -758,7 +760,7 @@ void SavedSublist::toggleFeeRemoved(bool feeRemoved) {
 }
 
 TimeId SavedSublist::adjustedChatListTimeId() const {
-	const auto result = chatListTimeId();
+	const auto result = std::max(chatListTimeId(), voiceDraftDate());
 	const auto monoforumPeerId = sublistPeer()->id;
 	const auto history = _parent->owningHistory();
 	if (const auto draft = history->cloudDraft(MsgId(), monoforumPeerId)) {
@@ -945,7 +947,7 @@ int SavedSublist::chatListNameVersion() const {
 }
 
 void SavedSublist::paintUserpic(
-		Painter &p,
+		QPainter &p,
 		Ui::PeerUserpicView &view,
 		const Dialogs::Ui::PaintContext &context) const {
 	_sublistHistory->paintUserpic(p, view, context);

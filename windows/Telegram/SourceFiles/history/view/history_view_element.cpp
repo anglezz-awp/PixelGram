@@ -9,73 +9,80 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "settings/pixelgram_settings.h"
 
-#include "apiwrap.h"
+#include "api/api_read_metrics.h"
 #include "api/api_transcribes.h"
-#include "history/view/history_view_service_message.h"
-#include "history/view/history_view_message.h"
+#include "apiwrap.h"
+#include "base/unixtime.h"
+#include "boxes/premium_preview_box.h"
+#include "chat_helpers/stickers_emoji_pack.h"
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/core_settings.h"
+#include "core/ui_integration.h"
+#include "data/components/ephemeral_messages.h"
+#include "data/components/sponsored_messages.h"
+#include "data/data_channel.h"
+#include "data/data_forum.h"
+#include "data/data_forum_topic.h"
+#include "data/data_histories.h"
+#include "data/data_message_reactions.h"
+#include "data/data_saved_sublist.h"
+#include "data/data_session.h"
+#include "data/data_todo_list.h"
+#include "data/data_user.h"
+#include "history/admin_log/history_admin_log_diff.h"
 #include "history/view/media/history_view_community_added.h"
+#include "history/view/media/history_view_custom_emoji.h"
 #include "history/view/media/history_view_gram_transfer.h"
+#include "history/view/media/history_view_large_emoji.h"
 #include "history/view/media/history_view_media_common.h"
 #include "history/view/media/history_view_media_generic.h"
 #include "history/view/media/history_view_media_grouped.h"
+#include "history/view/media/history_view_no_forwards_request.h"
 #include "history/view/media/history_view_similar_channels.h"
 #include "history/view/media/history_view_sticker.h"
-#include "history/view/media/history_view_large_emoji.h"
-#include "history/view/media/history_view_custom_emoji.h"
-#include "history/view/media/history_view_no_forwards_request.h"
 #include "history/view/media/history_view_suggest_decision.h"
 #include "history/view/media/history_view_unsupported_notice.h"
-#include "history/view/reactions/history_view_reactions_button.h"
-#include "history/view/history_view_reply_button.h"
 #include "history/view/reactions/history_view_reactions.h"
+#include "history/view/reactions/history_view_reactions_button.h"
+#include "history/view/history_view_button_glare.h"
 #include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_log_entry_original.h"
+#include "history/view/history_view_message.h"
+#include "history/view/history_view_plain_lines.h"
+#include "history/view/history_view_read_metrics_tracker.h"
 #include "history/view/history_view_reply.h"
+#include "history/view/history_view_reply_button.h"
 #include "history/view/history_view_rich_quote.h"
+#include "history/view/history_view_service_message.h"
 #include "history/view/history_view_text_helper.h"
 #include "history/history.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
-#include "data/data_channel.h"
-#include "data/data_session.h"
 #include "iv/iv_cached_media.h"
 #include "iv/iv_rich_page.h"
 #include "iv/iv_rich_page_quote.h"
 #include "iv/iv_rich_page_quote_builder.h"
-#include "base/unixtime.h"
-#include "boxes/premium_preview_box.h"
-#include "core/application.h"
-#include "core/core_settings.h"
-#include "core/click_handler_types.h"
-#include "core/ui_integration.h"
+#include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
-#include "spellcheck/spellcheck_highlight_syntax.h"
-#include "chat_helpers/stickers_emoji_pack.h"
 #include "payments/payments_reaction_process.h" // TryAddingPaidReaction.
-#include "window/themes/window_theme.h" // IsNightMode.
-#include "window/window_session_controller.h"
-#include "window/section_widget.h"
+#include "spellcheck/spellcheck_highlight_syntax.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/torn_edge.h"
 #include "ui/effects/glare.h"
 #include "ui/effects/path_shift_gradient.h"
 #include "ui/effects/reaction_fly_animation.h"
-#include "ui/toast/toast.h"
 #include "ui/text/text_utilities.h"
 #include "ui/arc_angles.h"
 #include "ui/item_text_options.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/round_rect.h"
-#include "data/components/ephemeral_messages.h"
-#include "data/components/sponsored_messages.h"
-#include "data/data_saved_sublist.h"
-#include "data/data_todo_list.h"
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
-#include "data/data_message_reactions.h"
-#include "data/data_user.h"
-#include "lang/lang_keys.h"
+#include "window/themes/window_theme.h" // IsNightMode.
+#include "window/section_widget.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_style.h"
 #include "styles/style_dialogs.h"
@@ -83,6 +90,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 namespace HistoryView {
 namespace {
+
+[[nodiscard]] bool PendingRemoval(not_null<HistoryItem*> item) {
+	const auto history = item->history();
+	return history->hasPendingMessageRemoval()
+		&& history->owner().histories().pendingMessages().hidden(item);
+}
 
 [[nodiscard]] auto FlatSelectionEndpointFromState(const TextState &state)
 -> MessageSelectionFlatEndpoint {
@@ -158,7 +171,7 @@ private:
 	};
 	using BubbleRoundingKey = uchar;
 	struct CacheKey {
-		BubbleRoundingKey rounding;
+		BubbleRoundingKey rounding = 0;
 		HistoryMessageMarkupButton::Color color;
 
 		friend inline constexpr auto operator<=>(
@@ -167,8 +180,7 @@ private:
 	};
 	mutable base::flat_map<CacheKey, CachedBg> _cachedBg;
 	mutable base::flat_map<CacheKey, QPainterPath> _cachedOutline;
-	mutable std::unique_ptr<Ui::GlareEffect> _glare;
-	Fn<void()> _repaint;
+	mutable ButtonGlare _glare;
 
 };
 
@@ -176,7 +188,7 @@ KeyboardStyle::KeyboardStyle(
 	const style::BotKeyboardButton &st,
 	Fn<void()> repaint)
 : ReplyKeyboard::Style(st)
-, _repaint(std::move(repaint)) {
+, _glare(std::move(repaint)) {
 }
 
 void KeyboardStyle::paintButtonStart(
@@ -205,16 +217,18 @@ Images::CornersMaskRef KeyboardStyle::buttonRounding(
 	using Radius = CachedCornerRadius;
 	using Corner = BubbleCornerRounding;
 	auto result = CornersMaskRef(CachedCornersMasks(Radius::BubbleSmall));
-	if (sides & RectPart::Bottom) {
-		const auto &large = CachedCornersMasks(Radius::BubbleLarge);
-		auto round = [&](RectPart side, int index) {
-			if ((sides & side) && (outer[index] == Corner::Large)) {
-				result.p[index] = &large[index];
-			}
-		};
-		round(RectPart::Left, kBottomLeft);
-		round(RectPart::Right, kBottomRight);
-	}
+	const auto &large = CachedCornersMasks(Radius::BubbleLarge);
+	const auto round = [&](RectPart vert, RectPart horiz, int index) {
+		if ((sides & vert)
+			&& (sides & horiz)
+			&& (outer[index] == Corner::Large)) {
+			result.p[index] = &large[index];
+		}
+	};
+	round(RectPart::Top, RectPart::Left, kTopLeft);
+	round(RectPart::Top, RectPart::Right, kTopRight);
+	round(RectPart::Bottom, RectPart::Left, kBottomLeft);
+	round(RectPart::Bottom, RectPart::Right, kBottomRight);
 	return result;
 }
 
@@ -340,8 +354,12 @@ void KeyboardStyle::paintButtonLoading(
 		Ui::BubbleRounding rounding) const {
 	Expects(st != nullptr);
 
+	const auto page = (st->surface() == Ui::ChatSurface::Page)
+		&& (color == HistoryMessageMarkupButton::Color::Normal);
 	if (anim::Disabled()) {
-		const auto &icon = st->historySendingInvertedIcon();
+		const auto &icon = page
+			? st->historySendingIcon()
+			: st->historySendingInvertedIcon();
 		icon.paint(
 			p,
 			rect::right(rect) - icon.width() - st::msgBotKbIconPadding,
@@ -350,12 +368,15 @@ void KeyboardStyle::paintButtonLoading(
 		return;
 	}
 
+	const auto glareColor = page
+		? st->activeButtonBg()->c
+		: st::premiumButtonFg->c;
 	const auto key = CacheKey{ rounding.key(), color };
 	auto &cachedBg = _cachedBg[key];
 	if (!cachedBg.image.isNull()) {
-		if (_glare && _glare->glare.birthTime) {
-			const auto progress = _glare->progress(crl::now());
-			const auto w = _glare->width;
+		if (const auto glare = _glare.validate(page, glareColor, outerWidth)) {
+			const auto progress = glare->progress(crl::now());
+			const auto w = glare->width;
 			const auto h = rect.height();
 			const auto x = (-w) + (w * 2) * progress;
 
@@ -365,7 +386,7 @@ void KeyboardStyle::paintButtonLoading(
 				auto painter = QPainter(&frame);
 				auto hq = PainterHighQualityEnabler(painter);
 				painter.setPen(Qt::NoPen);
-				painter.drawTiledPixmap(x, 0, w, h, _glare->pixmap, 0, 0);
+				painter.drawTiledPixmap(x, 0, w, h, glare->pixmap, 0, 0);
 
 				auto path = QPainterPath();
 				path.addRect(Rect(rect.size()));
@@ -373,7 +394,7 @@ void KeyboardStyle::paintButtonLoading(
 
 				constexpr auto kBgOutlineAlpha = 0.5;
 				constexpr auto kFgOutlineAlpha = 0.8;
-				const auto &c = st::premiumButtonFg->c;
+				const auto &c = glareColor;
 				painter.setPen(Qt::NoPen);
 				painter.setBrush(c);
 				painter.setOpacity(kBgOutlineAlpha);
@@ -382,7 +403,7 @@ void KeyboardStyle::paintButtonLoading(
 				{
 					constexpr auto kShiftLeft = 0.01;
 					constexpr auto kShiftRight = 0.99;
-					auto stops = _glare->computeGradient(c).stops();
+					auto stops = glare->computeGradient(c).stops();
 					stops[1] = {
 						std::clamp(progress, kShiftLeft, kShiftRight),
 						QColor(c.red(), c.green(), c.blue(), kFgOutlineAlpha),
@@ -397,15 +418,11 @@ void KeyboardStyle::paintButtonLoading(
 					QPainter::CompositionMode_DestinationIn);
 				painter.drawImage(0, 0, cachedBg.image);
 			}
+			constexpr auto kPageGlareOpacity = 0.3;
+			const auto opacity = ScopedPainterOpacity(
+				p,
+				p.opacity() * (page ? kPageGlareOpacity : 1.));
 			p.drawImage(rect.x(), rect.y(), frame);
-		} else {
-			_glare = std::make_unique<Ui::GlareEffect>();
-			_glare->width = outerWidth;
-
-			constexpr auto kTimeout = crl::time(0);
-			constexpr auto kDuration = crl::time(1100);
-			const auto color = st::premiumButtonFg->c;
-			_glare->validate(color, _repaint, kTimeout, kDuration);
 		}
 	}
 }
@@ -483,41 +500,63 @@ int KeyboardStyle::minButtonWidth(
 	return session->tryResolveWindow();
 }
 
-[[nodiscard]] TextSelection ApplyModificationsFrom(
-		TextSelection result,
+} // namespace
+
+std::pair<int64, int64> ApplyModificationsFrom(
+		int64 from,
+		int64 to,
 		const Ui::Text::String &text) {
-	if (result.empty()) {
-		return result;
+	if (from == to) {
+		return { from, to };
 	}
 	for (const auto &modification : text.modifications()) {
-		if (modification.position >= result.to) {
+		if (modification.position >= to) {
 			break;
 		}
 		if (modification.added) {
-			result.to += modification.added;
+			to += modification.added;
 		}
 		const auto shiftTo = std::min(
-			int(modification.skipped),
-			result.to - modification.position);
-		result.to -= shiftTo;
-		if (modification.position < result.from) {
+			int64(modification.skipped),
+			to - modification.position);
+		to -= shiftTo;
+		if (modification.position < from) {
 			if (modification.added) {
-				result.from += modification.added;
+				from += modification.added;
 			}
 			const auto shiftFrom = std::min(
-				int(modification.skipped),
-				result.from - modification.position);
-			result.from -= shiftFrom;
-		} else if (modification.position == result.from) {
+				int64(modification.skipped),
+				from - modification.position);
+			from -= shiftFrom;
+		} else if (modification.position == from) {
 			if (!modification.skipped) {
-				result.from += modification.added;
+				from += modification.added;
 			}
 		}
 	}
-	return result;
+	return { from, to };
 }
 
-} // namespace
+TextSelection ApplyModificationsFrom(
+		TextSelection result,
+		const Ui::Text::String &text) {
+	const auto [from, to] = ApplyModificationsFrom(
+		result.from,
+		result.to,
+		text);
+	return { uint16(from), uint16(to) };
+}
+
+Fn<bool(QRect)> ElementDelegate::elementEmojiRepaint(
+		not_null<const Element*> view,
+		const QPainter &p) const {
+	return nullptr;
+}
+
+Api::ReadMetricTag ElementDelegate::elementReadMetricTag(
+		not_null<HistoryItem*> item) {
+	return { .surface = ChatReadSurface(item->history()->peer) };
+}
 
 std::unique_ptr<Ui::PathShiftGradient> MakePathShiftGradient(
 		not_null<const Ui::ChatStyle*> st,
@@ -777,7 +816,7 @@ int UnreadBar::marginTop() {
 }
 
 void UnreadBar::paint(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int y,
 		int w,
@@ -840,7 +879,7 @@ int DateBadge::height() const {
 }
 
 void DateBadge::paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int y,
 		int w,
@@ -852,6 +891,13 @@ void ForumThreadBar::init(
 		not_null<PeerData*> parentChat,
 		not_null<Data::Thread*> thread) {
 	this->thread = thread;
+	if (thread->asHistory()) {
+		text.setText(
+			st::semiboldTextStyle,
+			tr::lng_bot_off_thread_messages(tr::now));
+		width = text.maxWidth() + rect::m::sum::h(st::msgServicePadding);
+		return;
+	}
 	const auto sublist = thread->asSublist();
 	if (sublist) {
 		text.setText(st::semiboldTextStyle, sublist->sublistPeer()->name());
@@ -890,13 +936,16 @@ int ForumThreadBar::height() const {
 }
 
 void ForumThreadBar::paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int y,
 		int w,
 		bool chatWide,
 		bool skipPatternLine) const {
 	if (const auto strong = thread.get()) {
+		if (skipPatternLine && strong->asHistory()) {
+			return;
+		}
 		Paint(
 			p,
 			st,
@@ -912,7 +961,7 @@ void ForumThreadBar::paint(
 }
 
 int ForumThreadBar::PaintForGetWidth(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		not_null<Element*> itemView,
 		Ui::PeerUserpicView &userpicView,
@@ -962,7 +1011,7 @@ int ForumThreadBar::PaintForGetWidth(
 }
 
 void ForumThreadBar::Paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		not_null<Data::Thread*> thread,
 		const Ui::Text::String &text,
@@ -998,6 +1047,21 @@ void ForumThreadBar::Paint(
 		p.drawLine(left + use, top, 2 * w, top);
 	}
 
+	if (thread->asHistory()) {
+		p.setPen(st->msgServiceFg());
+		const auto position = QPoint(
+			left + st::msgServicePadding.left(),
+			y + st::msgServiceMargin.top() + st::msgServicePadding.top());
+		const auto available = use - rect::m::sum::h(st::msgServicePadding);
+		text.draw(
+			p,
+			{
+				.position = position,
+				.availableWidth = available,
+				.elisionLines = 1,
+			});
+		return;
+	}
 	const auto sublist = thread->asSublist();
 	const auto userpic = sublist
 		? (st::msgServicePadding.top()
@@ -1104,7 +1168,7 @@ int ServicePreMessage::resizeToWidth(int newWidth, ElementChatMode mode) {
 }
 
 void ServicePreMessage::paint(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		QRect g,
 		ElementChatMode mode) const {
@@ -1389,15 +1453,11 @@ void Element::clearCustomEmojiRepaint() const {
 	data()->_flags &= ~MessageFlag::CustomEmojiRepainting;
 }
 
-void Element::prepareCustomEmojiPaint(
-		Painter &p,
-		const PaintContext &context,
-		const Ui::Text::String &text) const {
+void Element::prepareCustomEmojiPaint(const Ui::Text::String &text) const {
 	if (!text.hasPersistentAnimation()) {
 		return;
 	}
 	clearCustomEmojiRepaint();
-	p.setInactive(context.paused);
 	if (!(_flags & Flag::HeavyCustomEmoji)) {
 		_flags |= Flag::HeavyCustomEmoji;
 		history()->owner().registerHeavyViewPart(const_cast<Element*>(this));
@@ -1405,14 +1465,11 @@ void Element::prepareCustomEmojiPaint(
 }
 
 void Element::prepareCustomEmojiPaint(
-		Painter &p,
-		const PaintContext &context,
 		const Reactions::InlineList &reactions) const {
 	if (!reactions.hasCustomEmoji()) {
 		return;
 	}
 	clearCustomEmojiRepaint();
-	p.setInactive(context.paused);
 	if (!(_flags & Flag::HeavyCustomEmoji)) {
 		_flags |= Flag::HeavyCustomEmoji;
 		history()->owner().registerHeavyViewPart(const_cast<Element*>(this));
@@ -1424,7 +1481,7 @@ void Element::repaint(QRect r) const {
 }
 
 void Element::paintHighlight(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int geometryHeight) const {
 	if (context.highlight.opacity == 0.) {
@@ -1440,37 +1497,46 @@ void Element::paintHighlight(
 }
 
 void Element::paintSwipeReplyIcon(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		QRect g) const {
 	constexpr auto kShiftRatio = 1.5;
 	constexpr auto kBouncePart = 0.25;
-	constexpr auto kMaxHeightRatio = 3.5;
+	constexpr auto kActionClearance = 1.75;
 	constexpr auto kStrokeWidth = 2.;
 	constexpr auto kWaveWidth = 10.;
+	const auto visible = g.intersected(context.area);
+	if (visible.isEmpty()) {
+		return;
+	}
 	const auto mirrored = !context.gestureHorizontal.inverted;
-	const auto isLeftSize = !context.outbg
-		|| (delegate()->elementChatMode() == ElementChatMode::Wide);
+	const auto byBubble = (mirrored == hasRightLayout());
 	const auto ratio = std::min(context.gestureHorizontal.ratio, 1.);
 	const auto reachRatio = context.gestureHorizontal.reachRatio;
 	const auto size = st::historyFastShareSize;
 	const auto bubbleRight = mirrored
 		? (width() - g.x())
 		: rect::right(g);
-	const auto outerWidth = st::historySwipeIconSkip
-		+ (isLeftSize ? bubbleRight : width())
-		+ ((g.height() < size * kMaxHeightRatio)
-			? rightActionSize().value_or(QSize()).width()
-			: 0);
+	const auto nearAction = (rect::bottom(g) - rect::center(visible).y()
+		< size * kActionClearance);
+	const auto actionWidth = (byBubble && nearAction)
+		? rightActionSize().value_or(QSize()).width()
+		: 0;
+	const auto skip = st::historySwipeIconSkip;
+	const auto edge = width() + skip * (1. - ratio);
+	const auto anchor = byBubble
+		? std::min(edge, bubbleRight + actionWidth + skip * (1. - .7 * ratio))
+		: edge;
 	const auto shift = std::min(
 		(size * kShiftRatio * context.gestureHorizontal.ratio),
-		-1. * context.gestureHorizontal.translation
-	) + (st::historySwipeIconSkip * ratio * (isLeftSize ? .7 : 1.));
-	const auto rect = QRectF(
-		outerWidth - shift,
-		g.y() + (g.height() - size) / 2,
-		size,
-		size);
+		-1. * context.gestureHorizontal.translation);
+	const auto top = (g.height() <= size)
+		? g.y() + (g.height() - size) / 2
+		: std::clamp(
+			visible.y() + (visible.height() - size) / 2,
+			g.y(),
+			rect::bottom(g) - size);
+	const auto rect = QRectF(anchor - shift, top, size, size);
 	const auto center = rect::center(rect);
 	const auto spanAngle = ratio * arc::kFullLength;
 	const auto strokeWidth = style::ConvertFloatScale(kStrokeWidth);
@@ -1481,7 +1547,9 @@ void Element::paintSwipeReplyIcon(
 			: reachRatio,
 		0.,
 		1.);
-	auto pen = Window::Theme::IsNightMode()
+	const auto foregroundArc = Window::Theme::IsNightMode()
+		|| (context.st->surface() == Ui::ChatSurface::Page);
+	auto pen = foregroundArc
 		? QPen(anim::with_alpha(context.st->msgServiceFg()->c, 0.3))
 		: QPen(context.st->msgServiceBg());
 	pen.setWidthF(strokeWidth - (1. * (reachScale / kBouncePart)));
@@ -1519,7 +1587,7 @@ void Element::paintSwipeReplyIcon(
 }
 
 void Element::paintCustomHighlight(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int y,
 		int height,
@@ -1555,6 +1623,11 @@ void Element::addVerticalMargins(int top, int bottom) {
 	}
 }
 
+void Element::mediaHeightChanged(int delta) {
+	adjustHeight(delta);
+	history()->viewHeightAdjusted(this, delta);
+}
+
 void Element::setPendingResize() {
 	_flags |= Flag::NeedsResize;
 	if (_context == Context::History) {
@@ -1587,7 +1660,8 @@ bool Element::isTopicRootReply() const {
 }
 
 bool Element::hidesBottomInfo() const {
-	return data()->isWelcomeTemplate()
+	return bubbleless()
+		|| data()->isWelcomeTemplate()
 		|| (data()->isFakeHistoryItem()
 			&& context() == Context::MediaEditor);
 }
@@ -1637,7 +1711,7 @@ bool Element::isHidden() const {
 	if (PixelGram::AreDeletedMessagesHidden() && data()->isDeletedByAntiDelete()) {
 		return true;
 	}
-	return isHiddenByGroup();
+	return isHiddenByGroup() || PendingRemoval(data());
 }
 
 void Element::overrideMedia(std::unique_ptr<Media> media) {
@@ -1728,13 +1802,23 @@ void Element::refreshMedia(Element *replacing) {
 	if (const auto media = item->media()) {
 		if (media->canBeGrouped()) {
 			if (const auto group = history()->owner().groups().find(item)) {
-				if (group->items.front() != item) {
+				const auto filter = history()->hasPendingMessageRemoval()
+					&& !history()->pendingClear();
+				auto visible = HistoryItemsList();
+				if (filter) {
+					ranges::remove_copy_if(
+						group->items,
+						ranges::back_inserter(visible),
+						PendingRemoval);
+				}
+				const auto &items = filter ? visible : group->items;
+				if (items.empty() || items.front() != item) {
 					_media = nullptr;
 					_flags |= Flag::HiddenByGroup;
+				} else if (items.size() == 1) {
+					_media = media->createView(this, replacing);
 				} else {
-					_media = std::make_unique<GroupedMedia>(
-						this,
-						group->items);
+					_media = std::make_unique<GroupedMedia>(this, items);
 					if (!pendingResize()) {
 						history()->owner().requestViewResize(this);
 					}
@@ -1876,7 +1960,8 @@ OnlyEmojiAndSpaces Element::isOnlyEmojiAndSpaces() const {
 }
 
 int Element::richPageWidthFor(int textWidth) const {
-    return textWidth + st::msgPadding.left() + st::msgPadding.right();
+	const auto &padding = bubblePadding();
+	return textWidth + padding.left() + padding.right();
 }
 
 int Element::textHeightFor(int textWidth) const {
@@ -2210,7 +2295,7 @@ void Element::validateText() {
 		_textItem = item;
 		clearRichPage();
 		if (!storyMention) {
-			if (_text.isEmpty()) {
+			if (_text.isEmpty() || unavailableReasonShown()) {
 				setTextWithLinks(tr::italic(storyUnsupported
 					? tr::lng_stories_unsupported(tr::now)
 					: tr::lng_forwarded_story_expired(tr::now)));
@@ -2222,6 +2307,19 @@ void Element::validateText() {
 	// Albums may show text of a different item than the parent one.
 	// Media::itemForText may initialize data within the object.
 	_textItem = _media ? _media->itemForText() : item.get();
+
+	const auto unavailable = (_textItem && !(_flags & Flag::ServiceMessage))
+		? item->computeUnavailableReason()
+		: QString();
+	if (!unavailable.isEmpty()) {
+		if (!unavailableReasonShown()) {
+			setTextWithLinks(tr::italic(unavailable));
+			_flags |= Flag::UnavailableReasonShown;
+		}
+		_flags &= ~Flag::SummaryShown;
+		clearRichPage();
+		return;
+	}
 
 	const auto &summary = item->summaryEntry();
 	const auto summaryShownWas = (_flags & Flag::SummaryShown) != 0;
@@ -2245,9 +2343,19 @@ void Element::validateText() {
 		clearRichPage();
 		return;
 	}
+	if (const auto log = Get<LogEntryOriginal>(); log && log->combined) {
+		if (_text.isEmpty()
+			|| unavailableReasonShown()
+			|| summaryShownChanged) {
+			setTextWithLinks(AdminLog::ComparisonText(item));
+		}
+		clearRichPage();
+		return;
+	}
 	const auto &text = _textItem->_text;
-	auto richPage = std::shared_ptr<const Iv::RichPage>();
-	if (!summaryShownChanged && _text.isEmpty() == text.empty()) {
+	if (!summaryShownChanged
+		&& !unavailableReasonShown()
+		&& _text.isEmpty() == text.empty()) {
 	} else if (_flags & Flag::ServiceMessage) {
 		const auto contextDependentText = contextDependentServiceText();
 		const auto &markedText = contextDependentText.text.empty()
@@ -2277,25 +2385,17 @@ void Element::validateText() {
 			}
 		}
 	} else {
-		const auto unavailable = item->computeUnavailableReason();
-		if (!unavailable.isEmpty()) {
-			setTextWithLinks(tr::italic(unavailable));
-		} else {
-			setTextWithLinks(_textItem->translatedTextWithLocalEntities());
-			richPage = _textItem->translatedRichPage();
-		}
+		setTextWithLinks(_textItem->translatedTextWithLocalEntities());
 	}
-	if (!richPage
-		&& !(_flags & Flag::ServiceMessage)
-		&& item->computeUnavailableReason().isEmpty()) {
-		richPage = _textItem->translatedRichPage();
-	}
-	ensureRichPage(std::move(richPage));
+	ensureRichPage((_flags & Flag::ServiceMessage)
+		? nullptr
+		: _textItem->translatedRichPage());
 }
 
 void Element::setTextWithLinks(
 		const TextWithEntities &text,
 		const std::vector<ClickHandlerPtr> &links) {
+	_flags &= ~Flag::UnavailableReasonShown;
 	const auto context = Core::TextContext({
 		.session = &history()->session(),
 		.repaint = [=] { customEmojiRepaint(); },
@@ -2580,51 +2680,11 @@ void Element::recountAttachToPreviousInBlocks() {
 }
 
 void Element::recountThreadBarInBlocks() {
-	const auto item = data();
-	const auto topic = item->topic();
-	const auto sublist = item->savedSublist();
-	const auto parentChat = (topic && topic->peer()->useSubsectionTabs())
-		? topic->peer().get()
-		: sublist
-		? sublist->parentChat()
-		: nullptr;
-	const auto barThread = [&]() -> Data::Thread* {
-		if (!parentChat
-			|| isHidden()
-			|| item->isEmpty()
-			|| item->isSponsored()) {
-			return nullptr;
-		}
-		if (const auto previous = previousDisplayedInBlocks()) {
-			const auto prev = previous->data();
-			if (const auto prevTopic = prev->topic()) {
-				Assert(prevTopic->peer() == parentChat);
-				const auto topicRootId = topic->rootId();
-				if (prevTopic->rootId() == topicRootId) {
-					return nullptr;
-				}
-			} else if (const auto prevSublist = prev->savedSublist()) {
-				Assert(prevSublist->parentChat() == parentChat);
-				const auto sublistPeer = sublist->sublistPeer();
-				if (prevSublist->sublistPeer() == sublistPeer) {
-					return nullptr;
-				}
-			}
-		}
-		return topic
-			? (Data::Thread*)topic
-			: (sublist && sublist->sublistPeer() != parentChat)
-			? (Data::Thread*)sublist
-			: nullptr;
-	}();
-	if (barThread && !Has<ForumThreadBar>()) {
-		AddComponents(ForumThreadBar::Bit());
-		Get<ForumThreadBar>()->init(parentChat, barThread);
-		setPendingResize();
-	} else if (!barThread && Has<ForumThreadBar>()) {
-		RemoveComponents(ForumThreadBar::Bit());
-		setPendingResize();
-	}
+	const auto enabled = history()->hasForumThreadBars()
+		|| data()->savedSublist();
+	refreshForumThreadBar(
+		enabled ? previousDisplayedInBlocks() : nullptr,
+		enabled);
 }
 
 void Element::refreshForumThreadBar(Element *previous, bool enabled) {
@@ -2638,7 +2698,15 @@ void Element::refreshForumThreadBar(Element *previous, bool enabled) {
 	const auto item = data();
 	const auto topic = item->topic();
 	const auto sublist = item->savedSublist();
-	const auto parentChat = (topic && topic->peer()->useSubsectionTabs())
+	const auto offThread = !topic
+		&& previous
+		&& item->history()->peer->isForum()
+		&& Data::IsBotCreatesTopics(item->history()->peer)
+		&& item->topicRootId() == Data::ForumTopic::kGeneralId
+		&& previous->data()->topicRootId() != Data::ForumTopic::kGeneralId;
+	const auto parentChat = offThread
+		? item->history()->peer.get()
+		: (topic && topic->peer()->useSubsectionTabs())
 		? topic->peer().get()
 		: sublist
 		? sublist->parentChat()
@@ -2649,6 +2717,9 @@ void Element::refreshForumThreadBar(Element *previous, bool enabled) {
 			|| item->isEmpty()
 			|| item->isSponsored()) {
 			return nullptr;
+		}
+		if (offThread) {
+			return item->history();
 		}
 		if (previous) {
 			const auto prev = previous->data();
@@ -2669,11 +2740,12 @@ void Element::refreshForumThreadBar(Element *previous, bool enabled) {
 			? (Data::Thread*)sublist
 			: nullptr;
 	}();
-	if (barThread && !Has<ForumThreadBar>()) {
+	const auto bar = Get<ForumThreadBar>();
+	if (barThread && (!bar || bar->thread.get() != barThread)) {
 		AddComponents(ForumThreadBar::Bit());
 		Get<ForumThreadBar>()->init(parentChat, barThread);
 		setPendingResize();
-	} else if (!barThread && Has<ForumThreadBar>()) {
+	} else if (!barThread && bar) {
 		RemoveComponents(ForumThreadBar::Bit());
 		setPendingResize();
 	}
@@ -2704,6 +2776,10 @@ QSize Element::countOptimalSize() {
 }
 
 QSize Element::countCurrentSize(int newWidth) {
+	if (PendingRemoval(data())) {
+		_flags &= ~Flag::NeedsResize;
+		return QSize(newWidth, 0);
+	}
 	if (_flags & Flag::NeedsResize) {
 		initDimensions();
 	}
@@ -2850,7 +2926,11 @@ bool Element::hasFromName() const {
 }
 
 bool Element::displayReply() const {
-	return Has<Reply>();
+	return headerReply() != nullptr;
+}
+
+const Reply *Element::headerReply() const {
+	return bubbleless() ? nullptr : Get<Reply>();
 }
 
 bool Element::displayFromName() const {
@@ -2863,6 +2943,12 @@ TopicButton *Element::displayedTopicButton() const {
 
 bool Element::displayForwardedFrom() const {
 	return false;
+}
+
+const HistoryMessageForwarded *Element::headerForwarded() const {
+	return (bubbleless() && !displayForwardedFrom())
+		? nullptr
+		: data()->Get<HistoryMessageForwarded>();
 }
 
 bool Element::hasOutLayout() const {
@@ -2890,7 +2976,7 @@ std::optional<QSize> Element::rightActionSize() const {
 }
 
 void Element::drawRightAction(
-	Painter &p,
+	QPainter &p,
 	const PaintContext &context,
 	int left,
 	int top,
@@ -2933,9 +3019,10 @@ int Element::textualMaxWidth() const {
 	if (const auto rich = richpage()) {
 		return rich->article.maxWidth();
 	}
-	return st::msgPadding.left()
+	const auto &padding = bubblePadding();
+	return padding.left()
 		+ (hasVisibleText() ? text().maxWidth() : 0)
-		+ st::msgPadding.right();
+		+ padding.right();
 }
 
 auto Element::verticalRepaintRange() const -> VerticalRepaintRange {
@@ -3140,6 +3227,9 @@ void Element::unloadHeavyPart() {
 		if (const auto reply = Get<Reply>()) {
 			reply->unloadPersistentAnimation();
 		}
+		if (const auto lines = Get<PlainLines>()) {
+			lines->forward.unloadPersistentAnimation();
+		}
 	}
 }
 
@@ -3232,7 +3322,7 @@ Element *Element::nextDisplayedInBlocks() const {
 }
 
 void Element::drawInfo(
-	Painter &p,
+	QPainter &p,
 	const PaintContext &context,
 	int right,
 	int bottom,
@@ -3331,11 +3421,6 @@ MessageSelection Element::adjustSelection(
 		(anchorOffset <= focusOffset)
 			? FlatSelectionEndpointFromOffset(adjusted.to)
 			: FlatSelectionEndpointFromOffset(adjusted.from));
-}
-
-TextSelection Element::selectionForEdit(
-		const MessageSelection &selection) const {
-	return selection.flatRangeForEdit();
 }
 
 bool Element::selectionContains(
@@ -3933,29 +4018,45 @@ TextSelection FindSearchQueryHighlight(
 		QStringView lower) {
 	const auto inside = text.toLower();
 	const auto find = [&](QStringView part) {
-		auto skip = 0;
-		if (const auto from = inside.indexOf(part, skip); from >= 0) {
+		for (auto from = inside.indexOf(part); from >= 0
+			; from = inside.indexOf(part, from + 1)) {
 			if (!from || !inside[from - 1].isLetterOrNumber()) {
 				return int(from);
 			}
-			skip = from + 1;
 		}
 		return -1;
+	};
+	const auto selection = [&](int from, int till) {
+		if (inside.size() == text.size()) {
+			return TextSelection{ uint16(from), uint16(till) };
+		}
+		// toLower() makes U+0130 two units long, map back to the text.
+		auto original = 0;
+		auto lowered = 0;
+		const auto endpoint = [&](int offset) {
+			while (lowered < offset) {
+				lowered += (text[original++].unicode() == 0x130) ? 2 : 1;
+			}
+			return original;
+		};
+		const auto start = endpoint(from);
+		const auto end = endpoint(till);
+		return TextSelection{ uint16(start), uint16(end) };
 	};
 	if (const auto from = find(lower); from >= 0) {
 		const auto till = from + lower.size();
 		if (till >= inside.size()
 			|| !(inside.begin() + till)->isLetterOrNumber()) {
-			return { uint16(from), uint16(till) };
+			return selection(from, till);
 		}
 	}
 	const auto tillEndOfWord = [&](int from) {
 		for (auto till = from + 1; till != inside.size(); ++till) {
 			if (!inside[till].isLetterOrNumber()) {
-				return TextSelection{ uint16(from), uint16(till) };
+				return selection(from, till);
 			}
 		}
-		return TextSelection{ uint16(from), uint16(inside.size()) };
+		return selection(from, inside.size());
 	};
 	const auto words = Ui::Text::Words(lower);
 	for (const auto &word : words) {

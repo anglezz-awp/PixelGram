@@ -26,7 +26,7 @@ internal class AnalyzerUpdateAlert(
     analyzerVersion: String,
     updateDocument: TLRPC.Document,
     private val onConfirm: () -> Unit,
-) : PluginUpdateAlert(activity, TLRPC.TL_help_appUpdate().apply {
+) : PluginUpdateAlert(activity, org.telegram.tlgen.TLGen_help_AppUpdate_appUpdate().apply {
     version = analyzerVersion
     document = updateDocument
     text = getString(R.string.PluginAnalyzerUpdateInfo)

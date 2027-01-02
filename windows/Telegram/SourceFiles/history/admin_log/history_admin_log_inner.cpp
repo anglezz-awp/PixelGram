@@ -7,84 +7,88 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/admin_log/history_admin_log_inner.h"
 
-#include "history/history.h"
-#include "history/view/media/history_view_media.h"
-#include "history/view/media/history_view_web_page.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h"
-#include "history/history_item_components.h"
-#include "history/history_item_reply_markup.h"
-#include "history/history_item_text.h"
-#include "history/admin_log/history_admin_log_section.h"
-#include "history/admin_log/history_admin_log_filter.h"
-#include "history/view/history_view_context_menu.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_reply.h"
-#include "history/view/history_view_service_message.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_touch_speed.h"
-#include "chat_helpers/message_field.h"
-#include "boxes/sticker_set_box.h"
-#include "boxes/translate_box.h"
-#include "ui/boxes/confirm_box.h"
+#include "api/api_attached_stickers.h"
+#include "api/api_chat_participants.h"
+#include "api/api_report.h"
+#include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
 #include "base/qt/qt_common_adapters.h"
 #include "base/qt/qt_key_modifiers.h"
+#include "base/call_delayed.h"
 #include "base/event_filter.h"
 #include "base/unixtime.h"
-#include "base/call_delayed.h"
-#include "mainwindow.h"
-#include "mainwidget.h"
-#include "core/application.h"
-#include "apiwrap.h"
-#include "api/api_chat_participants.h"
-#include "api/api_attached_stickers.h"
-#include "api/api_report.h"
-#include "window/window_session_controller.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "ui/chat/chat_theme.h"
-#include "ui/chat/chat_style.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/expandable_peer_list.h"
-#include "ui/widgets/shadow.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
-#include "ui/widgets/menu/menu_item_base.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/image/image.h"
-#include "ui/text/text_utilities.h"
-#include "ui/inactive_press.h"
-#include "ui/painter.h"
-#include "ui/vertical_list.h"
-#include "ui/effects/path_shift_gradient.h"
-#include "ui/ui_utility.h"
-#include "core/click_handler_types.h"
-#include "core/file_utilities.h"
-#include "lang/lang_keys.h"
 #include "boxes/peers/edit_participant_box.h"
 #include "boxes/peers/edit_participants_box.h"
+#include "boxes/sticker_set_box.h"
+#include "boxes/translate_box.h"
+#include "chat_helpers/message_field.h"
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/file_utilities.h"
 #include "data/data_changes.h"
-#include "data/data_session.h"
-#include "data/data_photo.h"
-#include "data/data_photo_media.h"
+#include "data/data_channel.h"
+#include "data/data_cloud_file.h"
 #include "data/data_document.h"
-#include "data/data_media_types.h"
 #include "data/data_file_click_handler.h"
 #include "data/data_file_origin.h"
-#include "data/data_cloud_file.h"
-#include "data/data_channel.h"
+#include "data/data_media_types.h"
+#include "data/data_photo.h"
+#include "data/data_photo_media.h"
+#include "data/data_session.h"
 #include "data/data_user.h"
+#include "history/admin_log/history_admin_log_diff.h"
+#include "history/admin_log/history_admin_log_filter.h"
+#include "history/admin_log/history_admin_log_section.h"
+#include "history/view/media/history_view_media.h"
+#include "history/view/media/history_view_web_page.h"
+#include "history/view/history_view_context_menu.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_log_entry_original.h"
+#include "history/view/history_view_message.h"
+#include "history/view/history_view_reply.h"
+#include "history/view/history_view_reply_button.h"
+#include "history/view/history_view_selection_modifier.h"
+#include "history/view/history_view_service_message.h"
+#include "history/view/history_view_touch_speed.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
+#include "history/history_item_reply_markup.h"
+#include "history/history_item_text.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwidget.h"
+#include "mainwindow.h"
 #include "tgw/tgw_log_box.h"
 #include "tgw/tgw_selection.h"
 #include "tgw/tgw_touch.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/chat/chat_style.h"
+#include "ui/chat/chat_theme.h"
+#include "ui/effects/path_shift_gradient.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_item_base.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/expandable_peer_list.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/shadow.h"
+#include "ui/inactive_press.h"
+#include "ui/ui_utility.h"
+#include "ui/vertical_list.h"
+#include "window/window_moderation_undo.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
-#include <QtWidgets/QApplication>
-#include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QPainter>
+#include <QtWidgets/QApplication>
 
 namespace AdminLog {
 namespace {
@@ -154,6 +158,22 @@ struct RequestFilter {
 		flags |= MTPchannels_GetAdminLog::Flag::f_admins;
 	}
 	return { flags, events, std::move(admins) };
+}
+
+[[nodiscard]] const OwnedItem *FindOwnedItem(
+		const std::vector<OwnedItem> &items,
+		FullMsgId itemId) {
+	const auto i = ranges::find(items, itemId, [](const OwnedItem &item) {
+		return item->data()->fullId();
+	});
+	return (i != end(items)) ? &*i : nullptr;
+}
+
+[[nodiscard]] const OwnedItem *FindOwnedItem(
+		const std::vector<OwnedItem> &items,
+		HistoryView::Element *view) {
+	const auto i = ranges::find(items, view, &OwnedItem::get);
+	return (i != end(items)) ? &*i : nullptr;
 }
 
 } // namespace
@@ -375,7 +395,10 @@ InnerWidget::InnerWidget(
 	.resetSpeed = [=] { touchResetSpeed(); },
 	.dropTouch = [=] { _touchInProgress = false; },
 }))
-, _widgetSelection(Tgw::ListSelection::Create(this)) {
+, _widgetSelection(Tgw::ListSelection::Create(this))
+, _comparisonButton(std::make_unique<HistoryView::ReplyButton::Manager>(
+	[=](QRect rect) { update(rect); },
+	st::adminLogDiffButtonSize)) {
 	Window::ChatThemeValueFromPeer(
 		controller,
 		channel
@@ -393,6 +416,8 @@ InnerWidget::InnerWidget(
 			repaintItem(data.view, data.rect);
 		}
 	}, lifetime());
+	session().downloaderTaskFinished(
+	) | rpl::on_next([=] { update(); }, lifetime());
 	session().data().viewResizeRequest(
 	) | rpl::on_next([=](auto view) {
 		if (myView(view)) {
@@ -497,6 +522,9 @@ void InnerWidget::visibleTopBottomUpdated(
 		int visibleBottom) {
 	auto scrolledUp = (visibleTop < _visibleTop);
 	auto scrolledDown = (visibleTop > _visibleTop);
+	if (scrolledUp || scrolledDown) {
+		_comparisonButton->updateButton({});
+	}
 	_visibleTop = visibleTop;
 	_visibleBottom = visibleBottom;
 
@@ -1798,6 +1826,7 @@ void InnerWidget::clearDisplayPointers(DisplayPointerScope pointerScope) {
 }
 
 void InnerWidget::clearDisplayItems(DisplayPointerScope pointerScope) {
+	_comparisonButton->updateButton({});
 	clearExpandButtons();
 	clearDisplayPointers(pointerScope);
 	_summaryItems.clear();
@@ -2017,7 +2046,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		_userpicsCache.clear();
 	});
 
-	Painter p(this);
+	auto p = QPainter(this);
 
 	auto clip = e->rect();
 	auto context = preparePaintContext(clip);
@@ -2128,6 +2157,8 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 			});
 		}
 	}
+	p.setOpacity(1.);
+	_comparisonButton->paint(p, context);
 }
 
 void InnerWidget::clearAfterFilterChange() {
@@ -2158,7 +2189,7 @@ auto InnerWidget::viewForItem(const HistoryItem *item) -> Element* {
 	return nullptr;
 }
 
-void InnerWidget::paintEmpty(Painter &p, not_null<const Ui::ChatStyle*> st) {
+void InnerWidget::paintEmpty(QPainter &p, not_null<const Ui::ChatStyle*> st) {
 	auto rectWidth = st::historyAdminLogEmptyWidth;
 	auto innerWidth = rectWidth - st::historyAdminLogEmptyPadding.left() - st::historyAdminLogEmptyPadding.right();
 	auto rectHeight = st::historyAdminLogEmptyPadding.top() + _emptyText.countHeight(innerWidth) + st::historyAdminLogEmptyPadding.bottom();
@@ -2185,10 +2216,10 @@ void InnerWidget::keyPressEvent(QKeyEvent *e) {
 		_cancelSignal.fire({});
 	} else if (e == QKeySequence::Copy && canCopySelected()) {
 		copySelectedText();
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 	} else if (e->key() == Qt::Key_E && e->modifiers().testFlag(Qt::ControlModifier)) {
 		TextUtilities::SetClipboardText(getSelectedText(), QClipboard::FindBuffer);
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 	} else {
 		e->ignore();
 	}
@@ -2268,6 +2299,9 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 	auto view = Element::Hovered()
 		? Element::Hovered()
 		: Element::HoveredLink();
+	const auto ownedView = view
+		&& myView(view)
+		&& (viewForItem(view->data()) == view);
 	const auto lnkPhoto = link
 		? reinterpret_cast<PhotoData*>(
 			link->property(kPhotoLinkMediaProperty).toULongLong())
@@ -2385,9 +2419,26 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				tr::lng_context_copy_selected(tr::now),
 				[this] { copySelectedText(); },
 				&st::menuIconCopy);
-			if (item && !Ui::SkipTranslate(getSelectedText().rich)) {
+			const auto selectionAllowed = [=] {
+				if (!_selectedItem) {
+					return false;
+				}
+				auto row = FindOwnedItem(_items, _selectedItem);
+				if (!row) {
+					row = FindOwnedItem(_summaryItems, _selectedItem);
+				}
+				return row
+					&& !row->restricted()
+					&& !row->previousRestricted();
+			};
+			if (item
+				&& !Ui::SkipTranslate(&session(), getSelectedText().rich)
+				&& selectionAllowed()) {
 				const auto peer = item->history()->peer;
 				_menu->addAction(tr::lng_context_translate_selected({}), [=] {
+					if (!selectionAllowed()) {
+						return;
+					}
 					_controller->show(Box(
 						Ui::TranslateBox,
 						peer,
@@ -2418,14 +2469,24 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						copyContextText(itemId);
 					}, &st::menuIconCopy);
 				}
-				if (!item->isService() && !Ui::SkipTranslate(item->originalText())) {
-					const auto peer = item->history()->peer;
+				const auto row = ownedView
+					? FindOwnedItem(_items, itemId)
+					: nullptr;
+				if (!item->isService()
+					&& !Ui::SkipTranslate(&session(), item->originalText())
+					&& row
+					&& !row->restricted()) {
 					_menu->addAction(tr::lng_context_translate({}), [=] {
+						const auto source = FindOwnedItem(_items, itemId);
+						if (!source || source->restricted()) {
+							return;
+						}
+						const auto data = (*source)->data();
 						_controller->show(Box(
 							Ui::TranslateBox,
-							peer,
+							data->history()->peer,
 							MsgId(),
-							item->originalText(),
+							data->originalText(),
 							false));
 					}, &st::menuIconTranslate);
 				}
@@ -2444,7 +2505,7 @@ void InnerWidget::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 				&st::menuIconCopy);
 		}
 	}
-	if (view && myView(view) && (viewForItem(view->data()) == view)) {
+	if (ownedView) {
 		Tgw::AddLogAction(_menu, view, _controller->uiShow());
 	}
 
@@ -2539,7 +2600,8 @@ void InnerWidget::copyContextText(FullMsgId itemId) {
 void InnerWidget::showUnbanMenu(
 		not_null<Ui::PopupMenu*> parent,
 		not_null<PeerData*> participant) {
-	if (parent->isHidden()) {
+	if (parent->isHidden()
+		|| ranges::any_of(parent->items(), &Ui::Menu::ItemBase::isDown)) {
 		return;
 	}
 	using Phase = Ui::PopupMenu::AnimatePhase;
@@ -2604,6 +2666,10 @@ void InnerWidget::showUnbanMenu(
 		const auto insideMenu = menu->geometry().contains(global);
 		const auto insideParent = weakParent
 			&& weakParent->geometry().contains(global);
+		if (insideParent && e->type() == QEvent::MouseButtonPress) {
+			menu->setAttribute(Qt::WA_NoMouseReplay);
+			weakParent->setAttribute(Qt::WA_NoMouseReplay);
+		}
 		if (!insideMenu && !insideParent) {
 			if (e->type() == QEvent::MouseButtonPress) {
 				menu->hideMenu(true);
@@ -2804,11 +2870,14 @@ void InnerWidget::suggestRestrictParticipant(
 			}, [=] {
 				lifetime->destroy();
 			}, *lifetime);
-			participant->session().api().chatParticipants().kick(
+			const auto changed = crl::guard(this, [=](bool banned) {
+				setParticipantBanned(participant, banned);
+			});
+			const auto apply = Window::MakeModerationAction(
 				_channel,
-				participant,
-				{ _channel->restrictions(), 0 });
-			setParticipantBanned(participant, true);
+				std::nullopt,
+				changed);
+			apply(participant, _channel);
 		};
 		const auto addAction = Ui::Menu::CreateAddActionCallback(_menu);
 		addAction({
@@ -2952,6 +3021,7 @@ void InnerWidget::enterEventHook(QEnterEvent *e) {
 }
 
 void InnerWidget::leaveEventHook(QEvent *e) {
+	_comparisonButton->updateButton({});
 	if (const auto view = Element::Hovered()) {
 		repaintItem(view);
 		Element::Hovered(nullptr);
@@ -2997,7 +3067,7 @@ void InnerWidget::mouseActionStart(const QPoint &screenPos, Qt::MouseButton butt
 		TextState dragState;
 		if (_trippleClickTimer.isActive() && (screenPos - _trippleClickPoint).manhattanLength() < QApplication::startDragDistance()) {
 			StateRequest request;
-			request.flags = Ui::Text::StateRequest::Flag::LookupSymbol;
+			request.flags |= Ui::Text::StateRequest::Flag::LookupSymbol;
 			dragState = _mouseActionItem->textState(_dragStartPosition, request);
 			if (dragState.cursor == CursorState::Text) {
 				repaintItem(std::exchange(_selectedItem, _mouseActionItem));
@@ -3013,7 +3083,7 @@ void InnerWidget::mouseActionStart(const QPoint &screenPos, Qt::MouseButton butt
 			}
 		} else if (Element::Pressed()) {
 			StateRequest request;
-			request.flags = Ui::Text::StateRequest::Flag::LookupSymbol;
+			request.flags |= Ui::Text::StateRequest::Flag::LookupSymbol;
 			dragState = _mouseActionItem->textState(_dragStartPosition, request);
 		}
 		if (_mouseSelectType != TextSelectType::Paragraphs) {
@@ -3031,7 +3101,9 @@ void InnerWidget::mouseActionStart(const QPoint &screenPos, Qt::MouseButton butt
 					_selectedTextSelection = _mouseActionItem->selectionFromStates(
 						_mouseTextAnchor,
 						dragState,
-						_mouseSelectType);
+						HistoryView::MouseTextSelectType(
+							_mouseSelectType,
+							_mouseTextAnchor));
 					_mouseAction = MouseAction::Selecting;
 					repaintItem(_mouseActionItem);
 				}
@@ -3091,6 +3163,11 @@ void InnerWidget::mouseActionFinish(const QPoint &screenPos, Qt::MouseButton but
 		if (_mouseActionItem) {
 			const auto view = _mouseActionItem;
 			const auto item = view->data();
+			if (const auto log = view->Get<HistoryView::LogEntryOriginal>()
+				; log && activated == log->toggle && view == _selectedItem) {
+				_selectedTextSelection = MessageSelection();
+				_selectedItem = nullptr;
+			}
 			if (dynamic_cast<ReplyMarkupClickHandler*>(activated.get())
 				&& _expandMarkupItems.contains(item)) {
 				const auto it = _itemEventIds.find(item);
@@ -3170,7 +3247,13 @@ void InnerWidget::updateSelected() {
 			return this->itemTop(elem.view) + elem.view->height() <= top;
 		})
 		: end;
-	const auto view = (from != end) ? from->view : nullptr;
+	const auto button = _comparisonButton->buttonTextState(point);
+	const auto buttonView = button.link
+		? viewForItem(session().data().message(button.itemId))
+		: nullptr;
+	const auto view = buttonView
+		? buttonView
+		: (from != end) ? from->view : nullptr;
 	const auto item = view ? view->data().get() : nullptr;
 	if (item) {
 		Element::Moused(view);
@@ -3187,13 +3270,25 @@ void InnerWidget::updateSelected() {
 		}
 	}
 
+	_comparisonButton->updateButton(
+		(view
+			&& !_touchInProgress
+			&& _mouseAction != MouseAction::Dragging
+			&& _mouseAction != MouseAction::Selecting)
+		? ComparisonButton(view, itemPoint, buttonView != nullptr)
+			.translated({ 0, itemTop(view) })
+		: HistoryView::ReplyButton::ButtonParameters());
+
 	TextState dragState;
 	auto lnkhost = (ClickHandlerHost*)nullptr;
 	auto dragStateUserpic = false;
 	auto selectingText = _selectedItem
 		&& (view == _mouseActionItem)
 		&& (view == Element::Hovered());
-	if (view) {
+	if (buttonView) {
+		dragState = button;
+		lnkhost = _comparisonButton.get();
+	} else if (view) {
 		if (view != _mouseActionItem || (itemPoint - _dragStartPosition).manhattanLength() >= QApplication::startDragDistance()) {
 			if (_mouseAction == MouseAction::PrepareDrag) {
 				_mouseAction = MouseAction::Dragging;
@@ -3262,7 +3357,9 @@ void InnerWidget::updateSelected() {
 				_selectedTextSelection = _mouseActionItem->selectionFromStates(
 					_mouseTextAnchor,
 					dragState,
-					_mouseSelectType);
+					HistoryView::MouseTextSelectType(
+						_mouseSelectType,
+						_mouseTextAnchor));
 				repaintItem(_mouseActionItem);
 				if (!_wasSelectedText && !_selectedTextSelection.empty()) {
 					_wasSelectedText = true;
@@ -3417,6 +3514,9 @@ void InnerWidget::repaintItem(const Element *view, QRect rect) {
 
 void InnerWidget::resizeItem(not_null<Element*> view) {
 	updateSize();
+	if (view->Has<HistoryView::LogEntryOriginal>() && underMouse()) {
+		updateSelected();
+	}
 }
 
 void InnerWidget::refreshItem(not_null<const Element*> view) {

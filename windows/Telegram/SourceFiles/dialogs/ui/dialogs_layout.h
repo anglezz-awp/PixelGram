@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_quick_action_context.h"
 #include "ui/cached_round_corners.h"
 
+class QPainter;
+
 namespace style {
 struct DialogRow;
 struct VerifiedBadge;
@@ -83,10 +85,13 @@ struct PaintContext {
 
 extern const char kOptionDialogsMuteIcon[];
 
-[[nodiscard]] const style::icon *ChatTypeIcon(
+[[nodiscard]] int PaintChatTypeIcon(
+	QPainter &p,
 	not_null<PeerData*> peer,
-	const PaintContext &context);
-[[nodiscard]] const style::icon *ChatTypeIcon(not_null<PeerData*> peer);
+	QPoint position,
+	int outerWidth,
+	bool active = false,
+	bool selected = false);
 
 [[nodiscard]] const style::VerifiedBadge &VerifiedStyle(
 	const PaintContext &context);
@@ -94,12 +99,12 @@ extern const char kOptionDialogsMuteIcon[];
 class RowPainter {
 public:
 	static void Paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Row*> row,
 		VideoUserpic *videoUserpic,
 		const PaintContext &context);
 	static void Paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const FakeRow*> row,
 		const PaintContext &context);
 	static QRect SendActionAnimationRect(
@@ -108,12 +113,13 @@ public:
 		QRect rect,
 		int fullWidth,
 		bool textUpdated);
+
 };
 
 [[nodiscard]] int CollapsedRowTextBaseline();
 
 void PaintCollapsedRow(
-	Painter &p,
+	QPainter &p,
 	const BasicRow &row,
 	Data::Folder *folder,
 	const QString &text,

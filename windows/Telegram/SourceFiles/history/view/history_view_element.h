@@ -7,20 +7,26 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "history/view/history_view_object.h"
-#include "base/runtime_composer.h"
 #include "base/flags.h"
+#include "base/runtime_composer.h"
 #include "base/weak_ptr.h"
+#include "history/view/history_view_object.h"
 #include "ui/userpic_view.h"
 
+class QPainter;
 class History;
 class HistoryBlock;
 class HistoryItem;
 class UserData;
 struct HistoryMessageReply;
+struct HistoryMessageForwarded;
 struct PreparedServiceText;
 struct HistoryMessageReplyMarkup;
 class ReplyKeyboard;
+
+namespace Api {
+struct ReadMetricTag;
+} // namespace Api
 
 namespace Data {
 class Thread;
@@ -135,6 +141,9 @@ public:
 		not_null<DocumentData*> document,
 		FullMsgId context,
 		bool showInMediaView = false) = 0;
+	[[nodiscard]] virtual QRect elementViewport(not_null<const Element*>) {
+		return {};
+	}
 	virtual bool elementScrollToLocalY(
 		not_null<const Element*> view,
 		int localTop) = 0;
@@ -159,6 +168,9 @@ public:
 		const FullMsgId &context) = 0;
 	virtual void elementHandleViaClick(not_null<UserData*> bot) = 0;
 	virtual ElementChatMode elementChatMode() = 0;
+	virtual bool elementBubblelessIncoming() {
+		return false;
+	}
 	virtual not_null<Ui::PathShiftGradient*> elementPathShiftGradient() = 0;
 	virtual void elementReplyTo(const FullReplyTo &to) = 0;
 	virtual void elementStartInteraction(not_null<const Element*> view) = 0;
@@ -172,6 +184,12 @@ public:
 	virtual QString elementAuthorRank(not_null<const Element*> view) = 0;
 	virtual bool elementHideTopicButton(not_null<const Element*> view) = 0;
 	virtual GramReadLine *elementGramReadLine() = 0;
+	virtual Api::ReadMetricTag elementReadMetricTag(
+		not_null<HistoryItem*> item);
+
+	[[nodiscard]] virtual Fn<bool(QRect)> elementEmojiRepaint(
+		not_null<const Element*> view,
+		const QPainter &p) const;
 
 	virtual ~ElementDelegate() {
 	}
@@ -278,6 +296,13 @@ TextSelection UnshiftItemSelection(
 TextSelection ShiftItemSelection(
 	TextSelection selection,
 	const Ui::Text::String &byText);
+[[nodiscard]] std::pair<int64, int64> ApplyModificationsFrom(
+	int64 from,
+	int64 to,
+	const Ui::Text::String &text);
+[[nodiscard]] TextSelection ApplyModificationsFrom(
+	TextSelection result,
+	const Ui::Text::String &text);
 
 QString DateTooltipText(not_null<Element*> view);
 
@@ -290,7 +315,7 @@ struct UnreadBar : RuntimeComponent<UnreadBar, Element> {
 	static int marginTop();
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int y,
 		int w,
@@ -309,7 +334,7 @@ struct DateBadge : RuntimeComponent<DateBadge, Element> {
 
 	int height() const;
 	void paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int y,
 		int w,
@@ -327,14 +352,14 @@ struct ForumThreadBar : RuntimeComponent<ForumThreadBar, Element> {
 
 	int height() const;
 	void paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int y,
 		int w,
 		bool chatWide,
 		bool skipPatternLine) const;
 	static int PaintForGetWidth(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		not_null<Element*> itemView,
 		Ui::PeerUserpicView &userpicView,
@@ -349,7 +374,7 @@ struct ForumThreadBar : RuntimeComponent<ForumThreadBar, Element> {
 
 private:
 	static void Paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		not_null<Data::Thread*> thread,
 		const Ui::Text::String &text,
@@ -375,7 +400,7 @@ struct ServicePreMessage : RuntimeComponent<ServicePreMessage, Element> {
 	int resizeToWidth(int newWidth, ElementChatMode mode);
 
 	void paint(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		QRect g,
 		ElementChatMode mode) const;
@@ -459,6 +484,8 @@ public:
 		MediaOverriden           = 0x0800,
 		HeavyCustomEmoji         = 0x1000,
 		SummaryShown             = 0x2000,
+		UnavailableReasonShown   = 0x4000,
+		Bubbleless               = 0x8000,
 	};
 	using Flags = base::flags<Flag>;
 	friend inline constexpr auto is_flag_type(Flag) { return true; }
@@ -479,6 +506,8 @@ public:
 	[[nodiscard]] ReplyKeyboard *inlineReplyKeyboard() const;
 	[[nodiscard]] Context context() const;
 	void refreshDataId();
+	virtual void refreshBubbleless() {
+	}
 
 	[[nodiscard]] PeerData *displayFrom() const;
 
@@ -501,6 +530,7 @@ public:
 
 	void addVerticalMargins(int top, int bottom);
 
+	void mediaHeightChanged(int delta);
 	void setPendingResize();
 	[[nodiscard]] bool pendingResize() const;
 	[[nodiscard]] bool isUnderCursor() const;
@@ -514,6 +544,15 @@ public:
 
 	[[nodiscard]] bool isTopicRootReply() const;
 
+	[[nodiscard]] bool bubbleless() const;
+	[[nodiscard]] const style::margins &bubblePadding() const;
+	[[nodiscard]] bool hasPlainNameLine() const;
+	[[nodiscard]] virtual bool hasPlainReply() const {
+		return false;
+	}
+	[[nodiscard]] QRect plainUserpicGeometry() const;
+	[[nodiscard]] int plainReplyHeight() const;
+	[[nodiscard]] int plainLinesHeight() const;
 	[[nodiscard]] bool hidesBottomInfo() const;
 	[[nodiscard]] virtual bool hasExternalBottomInfo() const { return false; }
 	[[nodiscard]] int skipBlockWidth() const;
@@ -572,14 +611,14 @@ public:
 	[[nodiscard]] bool isInOneBunchWithPrevious() const;
 	void refreshForumThreadBar(Element *previous, bool enabled);
 
-	virtual void draw(Painter &p, const PaintContext &context) const = 0;
+	virtual void draw(QPainter &p, PaintContext context) const = 0;
 	[[nodiscard]] virtual PointState pointState(QPoint point) const = 0;
 	[[nodiscard]] virtual TextState textState(
 		QPoint point,
 		StateRequest request) const = 0;
 	virtual void updatePressed(QPoint point) = 0;
 	virtual void drawInfo(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int right,
 		int bottom,
@@ -619,8 +658,6 @@ public:
 	[[nodiscard]] virtual MessageSelection adjustSelection(
 		const MessageSelection &selection,
 		TextSelectType type) const;
-	[[nodiscard]] virtual TextSelection selectionForEdit(
-		const MessageSelection &selection) const;
 	[[nodiscard]] virtual bool selectionContains(
 		const MessageSelection &selection,
 		const TextState &state) const;
@@ -655,9 +692,11 @@ public:
 	[[nodiscard]] virtual bool displayFromPhoto() const;
 	[[nodiscard]] virtual bool hasFromName() const;
 	[[nodiscard]] bool displayReply() const;
+	[[nodiscard]] const Reply *headerReply() const;
 	[[nodiscard]] virtual bool displayFromName() const;
 	[[nodiscard]] virtual TopicButton *displayedTopicButton() const;
 	[[nodiscard]] virtual bool displayForwardedFrom() const;
+	[[nodiscard]] const HistoryMessageForwarded *headerForwarded() const;
 	[[nodiscard]] virtual bool hasOutLayout() const;
 	[[nodiscard]] bool hasRightLayout() const;
 	[[nodiscard]] virtual bool drawBubble() const;
@@ -668,7 +707,7 @@ public:
 	}
 	[[nodiscard]] virtual std::optional<QSize> rightActionSize() const;
 	virtual void drawRightAction(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int left,
 		int top,
@@ -702,10 +741,15 @@ public:
 	void blockquoteExpandChanged();
 
 	virtual void unloadHeavyPart();
+	virtual void unloadTextLayout() {
+	}
+	[[nodiscard]] virtual bool hasTextLayout() const {
+		return false;
+	}
 	void checkHeavyPart();
 
 	void paintCustomHighlight(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int y,
 		int height,
@@ -728,17 +772,13 @@ public:
 	void nextInBlocksRemoved();
 
 	[[nodiscard]] virtual QRect effectIconGeometry() const;
+	[[nodiscard]] virtual QRect countGeometry() const = 0;
 	[[nodiscard]] virtual QRect innerGeometry() const = 0;
 	[[nodiscard]] virtual QPoint mediaTopLeft() const;
 
 	void customEmojiRepaint();
+	void prepareCustomEmojiPaint(const Ui::Text::String &text) const;
 	void prepareCustomEmojiPaint(
-		Painter &p,
-		const PaintContext &context,
-		const Ui::Text::String &text) const;
-	void prepareCustomEmojiPaint(
-		Painter &p,
-		const PaintContext &context,
 		const Reactions::InlineList &reactions) const;
 	void clearCustomEmojiRepaint() const;
 	void hideSpoilers();
@@ -797,11 +837,11 @@ public:
 
 protected:
 	void paintHighlight(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		int geometryHeight) const;
 	void paintSwipeReplyIcon(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		QRect g) const;
 
@@ -816,6 +856,9 @@ protected:
 	[[nodiscard]] int richPageWidthFor(int textWidth) const;
 	[[nodiscard]] int textHeightFor(int textWidth) const;
 	[[nodiscard]] int textRealWidth() const { return _textRealWidth; }
+	[[nodiscard]] bool unavailableReasonShown() const {
+		return (_flags & Flag::UnavailableReasonShown) && !_text.isNull();
+	}
 	void validateText();
 	void invalidateTextSizeCache();
 	void validateTextSkipBlock(bool has, int width, int height);
@@ -823,6 +866,8 @@ protected:
 
 	void clearSpecialOnlyEmoji();
 	void checkSpecialOnlyEmoji();
+
+	[[nodiscard]] bool setBubbleless(bool bubbleless);
 
 	void setupReactions(Element *replacing);
 	void refreshReactions();

@@ -290,7 +290,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             avView.setRoundRadius(AndroidUtilities.dp(20));
             org.telegram.ui.Components.AvatarDrawable ad = new org.telegram.ui.Components.AvatarDrawable();
             if (onlyChatId > 0) {
-                org.telegram.tgnet.TLRPC.User u = getMessagesController().getUser(onlyChatId);
+                org.telegram.tlgen.TLGen_User u = getMessagesController().getUser(onlyChatId);
                 if (u != null) {
                     ad.setInfo(currentAccount, u);
                     avView.setForUserOrChat(u, ad);
@@ -301,7 +301,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             } else if (org.telegram.messenger.DialogObject.isEncryptedDialog(onlyChatId)) {
                 org.telegram.tgnet.TLRPC.EncryptedChat ec = getMessagesController().getEncryptedChat(
                         org.telegram.messenger.DialogObject.getEncryptedChatId(onlyChatId));
-                org.telegram.tgnet.TLRPC.User eu = ec != null ? getMessagesController().getUser(ec.user_id) : null;
+                org.telegram.tlgen.TLGen_User eu = ec != null ? getMessagesController().getUser(ec.user_id) : null;
                 if (eu != null) {
                     ad.setInfo(currentAccount, eu);
                     avView.setForUserOrChat(eu, ad);
@@ -310,7 +310,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     avView.setImageDrawable(ad);
                 }
             } else {
-                org.telegram.tgnet.TLRPC.Chat ch = getMessagesController().getChat(-onlyChatId);
+                org.telegram.tlgen.TLGen_Chat ch = getMessagesController().getChat(-onlyChatId);
                 if (ch != null) {
                     ad.setInfo(currentAccount, ch);
                     avView.setForUserOrChat(ch, ad);

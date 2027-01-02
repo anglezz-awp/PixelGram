@@ -1,3 +1,4 @@
+#include "ui/painter.h"
 /*
 This file is part of Telegram Desktop,
 the official desktop application for the Telegram messaging service.
@@ -21,115 +22,121 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_polls.h"
 #include "api/api_report.h"
 #include "api/api_ringtones.h"
-#include "api/api_transcribes.h"
-#include "api/api_who_reacted.h"
 #include "api/api_stickers_creator.h"
 #include "api/api_suggest_post.h"
 #include "api/api_toggling_media.h" // Api::ToggleFavedSticker
+#include "api/api_transcribes.h"
+#include "api/api_who_reacted.h"
+#include "apiwrap.h"
+#include "base/platform/base_platform_info.h"
 #include "base/qt/qt_key_modifiers.h"
+#include "base/call_delayed.h"
 #include "base/unixtime.h"
-#include "history/view/history_view_list_widget.h"
-#include "history/view/controls/history_view_suggest_options.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_reaction_preview.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_components.h"
-#include "history/history_item_helpers.h"
-#include "history/history_item_text.h"
-#include "history/view/history_view_schedule_box.h"
-#include "history/view/media/history_view_media.h"
-#include "history/view/media/menu/history_view_poll_menu.h"
-#include "history/view/media/history_view_save_document_action.h"
-#include "history/view/media/history_view_web_page.h"
-#include "history/view/reactions/history_view_reactions_list.h"
-#include "info/info_memento.h"
-#include "iv/editor/iv_editor_session.h"
-#include "iv/iv_rich_message_html_export.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/widgets/menu/menu_action.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/menu/menu_common.h"
-#include "ui/widgets/menu/menu_multiline_action.h"
-#include "ui/widgets/menu/menu_separator.h"
-#include "ui/image/image.h"
-#include "ui/toast/toast.h"
-#include "ui/text/format_song_document_name.h"
-#include "ui/text/format_values.h"
-#include "ui/text/text_utilities.h"
-#include "ui/controls/delete_message_context_action.h"
-#include "ui/controls/who_reacted_context_action.h"
-#include "ui/delayed_activation.h"
-#include "ui/dynamic_image.h"
-#include "ui/dynamic_thumbnails.h"
-#include "ui/boxes/edit_factcheck_box.h"
-#include "ui/boxes/report_box_graphics.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
-#include "ui/ui_utility.h"
-#include "ui/widgets/pill_tabs.h"
-#include "menu/menu_item_download_files.h"
-#include "menu/menu_item_rate_transcribe.h"
-#include "menu/menu_item_rate_transcribe_session.h"
-#include "menu/menu_timecode_action.h"
-#include "menu/menu_send.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/boxes/show_or_premium_box.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/power_saving.h"
 #include "boxes/delete_messages_box.h"
 #include "boxes/moderate_messages_box.h"
+#include "boxes/pin_messages_box.h"
 #include "boxes/report_messages_box.h"
 #include "boxes/star_gift_box.h"
 #include "boxes/sticker_set_box.h"
 #include "boxes/stickers_box.h"
 #include "boxes/translate_box.h"
+#include "chat_helpers/message_field.h" // FactcheckFieldIniter.
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/file_utilities.h"
+#include "core/shortcuts.h"
 #include "data/components/ephemeral_messages.h"
 #include "data/components/factchecks.h"
+#include "data/stickers/data_custom_emoji.h"
+#include "data/data_channel.h"
+#include "data/data_document.h"
+#include "data/data_file_click_handler.h"
+#include "data/data_forum_topic.h"
+#include "data/data_groups.h"
+#include "data/data_media_types.h"
+#include "data/data_message_reactions.h"
 #include "data/data_photo.h"
 #include "data/data_photo_media.h"
-#include "data/data_document.h"
-#include "data/data_media_types.h"
 #include "data/data_poll.h"
-#include "data/data_forum_topic.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
-#include "data/data_groups.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
-#include "data/data_file_click_handler.h"
-#include "data/data_message_reactions.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "chat_helpers/message_field.h" // FactcheckFieldIniter.
-#include "core/file_utilities.h"
-#include "core/click_handler_types.h"
-#include "base/platform/base_platform_info.h"
-#include "base/call_delayed.h"
-#include "settings/sections/settings_premium.h"
-#include "window/window_peer_menu.h"
-#include "window/window_controller.h"
-#include "window/window_session_controller.h"
+#include "history/view/controls/history_view_suggest_options.h"
+#include "history/view/media/menu/history_view_poll_menu.h"
+#include "history/view/media/history_view_media.h"
+#include "history/view/media/history_view_save_document_action.h"
+#include "history/view/media/history_view_web_page.h"
+#include "history/view/reactions/history_view_reactions_list.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_list_widget.h"
+#include "history/view/history_view_reaction_preview.h"
+#include "history/view/history_view_schedule_box.h"
+#include "history/view/history_view_visit_actions.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
+#include "history/history_item_text.h"
 #include "info/statistics/info_statistics_widget.h"
+#include "info/info_memento.h"
+#include "iv/editor/iv_editor_session.h"
+#include "iv/iv_rich_message_html_export.h"
 #include "lang/lang_keys.h"
-#include "core/application.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "media/audio/media_audio.h"
 #include "media/player/media_player_instance.h"
-#include "spellcheck/spellcheck_types.h"
+#include "menu/menu_item_download_files.h"
+#include "menu/menu_item_rate_transcribe.h"
+#include "menu/menu_item_rate_transcribe_session.h"
+#include "menu/menu_send.h"
+#include "menu/menu_timecode_action.h"
+#include "secret_chats/secret_chats_file_access.h"
+#include "secret_chats/secret_chats_instance.h"
+#include "settings/sections/settings_premium.h"
 #include "tgw/tgw_log_box.h"
 #include "tgw/tgw_selection.h"
-#include "apiwrap.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/boxes/edit_factcheck_box.h"
+#include "ui/boxes/report_box_graphics.h"
+#include "ui/boxes/show_or_premium_box.h"
+#include "ui/controls/delete_message_context_action.h"
+#include "ui/controls/who_reacted_context_action.h"
+#include "ui/effects/ripple_animation.h"
+#include "ui/image/image.h"
+#include "ui/text/format_song_document_name.h"
+#include "ui/text/format_values.h"
+#include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/menu/menu_action.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_common.h"
+#include "ui/widgets/menu/menu_multiline_action.h"
+#include "ui/widgets/menu/menu_separator.h"
+#include "ui/widgets/pill_tabs.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/delayed_activation.h"
+#include "ui/dynamic_image.h"
+#include "ui/dynamic_thumbnails.h"
+#include "ui/power_saving.h"
+#include "ui/rect.h"
+#include "ui/ui_utility.h"
+#include "window/window_controller.h"
+#include "window/window_peer_menu.h"
+#include "window/window_peer_menu_contact.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
-#include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QPainter>
+#include <QtGui/QScreen>
 
 namespace HistoryView {
 namespace {
@@ -145,9 +152,6 @@ public:
 		const style::Menu &st,
 		Fn<void()> callback);
 
-	bool isEnabled() const override;
-	not_null<QAction*> action() const override;
-
 	void handleKeyPress(not_null<QKeyEvent*> e) override;
 
 private:
@@ -159,9 +163,8 @@ private:
 	void prepare();
 	[[nodiscard]] int countAboutWidth(int outerWidth) const;
 	void resizeToMenuWidth(int width);
-	void paint(Painter &p);
+	void paint(QPainter &p);
 
-	const not_null<QAction*> _dummyAction;
 	const style::Menu &_st;
 
 	Ui::Text::String _text;
@@ -177,7 +180,6 @@ RevertAction::RevertAction(
 	const style::Menu &st,
 	Fn<void()> callback)
 : ItemBase(parent, st)
-, _dummyAction(new QAction(parent))
 , _st(st) {
 	setAcceptBoth(true);
 	prepare();
@@ -192,7 +194,7 @@ RevertAction::RevertAction(
 
 	paintRequest(
 	) | rpl::on_next([=] {
-		Painter p(this);
+		auto p = QPainter(this);
 		paint(p);
 	}, lifetime());
 
@@ -241,7 +243,7 @@ void RevertAction::resizeToMenuWidth(int width) {
 	update();
 }
 
-void RevertAction::paint(Painter &p) {
+void RevertAction::paint(QPainter &p) {
 	const auto selected = isSelected();
 	if (selected && _st.itemBgOver->c.alpha() < 255) {
 		p.fillRect(0, 0, width(), _height, _st.itemBg);
@@ -273,14 +275,6 @@ void RevertAction::paint(Painter &p) {
 		st::ttlItemPadding.top() + _st.itemStyle.font->height,
 		_aboutWidth,
 		width());
-}
-
-bool RevertAction::isEnabled() const {
-	return true;
-}
-
-not_null<QAction*> RevertAction::action() const {
-	return _dummyAction;
 }
 
 QPoint RevertAction::prepareRippleStartPosition() const {
@@ -322,12 +316,6 @@ bool HasEditMessageAction(
 			&& context != Context::ScheduledTopic
 			&& context != Context::Monoforum)) {
 		return false;
-	}
-	const auto peer = item->history()->peer;
-	if (const auto channel = peer->asChannel()) {
-		if (!channel->isMegagroup() && !channel->canEditMessages()) {
-			return false;
-		}
 	}
 	return true;
 }
@@ -393,7 +381,7 @@ void AddPhotoActions(
 			}
 		}, &st::menuIconCopy);
 	}
-	if (photo->hasAttachedStickers()) {
+	if (!photo->isSecret() && photo->hasAttachedStickers()) {
 		const auto controller = list->controller();
 		auto callback = [=] {
 			auto &attached = photo->session().api().attachedStickers();
@@ -467,7 +455,8 @@ void AddDocumentActions(
 				}
 			}, &st::menuIconShowInChat);
 		}
-		if (!list->hasCopyMediaRestriction(item)) {
+		if (!document->isSecretFile()
+			&& !list->hasCopyMediaRestriction(item)) {
 			menu->addAction(tr::lng_context_save_gif(tr::now), [=] {
 				SaveGif(list->controller(), contextId);
 			}, &st::menuIconGif);
@@ -482,13 +471,16 @@ void AddDocumentActions(
 			&st::menuIconStickers);
 	}
 	const auto sending = item && item->isSending();
-	if (!sending && document->sticker() && !document->sticker()->set) {
+	if (!sending
+		&& !document->isSecretFile()
+		&& document->sticker()
+		&& !document->sticker()->set) {
 		Api::AddAddToOwnedSetAction(
 			Ui::Menu::CreateAddActionCallback(menu),
 			controller->uiShow(),
 			document);
 	}
-	if (!sending && document->sticker()) {
+	if (!sending && !document->isSecretFile() && document->sticker()) {
 		const auto isFaved = document->owner().stickers().isFaved(document);
 		menu->addAction(
 			(isFaved
@@ -505,7 +497,7 @@ void AddDocumentActions(
 			[=] { ShowInFolder(document); },
 			&st::menuIconShowInFolder);
 	}
-	if (document->hasAttachedStickers()) {
+	if (!document->isSecretFile() && document->hasAttachedStickers()) {
 		const auto controller = list->controller();
 		auto callback = [=] {
 			auto &attached = session->api().attachedStickers();
@@ -516,7 +508,9 @@ void AddDocumentActions(
 			std::move(callback),
 			&st::menuIconStickers);
 	}
-	if (item && !list->hasCopyMediaRestriction(item)) {
+	if (item
+		&& !document->isSecretFile()
+		&& !list->hasCopyMediaRestriction(item)) {
 		const auto controller = list->controller();
 		AddSaveSoundForNotifications(menu, item, document, controller);
 	}
@@ -539,7 +533,8 @@ void AddDocumentActions(
 
 void AddPostLinkAction(
 		not_null<Ui::PopupMenu*> menu,
-		const ContextMenuRequest &request) {
+		const ContextMenuRequest &request,
+		not_null<ListWidget*> list) {
 	const auto item = request.item;
 	if (!item
 		|| !item->hasDirectLink()
@@ -550,11 +545,13 @@ void AddPostLinkAction(
 		&& !request.link->copyToClipboardContextItemText().isEmpty()) {
 		return;
 	}
+	const auto itemId = item->fullId();
 	AddPostLinkAction(
 		menu,
 		request.navigation->parentController(),
 		item,
-		(request.view ? request.view->context() : Context::History));
+		(request.view ? request.view->context() : Context::History),
+		[=] { ReportVisitPostLinkCopy(list, itemId); });
 }
 
 MessageIdsList ExtractIdsList(const SelectedItems &items) {
@@ -729,8 +726,18 @@ bool AddRescheduleAction(
 		not_null<ListWidget*> list) {
 	const auto owner = &request.navigation->session().data();
 
-	const auto goodSingle = HasEditMessageAction(request, list)
-		&& request.item->allowsReschedule();
+	const auto goodSingle = [&] {
+		const auto item = request.item;
+		if (!HasEditMessageAction(request, list)
+			|| !item->allowsReschedule()) {
+			return false;
+		}
+		const auto channel = item->history()->peer->asChannel();
+		return !channel
+			|| channel->isMegagroup()
+			|| channel->canEditMessages()
+			|| item->out();
+	}();
 	const auto goodMany = [&] {
 		if (goodSingle) {
 			return false;
@@ -837,9 +844,9 @@ bool AddReplyToMessageAction(
 		: request.item;
 	const auto topic = item ? item->topic() : nullptr;
 	const auto peer = item ? item->history()->peer.get() : nullptr;
+	const auto secret = peer && peer->isSecretChat();
 	if (!item
-		|| (!item->isRegular() && !CanReplyToEphemeral(item))
-		|| IsAnchoredEphemeral(item)
+		|| (secret ? item->isService() : !CanReplyToItem(item))
 		|| (context != Context::History
 			&& context != Context::Replies
 			&& context != Context::Monoforum)) {
@@ -856,7 +863,7 @@ bool AddReplyToMessageAction(
 	const auto todoListTaskId = request.link
 		? request.link->property(kTodoListItemIdProperty).toInt()
 		: 0;
-	const auto &quote = request.quote;
+	const auto quote = secret ? SelectedQuote() : request.quote;
 	auto text = (todoListTaskId
 		? tr::lng_context_reply_to_task
 		: !quote
@@ -1030,9 +1037,13 @@ bool AddPinMessageAction(
 	}
 	const auto controller = list->controller();
 	if (request.overSelection && !request.selectedItems.empty()) {
-		auto ids = Window::MessagesToUnpin(
-			&item->history()->session(),
-			ExtractIdsList(request.selectedItems));
+		const auto selected = ExtractIdsList(request.selectedItems);
+		const auto addedPin = AddPinSelectedMessagesAction(
+			menu,
+			controller,
+			selected,
+			crl::guard(list, [=] { list->cancelSelection(); }));
+		auto ids = Window::MessagesToUnpin(&controller->session(), selected);
 		if (!ids.empty()) {
 			menu->addAction(
 				tr::lng_context_unpin_selected(tr::now),
@@ -1043,6 +1054,8 @@ bool AddPinMessageAction(
 					Window::UnpinMessages(controller, ids, clear);
 				}),
 				&st::menuIconUnpin);
+			return true;
+		} else if (addedPin) {
 			return true;
 		}
 	}
@@ -1321,7 +1334,9 @@ bool AddSelectMessageAction(
 	if (request.overSelection && !request.selectedItems.empty()) {
 		return false;
 	} else if (!item
-		|| (item->isLocal() && !item->isEphemeral())
+		|| (item->isLocal()
+			&& !item->isEphemeral()
+			&& !item->history()->peer->isSecretChat())
 		|| item->isService()
 		|| IsAnchoredEphemeral(item)
 		|| list->hasSelectRestriction()) {
@@ -1416,7 +1431,7 @@ void AddMessageActions(
 		not_null<Ui::PopupMenu*> menu,
 		const ContextMenuRequest &request,
 		not_null<ListWidget*> list) {
-	AddPostLinkAction(menu, request);
+	AddPostLinkAction(menu, request, list);
 	AddForwardAction(menu, request, list);
 	AddOfferAction(menu, request, list);
 	AddSendNowAction(menu, request, list);
@@ -1440,7 +1455,8 @@ void AddMessageActions(
 
 void AddCopyLinkAction(
 		not_null<Ui::PopupMenu*> menu,
-		const ClickHandlerPtr &link) {
+		const ClickHandlerPtr &link,
+		Fn<bool()> accessible) {
 	if (!link) {
 		return;
 	}
@@ -1451,7 +1467,11 @@ void AddCopyLinkAction(
 	const auto text = link->copyToClipboardText();
 	menu->addAction(
 		action,
-		[=] { QGuiApplication::clipboard()->setText(text); },
+		[=] {
+			if (accessible()) {
+				QGuiApplication::clipboard()->setText(text);
+			}
+		},
 		&st::menuIconCopy);
 }
 
@@ -1640,27 +1660,34 @@ void EditTagBox(
 		not_null<Window::SessionController*> controller) {
 	const auto parent = menu->menu();
 	const auto user = std::make_shared<UserData*>(nullptr);
-	const auto action = Ui::Menu::CreateAction(
+	auto result = base::make_unique_q<Ui::Menu::Action>(
 		parent,
+		st::whoSentItem,
 		tr::lng_contacts_loading(tr::now),
-		[=] { if (*user) { controller->showPeerInfo(*user); } });
-	action->setDisabled(true);
-	auto lifetime = LookupMessageAuthor(
+		[=] { if (*user) { controller->showPeerInfo(*user); } },
+		nullptr,
+		nullptr);
+	const auto action = result.get();
+	action->setEnabled(false);
+	LookupMessageAuthor(
 		item
 	) | rpl::on_next([=](not_null<UserData*> author) {
 		action->setText(
 			tr::lng_context_sent_by(tr::now, lt_user, author->name()));
-		action->setDisabled(false);
+		action->setEnabled(true);
 		*user = author;
-	});
-	auto result = base::make_unique_q<Ui::Menu::Action>(
-		menu->menu(),
-		st::whoSentItem,
-		action,
-		nullptr,
-		nullptr);
-	result->lifetime().add(std::move(lifetime));
+	}, result->lifetime());
 	return result;
+}
+
+[[nodiscard]] const Data::SharedContact *LookupSharedContact(
+		not_null<Data::Session*> owner,
+		FullMsgId itemId) {
+	const auto item = owner->message(itemId);
+	const auto media = (item && item->computeUnavailableReason().isEmpty())
+		? item->media()
+		: nullptr;
+	return media ? media->sharedContact() : nullptr;
 }
 
 } // namespace
@@ -1669,7 +1696,8 @@ void AddPostLinkAction(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item,
-		Context context) {
+		Context context,
+		Fn<void()> copied) {
 	if (!item->hasDirectLink() || IsAnchoredEphemeral(item)) {
 		return;
 	}
@@ -1678,7 +1706,12 @@ void AddPostLinkAction(
 		(item->history()->peer->isMegagroup()
 			? tr::lng_context_copy_message_link
 			: tr::lng_context_copy_post_link)(tr::now),
-		[=] { CopyPostLink(controller, itemId, context); },
+		[=] {
+			CopyPostLink(controller, itemId, context);
+			if (copied) {
+				copied();
+			}
+		},
 		&st::menuIconLink);
 }
 
@@ -1718,13 +1751,10 @@ void InsertPollMenuLabel(
 		std::move(text));
 	label->setAttribute(Qt::WA_TransparentForMouseEvents);
 	menu->insertAction(0, std::move(label));
-	const auto sepAction = new QAction(menu->menu());
-	sepAction->setSeparator(true);
 	auto separator = base::make_unique_q<Ui::Menu::Separator>(
 		menu->menu(),
 		menu->st().menu,
-		separatorSt,
-		sepAction);
+		separatorSt);
 	menu->insertAction(1, std::move(separator));
 }
 
@@ -1774,6 +1804,86 @@ void InsertPollVoteRestrictionsLabel(
 		return;
 	}
 	InsertPollMenuLabel(menu, std::move(text), st::expandedMenuSeparator);
+}
+
+void PopupAtHighlightedMessage(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<QWidget*> list,
+		QRect messageBounds,
+		bool rightAligned,
+		std::optional<int> reactionTop) {
+	const auto listOrigin = list->mapToGlobal(QPoint());
+	const auto anchor = messageBounds.translated(listOrigin);
+	const auto below = anchor.top() + anchor.height();
+	const auto center = rect::center(anchor).x();
+	if (!menu->prepareGeometryFor(QPoint(center, below))) {
+		return;
+	}
+	const auto margins = menu->preparedMargins();
+	const auto size = menu->rect().marginsRemoved(margins).size();
+	const auto area = menu->screen()->availableGeometry();
+	const auto body = menu->inner();
+	const auto bodyLeftInset = body.x() - margins.left();
+	const auto bodyRightInset = size.width() - body.width() - bodyLeftInset;
+	const auto leftEdge = anchor.x()
+		- st::historyFastShareLeft
+		- body.width();
+	const auto rightStart = anchor.right() + 1 + st::historyFastShareLeft;
+	const auto rightEdge = rightStart + body.width();
+	const auto screenLeft = leftEdge >= area.left() + bodyLeftInset;
+	const auto screenRight = rightEdge <= area.right() + 1 - bodyRightInset;
+	const auto gap = st::historyMessageMenuVerticalSkip;
+	const auto roomBelow = area.bottom() + 1 - below - gap;
+	const auto roomAbove = anchor.top() - area.top() - gap;
+	const auto visibleTop = reactionTop.value_or(margins.top());
+	const auto heightBelow = size.height() - (visibleTop - margins.top());
+	const auto needsScreenWidth = roomBelow < heightBelow
+		&& roomAbove < size.height();
+	const auto fitsLeft = screenLeft
+		&& (needsScreenWidth || leftEdge >= listOrigin.x());
+	const auto fitsRight = screenRight
+		&& (needsScreenWidth || rightEdge <= listOrigin.x() + list->width());
+	const auto fitsBeside = fitsLeft || fitsRight;
+	const auto sideLeft = fitsLeft && (!fitsRight || rightAligned)
+		? leftEdge
+		: rightStart;
+	const auto down = fitsBeside
+		|| (roomBelow >= heightBelow)
+		|| (roomAbove < size.height() && roomBelow > roomAbove);
+	const auto desiredLeft = fitsBeside
+		? sideLeft - bodyLeftInset
+		: center - size.width() / 2;
+	const auto left = std::clamp(
+		desiredLeft,
+		area.left(),
+		std::max(area.left(), area.right() + 1 - size.width()));
+	menu->setForcedVerticalOrigin(down
+		? Ui::PopupMenu::VerticalOrigin::Top
+		: Ui::PopupMenu::VerticalOrigin::Bottom);
+	const auto top = fitsBeside
+		? anchor.top()
+		: down
+		? below + gap + menu->preparedPadding().top() - visibleTop
+		: anchor.top() - gap;
+	const auto x = style::RightToLeft() ? left + size.width() : left;
+	if (menu->prepareGeometryFor(QPoint(x, top))) {
+		menu->move(left - margins.left(), menu->y());
+		Shortcuts::SetHighlightedMenuShortcut(menu, true);
+		Shortcuts::Requests(
+		) | rpl::on_next([=](not_null<Shortcuts::Request*> request) {
+			if (menu->isVisible()
+				&& menu->isActiveWindow()
+				&& request->check(
+					Shortcuts::Command::ShowHighlightedMessageMenu,
+					3)) {
+				request->handle([=] {
+					menu->hideMenu(true);
+					return true;
+				});
+			}
+		}, menu->lifetime());
+		menu->popupPrepared();
+	}
 }
 
 ContextMenuRequest::ContextMenuRequest(
@@ -1891,7 +2001,7 @@ void AddPixelGramActions(
 							card.setDevicePixelRatio(original.devicePixelRatio());
 							card.fill(Qt::transparent);
 
-							Painter p(&card);
+							QPainter p(&card);
 							PainterHighQualityEnabler hq(p);
 
 							const auto &roles = PixelGram::CurrentM3Roles();
@@ -1968,6 +2078,7 @@ void FillContextMenuItems(
 	const auto view = request.view;
 	const auto item = request.item;
 	const auto itemId = item ? item->fullId() : FullMsgId();
+	const auto accessible = SecretChats::ItemAccessGuard(item);
 	const auto lnkPhoto = link
 		? reinterpret_cast<PhotoData*>(
 			link->property(kPhotoLinkMediaProperty).toULongLong())
@@ -1984,6 +2095,17 @@ void FillContextMenuItems(
 	const auto hasWhoReactedItem = item
 		&& Api::WhoReactedExists(item, Api::WhoReactedList::All);
 
+	if (!hasSelection
+		&& item
+		&& item->hasFailed()
+		&& peerIsSecretChat(itemId.peer)) {
+		if (auto retry = item->history()->session().secretChats().fileRetry(
+				itemId)) {
+			result->addAction(
+				tr::lng_secret_send_retry(tr::now),
+				std::move(retry));
+		}
+	}
 	AddReplyToMessageAction(result, request, list);
 	if (item) {
 		const auto media = item->media();
@@ -1994,7 +2116,7 @@ void FillContextMenuItems(
 			? Data::CanSendAnything(topic)
 			: Data::CanSendAnything(peer);
 		if (canSendText
-			&& (item->isRegular() || CanReplyToEphemeral(item))
+			&& CanReplyToItem(item)
 			&& document
 			&& document->isVoiceMessage()) {
 			const auto msgId = item->fullId();
@@ -2032,7 +2154,10 @@ void FillContextMenuItems(
 	}
 	if (request.overSelection
 		&& view
-		&& !Ui::SkipTranslate(list->getSelectedText().rich)) {
+		&& !view->history()->peer->isSecretChat()
+		&& !Ui::SkipTranslate(
+			&list->session(),
+			list->getSelectedText().rich)) {
 		const auto owner = &view->history()->owner();
 		result->addAction(tr::lng_context_translate_selected(tr::now), [=] {
 			if (const auto item = owner->message(itemId)) {
@@ -2049,7 +2174,7 @@ void FillContextMenuItems(
 	AddTopMessageActions(result, request, list);
 	if (lnkPhoto && request.selectedItems.empty()) {
 		AddPhotoActions(result, lnkPhoto, item, list);
-	} else if (lnkDocument) {
+	} else if (lnkDocument && request.selectedItems.empty()) {
 		AddDocumentActions(result, lnkDocument, item, list);
 	} else if (poll) {
 		const auto context = list->elementContext();
@@ -2065,13 +2190,12 @@ void FillContextMenuItems(
 		const auto media = view->media();
 		const auto mediaHasTextForCopy = media && media->hasTextForCopy();
 		const auto itemMedia = view->data()->media();
-		if (const auto contact = itemMedia
-			? itemMedia->sharedContact()
-			: nullptr) {
-			const auto phone = contact->phoneNumber;
-			result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-				QGuiApplication::clipboard()->setText(phone);
-			}, &st::menuIconCopy);
+		if (itemMedia && itemMedia->sharedContact()) {
+			AddContactActions(
+				result,
+				view->data(),
+				list->controller(),
+				!list->hasCopyRestriction(view->data()));
 		} else if (itemMedia && itemMedia->gift()) {
 			AddGiftMessageAction(result, view->data(), list->controller());
 		}
@@ -2108,16 +2232,20 @@ void FillContextMenuItems(
 				}, &st::menuIconCopy);
 			}
 
-			const auto translate = mediaHasTextForCopy
+			const auto translate = !item->computeUnavailableReason().isEmpty()
+				? tr::marked()
+				: mediaHasTextForCopy
 				? (HistoryView::TransribedText(item)
 					.append('\n')
 					.append(item->originalText()))
 				: item->originalText();
 			if ((!item->translation() || !item->history()->translatedTo())
+				&& !item->history()->peer->isSecretChat()
 				&& !translate.text.isEmpty()
-				&& !Ui::SkipTranslate(translate)) {
+				&& !Ui::SkipTranslate(&list->session(), translate)) {
 				result->addAction(tr::lng_context_translate(tr::now), [=] {
-					if (const auto item = owner->message(itemId)) {
+					const auto item = owner->message(itemId);
+					if (item && item->computeUnavailableReason().isEmpty()) {
 						list->controller()->show(Box(
 							Ui::TranslateBox,
 							item->history()->peer,
@@ -2133,11 +2261,11 @@ void FillContextMenuItems(
 		Tgw::AddLogAction(result, view, list->controller()->uiShow());
 	}
 
-	AddCopyLinkAction(result, link);
+	AddCopyLinkAction(result, link, accessible);
 	AddMessageActions(result, request, list);
 	AddPixelGramActions(result, request, list);
 
-	const auto wasAmount = result->actions().size();
+	const auto wasAmount = result->items().size();
 	if (const auto textItem = view ? view->textItem() : item) {
 		AddEmojiPacksAction(
 			result,
@@ -2146,7 +2274,7 @@ void FillContextMenuItems(
 			list->controller());
 	}
 	if (item) {
-		const auto added = (result->actions().size() > wasAmount);
+		const auto added = (result->items().size() > wasAmount);
 		AddSelectRestrictionAction(result, item, !added);
 	}
 	if (!skipWhoReacted && ShouldShowContextMenuAction(PixelGram::CurrentConfig().menuReactions)) {
@@ -2573,6 +2701,9 @@ void AddPollActions(
 		bool skipRetractVote,
 		bool skipViewStats) {
 	const auto itemId = item->fullId();
+	if (!item->computeUnavailableReason().isEmpty()) {
+		return;
+	}
 	{
 		constexpr auto kRadio = "\xf0\x9f\x94\x98";
 		const auto radio = QString::fromUtf8(kRadio);
@@ -2580,15 +2711,18 @@ void AddPollActions(
 		for (const auto &answer : poll->answers) {
 			text.append('\n').append(radio).append(answer.text);
 		}
-		if (!Ui::SkipTranslate(text)) {
+		if (!Ui::SkipTranslate(&poll->session(), text)) {
 			menu->addAction(tr::lng_context_translate(tr::now), [=] {
-				if (const auto item = poll->owner().message(itemId)) {
+				const auto item = poll->owner().message(itemId);
+				if (item && item->computeUnavailableReason().isEmpty()) {
 					controller->show(Box(
 						Ui::TranslateBox,
 						item->history()->peer,
 						MsgId(),
 						std::move(text),
-						item->forbidsForward()));
+						(CopyRestrictionTypeFor(
+							item->history()->peer->migrateToOrMe(),
+							item) != CopyRestrictionType::None)));
 				}
 			}, &st::menuIconTranslate);
 		}
@@ -2602,7 +2736,10 @@ void AddPollActions(
 	}
 	if (poll->canViewStats() && item->isRegular() && !skipViewStats) {
 		menu->addAction(tr::lng_polls_view_stats(tr::now), [=] {
-			ShowPollStatsBox(controller, itemId);
+			const auto item = poll->owner().message(itemId);
+			if (item && item->computeUnavailableReason().isEmpty()) {
+				ShowPollStatsBox(controller, itemId);
+			}
 		}, &st::menuIconStats);
 	}
 	if (poll->closed()) {
@@ -2633,12 +2770,41 @@ void AddPollActions(
 	}
 }
 
+void AddContactActions(
+		not_null<Ui::PopupMenu*> menu,
+		not_null<HistoryItem*> item,
+		not_null<Window::SessionController*> controller,
+		bool canShare) {
+	const auto owner = &item->history()->owner();
+	const auto itemId = item->fullId();
+	const auto accessible = SecretChats::ItemAccessGuard(item);
+	const auto lookup = [=] {
+		return accessible() ? LookupSharedContact(owner, itemId) : nullptr;
+	};
+	const auto contact = lookup();
+	if (!contact) {
+		return;
+	}
+	if (canShare && item->allowsForward() && !contact->vcard.isEmpty()) {
+		menu->addAction(tr::lng_info_share_contact(tr::now), [=] {
+			if (const auto card = lookup()) {
+				Window::PeerMenuShareContactBox(controller, *card);
+			}
+		});
+	}
+	menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
+		if (const auto card = lookup()) {
+			QGuiApplication::clipboard()->setText(card->phoneNumber);
+		}
+	}, &st::menuIconCopy);
+}
+
 void AddSaveSoundForNotifications(
 		not_null<Ui::PopupMenu*> menu,
 		not_null<HistoryItem*> item,
 		not_null<DocumentData*> document,
 		not_null<Window::SessionController*> controller) {
-	if (ItemHasTtl(item)) {
+	if (document->isSecretFile() || ItemHasTtl(item)) {
 		return;
 	}
 	const auto &ringtones = document->session().api().ringtones();
@@ -2881,10 +3047,8 @@ void ShowTagMenu(
 	(*menu)->addAction(base::make_unique_q<Ui::Menu::Action>(
 		(*menu)->menu(),
 		st::menuWithIconsAttention,
-		Ui::Menu::CreateAction(
-			(*menu)->menu(),
-			tr::lng_context_remove_tag(tr::now),
-			removeTag),
+		tr::lng_context_remove_tag(tr::now),
+		removeTag,
 		&st::menuIconTagRemoveAttention,
 		&st::menuIconTagRemoveAttention));
 
@@ -3280,6 +3444,9 @@ void AddEphemeralAboutAction(
 }
 
 TextWithEntities TransribedText(not_null<HistoryItem*> item) {
+	if (const auto saved = item->Get<HistoryMessageTranscription>()) {
+		return tr::marked(saved->text);
+	}
 	const auto media = item->media();
 	const auto document = media ? media->document() : nullptr;
 	if (!document || !document->isVoiceMessage()) {

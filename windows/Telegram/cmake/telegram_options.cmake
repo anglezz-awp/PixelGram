@@ -63,11 +63,6 @@ endif()
 
 set(TDESKTOP_L10N_CAPTURE "" CACHE PATH "Path to an l10n-tdesktop checkout, compiles its localization capture into the -testagent harness.")
 
-option(DESKTOP_APP_DISABLE_SWIFT6 "Disable local on-device translation (build without Swift 6 on macOS)." OFF)
-if (DESKTOP_APP_DISABLE_SWIFT6)
-    target_compile_definitions(Telegram PRIVATE TDESKTOP_DISABLE_SWIFT6)
-endif()
-
 set(TDESKTOP_UPDATE_CHANNEL "stable" CACHE STRING "Compile-time update channel (stable, beta, canary-public, canary-private).")
 set(TDESKTOP_CANARY_COUNTER "0" CACHE STRING "Per-channel canary build counter, required positive for canary channels.")
 set(TDESKTOP_CANARY_COMMIT "" CACHE STRING "Short commit hash shown in the canary version string.")
@@ -121,4 +116,22 @@ if (NOT TDESKTOP_CANARY_COMMIT STREQUAL "")
 endif()
 if (NOT TDESKTOP_CANARY_PUBLIC_CHANNEL STREQUAL "")
     target_compile_definitions(Telegram PRIVATE TDESKTOP_CANARY_PUBLIC_CHANNEL=${TDESKTOP_CANARY_PUBLIC_CHANNEL})
+endif()
+
+if (APPLE)
+    # lib_base still calls deprecated launch-services and IOKit APIs.
+    target_compile_options(lib_base PRIVATE -Wno-error=deprecated-declarations)
+    # lib_webrtc still lists capture devices with deprecated AVFoundation calls.
+    target_compile_options(lib_webrtc PRIVATE -Wno-error=deprecated-declarations)
+    # rpl::variable's [this] capture goes unused in some instantiations.
+    target_compile_options(lib_rpl INTERFACE -Wno-error=unused-lambda-capture)
+    # These macOS integration sources still call deprecated system APIs.
+    set_source_files_properties(
+        ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/platform/mac/current_geo_location_mac.mm
+        ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/platform/mac/file_utilities_mac.mm
+        ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/platform/mac/notifications_manager_mac.mm
+        ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/platform/mac/notifications_manager_mac_un.mm
+        ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/platform/mac/secret_chat_keystore_mac.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/SourceFiles/platform/mac/specific_mac.mm
+        PROPERTIES COMPILE_OPTIONS -Wno-error=deprecated-declarations)
 endif()

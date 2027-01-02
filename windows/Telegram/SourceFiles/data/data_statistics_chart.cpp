@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_statistics_chart.h"
 
 #include "statistics/statistics_format_values.h"
+
 #include "styles/style_basic.h"
 #include "styles/style_statistics.h"
 
@@ -26,8 +27,8 @@ void StatisticalChart::measure() {
 
 	xPercentage.clear();
 	xPercentage.resize(n);
-	if (n == 1) {
-		xPercentage[0] = 1;
+	if (start == end) {
+		ranges::fill(xPercentage, 1.);
 	} else {
 		for (auto i = 0; i < n; i++) {
 			xPercentage[i] = (x[i] - start) / float64(end - start);
@@ -70,7 +71,7 @@ void StatisticalChart::measure() {
 	}
 	dayStringMaxWidth = maxWidth;
 
-	oneDayPercentage = timeStep / float64(end - start);
+	oneDayPercentage = (start == end) ? 1. : timeStep / (end - start);
 }
 
 QString StatisticalChart::getDayString(int i) const {

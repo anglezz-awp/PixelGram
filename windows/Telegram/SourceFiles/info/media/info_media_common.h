@@ -170,6 +170,9 @@ public:
 	[[nodiscard]] virtual bool allowSaveFileAs(
 		not_null<const HistoryItem*> item,
 		not_null<DocumentData*> document) = 0;
+	[[nodiscard]] virtual bool allowSaveSelected() const {
+		return false;
+	}
 	[[nodiscard]] virtual QString showInFolderPath(
 		not_null<const HistoryItem*> item,
 		not_null<DocumentData*> document) = 0;
@@ -178,6 +181,15 @@ public:
 	virtual void jumpToMessage(MsgId messageId, Fn<void(FullMsgId)>) = 0;
 
 	[[nodiscard]] virtual bool anchorWhileAtTop() {
+		return false;
+	}
+	[[nodiscard]] virtual bool orderedByItemId() const {
+		return true;
+	}
+	[[nodiscard]] virtual bool showScrollDateBadge() const {
+		return true;
+	}
+	virtual bool open(FullMsgId id) {
 		return false;
 	}
 

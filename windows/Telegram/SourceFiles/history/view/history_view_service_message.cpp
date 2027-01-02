@@ -7,6 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_service_message.h"
 
+#include "data/data_channel.h"
+#include "data/data_chat.h"
+#include "data/data_forum_topic.h"
+#include "data/data_todo_list.h"
 #include "history/view/media/history_view_media.h"
 #include "history/view/reactions/history_view_reactions.h"
 #include "history/view/history_view_cursor_state.h"
@@ -14,21 +18,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
-#include "data/data_abstract_structure.h"
-#include "data/data_chat.h"
-#include "data/data_channel.h"
-#include "data/data_todo_list.h"
 #include "info/profile/info_profile_cover.h"
+#include "lang/lang_keys.h"
+#include "menu/menu_ttl_validator.h"
 #include "ui/chat/chat_style.h"
 #include "ui/effects/reaction_fly_animation.h"
 #include "ui/text/text_options.h"
 #include "ui/painter.h"
 #include "ui/power_saving.h"
 #include "ui/ui_utility.h"
-#include "mainwidget.h"
-#include "menu/menu_ttl_validator.h"
-#include "data/data_forum_topic.h"
-#include "lang/lang_keys.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_info.h"
 
@@ -66,7 +65,7 @@ enum class SideStyle {
 
 // Returns amount of pixels already painted vertically (so you can skip them in the complex rect shape).
 int PaintBubbleSide(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int x,
 		int y,
@@ -105,7 +104,7 @@ int PaintBubbleSide(
 }
 
 void PaintBubblePart(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int x,
 		int y,
@@ -147,7 +146,7 @@ void PaintBubblePart(
 }
 
 void PaintPreparedDate(
-		Painter &p,
+		QPainter &p,
 		const style::color &bg,
 		const Ui::CornersPixmaps &corners,
 		const style::color &fg,
@@ -200,8 +199,8 @@ void SetText(Ui::Text::String &text, const QString &content) {
 
 [[nodiscard]] Ui::BubbleRounding KeyboardRounding() {
 	return Ui::BubbleRounding{
-		.topLeft = Ui::BubbleCornerRounding::Large,
-		.topRight = Ui::BubbleCornerRounding::Large,
+		.topLeft = Ui::BubbleCornerRounding::Small,
+		.topRight = Ui::BubbleCornerRounding::Small,
 		.bottomLeft = Ui::BubbleCornerRounding::Large,
 		.bottomRight = Ui::BubbleCornerRounding::Large,
 	};
@@ -233,7 +232,7 @@ bool ServiceAllowsSwipeReply(not_null<const HistoryItem*> item) {
 }
 
 void ServiceMessagePainter::PaintDate(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		const QDateTime &date,
 		int y,
@@ -249,7 +248,7 @@ void ServiceMessagePainter::PaintDate(
 }
 
 void ServiceMessagePainter::PaintDate(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		const QString &dateText,
 		int y,
@@ -266,7 +265,7 @@ void ServiceMessagePainter::PaintDate(
 }
 
 void ServiceMessagePainter::PaintDate(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		const QString &dateText,
 		int dateTextWidth,
@@ -286,7 +285,7 @@ void ServiceMessagePainter::PaintDate(
 }
 
 void ServiceMessagePainter::PaintDate(
-		Painter &p,
+		QPainter &p,
 		const style::color &bg,
 		const Ui::CornersPixmaps &corners,
 		const style::color &fg,
@@ -308,14 +307,14 @@ void ServiceMessagePainter::PaintDate(
 }
 
 void ServiceMessagePainter::PaintBubble(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		QRect rect) {
 	PaintBubble(p, st->msgServiceBg(), st->serviceBgCornersNormal(), rect);
 }
 
 void ServiceMessagePainter::PaintBubble(
-		Painter &p,
+		QPainter &p,
 		const style::color &bg,
 		const Ui::CornersPixmaps &corners,
 		QRect rect) {
@@ -323,7 +322,7 @@ void ServiceMessagePainter::PaintBubble(
 }
 
 void ServiceMessagePainter::PaintComplexBubble(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int left,
 		int width,
@@ -600,7 +599,7 @@ int Service::marginBottom() const {
 	return result;
 }
 
-void Service::draw(Painter &p, const PaintContext &context) const {
+void Service::draw(QPainter &p, PaintContext context) const {
 	auto g = countGeometry();
 	if (g.width() < 1) {
 		return;
@@ -645,7 +644,7 @@ void Service::draw(Painter &p, const PaintContext &context) const {
 		p.translate(gestureShift, 0);
 	}
 
-	p.setTextPalette(st->serviceTextPalette());
+	context.textPalette = &st->serviceTextPalette();
 
 	const auto media = this->media();
 	const auto mediaDisplayed = media && media->isDisplayed();
@@ -658,7 +657,7 @@ void Service::draw(Painter &p, const PaintContext &context) const {
 		g.setHeight(g.height() - reactionsHeight);
 		const auto reactionsPosition = QPoint(reactionsLeft + g.left(), g.top() + g.height() + st::mediaInBubbleSkip);
 		p.translate(reactionsPosition);
-		prepareCustomEmojiPaint(p, context, *_reactions);
+		prepareCustomEmojiPaint(*_reactions);
 		_reactions->paint(p, context, g.width(), context.clip.translated(-reactionsPosition));
 		if (context.reactionInfo) {
 			context.reactionInfo->position = reactionsPosition;
@@ -706,7 +705,7 @@ void Service::draw(Painter &p, const PaintContext &context) const {
 		p.setBrush(Qt::NoBrush);
 		p.setPen(st->msgServiceFg());
 		p.setFont(st::msgServiceFont);
-		prepareCustomEmojiPaint(p, context, text());
+		prepareCustomEmojiPaint(text());
 		const auto selection = !gramTransfer
 			? context.selection
 			: (context.selection == FullSelection)
@@ -714,18 +713,21 @@ void Service::draw(Painter &p, const PaintContext &context) const {
 			: snapSelection(
 				std::min(int(context.selection.from), text().length()),
 				std::min(int(context.selection.to), text().length()));
-		text().draw(p, {
-			.position = trect.topLeft(),
-			.availableWidth = trect.width(),
-			.align = style::al_top,
-			.palette = &st->serviceTextPalette(),
-			.spoiler = Ui::Text::DefaultSpoilerCache(),
-			.now = context.now,
-			.pausedEmoji = context.paused || On(PowerSaving::kEmojiChat),
-			.pausedSpoiler = context.paused || On(PowerSaving::kChatSpoiler),
-			.fullWidthSelection = false,
-			.selection = selection,
-		});
+		text().draw(
+			p,
+			{
+				.position = trect.topLeft(),
+				.availableWidth = trect.width(),
+				.align = style::al_top,
+				.palette = &st->serviceTextPalette(),
+				.spoiler = Ui::Text::DefaultSpoilerCache(),
+				.now = context.now,
+				.pausedEmoji = context.paused || On(PowerSaving::kEmojiChat),
+				.pausedSpoiler = context.paused
+					|| On(PowerSaving::kChatSpoiler),
+				.fullWidthSelection = false,
+				.selection = selection,
+			});
 	}
 	if (mediaDisplayed) {
 		const auto left = g.left() + (g.width() - media->width()) / 2;
@@ -1002,9 +1004,11 @@ TextSelection Service::adjustSelection(
 
 EmptyPainter::EmptyPainter(not_null<History*> history)
 : _history(history)
-, _header(st::msgMinWidth)
+, _header(history->peer->isSecretChat() ? 0 : st::msgMinWidth)
 , _text(st::msgMinWidth) {
-	if (NeedAboutGroup(_history)) {
+	if (_history->peer->isSecretChat()) {
+		fillAboutSecretChat();
+	} else if (NeedAboutGroup(_history)) {
 		fillAboutGroup();
 	}
 }
@@ -1043,6 +1047,20 @@ void EmptyPainter::fillAboutGroup() {
 	}
 }
 
+void EmptyPainter::fillAboutSecretChat() {
+	const auto phrases = {
+		tr::lng_secret_chat_about1(tr::now),
+		tr::lng_secret_chat_about2(tr::now),
+		tr::lng_secret_chat_about3(tr::now),
+		tr::lng_secret_chat_about4(tr::now),
+	};
+	SetText(_header, tr::lng_secret_chat_about_header(tr::now));
+	for (const auto &text : phrases) {
+		_phrases.emplace_back(0);
+		SetText(_phrases.back(), text);
+	}
+}
+
 void EmptyPainter::fillAboutTopic() {
 	SetText(_header, _topic->my()
 		? tr::lng_forum_topic_created_title_my(tr::now)
@@ -1053,7 +1071,7 @@ void EmptyPainter::fillAboutTopic() {
 }
 
 void EmptyPainter::paint(
-		Painter &p,
+		QPainter &p,
 		not_null<const Ui::ChatStyle*> st,
 		int width,
 		int height) {
@@ -1078,21 +1096,28 @@ void EmptyPainter::paint(
 			_header.maxWidth(),
 			_text.maxWidth() }) + padding.left() + padding.right());
 	const auto innerWidth = bubbleWidth - padding.left() - padding.right();
-	const auto textHeight = [&](const Ui::Text::String &text) {
+	const auto secret = _history->peer->isSecretChat();
+	const auto phraseWidth = secret
+		? std::max(1, innerWidth - st::historyGroupAboutBulletSkip)
+		: innerWidth;
+	const auto textHeight = [&](const Ui::Text::String &text, int available) {
 		return std::min(
-			text.countHeight(innerWidth),
+			text.countHeight(available),
 			kMaxTextLines * font->height);
+	};
+	const auto phraseHeight = [&](const Ui::Text::String &text) {
+		return textHeight(text, phraseWidth);
 	};
 	const auto iconHeight = _icon
 		? st::infoTopicCover.photo.size.height()
 		: 0;
 	const auto bubbleHeight = padding.top()
 		+ (_icon ? (iconHeight + st::historyGroupAboutHeaderSkip) : 0)
-		+ textHeight(_header)
+		+ textHeight(_header, innerWidth)
 		+ st::historyGroupAboutHeaderSkip
-		+ textHeight(_text)
+		+ textHeight(_text, innerWidth)
 		+ st::historyGroupAboutTextSkip
-		+ ranges::accumulate(_phrases, 0, ranges::plus(), textHeight)
+		+ ranges::accumulate(_phrases, 0, ranges::plus(), phraseHeight)
 		+ st::historyGroupAboutSkip * std::max(int(_phrases.size()) - 1, 0)
 		+ padding.bottom();
 	const auto bubbleLeft = (width - bubbleWidth) / 2;
@@ -1125,7 +1150,7 @@ void EmptyPainter::paint(
 		innerWidth,
 		kMaxTextLines,
 		style::al_top);
-	top += textHeight(_header) + st::historyGroupAboutHeaderSkip;
+	top += textHeight(_header, innerWidth) + st::historyGroupAboutHeaderSkip;
 
 	_text.drawElided(
 		p,
@@ -1134,25 +1159,32 @@ void EmptyPainter::paint(
 		innerWidth,
 		kMaxTextLines,
 		_topic ? style::al_top : style::al_topleft);
-	top += textHeight(_text) + st::historyGroupAboutTextSkip;
+	top += textHeight(_text, innerWidth) + st::historyGroupAboutTextSkip;
 
+	const auto phraseLeft = (secret && style::RightToLeft())
+		? width - left - innerWidth
+		: left + st::historyGroupAboutBulletSkip;
 	for (const auto &text : _phrases) {
 		p.setPen(st->msgServiceFg());
-		text.drawElided(
-			p,
-			left + st::historyGroupAboutBulletSkip,
-			top,
-			innerWidth,
-			kMaxTextLines);
+		text.drawElided(p, phraseLeft, top, phraseWidth, kMaxTextLines);
 
-		PainterHighQualityEnabler hq(p);
-		p.setPen(Qt::NoPen);
-		p.drawEllipse(
-			left,
-			top + (font->height - st::mediaUnreadSize) / 2,
-			st::mediaUnreadSize,
-			st::mediaUnreadSize);
-		top += textHeight(text) + st::historyGroupAboutSkip;
+		if (secret) {
+			const auto &lock = st->historyFastTranscribeLock();
+			lock.paint(
+				p,
+				left,
+				top + (font->height - lock.height()) / 2,
+				width);
+		} else {
+			auto hq = PainterHighQualityEnabler(p);
+			p.setPen(Qt::NoPen);
+			p.drawEllipse(
+				left,
+				top + (font->height - st::mediaUnreadSize) / 2,
+				st::mediaUnreadSize,
+				st::mediaUnreadSize);
+		}
+		top += phraseHeight(text) + st::historyGroupAboutSkip;
 	}
 }
 

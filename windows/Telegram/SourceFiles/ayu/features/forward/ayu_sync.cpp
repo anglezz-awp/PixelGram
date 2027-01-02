@@ -581,7 +581,6 @@ void sendVoiceSync(not_null<Main::Session*> session,
 			.waveform = VoiceWaveform(),
 			.video = video,
 			.to = to,
-			.caption = message.textWithTags
 		}));
 	});
 	waitForMsgSync(session, action);

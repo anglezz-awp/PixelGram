@@ -13,7 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 class DocumentData;
 class PhotoData;
 class Image;
-class Painter;
+class QPainter;
 
 namespace HistoryView {
 class Element;
@@ -47,6 +47,8 @@ void PaintInterpolatedIcon(
 	float64 b_ratio,
 	QRect rect);
 
+[[nodiscard]] TimeId TtlMediaDestroyAt(not_null<HistoryItem*> item);
+
 [[nodiscard]] std::unique_ptr<Ui::TtlCountdown> MakeTtlCountdown(
 	not_null<HistoryItem*> item,
 	Fn<void()> repaint);
@@ -57,7 +59,7 @@ struct TtlPaintState : RuntimeComponent<TtlPaintState, Element> {
 };
 
 void PaintTtlLabel(
-	Painter &p,
+	QPainter &p,
 	QPoint position,
 	int outerWidth,
 	not_null<HistoryItem*> item,
@@ -68,7 +70,6 @@ void PaintTtlSingleViewBadge(
 	QRect inner,
 	not_null<HistoryItem*> item,
 	const Ui::ChatPaintContext &context);
-
 [[nodiscard]] std::unique_ptr<Media> CreateAttach(
 	not_null<Element*> parent,
 	DocumentData *document,

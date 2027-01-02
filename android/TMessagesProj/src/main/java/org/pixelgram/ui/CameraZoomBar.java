@@ -1,6 +1,7 @@
 package org.pixelgram.ui;
 
 import static org.telegram.messenger.AndroidUtilities.dp;
+import static org.telegram.messenger.AndroidUtilities.dpf2;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
@@ -8,76 +9,121 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.drawable.GradientDrawable;
-import android.util.TypedValue;
-import android.view.Gravity;
+import android.graphics.Typeface;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.animation.DecelerateInterpolator;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.view.animation.OvershootInterpolator;
 
 import org.pixelgram.pixel.PixelHaptics;
 import org.telegram.messenger.AndroidUtilities;
-import org.telegram.ui.Components.LayoutHelper;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * AyuGram / Pixel Camera style zoom control bar with lens preset buttons (0.6x, 1x, 2x, 5x)
- * and smooth logarithmic zoom slider. Shared across round-video & attachment/story cameras.
+ * Google Camera (Pixel Camera) expandable zoom control:
+ * - Collapsed: compact 4-lens pill (e.g. .6 | 1x | 2 | 3 or 5) with tonal active circle.
+ * - Hold (~180ms) or drag horizontally (>8dp): expands smoothly into a precision logarithmic
+ *   tick-mark ruler with floating live readout (e.g. "3.4×") spanning the full [minZoom, maxZoom] range.
+ * - Auto-collapses back to the 4-lens pill 1.4s after finger lift.
  */
-public class CameraZoomBar extends LinearLayout {
+public class CameraZoomBar extends View {
 
     public interface Listener {
         void onZoomRatioChanged(float ratio, boolean fromUser);
         default void onLensSwitchRequested(float targetRatio) {}
     }
 
-    private final LinearLayout presetsRow;
-    private final ZoomTrackView trackView;
-    private final List<TextView> presetButtons = new ArrayList<>();
     private final List<Float> presetValues = new ArrayList<>();
+    private final float[] milestoneStops = {0.5f, 0.6f, 1f, 2f, 3f, 5f, 10f, 15f, 20f, 30f, 50f};
 
     private float minZoom = 1f;
-    private float maxZoom = 4f;
+    private float maxZoom = 10f;
     private float currentZoom = 1f;
     private Listener listener;
+
     private ValueAnimator zoomAnimator;
-    private boolean showSlider = true;
+    private ValueAnimator expandAnimator;
+    private float expandProgress = 0f; // 0 = compact 4-preset pill, 1 = full tick ruler
+    private boolean expanded = false;
+
+    private final int touchSlop;
+    private float downX, downY;
+    private float dragStartZoom = 1f;
+    private boolean draggingRuler = false;
+    private boolean pointerDown = false;
+    private int pressedPresetIndex = -1;
+    private float lastHapticStop = -1f;
+
+    private final Runnable longPressRunnable = () -> {
+        if (pointerDown && !expanded) {
+            draggingRuler = true;
+            dragStartZoom = currentZoom;
+            setExpanded(true);
+            try {
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            } catch (Throwable ignored) {
+            }
+        }
+    };
+
+    private final Runnable autoCollapseRunnable = () -> {
+        if (!pointerDown && expanded) {
+            setExpanded(false);
+        }
+    };
+
+    private final Paint pillBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pillStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint activeCirclePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint presetTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint readoutTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint indicatorPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF pillRect = new RectF();
+
+    private final int readoutAreaH = dp(24);
+    private final int pillH = dp(44);
+    private final int rulerW = dp(296);
 
     public CameraZoomBar(Context context) {
         super(context);
-        setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_HORIZONTAL);
-        boolean gcam = true;
-        if (gcam) {
-            setPadding(dp(8), dp(5), dp(8), dp(6));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(24));
-            bg.setColor(Color.argb(178, 16, 18, 24));
-            bg.setStroke(dp(1), Color.argb(38, 255, 255, 255));
-            setBackground(bg);
-        } else {
-            setPadding(dp(10), dp(6), dp(10), dp(8));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(18));
-            bg.setColor(Color.argb(156, 16, 18, 24));
-            bg.setStroke(dp(1), Color.argb(46, 255, 255, 255));
-            setBackground(bg);
-        }
+        touchSlop = Math.max(dp(7), ViewConfiguration.get(context).getScaledTouchSlop() / 2);
 
-        presetsRow = new LinearLayout(context);
-        presetsRow.setOrientation(HORIZONTAL);
-        presetsRow.setGravity(Gravity.CENTER);
-        addView(presetsRow, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+        pillBgPaint.setStyle(Paint.Style.FILL);
+        pillBgPaint.setColor(Color.argb(198, 16, 17, 22));
 
-        trackView = new ZoomTrackView(context);
-        addView(trackView, LayoutHelper.createLinear(gcam ? 196 : 216, gcam ? 20 : 26, 0, gcam ? 2 : 4, 0, 0));
+        pillStrokePaint.setStyle(Paint.Style.STROKE);
+        pillStrokePaint.setStrokeWidth(dpf2(1f));
+        pillStrokePaint.setColor(Color.argb(42, 255, 255, 255));
 
-        rebuildPresets();
+        activeCirclePaint.setStyle(Paint.Style.FILL);
+
+        presetTextPaint.setTextAlign(Paint.Align.CENTER);
+        presetTextPaint.setTypeface(AndroidUtilities.bold());
+        presetTextPaint.setTextSize(dpf2(12.5f));
+
+        readoutTextPaint.setTextAlign(Paint.Align.CENTER);
+        readoutTextPaint.setTypeface(AndroidUtilities.bold());
+        readoutTextPaint.setTextSize(dpf2(13f));
+        readoutTextPaint.setColor(Color.WHITE);
+        readoutTextPaint.setShadowLayer(dpf2(3f), 0f, dpf2(1f), 0xAA000000);
+
+        tickPaint.setStrokeCap(Paint.Cap.ROUND);
+
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        labelPaint.setTypeface(Typeface.create(AndroidUtilities.bold(), Typeface.NORMAL));
+        labelPaint.setTextSize(dpf2(10.5f));
+
+        indicatorPaint.setStyle(Paint.Style.FILL);
+        indicatorPaint.setColor(0xFFFF5A5F);
+
+        rebuildPresets(null);
     }
 
     public void setListener(Listener listener) {
@@ -85,8 +131,7 @@ public class CameraZoomBar extends LinearLayout {
     }
 
     public void setShowSlider(boolean show) {
-        this.showSlider = show;
-        trackView.setVisibility(show ? VISIBLE : GONE);
+        // Kept for API compatibility; GCam ruler expands dynamically on hold/drag.
     }
 
     public void setZoomRange(float minRatio, float maxRatio, float currentRatio, float[] customPresets) {
@@ -100,8 +145,9 @@ public class CameraZoomBar extends LinearLayout {
         currentZoom = clamp(currentRatio, minZoom, maxZoom);
         if (rangeChanged) {
             rebuildPresets(customPresets);
+            requestLayout();
         }
-        updateVisualState();
+        invalidate();
     }
 
     public void setZoomRatio(float ratio) {
@@ -109,7 +155,7 @@ public class CameraZoomBar extends LinearLayout {
             zoomAnimator.cancel();
         }
         currentZoom = clamp(ratio, minZoom, maxZoom);
-        updateVisualState();
+        invalidate();
     }
 
     public float getCurrentZoom() {
@@ -124,15 +170,8 @@ public class CameraZoomBar extends LinearLayout {
         return maxZoom;
     }
 
-    private void rebuildPresets() {
-        rebuildPresets(null);
-    }
-
     private void rebuildPresets(float[] customPresets) {
-        presetsRow.removeAllViews();
-        presetButtons.clear();
         presetValues.clear();
-
         if (customPresets != null && customPresets.length > 0) {
             for (float p : customPresets) {
                 if (p >= minZoom - 0.05f && p <= maxZoom + 0.05f) {
@@ -141,6 +180,7 @@ public class CameraZoomBar extends LinearLayout {
             }
         }
         if (presetValues.isEmpty()) {
+            // Exact 4-lens GCam strip: [Ultrawide (.6)] [Main (1x)] [Crop (2)] [Telephoto (3 or 5)]
             if (minZoom <= 0.78f) {
                 float wideVal = Math.max(minZoom, Math.round(minZoom * 10f) / 10f);
                 presetValues.add(wideVal);
@@ -149,275 +189,386 @@ public class CameraZoomBar extends LinearLayout {
             if (maxZoom >= 2.0f) {
                 presetValues.add(2.0f);
             }
-            if (maxZoom >= 3.0f && maxZoom < 12f) {
+            if (maxZoom >= 30f) {
+                // Multi-lens telephoto flagship (e.g. OnePlus 3x optical / 50x max): show 3x telephoto as 4th lens
                 presetValues.add(3.0f);
-            } else if (maxZoom >= 12f) {
-                presetValues.add(3.0f);
-                presetValues.add(10.0f);
-                presetValues.add(maxZoom >= 50f ? 50.0f : (float) Math.floor(maxZoom));
-            }
-            if (maxZoom >= 5.0f && maxZoom < 12f) {
+            } else if (maxZoom >= 5.0f) {
                 presetValues.add(5.0f);
+            } else if (maxZoom >= 3.0f) {
+                presetValues.add(3.0f);
             }
         }
+    }
 
-        boolean gcam = true;
-        for (int i = 0; i < presetValues.size(); i++) {
-            final float targetRatio = presetValues.get(i);
-            TextView btn = new TextView(getContext());
-            btn.setGravity(Gravity.CENTER);
-            btn.setSingleLine();
-            btn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, gcam ? 12.5f : 12f);
-            btn.setTypeface(AndroidUtilities.bold());
-            if (gcam) {
-                btn.setPadding(dp(4), 0, dp(4), 0);
-                btn.setMinWidth(dp(34));
-            } else {
-                btn.setPadding(dp(presetValues.size() > 5 ? 6 : 8), 0, dp(presetValues.size() > 5 ? 6 : 8), 0);
-                btn.setMinWidth(dp(presetValues.size() > 5 ? 30 : 34));
+    private int getCollapsedWidth() {
+        int count = Math.max(1, presetValues.size());
+        return dp(12) + count * dp(36) + Math.max(0, count - 1) * dp(6);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int maxW = Math.max(rulerW, getCollapsedWidth()) + dp(12);
+        int specW = MeasureSpec.getSize(widthMeasureSpec);
+        int w = (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && specW > 0)
+                ? specW
+                : (specW > 0 ? Math.min(specW, maxW) : maxW);
+        setMeasuredDimension(w, readoutAreaH + pillH + dp(4));
+    }
+
+    private void setExpanded(boolean exp) {
+        removeCallbacks(autoCollapseRunnable);
+        if (expanded == exp) {
+            if (exp && !pointerDown) {
+                postDelayed(autoCollapseRunnable, 1400L);
             }
-            btn.setOnClickListener(v -> {
-                PixelHaptics.tick(v);
-                animateToZoomRatio(targetRatio);
-                if (listener != null) {
-                    listener.onLensSwitchRequested(targetRatio);
-                }
-            });
-            LinearLayout.LayoutParams lp = LayoutHelper.createLinear(gcam ? 34 : LayoutHelper.WRAP_CONTENT, gcam ? 34 : 28);
-            if (i > 0) {
-                lp.leftMargin = dp(gcam ? 6 : 4);
-            }
-            presetsRow.addView(btn, lp);
-            presetButtons.add(btn);
+            return;
         }
-        updateVisualState();
+        expanded = exp;
+        if (expandAnimator != null) expandAnimator.cancel();
+        expandAnimator = ValueAnimator.ofFloat(expandProgress, exp ? 1f : 0f);
+        expandAnimator.setDuration(exp ? 220L : 200L);
+        expandAnimator.setInterpolator(exp ? new OvershootInterpolator(0.75f) : new DecelerateInterpolator());
+        expandAnimator.addUpdateListener(a -> {
+            expandProgress = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        expandAnimator.start();
+        if (exp && !pointerDown) {
+            postDelayed(autoCollapseRunnable, 1400L);
+        }
     }
 
     public void animateToZoomRatio(float targetRatio) {
         float clamped = clamp(targetRatio, minZoom, maxZoom);
-        if (zoomAnimator != null) {
-            zoomAnimator.cancel();
-        }
+        if (zoomAnimator != null) zoomAnimator.cancel();
         float start = currentZoom;
         if (Math.abs(start - clamped) < 0.01f) {
             currentZoom = clamped;
-            updateVisualState();
-            if (listener != null) {
-                listener.onZoomRatioChanged(currentZoom, true);
-            }
+            invalidate();
+            if (listener != null) listener.onZoomRatioChanged(currentZoom, true);
             return;
         }
-        zoomAnimator = ValueAnimator.ofFloat(start, clamped);
-        zoomAnimator.setDuration(180L);
+        final float fromLog = (float) Math.log(Math.max(0.1f, start));
+        final float toLog = (float) Math.log(Math.max(0.1f, clamped));
+        zoomAnimator = ValueAnimator.ofFloat(fromLog, toLog);
+        zoomAnimator.setDuration(190L);
         zoomAnimator.setInterpolator(new DecelerateInterpolator());
         zoomAnimator.addUpdateListener(anim -> {
-            currentZoom = (float) anim.getAnimatedValue();
-            updateVisualState();
-            if (listener != null) {
-                listener.onZoomRatioChanged(currentZoom, true);
-            }
+            currentZoom = clamp((float) Math.exp((float) anim.getAnimatedValue()), minZoom, maxZoom);
+            invalidate();
+            if (listener != null) listener.onZoomRatioChanged(currentZoom, true);
         });
         zoomAnimator.start();
     }
 
+    private int findPresetAtX(float x) {
+        int count = presetValues.size();
+        if (count == 0) return -1;
+        float collapsedW = getCollapsedWidth();
+        float left = (getWidth() - collapsedW) * 0.5f;
+        float right = left + collapsedW;
+        if (x < left - dp(6) || x > right + dp(6)) return -1;
+        float startX = left + dp(6);
+        float step = dp(42);
+        int idx = (int) Math.floor((x - startX + dp(3)) / step);
+        if (idx < 0) idx = 0;
+        if (idx >= count) idx = count - 1;
+        return idx;
+    }
+
+    private float zoomToNormalized(float zoom) {
+        double logMin = Math.log(Math.max(0.1, minZoom));
+        double logMax = Math.log(Math.max(minZoom + 0.01, maxZoom));
+        double logCur = Math.log(clamp(zoom, minZoom, maxZoom));
+        return (float) clamp((float) ((logCur - logMin) / Math.max(1e-6, logMax - logMin)), 0f, 1f);
+    }
+
+    private float normalizedToZoom(float norm) {
+        double logMin = Math.log(Math.max(0.1, minZoom));
+        double logMax = Math.log(Math.max(minZoom + 0.01, maxZoom));
+        return clamp((float) Math.exp(logMin + clamp(norm, 0f, 1f) * (logMax - logMin)), minZoom, maxZoom);
+    }
+
+    private void applyRulerDragX(float x) {
+        float w = Math.min(getWidth() - dp(12), rulerW);
+        float trackPad = dp(22);
+        float left = (getWidth() - w) * 0.5f + trackPad;
+        float trackW = Math.max(1f, w - trackPad * 2f);
+        float norm = clamp((x - left) / trackW, 0f, 1f);
+        float nextZoom = normalizedToZoom(norm);
+
+        // Subtle magnetic snap & haptic tick when passing standard optical stops
+        for (float stop : milestoneStops) {
+            if (stop < minZoom - 0.01f || stop > maxZoom + 0.01f) continue;
+            float stopNorm = zoomToNormalized(stop);
+            if (Math.abs(norm - stopNorm) < 0.012f) {
+                nextZoom = clamp(stop, minZoom, maxZoom);
+                if (Math.abs(lastHapticStop - stop) > 0.01f) {
+                    lastHapticStop = stop;
+                    PixelHaptics.tick(this);
+                }
+                break;
+            }
+        }
+        if (Math.abs(nextZoom - currentZoom) > 0.003f) {
+            currentZoom = nextZoom;
+            invalidate();
+            if (listener != null) {
+                listener.onZoomRatioChanged(currentZoom, true);
+            }
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        float x = event.getX();
+        float y = event.getY();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN: {
+                float curW = lerp(getCollapsedWidth(), Math.min(getWidth() - dp(12), rulerW), expandProgress);
+                float left = (getWidth() - curW) * 0.5f - dp(10);
+                float right = (getWidth() + curW) * 0.5f + dp(10);
+                if (x < left || x > right || y < readoutAreaH - dp(8)) {
+                    return false;
+                }
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                pointerDown = true;
+                downX = x;
+                downY = y;
+                dragStartZoom = currentZoom;
+                draggingRuler = expanded;
+                lastHapticStop = -1f;
+                pressedPresetIndex = expanded ? -1 : findPresetAtX(x);
+                removeCallbacks(autoCollapseRunnable);
+                removeCallbacks(longPressRunnable);
+                if (!expanded) {
+                    postDelayed(longPressRunnable, 180L);
+                } else {
+                    if (zoomAnimator != null) zoomAnimator.cancel();
+                    applyRulerDragX(x);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (!pointerDown) return false;
+                float dx = Math.abs(x - downX);
+                if (!draggingRuler && dx > touchSlop) {
+                    removeCallbacks(longPressRunnable);
+                    draggingRuler = true;
+                    pressedPresetIndex = -1;
+                    if (!expanded) {
+                        setExpanded(true);
+                        PixelHaptics.tick(this);
+                    }
+                }
+                if (draggingRuler) {
+                    if (zoomAnimator != null) zoomAnimator.cancel();
+                    applyRulerDragX(x);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                removeCallbacks(longPressRunnable);
+                boolean wasDragging = draggingRuler;
+                int tapped = pressedPresetIndex;
+                pointerDown = false;
+                draggingRuler = false;
+                pressedPresetIndex = -1;
+                if (event.getActionMasked() == MotionEvent.ACTION_UP && !wasDragging && !expanded && tapped >= 0 && tapped < presetValues.size()) {
+                    float target = presetValues.get(tapped);
+                    PixelHaptics.tick(this);
+                    animateToZoomRatio(target);
+                    if (listener != null) {
+                        listener.onLensSwitchRequested(target);
+                    }
+                } else if (expanded) {
+                    removeCallbacks(autoCollapseRunnable);
+                    postDelayed(autoCollapseRunnable, 1400L);
+                }
+                return true;
+            }
+        }
+        return super.onTouchEvent(event);
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        float fullW = Math.min(getWidth() - dp(12), rulerW);
+        float collapsedW = getCollapsedWidth();
+        float p = clamp(expandProgress, 0f, 1f);
+        float curW = lerp(collapsedW, fullW, p);
+        float cx = getWidth() * 0.5f;
+        float top = readoutAreaH;
+        float bottom = top + pillH;
+        float left = cx - curW * 0.5f;
+        float right = cx + curW * 0.5f;
+
+        // Floating zoom readout above ruler when expanded (like GCam "1x" / "3.4x")
+        if (p > 0.05f) {
+            readoutTextPaint.setAlpha(Math.round(255f * p));
+            canvas.drawText(formatReadout(currentZoom), cx, readoutAreaH - dp(6), readoutTextPaint);
+        }
+
+        // Main dark GCam capsule background
+        pillRect.set(left, top, right, bottom);
+        float radius = pillH * 0.5f;
+        canvas.drawRoundRect(pillRect, radius, radius, pillBgPaint);
+        canvas.drawRoundRect(pillRect, radius, radius, pillStrokePaint);
+
+        M3SchemeGenerator.Roles roles = M3SchemeGenerator.getCurrentRoles(true);
+        int activeBg = roles.primaryContainer != 0 ? roles.primaryContainer : 0xFFE8EAED;
+        int activeFg = roles.onPrimaryContainer != 0 ? roles.onPrimaryContainer : 0xFF111318;
+
+        // Collapsed 4-lens preset buttons (fade out as ruler expands)
+        float presetsAlpha = clamp(1f - p * 2.2f, 0f, 1f);
+        if (presetsAlpha > 0.01f && !presetValues.isEmpty()) {
+            int activeIdx = findClosestPresetIndex();
+            float startX = cx - collapsedW * 0.5f + dp(6);
+            float cy = top + pillH * 0.5f;
+            float btnR = dp(17);
+
+            for (int i = 0; i < presetValues.size(); i++) {
+                float bx = startX + i * dp(42) + dp(18);
+                boolean isActive = (i == activeIdx);
+                if (isActive) {
+                    activeCirclePaint.setColor(activeBg);
+                    activeCirclePaint.setAlpha(Math.round(255f * presetsAlpha));
+                    canvas.drawCircle(bx, cy, btnR, activeCirclePaint);
+                    presetTextPaint.setColor(activeFg);
+                    presetTextPaint.setAlpha(Math.round(255f * presetsAlpha));
+                    float displayVal = Math.abs(currentZoom - presetValues.get(i)) > 0.15f
+                            ? currentZoom
+                            : presetValues.get(i);
+                    String txt = formatPreset(displayVal, true);
+                    canvas.drawText(txt, bx, cy + dp(4.5f), presetTextPaint);
+                } else {
+                    activeCirclePaint.setColor(Color.argb(Math.round(52f * presetsAlpha), 255, 255, 255));
+                    canvas.drawCircle(bx, cy, btnR - dp(1), activeCirclePaint);
+                    presetTextPaint.setColor(Color.WHITE);
+                    presetTextPaint.setAlpha(Math.round(220f * presetsAlpha));
+                    canvas.drawText(formatPreset(presetValues.get(i), false), bx, cy + dp(4.5f), presetTextPaint);
+                }
+            }
+        }
+
+        // Expanded GCam precision tick ruler (fade in as ruler expands)
+        float rulerAlpha = clamp((p - 0.25f) / 0.75f, 0f, 1f);
+        if (rulerAlpha > 0.01f) {
+            float trackPad = dp(22);
+            float tLeft = left + trackPad;
+            float tRight = right - trackPad;
+            float tWidth = Math.max(1f, tRight - tLeft);
+            float tickTop = top + dp(11);
+            float tickBottom = top + dp(23);
+
+            // Draw fine logarithmic ticks across full [minZoom, maxZoom]
+            int totalTicks = 40;
+            for (int i = 0; i <= totalTicks; i++) {
+                float frac = i / (float) totalTicks;
+                float tx = tLeft + frac * tWidth;
+                boolean major = (i % 5 == 0);
+                tickPaint.setStrokeWidth(dpf2(major ? 1.5f : 1.0f));
+                tickPaint.setColor(Color.WHITE);
+                tickPaint.setAlpha(Math.round((major ? 195f : 95f) * rulerAlpha));
+                float y0 = major ? tickTop : tickTop + dp(3);
+                float y1 = major ? tickBottom : tickBottom - dp(2);
+                canvas.drawLine(tx, y0, tx, y1, tickPaint);
+            }
+
+            // Draw milestone lens labels along the bottom of the ruler (.6, 1, 2, 3, 5, 10, 20, 50)
+            float lastLabelX = -1000f;
+            labelPaint.setColor(Color.WHITE);
+            labelPaint.setAlpha(Math.round(210f * rulerAlpha));
+            for (float stop : milestoneStops) {
+                if (stop < minZoom - 0.03f || stop > maxZoom + 0.03f) continue;
+                float clampedStop = clamp(stop, minZoom, maxZoom);
+                if (Math.abs(clampedStop - stop) > 0.08f) continue;
+                float sx = tLeft + zoomToNormalized(clampedStop) * tWidth;
+                if (sx - lastLabelX < dp(26)) continue;
+                lastLabelX = sx;
+                canvas.drawText(formatPreset(clampedStop, false), sx, bottom - dp(6), labelPaint);
+            }
+
+            // Active zoom needle bar (crisp white/accent vertical bar like GCam)
+            float thumbX = tLeft + zoomToNormalized(currentZoom) * tWidth;
+            indicatorPaint.setColor(activeBg);
+            indicatorPaint.setAlpha(Math.round(255f * rulerAlpha));
+            float barW = dpf2(2.6f);
+            canvas.drawRoundRect(
+                    thumbX - barW * 0.5f,
+                    top + dp(7),
+                    thumbX + barW * 0.5f,
+                    top + dp(26),
+                    barW * 0.5f,
+                    barW * 0.5f,
+                    indicatorPaint
+            );
+        }
+    }
+
+    private int findClosestPresetIndex() {
+        int bestIdx = 0;
+        float bestDist = Float.MAX_VALUE;
+        for (int i = 0; i < presetValues.size(); i++) {
+            float d = Math.abs((float) Math.log(Math.max(0.1f, currentZoom))
+                    - (float) Math.log(Math.max(0.1f, presetValues.get(i))));
+            if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+            }
+        }
+        return bestIdx;
+    }
+
+    private static String formatPreset(float v, boolean active) {
+        if (v < 0.95f) {
+            String s = String.format(Locale.US, "%.1f", v);
+            if (s.startsWith("0.")) s = s.substring(1);
+            return active ? s + "×" : s;
+        }
+        if (v >= 9.95f) {
+            int iv = Math.round(v);
+            return active ? iv + "×" : String.valueOf(iv);
+        }
+        if (Math.abs(v - Math.round(v)) < 0.08f) {
+            int iv = Math.round(v);
+            return active ? iv + "×" : String.valueOf(iv);
+        }
+        String s = String.format(Locale.US, "%.1f", v);
+        return active ? s + "×" : s;
+    }
+
+    private static String formatReadout(float v) {
+        if (v >= 9.95f) {
+            return Math.round(v) + "×";
+        }
+        if (Math.abs(v - Math.round(v)) < 0.05f) {
+            return Math.round(v) + "×";
+        }
+        return String.format(Locale.US, "%.1f×", v);
+    }
+
+    private static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(longPressRunnable);
+        removeCallbacks(autoCollapseRunnable);
         if (zoomAnimator != null) {
             zoomAnimator.cancel();
             zoomAnimator = null;
         }
+        if (expandAnimator != null) {
+            expandAnimator.cancel();
+            expandAnimator = null;
+        }
         super.onDetachedFromWindow();
-    }
-
-    private void updateVisualState() {
-        if (presetValues.isEmpty()) return;
-        int activeIndex = 0;
-        float bestDist = Float.MAX_VALUE;
-        for (int i = 0; i < presetValues.size(); i++) {
-            float d = Math.abs(presetValues.get(i) - currentZoom);
-            if (d < bestDist) {
-                bestDist = d;
-                activeIndex = i;
-            }
-        }
-        boolean gcam = true;
-        M3SchemeGenerator.Roles roles = gcam ? M3SchemeGenerator.getCurrentRoles(true) : null;
-        for (int i = 0; i < presetButtons.size(); i++) {
-            TextView btn = presetButtons.get(i);
-            float pv = presetValues.get(i);
-            boolean active = (i == activeIndex);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(gcam ? 17 : 14));
-            if (active) {
-                if (gcam && roles != null) {
-                    bg.setColor(roles.primaryContainer != 0 ? roles.primaryContainer : 0xFFE8EAF0);
-                    btn.setTextColor(roles.onPrimaryContainer != 0 ? roles.onPrimaryContainer : 0xFF141418);
-                    btn.setText(formatGCamZoom(currentZoom, true));
-                } else {
-                    bg.setColor(Color.WHITE);
-                    btn.setTextColor(Color.BLACK);
-                    btn.setText(formatZoomText(currentZoom));
-                }
-            } else {
-                bg.setColor(gcam ? Color.TRANSPARENT : Color.argb(38, 255, 255, 255));
-                btn.setTextColor(Color.argb(232, 255, 255, 255));
-                btn.setText(gcam ? formatGCamZoom(pv, false) : formatZoomText(pv));
-            }
-            btn.setBackground(bg);
-        }
-        trackView.invalidate();
-    }
-
-    private static String formatGCamZoom(float ratio, boolean active) {
-        if (ratio < 0.96f) {
-            float rounded = Math.round(ratio * 10f) / 10f;
-            String s = String.format(Locale.US, "%.1f", rounded);
-            if (s.startsWith("0.")) s = s.substring(1); // ".5" / ".6" like Pixel Camera
-            return active ? (s + "×") : s;
-        }
-        if (Math.abs(ratio - Math.round(ratio)) < 0.05f) {
-            int n = Math.round(ratio);
-            return active ? (n + "×") : String.valueOf(n);
-        }
-        float rounded = Math.round(ratio * 10f) / 10f;
-        String s = String.format(Locale.US, "%.1f", rounded);
-        return active ? (s + "×") : s;
-    }
-
-    public static String formatZoomText(float ratio) {
-        if (Math.abs(ratio - Math.round(ratio)) < 0.05f && ratio >= 1f) {
-            return Math.round(ratio) + "x";
-        }
-        float rounded = Math.round(ratio * 10f) / 10f;
-        if (Math.abs(rounded - Math.round(rounded)) < 0.05f && rounded >= 1f) {
-            return Math.round(rounded) + "x";
-        }
-        return String.format(Locale.US, "%.1fx", rounded);
-    }
-
-    private float ratioToTrackFraction(float ratio) {
-        float r = clamp(ratio, minZoom, maxZoom);
-        boolean hasWide = minZoom < 0.96f;
-        float split = hasWide ? 0.25f : 0f;
-        if (hasWide && r <= 1f) {
-            return split * clamp((r - minZoom) / Math.max(0.01f, 1f - minZoom), 0f, 1f);
-        }
-        if (maxZoom <= 1.01f) {
-            return split;
-        }
-        double num = Math.log(Math.max(1f, r));
-        double den = Math.log(Math.max(1.02f, maxZoom));
-        float upperFrac = den <= 0 ? 0f : clamp((float) (num / den), 0f, 1f);
-        return split + (1f - split) * upperFrac;
-    }
-
-    private float trackFractionToRatio(float fraction) {
-        float f = clamp(fraction, 0f, 1f);
-        boolean hasWide = minZoom < 0.96f;
-        float split = hasWide ? 0.25f : 0f;
-        if (hasWide && f <= split) {
-            float t = split <= 0f ? 1f : f / split;
-            return clamp(minZoom + t * (1f - minZoom), minZoom, 1f);
-        }
-        if (maxZoom <= 1.01f) {
-            return 1f;
-        }
-        float upperFrac = (f - split) / Math.max(0.01f, 1f - split);
-        double r = Math.pow(maxZoom, clamp(upperFrac, 0f, 1f));
-        return clamp((float) r, 1f, maxZoom);
-    }
-
-    private static float clamp(float val, float min, float max) {
-        return Math.max(min, Math.min(max, val));
-    }
-
-    private final class ZoomTrackView extends View {
-        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint tickPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF rectTmp = new RectF();
-        private boolean dragging;
-
-        ZoomTrackView(Context context) {
-            super(context);
-            trackPaint.setColor(Color.argb(72, 255, 255, 255));
-            fillPaint.setColor(Color.argb(225, 255, 255, 255));
-            tickPaint.setColor(Color.argb(170, 255, 255, 255));
-            thumbPaint.setColor(Color.WHITE);
-        }
-
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (!showSlider) return false;
-            int action = event.getActionMasked();
-            float pad = dp(10);
-            float usableW = Math.max(1f, getWidth() - pad * 2f);
-            float frac = clamp((event.getX() - pad) / usableW, 0f, 1f);
-
-            if (action == MotionEvent.ACTION_DOWN) {
-                dragging = true;
-                if (getParent() != null) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                if (zoomAnimator != null) zoomAnimator.cancel();
-                currentZoom = trackFractionToRatio(frac);
-                updateVisualState();
-                if (listener != null) {
-                    listener.onZoomRatioChanged(currentZoom, true);
-                }
-                PixelHaptics.tick(this);
-                return true;
-            } else if (action == MotionEvent.ACTION_MOVE && dragging) {
-                if (zoomAnimator != null) zoomAnimator.cancel();
-                currentZoom = trackFractionToRatio(frac);
-                updateVisualState();
-                if (listener != null) {
-                    listener.onZoomRatioChanged(currentZoom, true);
-                }
-                return true;
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                if (dragging) {
-                    dragging = false;
-                    if (getParent() != null) {
-                        getParent().requestDisallowInterceptTouchEvent(false);
-                    }
-                    invalidate();
-                }
-                return true;
-            }
-            return super.onTouchEvent(event);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            int w = getWidth();
-            int h = getHeight();
-            if (w <= 0 || h <= 0) return;
-
-            float pad = dp(10);
-            float cy = h * 0.5f;
-            float startX = pad;
-            float endX = w - pad;
-            float trackH = dp(3);
-            rectTmp.set(startX, cy - trackH * 0.5f, endX, cy + trackH * 0.5f);
-            canvas.drawRoundRect(rectTmp, trackH * 0.5f, trackH * 0.5f, trackPaint);
-
-            float anchorX = startX + (endX - startX) * ratioToTrackFraction(1f);
-            float thumbX = startX + (endX - startX) * ratioToTrackFraction(currentZoom);
-
-            float fLeft = Math.min(anchorX, thumbX);
-            float fRight = Math.max(anchorX, thumbX);
-            rectTmp.set(fLeft, cy - trackH * 0.5f, fRight, cy + trackH * 0.5f);
-            canvas.drawRoundRect(rectTmp, trackH * 0.5f, trackH * 0.5f, fillPaint);
-
-            for (int i = 0; i < presetValues.size(); i++) {
-                float tx = startX + (endX - startX) * ratioToTrackFraction(presetValues.get(i));
-                canvas.drawCircle(tx, cy, dp(2.2f), tickPaint);
-            }
-
-            float thumbR = dragging ? dp(8.5f) : dp(7f);
-            canvas.drawCircle(thumbX, cy, thumbR, thumbPaint);
-        }
     }
 }

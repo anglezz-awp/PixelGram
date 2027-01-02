@@ -22,9 +22,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/controls/userpic_button.h"
+#include "ui/controls/userpic.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "styles/style_window.h"
@@ -50,7 +51,7 @@ constexpr auto kMaxUnreadWithoutConfirmation = 1000;
 	auto result = Dialogs::UnreadState();
 	for (const auto &row : list->indexed()->all()) {
 		const auto history = row->history();
-		if (!history) {
+		if (!history || history->pendingClear()) {
 			continue;
 		} else if ((muted == MarkAsReadMuted::Skip)
 			&& SkipMutedThread(history)) {
@@ -85,7 +86,9 @@ constexpr auto kMaxUnreadWithoutConfirmation = 1000;
 } // namespace
 
 bool IsUnreadThread(not_null<Data::Thread*> thread) {
-	return thread->chatListBadgesState().unread;
+	return !thread->pendingRemoval()
+		&& !thread->pendingClear()
+		&& thread->chatListBadgesState().unread;
 }
 
 void MarkAsReadThread(
@@ -160,7 +163,7 @@ void AddAllChatsAction(
 			Box([=](not_null<Ui::GenericBox*> box) {
 				Ui::AddSkip(box->verticalLayout());
 				Ui::AddSkip(box->verticalLayout());
-				const auto userpic = Ui::CreateChild<Ui::UserpicButton>(
+				const auto userpic = Ui::CreateChild<Ui::Userpic>(
 					box->verticalLayout(),
 					session->user(),
 					st::mainMenuUserpic);
@@ -205,8 +208,8 @@ void AddChatListAction(
 	const auto unreadState = (kind == ChatListKind::AllChats)
 		? Data::MainListMapUnreadState(
 			&controller->session(),
-			list()->unreadState())
-		: list()->unreadState();
+			list()->visibleUnreadState())
+		: list()->visibleUnreadState();
 	if (!unreadState.messages && !unreadState.marks && !unreadState.chats) {
 		return;
 	}
@@ -228,7 +231,8 @@ void AddChatListAction(
 		}
 	};
 	addAction(
-		(kind == ChatListKind::AllChats
+		((kind == ChatListKind::AllChats)
+			|| (kind == ChatListKind::Archive)
 			? tr::lng_context_mark_read_all(tr::now)
 			: tr::lng_context_mark_read(tr::now)),
 		std::move(callback),

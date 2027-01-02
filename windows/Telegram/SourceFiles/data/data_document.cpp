@@ -7,42 +7,44 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_document.h"
 
+#include "base/base_file_utilities.h"
+#include "boxes/abstract_box.h" // Ui::hideLayer().
+#include "core/application.h"
 #include "settings/pixelgram_settings.h"
-#include "data/data_document_resolver.h"
-#include "data/data_session.h"
-#include "data/data_streaming.h"
-#include "data/data_document_media.h"
-#include "data/data_reply_preview.h"
-#include "data/data_web_page.h"
-#include "lang/lang_keys.h"
-#include "inline_bots/inline_bot_layout_item.h"
-#include "main/main_session.h"
-#include "mainwidget.h"
 #include "core/file_utilities.h"
 #include "core/mime_type.h"
 #include "data/stickers/data_stickers.h"
-#include "media/audio/media_audio.h"
+#include "data/data_document_media.h"
+#include "data/data_document_resolver.h"
+#include "data/data_reply_preview.h"
+#include "data/data_session.h"
+#include "data/data_streaming.h"
+#include "data/data_web_page.h"
+#include "history/view/media/history_view_gif.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "inline_bots/inline_bot_layout_item.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_animation.h"
+#include "main/main_session.h"
+#include "mainwidget.h"
+#include "mainwindow.h"
 #include "media/player/media_player_instance.h"
-#include "media/streaming/media_streaming_loader_mtproto.h"
 #include "media/streaming/media_streaming_loader_local.h"
+#include "media/streaming/media_streaming_loader_mtproto.h"
+#include "media/streaming/media_streaming_reader.h"
 #include "platform/platform_file_utilities.h"
+#include "secret_chats/secret_chats_instance.h"
+#include "storage/file_download_mtproto.h"
+#include "storage/file_download_web.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
 #include "storage/streamed_file_downloader.h"
-#include "storage/file_download_mtproto.h"
-#include "storage/file_download_web.h"
-#include "base/options.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/view/media/history_view_gif.h"
 #include "test/test_transfer.h"
-#include "window/window_session_controller.h"
 #include "ui/boxes/confirm_box.h"
-#include "base/base_file_utilities.h"
-#include "mainwindow.h"
-#include "core/application.h"
-#include "lottie/lottie_animation.h"
-#include "boxes/abstract_box.h" // Ui::hideLayer().
+
+#include <openssl/crypto.h>
+#include "window/window_session_controller.h"
 
 #include <QtCore/QBuffer>
 #include <QtCore/QMimeType>
@@ -79,19 +81,6 @@ QString JoinStringList(const QStringList &list, const QString &separator) {
 	return result;
 }
 
-void UpdateStickerSetIdentifier(
-		StickerSetIdentifier &now,
-		const MTPInputStickerSet &from) {
-	now = from.match([&](const MTPDinputStickerSetID &data) {
-		return StickerSetIdentifier{
-			.id = data.vid().v,
-			.accessHash = data.vaccess_hash().v,
-		};
-	}, [](const auto &) {
-		return StickerSetIdentifier();
-	});
-}
-
 [[nodiscard]] crl::time MillisecondsFromSeconds(float64 seconds) {
 	constexpr auto limit = float64(std::numeric_limits<crl::time>::max());
 	const auto milliseconds = seconds * 1000.;
@@ -118,7 +107,161 @@ void UpdateStickerSetIdentifier(
 		|| (code >= 0x2066 && code <= 0x2069);
 }
 
+void CancelWaveformCount(const VoiceWaveform &waveform) {
+	if (!waveform.isEmpty()
+		&& waveform[0] == -1
+		&& waveform.size() > int32(sizeof(TaskId))) {
+		auto taskId = TaskId();
+		memcpy(&taskId, waveform.constData() + 1, sizeof(taskId));
+		Local::cancelTask(taskId);
+	}
+}
+
+[[nodiscard]] Data::VideoMessageShape ParseVideoMessageShape(
+		const MTPVideoMessageShape &shape) {
+	using Shape = Data::VideoMessageShape;
+	return shape.match([](const MTPDvideoMessageShapeCircle &) {
+		return Shape::Circle;
+	}, [](const MTPDvideoMessageShapeHeart &) {
+		return Shape::Heart;
+	}, [](const MTPDvideoMessageShapeHexagon &) {
+		return Shape::Hexagon;
+	}, [](const MTPDvideoMessageShapeSquircle &) {
+		return Shape::Squircle;
+	});
+}
+
+[[nodiscard]] MTPVideoMessageShape SerializeVideoMessageShape(
+		Data::VideoMessageShape shape) {
+	using Shape = Data::VideoMessageShape;
+	switch (shape) {
+	case Shape::Circle: return MTP_videoMessageShapeCircle();
+	case Shape::Heart: return MTP_videoMessageShapeHeart();
+	case Shape::Hexagon: return MTP_videoMessageShapeHexagon();
+	case Shape::Squircle: return MTP_videoMessageShapeSquircle();
+	}
+	Unexpected("Shape in SerializeVideoMessageShape.");
+}
+
+[[nodiscard]] QRectF ParseVideoMessageRect(
+		const MTPVideoMessageMappedTrack &track) {
+	const auto &rect = track.data().vrect().data();
+	return (rect.vw().v > 0 && rect.vh().v > 0)
+		? QRectF(
+			rect.vx().v / 10.,
+			rect.vy().v / 10.,
+			rect.vw().v / 10.,
+			rect.vh().v / 10.)
+		: QRectF();
+}
+
+[[nodiscard]] std::vector<Data::VideoMessageEvent> ParseVideoMessageEvents(
+		const MTPVideoMessageDisplayMetadata *metadata) {
+	using Change = decltype(Data::VideoMessageEvent::change);
+	auto result = std::vector<Data::VideoMessageEvent>();
+	if (!metadata) {
+		return result;
+	}
+	const auto &events = metadata->data().vevents().v;
+	const auto count = std::min(
+		int(events.size()),
+		Data::kMaxVideoMessageEvents);
+	auto dual = false;
+	for (auto i = 0; i != count; ++i) {
+		const auto &event = events[i].data();
+		const auto push = [&](Change change) {
+			result.push_back({
+				.pts = int64(event.vpts().v),
+				.change = change,
+				.instant = event.is_instant(),
+			});
+		};
+		event.vdata().match([&](
+				const MTPDvideoMessageTrackEventDataTrackMap &data) {
+			const auto primary = ParseVideoMessageRect(data.vprimary());
+			if (primary.isEmpty()) {
+				return;
+			}
+			const auto secondary = data.vsecondary();
+			const auto map = Data::VideoMessageTrackMap{
+				.primary = primary,
+				.secondary = (secondary
+					? ParseVideoMessageRect(*secondary)
+					: QRectF()),
+			};
+			dual = dual || !map.secondary.isEmpty();
+			push(map);
+		}, [&](const MTPDvideoMessageTrackEventDataLayout &data) {
+			push(Data::VideoMessageLayout{
+				.swapped = data.is_swapped(),
+				.pip = data.is_pip(),
+			});
+		}, [&](const MTPDvideoMessageTrackEventDataShape &data) {
+			push(ParseVideoMessageShape(data.vshape()));
+		}, [&](const MTPDvideoMessageTrackEventDataPipMove &data) {
+			push(QPointF(data.vx().v / 10., data.vy().v / 10.));
+		}, [&](const MTPDvideoMessageTrackEventDataPipCorner &data) {
+			push(Data::VideoMessagePipCorner{
+				.left = data.is_left(),
+				.bottom = data.is_bottom(),
+			});
+		});
+	}
+	if (!dual) {
+		std::erase_if(result, [](const Data::VideoMessageEvent &event) {
+			return !v::is<Data::VideoMessageTrackMap>(event.change)
+				&& !v::is<Data::VideoMessageShape>(event.change);
+		});
+	}
+	ranges::stable_sort(result, ranges::less(), &Data::VideoMessageEvent::pts);
+	return result;
+}
+
 } // namespace
+
+namespace Data {
+
+std::vector<VideoMessageEvent> VideoMessageShapeEvents(
+		const std::vector<VideoMessageShapeChange> &changes,
+		int64 ticksPerMs) {
+	auto result = std::vector<VideoMessageEvent>();
+	result.reserve(changes.size());
+	for (const auto &change : changes) {
+		result.push_back({
+			.pts = change.position * ticksPerMs,
+			.change = change.shape,
+			.instant = !change.position,
+		});
+	}
+	return result;
+}
+
+auto SerializeVideoMessageShapes(
+		const std::vector<VideoMessageEvent> &events)
+-> std::optional<MTPVideoMessageDisplayMetadata> {
+	const auto isShape = [](const VideoMessageEvent &event) {
+		return v::is<VideoMessageShape>(event.change);
+	};
+	if (events.empty() || !ranges::all_of(events, isShape)) {
+		return std::nullopt;
+	}
+	using Flag = MTPDvideoMessageTrackEvent::Flag;
+	const auto count = std::min(int(events.size()), kMaxVideoMessageEvents);
+	auto result = QVector<MTPVideoMessageTrackEvent>();
+	result.reserve(count);
+	for (const auto &event : events | ranges::views::take(count)) {
+		const auto shape = v::get<VideoMessageShape>(event.change);
+		result.push_back(MTP_videoMessageTrackEvent(
+			MTP_flags(event.instant ? Flag::f_instant : Flag()),
+			MTP_long(event.pts),
+			MTP_videoMessageTrackEventDataShape(
+				SerializeVideoMessageShape(shape))));
+	}
+	return MTP_videoMessageDisplayMetadata(
+		MTP_vector<MTPVideoMessageTrackEvent>(std::move(result)));
+}
+
+} // namespace Data
 
 QString FileNameUnsafe(
 		not_null<Main::Session*> session,
@@ -327,13 +470,7 @@ bool StickerData::isWebm() const {
 }
 
 VoiceData::~VoiceData() {
-	if (!waveform.isEmpty()
-		&& waveform[0] == -1
-		&& waveform.size() > int32(sizeof(TaskId))) {
-		auto taskId = TaskId();
-		memcpy(&taskId, waveform.constData() + 1, sizeof(taskId));
-		Local::cancelTask(taskId);
-	}
+	CancelWaveformCount(waveform);
 }
 
 DocumentData::DocumentData(not_null<Data::Session*> owner, DocumentId id)
@@ -368,6 +505,7 @@ void DocumentData::setattributes(
 	validateLottieSticker();
 
 	auto wasVideoData = isVideoFile() ? std::move(_additional) : nullptr;
+	auto displayMetadata = (const MTPVideoMessageDisplayMetadata*)nullptr;
 
 	_videoPreloadPrefix = 0;
 	for (const auto &attribute : attributes) {
@@ -394,7 +532,7 @@ void DocumentData::setattributes(
 					info->type = StickerType::Webm;
 				}
 				info->alt = qs(data.valt());
-				UpdateStickerSetIdentifier(info->set, data.vstickerset());
+				info->set = Data::FromInputSet(data.vstickerset());
 			}
 		}, [&](const MTPDdocumentAttributeCustomEmoji &data) {
 			const auto was = type;
@@ -416,7 +554,7 @@ void DocumentData::setattributes(
 				if (data.is_text_color()) {
 					_flags |= Flag::UseTextColor;
 				}
-				UpdateStickerSetIdentifier(info->set, data.vstickerset());
+				info->set = Data::FromInputSet(data.vstickerset());
 			}
 		}, [&](const MTPDdocumentAttributeVideo &data) {
 			if (type == FileDocument) {
@@ -443,6 +581,9 @@ void DocumentData::setattributes(
 			} else if (const auto info = sticker()) {
 				info->type = StickerType::Webm;
 			}
+			if (data.is_round_message()) {
+				displayMetadata = data.vdisplay_metadata();
+			}
 			_duration = MillisecondsFromSeconds(data.vduration().v);
 			setMaybeSupportsStreaming(data.is_supports_streaming());
 			if (data.is_nosound()) {
@@ -465,6 +606,7 @@ void DocumentData::setattributes(
 			}
 			if (const auto voiceData = voice() ? voice() : round()) {
 				_duration = data.vduration().v * crl::time(1000);
+				CancelWaveformCount(voiceData->waveform);
 				voiceData->waveform = documentWaveformDecode(
 					data.vwaveform().value_or_empty());
 				voiceData->wavemax = voiceData->waveform.empty()
@@ -551,6 +693,15 @@ void DocumentData::setattributes(
 			_thumbnail.clear();
 			_videoThumbnail.clear();
 		}
+	}
+
+	if (const auto data = round()) {
+		using Shape = Data::VideoMessageShape;
+		data->events = ParseVideoMessageEvents(displayMetadata);
+		data->noncircle = ranges::any_of(data->events, [](const auto &event) {
+			const auto shape = std::get_if<Shape>(&event.change);
+			return shape && (*shape != Shape::Circle);
+		});
 	}
 
 	if (isAudioFile()
@@ -745,16 +896,20 @@ void DocumentData::validateLottieSticker() {
 	}
 }
 
-void DocumentData::setDataAndCache(const QByteArray &data) {
+void DocumentData::setDataAndCache(
+		const QByteArray &data,
+		std::optional<uint8> tag) {
 	if (const auto media = activeMediaView()) {
 		media->setBytes(data);
 	}
 	if (saveToCache() && data.size() <= Storage::kMaxFileInMemory) {
-		owner().cache().put(
-			cacheKey(),
-			Storage::Cache::Database::TaggedValue(
-				base::duplicate(data),
-				cacheTag()));
+		if (const auto cache = owner().cacheFor(this)) {
+			cache->put(
+				isSecretFile() ? secretFileCacheKey() : cacheKey(),
+				Storage::Cache::Database::TaggedValue(
+					base::duplicate(data),
+					tag.value_or(cacheTag())));
+		}
 	}
 }
 
@@ -799,10 +954,22 @@ void DocumentData::updateThumbnails(
 			_flags &= ~Flag::PremiumSticker;
 		}
 	}
+	const auto cacheFor = [&](
+			const Data::CloudFile &file,
+			const ImageWithLocation &data) -> Storage::MediaCache* {
+		if (!data.location.valid() || !data.location.file().cacheKey()) {
+			return nullptr;
+		}
+		const auto hasBytes = !data.bytes.isEmpty()
+			|| (v::is<InMemoryLocation>(file.location.file().data)
+				&& !v::get<InMemoryLocation>(
+					file.location.file().data).bytes.isEmpty());
+		return hasBytes ? owner().cacheFor(this) : nullptr;
+	};
 	Data::UpdateCloudFile(
 		_thumbnail,
 		thumbnail,
-		owner().cache(),
+		cacheFor(_thumbnail, thumbnail),
 		Data::kImageCacheTag,
 		[&](Data::FileOrigin origin) { loadThumbnail(origin); },
 		[&](QImage preloaded, QByteArray) {
@@ -813,7 +980,7 @@ void DocumentData::updateThumbnails(
 	Data::UpdateCloudFile(
 		_videoThumbnail,
 		videoThumbnail,
-		owner().cache(),
+		cacheFor(_videoThumbnail, videoThumbnail),
 		Data::kAnimationCacheTag,
 		[&](Data::FileOrigin origin) { loadVideoThumbnail(origin); });
 }
@@ -833,11 +1000,6 @@ bool DocumentData::isPatternWallPaperPNG() const {
 
 bool DocumentData::isPatternWallPaperSVG() const {
 	return isWallPaper() && hasMimeType(u"application/x-tgwallpattern"_q);
-}
-
-bool DocumentData::isSvgImage() const {
-	return hasMimeType(u"image/svg+xml"_q)
-		|| _filename.endsWith(u".svg"_q, Qt::CaseInsensitive);
 }
 
 bool DocumentData::isPremiumSticker() const {
@@ -883,6 +1045,9 @@ bool DocumentData::thumbnailFailed() const {
 }
 
 void DocumentData::loadThumbnail(Data::FileOrigin origin) {
+	if (!mediaAccessible()) {
+		return;
+	}
 	const auto autoLoading = false;
 	const auto finalCheck = [=] {
 		if (const auto active = activeMediaView()) {
@@ -924,6 +1089,9 @@ bool DocumentData::videoThumbnailLoading() const {
 }
 
 void DocumentData::loadVideoThumbnail(Data::FileOrigin origin) {
+	if (!mediaAccessible()) {
+		return;
+	}
 	const auto autoLoading = false;
 	const auto finalCheck = [=] {
 		if (const auto active = activeMediaView()) {
@@ -1021,7 +1189,7 @@ PhotoData *DocumentData::goodThumbnailPhoto() const {
 }
 
 Storage::Cache::Key DocumentData::bigFileBaseCacheKey() const {
-	return hasRemoteLocation()
+	return (!isSecretFile() && hasRemoteLocation())
 		? StorageFileLocation(
 			_dc,
 			session().userId(),
@@ -1044,6 +1212,7 @@ void DocumentData::forceToCache(bool force) {
 bool DocumentData::saveToCache() const {
 	return (size < Storage::kMaxFileInMemory)
 		&& ((type == StickerDocument)
+			|| (isSecretFile() && useStreamingLoader())
 			|| (_flags & Flag::ForceToCache)
 			|| isAnimation()
 			|| isVoiceMessage()
@@ -1070,7 +1239,11 @@ void DocumentData::finishLoad() {
 		_flags |= Flag::DownloadCancelled;
 		return;
 	}
-	setLocation(Core::FileLocation(_loader->fileName()));
+	if (!isSecretFile()) {
+		setLocation(Core::FileLocation(_loader->fileName()));
+	} else if (const auto location = _loader->secretExport()) {
+		_location = *location;
+	}
 	setGoodThumbnailDataReady();
 	if (const auto media = activeMediaView()) {
 		media->setBytes(_loader->bytes());
@@ -1155,11 +1328,11 @@ void DocumentData::setLoadedInMediaCache(bool loaded) {
 	}
 	_flags = flags;
 	if (filepath().isEmpty()) {
-		if (loadedInMediaCache()) {
+		if (!isSecretFile() && loadedInMediaCache()) {
 			session().local().writeFileLocation(
 				mediaKey(),
 				Core::FileLocation::InMediaCacheLocation());
-		} else {
+		} else if (!isSecretFile()) {
 			session().local().removeFileLocation(mediaKey());
 		}
 		owner().requestDocumentViewRepaint(this);
@@ -1234,9 +1407,42 @@ void DocumentData::save(
 		const QString &toFile,
 		LoadFromCloudSetting fromCloud,
 		bool autoLoading) {
+	if (!mediaAccessible()) {
+		return;
+	}
 	Test::NotifyDocumentSave(this, toFile, autoLoading);
 	if (const auto media = activeMediaView(); media && media->loaded(true)) {
 		const auto &l = location(true);
+		if (isSecretFile()) {
+			const auto remote = session().secretChats().remoteFileId(id);
+			if (!remote
+				|| toFile.isEmpty()
+				|| toFile == l.name()
+				|| _loader) {
+				return;
+			}
+			resetCancelled();
+			status = FileReady;
+			_loader = std::make_unique<mtpFileLoader>(
+				&session(),
+				StorageFileLocation::Encrypted(_dc, remote, _access, id),
+				origin,
+				locationType(),
+				toFile,
+				size,
+				size,
+				LoadToFileOnly,
+				LoadFromLocalOnly,
+				autoLoading,
+				cacheTag());
+			handleLoaderUpdates();
+			if (!media->bytes().isEmpty()) {
+				_loader->finishWithBytes(media->bytes());
+			} else {
+				_loader->finishSecretCopy(l);
+			}
+			return;
+		}
 		if (!toFile.isEmpty()) {
 			if (!media->bytes().isEmpty()) {
 				const auto &bytes = media->bytes();
@@ -1251,9 +1457,11 @@ void DocumentData::save(
 					QFileInfo(file).absoluteFilePath());
 
 				setLocation(Core::FileLocation(toFile));
-				session().local().writeFileLocation(
-					mediaKey(),
-					Core::FileLocation(toFile));
+				if (!isSecretFile()) {
+					session().local().writeFileLocation(
+						mediaKey(),
+						Core::FileLocation(toFile));
+				}
 			} else if (l.accessEnable()) {
 				auto copied = false;
 				const auto &alreadyName = l.name();
@@ -1268,9 +1476,11 @@ void DocumentData::save(
 				l.accessDisable();
 				if (copied) {
 					setLocation(Core::FileLocation(toFile));
-					session().local().writeFileLocation(
-						mediaKey(),
-						Core::FileLocation(toFile));
+					if (!isSecretFile()) {
+						session().local().writeFileLocation(
+							mediaKey(),
+							Core::FileLocation(toFile));
+					}
 				}
 			}
 		}
@@ -1292,7 +1502,16 @@ void DocumentData::save(
 		return;
 	} else {
 		status = FileReady;
-		auto reader = owner().streaming().sharedReader(this, origin, true);
+		auto reader = std::shared_ptr<Media::Streaming::Reader>();
+		if (!isSecretFile() && (fromCloud != LoadFromLocalOnly
+			|| !isVideoMessage()
+			|| supportsStreaming())) {
+			auto &streaming = owner().streaming();
+			reader = streaming.takeFailedReader(this);
+			if (!reader) {
+				reader = streaming.sharedReader(this, origin, true);
+			}
+		}
 		if (reader) {
 			_loader = createStreamedDownloader(
 				std::move(reader),
@@ -1320,16 +1539,26 @@ void DocumentData::save(
 				autoLoading,
 				cacheTag());
 		} else {
-			_loader = std::make_unique<mtpFileLoader>(
-				&session(),
-				StorageFileLocation(
+			const auto remoteId = isSecretFile()
+				? session().secretChats().remoteFileId(id)
+				: 0;
+			if (isSecretFile() && !remoteId) {
+				return;
+			}
+			const auto location = isSecretFile()
+				? StorageFileLocation::Encrypted(
+					_dc, remoteId, _access, id)
+				: StorageFileLocation(
 					_dc,
 					session().userId(),
 					MTP_inputDocumentFileLocation(
 						MTP_long(id),
 						MTP_long(_access),
 						MTP_bytes(_fileReference),
-						MTP_string())),
+						MTP_string()));
+			_loader = std::make_unique<mtpFileLoader>(
+				&session(),
+				location,
 				origin,
 				locationType(),
 				toFile,
@@ -1351,22 +1580,28 @@ void DocumentData::save(
 
 void DocumentData::handleLoaderUpdates() {
 	_loader->updates(
-	) | rpl::on_next_error_done([=] {
-		_owner->documentLoadProgress(this);
-	}, [=](FileLoader::Error error) {
+	) | rpl::on_next_error_done(
+		[=] { _owner->documentLoadProgress(this); },
+		[=](FileLoader::Error error) {
 		using FailureReason = FileLoader::FailureReason;
-		if (error.started && _loader) {
+		const auto background = isSecretFile()
+			&& _loader
+			&& _loader->autoLoading();
+		if (!background && error.started && _loader && mediaAccessible()) {
 			const auto origin = _loader->fileOrigin();
 			const auto failedFileName = _loader->fileName();
 			const auto retry = [=] {
 				Ui::hideLayer();
-				save(origin, failedFileName);
+				if (mediaAccessible()) {
+					save(origin, failedFileName);
+				}
 			};
 			Ui::show(Ui::MakeConfirmBox({
 				tr::lng_download_finish_failed(),
 				crl::guard(&session(), retry)
 			}));
-		} else if (error.failureReason == FailureReason::FileWriteFailure) {
+		} else if (!background
+			&& error.failureReason == FailureReason::FileWriteFailure) {
 			if (!Core::App().settings().downloadPath().isEmpty()) {
 				InvokeQueued(qApp, [] {
 					static auto box = base::weak_qptr<Ui::GenericBox>();
@@ -1387,10 +1622,12 @@ void DocumentData::handleLoaderUpdates() {
 		status = FileDownloadFailed;
 		Test::NotifyDocumentLoadFailed(this, error.started);
 		_owner->documentLoadFail(this, error.started);
-	}, [=] {
+	},
+		[=] {
 		finishLoad();
 		_owner->documentLoadDone(this);
-	}, _loader->lifetime());
+	},
+		_loader->lifetime());
 
 }
 
@@ -1402,6 +1639,73 @@ void DocumentData::cancel() {
 	_flags |= Flag::DownloadCancelled;
 	destroyLoader();
 	_owner->documentLoadDone(this);
+}
+
+void DocumentData::scrubSecretData() {
+	_secretDataScrubbed = true;
+	cancel();
+	if (const auto active = activeMediaView()) {
+		active->wipeBytes();
+	}
+	if (!_inlineThumbnailBytes.isEmpty()
+		&& _inlineThumbnailBytes.isDetached()) {
+		OPENSSL_cleanse(
+			_inlineThumbnailBytes.data(),
+			_inlineThumbnailBytes.size());
+	}
+	_inlineThumbnailBytes = QByteArray();
+	if (!_fileReference.isEmpty() && _fileReference.isDetached()) {
+		OPENSSL_cleanse(_fileReference.data(), _fileReference.size());
+	}
+	_fileReference = QByteArray();
+	if (const auto data = song()) {
+		*data = SongData();
+	} else if (const auto data = voice() ? voice() : round()) {
+		auto previous = VoiceData();
+		previous.waveform.swap(data->waveform);
+		data->wavemax = 0;
+	} else if (const auto data = sticker()) {
+		data->alt = QString();
+	}
+	_filename = QString();
+	_mimeString = QString();
+	_url = QString();
+	_location = Core::FileLocation();
+	_replyPreview = nullptr;
+	_thumbnail.clear();
+	_videoThumbnail.clear();
+	_dc = 0;
+	_access = 0;
+}
+
+void DocumentData::clearLocalCache() {
+	cancel();
+	if (const auto active = activeMediaView()) {
+		active->setBytes(QByteArray());
+	}
+	const auto cache = _owner->cacheFor(this, false);
+	if (!cache) {
+		return;
+	}
+	if (isSecretFile()) {
+		cache->remove(secretFileCacheKey());
+	}
+	cache->remove(cacheKey());
+	cache->remove(goodThumbnailCacheKey());
+	for (const auto file : { &_thumbnail, &_videoThumbnail }) {
+		if (file->loader) {
+			file->loader->cancel();
+		}
+		if (const auto key = file->location.file().cacheKey()) {
+			cache->remove(key);
+		}
+	}
+	if (const auto key = bigFileBaseCacheKey()) {
+		Media::Streaming::Reader::RemoveFromCache(
+			&_owner->cacheBigFile(),
+			key,
+			size);
+	}
 }
 
 bool DocumentData::cancelled() const {
@@ -1466,7 +1770,11 @@ QByteArray documentWaveformEncode5bit(const VoiceWaveform &waveform) {
 }
 
 const Core::FileLocation &DocumentData::location(bool check) const {
-	if (check && !_location.check()) {
+	if (!mediaAccessible()) {
+		static const auto kEmpty = Core::FileLocation();
+		return kEmpty;
+	}
+	if (check && !isSecretFile() && !_location.check()) {
 		const auto location = session().local().readFileLocation(mediaKey());
 		const auto that = const_cast<DocumentData*>(this);
 		if (location.inMediaCache()) {
@@ -1492,10 +1800,6 @@ QString DocumentData::filepath(bool check) const {
 		: location(check).name();
 }
 
-bool DocumentData::saveFromData() {
-	return !filepath(true).isEmpty() || saveFromDataChecked();
-}
-
 bool DocumentData::saveFromDataSilent() {
 	return !filepath(true).isEmpty()
 		|| (Core::App().canSaveFileWithoutAskingForPath()
@@ -1503,7 +1807,7 @@ bool DocumentData::saveFromDataSilent() {
 }
 
 bool DocumentData::saveFromDataChecked() {
-	if (forbidsFileSave()) {
+	if (forbidsFileSave() || isSecretFile()) {
 		return false;
 	}
 	const auto media = activeMediaView();
@@ -1528,14 +1832,16 @@ bool DocumentData::saveFromDataChecked() {
 	Platform::File::PostprocessDownloaded(
 		QFileInfo(file).absoluteFilePath());
 	_location = Core::FileLocation(path);
-	session().local().writeFileLocation(mediaKey(), _location);
+	if (!isSecretFile()) {
+		session().local().writeFileLocation(mediaKey(), _location);
+	}
 	return true;
 }
 
 void DocumentData::refreshPossibleCoverThumbnail() {
 	Expects(isSong());
 
-	if (_thumbnail.location.valid()) {
+	if (isSecretFile() || _thumbnail.location.valid()) {
 		return;
 	}
 	const auto songData = song();
@@ -1578,6 +1884,9 @@ Image *DocumentData::getReplyPreview(
 		not_null<PeerData*> context,
 		bool spoiler,
 		bool skipCover) {
+	if (!mediaAccessible()) {
+		return nullptr;
+	}
 	if (!skipCover && v::is<Data::FileOriginMessage>(origin.data)) {
 		if (const auto item = _owner->message(
 				v::get<FullMsgId>(origin.data))) {
@@ -1720,7 +2029,7 @@ bool DocumentData::useStreamingLoader() const {
 }
 
 bool DocumentData::canBeStreamed() const {
-	return hasRemoteLocation() && supportsStreaming();
+	return hasRemoteLocation() && !isSecretFile() && supportsStreaming();
 }
 
 void DocumentData::setInappPlaybackFailed() {
@@ -1766,7 +2075,7 @@ auto DocumentData::createStreamingLoader(
 			return result;
 		}
 	}
-	return hasRemoteLocation()
+	return (hasRemoteLocation() && !isSecretFile())
 		? std::make_unique<Media::Streaming::LoaderMtproto>(
 			&session().downloader(),
 			StorageFileLocation(
@@ -1802,6 +2111,10 @@ MTPInputDocument DocumentData::mtpInput() const {
 			MTP_bytes(_fileReference));
 	}
 	return MTP_inputDocumentEmpty();
+}
+
+int32 DocumentData::dcId() const {
+	return _dc;
 }
 
 QByteArray DocumentData::fileReference() const {
@@ -2010,7 +2323,7 @@ void DocumentData::setRemoteLocation(
 	if (_dc != dc || _access != access) {
 		_dc = dc;
 		_access = access;
-		if (!isNull()) {
+		if (!isNull() && !isSecretFile()) {
 			if (_location.check()) {
 				session().local().writeFileLocation(mediaKey(), _location);
 			} else {
@@ -2038,6 +2351,32 @@ void DocumentData::setStoryMedia(bool value) {
 
 bool DocumentData::storyMedia() const {
 	return (_flags & Flag::StoryDocument);
+}
+
+void DocumentData::setIsSecretFile() {
+	_flags |= Flag::SecretFile;
+	setMaybeSupportsStreaming(false);
+}
+
+bool DocumentData::isSecretFile() const {
+	return (_flags & Flag::SecretFile);
+}
+
+void DocumentData::setSecretChatId(SecretChatId chatId) {
+	_secretChatId = chatId;
+	_secretDataScrubbed = false;
+}
+
+SecretChatId DocumentData::secretChatId() const {
+	return _secretChatId;
+}
+
+Storage::Cache::Key DocumentData::secretFileCacheKey() const {
+	return StorageFileLocation::Encrypted(
+		_dc,
+		session().secretChats().remoteFileId(id),
+		_access,
+		id).cacheKey();
 }
 
 void DocumentData::setContentUrl(const QString &url) {

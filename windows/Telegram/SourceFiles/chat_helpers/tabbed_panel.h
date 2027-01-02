@@ -7,12 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/object_ptr.h"
+#include "base/timer.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/panel_animation.h"
-#include "ui/rp_widget.h"
 #include "ui/widgets/shadow.h"
-#include "base/timer.h"
-#include "base/object_ptr.h"
+#include "ui/rp_widget.h"
 
 namespace Window {
 class SessionController;
@@ -62,8 +62,12 @@ public:
 
 	bool overlaps(const QRect &globalRect) const;
 
+	enum class HideOption {
+		Default,
+		IgnoreShow,
+	};
 	void showAnimated();
-	void hideAnimated();
+	void hideAnimated(HideOption option = HideOption::Default);
 	void toggleAnimated();
 
 	~TabbedPanel();
@@ -95,7 +99,6 @@ private:
 	void opacityAnimationCallback();
 
 	void hideFinished();
-	void showStarted();
 
 	bool preventAutoHide() const;
 	void updateContentHeight();
@@ -126,6 +129,7 @@ private:
 	QPixmap _cache;
 	Ui::Animations::Simple _a_opacity;
 	base::Timer _hideTimer;
+	rpl::lifetime _gifPauseLifetime;
 
 };
 

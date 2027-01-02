@@ -151,7 +151,7 @@ public final class PixelGramStreakManager {
         if (dialogId <= 0) return false;
         if (dialogId == 777000L || dialogId == 42777L || dialogId == 333000L) return false;
         try {
-            TLRPC.User u = MessagesController.getInstance(account).getUser(dialogId);
+            org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(dialogId);
             if (u != null) {
                 if (u.bot || UserObject.isUserSelf(u) || UserObject.isDeleted(u) || MessagesController.isSupportUser(u)) {
                     return false;
@@ -287,13 +287,13 @@ public final class PixelGramStreakManager {
             finishResolveTask(task.key, false, 0);
             return;
         }
-        TLRPC.InputPeer inputPeer;
+        org.telegram.tlgen.TLGen_InputPeer inputPeer;
         try {
             inputPeer = MessagesController.getInstance(task.account).getInputPeer(task.dialogId);
         } catch (Throwable ignored) {
             inputPeer = null;
         }
-        if (inputPeer == null || inputPeer instanceof TLRPC.TL_inputPeerEmpty) {
+        if (inputPeer == null || inputPeer instanceof org.telegram.tlgen.TLGen_InputPeer_inputPeerEmpty) {
             finishResolveTask(task.key, false, 0);
             return;
         }
@@ -342,7 +342,7 @@ public final class PixelGramStreakManager {
         final int fPrevCursor = prevCursor;
         final int fOffsetDate = offsetDate;
 
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        org.telegram.tlgen.TLMethod_messages_getHistory req = new org.telegram.tlgen.TLMethod_messages_getHistory();
         req.peer = inputPeer;
         req.offset_id = offsetId;
         req.offset_date = offsetDate;
@@ -365,11 +365,11 @@ public final class PixelGramStreakManager {
                 finishResolveTask(task.key, false, 0);
                 return;
             }
-            if (!(response instanceof TLRPC.messages_Messages)) {
+            if (!(response instanceof org.telegram.tlgen.TLGen_messages_Messages)) {
                 finishResolveTask(task.key, false, 0);
                 return;
             }
-            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            org.telegram.tlgen.TLGen_messages_Messages res = (org.telegram.tlgen.TLGen_messages_Messages) response;
             int msgCount = res.messages != null ? res.messages.size() : 0;
             int oldestId = 0;
             int oldestDay = Integer.MAX_VALUE;

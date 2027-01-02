@@ -343,7 +343,7 @@ public final class PixelGramAutoReplyManager {
             if (msgDate <= 0 || Math.abs(serverNow - msgDate) > 90) {
                 continue;
             }
-            final TLRPC.User user = mc.getUser(dialogId);
+            final org.telegram.tlgen.TLGen_User user = mc.getUser(dialogId);
             if (user != null) {
                 if (user.self || user.support) continue;
                 if (shouldIgnoreBots && user.bot) continue;
@@ -468,13 +468,13 @@ public final class PixelGramAutoReplyManager {
         return false;
     }
 
-    private static boolean matchesUser(Rule rule, long userId, TLRPC.User user) {
+    private static boolean matchesUser(Rule rule, long userId, org.telegram.tlgen.TLGen_User user) {
         if (rule.userMode == USER_MODE_ALL) return true;
         boolean listed = isUserInSpec(userId, user, rule.users);
         return rule.userMode == USER_MODE_ONLY ? listed : !listed;
     }
 
-    private static boolean isUserInSpec(long userId, TLRPC.User user, String spec) {
+    private static boolean isUserInSpec(long userId, org.telegram.tlgen.TLGen_User user, String spec) {
         if (TextUtils.isEmpty(spec)) return false;
         String uidStr = String.valueOf(userId);
         Set<String> handles = new HashSet<>();
@@ -483,7 +483,7 @@ public final class PixelGramAutoReplyManager {
                 handles.add(user.username.trim().toLowerCase(Locale.ROOT));
             }
             if (user.usernames != null) {
-                for (TLRPC.TL_username u : user.usernames) {
+                for (org.telegram.tlgen.TLGen_Username u : user.usernames) {
                     if (u != null && u.active && !TextUtils.isEmpty(u.username)) {
                         handles.add(u.username.trim().toLowerCase(Locale.ROOT));
                     }
@@ -525,7 +525,7 @@ public final class PixelGramAutoReplyManager {
         return false;
     }
 
-    private static String expandPlaceholders(String template, TLRPC.User user, Calendar cal) {
+    private static String expandPlaceholders(String template, org.telegram.tlgen.TLGen_User user, Calendar cal) {
         String name = "";
         if (user != null) {
             if (!TextUtils.isEmpty(user.first_name)) {

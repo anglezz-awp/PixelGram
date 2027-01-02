@@ -7,11 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/rp_widget.h"
+#include "base/object_ptr.h"
 #include "chat_helpers/bot_command.h"
 #include "dialogs/dialogs_key.h"
 #include "media/player/media_player_float.h" // FloatSectionDelegate
-#include "base/object_ptr.h"
+#include "ui/rp_widget.h"
 #include "window/window_section_common.h"
 
 #include <optional>
@@ -73,6 +73,12 @@ public:
 		return _controller;
 	}
 
+	using CloseGuard = Fn<bool(Fn<void()>, SectionCloseReason)>;
+	void setCloseGuard(CloseGuard guard);
+	[[nodiscard]] bool preventsClose(
+		Fn<void()> callback,
+		SectionCloseReason reason) const;
+
 	// Tabbed selector management.
 	virtual bool pushTabbedSelectorToThirdSection(
 			not_null<Data::Thread*> thread,
@@ -86,7 +92,12 @@ public:
 	virtual bool processChosenSticker(ChatHelpers::FileChosen &&chosen);
 
 private:
+	[[nodiscard]] virtual bool confirmDiscard(Fn<void()> callback) const {
+		return false;
+	}
+
 	const not_null<SessionController*> _controller;
+	CloseGuard _closeGuard;
 
 };
 
@@ -189,11 +200,6 @@ public:
 		return nullptr;
 	}
 
-	[[nodiscard]] virtual bool preventsClose(
-			Fn<void()> &&continueCallback) const {
-		return false;
-	}
-
 	// Send bot command from peer info or media viewer.
 	virtual SectionActionResult sendBotCommand(
 			Bot::SendCommandRequest request) {
@@ -210,7 +216,8 @@ public:
 	virtual bool confirmSendingFiles(not_null<const QMimeData*> data) {
 		return false;
 	}
-	virtual void insertTextAtCursor(const QString &text) {
+	virtual bool insertTextAtCursor(const QString &text) {
+		return true;
 	}
 
 	virtual bool notify_switchInlineBotButtonReceived(

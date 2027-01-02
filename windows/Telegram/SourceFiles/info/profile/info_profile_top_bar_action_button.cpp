@@ -7,19 +7,37 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_top_bar_action_button.h"
 
+#include "lottie/lottie_icon.h"
 #include "ui/effects/animation_value.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/painter.h"
 #include "ui/rect.h"
-#include "lottie/lottie_icon.h"
-#include "styles/style_layers.h"
+#include "ui/ui_utility.h"
+
 #include "styles/style_info.h"
+#include "styles/style_layers.h"
 
 namespace Info::Profile {
 namespace {
 
 constexpr auto kIconFadeStart = 0.4;
 constexpr auto kIconFadeRange = 1.0 - kIconFadeStart;
+
+// A label shrinks before it gets elided.
+[[nodiscard]] style::font FittingFont(const QString &text, int width) {
+	const auto &font = st::infoProfileTopBarActionButtonFont;
+	if (font->width(text) <= width) {
+		return font;
+	}
+	const auto min = st::infoProfileTopBarActionButtonMinFontSize;
+	for (auto size = font->size() - 1; size > min; --size) {
+		auto smaller = style::font(size, font->flags(), font->family());
+		if (smaller->width(text) <= width) {
+			return smaller;
+		}
+	}
+	return style::font(min, font->flags(), font->family());
+}
 
 } // namespace
 
@@ -30,6 +48,7 @@ TopBarActionButton::TopBarActionButton(
 : RippleButton(parent, st::universalRippleAnimation)
 , _text(text) {
 	setupLottie(lottieName);
+	_lottie->animate([=] { update(); }, 0, _lottie->framesCount() - 1);
 }
 
 TopBarActionButton::TopBarActionButton(
@@ -49,7 +68,6 @@ void TopBarActionButton::setupLottie(const QString &lottieName) {
 		.color = _lottieColor,
 		.sizeOverride = Size(st::infoProfileTopBarActionButtonLottieSize),
 	});
-	_lottie->animate([=] { update(); }, 0, _lottie->framesCount() - 1);
 }
 
 void TopBarActionButton::convertToToggle(
@@ -70,28 +88,37 @@ void TopBarActionButton::toggle(bool state) {
 	if (!_isToggle || _toggleState == state) {
 		return;
 	}
+	const auto initial = !_toggleState.has_value();
 	_toggleState = state;
-	const auto &lottie = _toggleState ? _onLottie : _offLottie;
-	setupLottie(lottie);
-	_lottie->animate([=] {
+	_icon = state ? _onIcon : _offIcon;
+	if (initial) {
 		update();
+		return;
+	}
+	setupLottie(state ? _onLottie : _offLottie);
+	_lottie->animate([=] {
 		if (_lottie->frameIndex() == _lottie->framesCount() - 1) {
-			_icon = _toggleState ? _onIcon : _offIcon;
-			_lottie.reset();
+			// The icon still uses itself after this callback.
+			Ui::PostponeCall(_lottie.get(), [=] { finishAnimating(); });
+		} else {
+			update();
 		}
 	}, 0, _lottie->framesCount() - 1);
 }
 
 void TopBarActionButton::finishAnimating() {
 	if (_lottie) {
-		_icon = _toggleState ? _onIcon : _offIcon;
 		_lottie.reset();
 		update();
 	}
 }
 
 void TopBarActionButton::setText(const QString &text) {
+	if (_text == text) {
+		return;
+	}
 	_text = text;
+	_labelFont = {};
 	update();
 }
 
@@ -113,8 +140,20 @@ void TopBarActionButton::setStyle(const TopBarActionButtonStyle &style) {
 	update();
 }
 
+void TopBarActionButton::setDragHover(bool hover) {
+	if (_dragHover == hover) {
+		return;
+	}
+	_dragHover = hover;
+	_overAnimation.start(
+		[=] { update(); },
+		_dragHover ? 0. : 1.,
+		_dragHover ? 1. : 0.,
+		st::universalDuration);
+}
+
 void TopBarActionButton::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 
 	const auto progress = float64(height())
 		/ st::infoProfileTopBarActionButtonSize;
@@ -127,13 +166,26 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 		p.drawRoundedRect(rect(), 16.0, 16.0);
 
 		const auto hovered = _rippleColor
-			? _overAnimation.value(isOver() ? 1. : 0.)
+			? _overAnimation.value((isOver() || _dragHover) ? 1. : 0.)
 			: 0.;
 		if (hovered > 0.) {
 			p.setOpacity(progress * hovered);
 			p.setBrush(*_rippleColor);
 			p.drawRoundedRect(rect(), 16.0, 16.0);
 			p.setOpacity(progress);
+		}
+		if (_dragHover) {
+			const auto border = st::infoProfileTopBarActionButtonDragBorder;
+			const auto half = border / 2.;
+			p.setPen(QPen(
+				_fgColor ? *_fgColor : st::windowBoldFg->c,
+				border));
+			p.setBrush(Qt::NoBrush);
+			p.drawRoundedRect(
+				QRectF(rect()).marginsRemoved(
+					{ half, half, half, half }),
+				st::boxRadius - half,
+				st::boxRadius - half);
 		}
 	}
 
@@ -178,8 +230,6 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 		p.setPen(st::windowBoldFg);
 	}
 
-	p.setFont(st::infoProfileTopBarActionButtonFont);
-
 	const auto textScale = std::max(kIconFadeStart, progress);
 	const auto textRect = rect()
 		- QMargins(0, st::infoProfileTopBarActionButtonTextTop, 0, 0);
@@ -188,11 +238,15 @@ void TopBarActionButton::paintEvent(QPaintEvent *e) {
 	p.scale(textScale, textScale);
 	p.translate(-textCenter);
 
-	const auto elidedText = st::infoProfileTopBarActionButtonFont->elided(
-		_text,
-		textRect.width(),
-		Qt::ElideMiddle);
-	p.drawText(textRect, elidedText, style::al_top);
+	const auto available = textRect.width()
+		- 2 * st::infoProfileTopBarActionButtonTextPadding;
+	if (!_labelFont || _labelWidth != available) {
+		_labelWidth = available;
+		_labelFont = FittingFont(_text, available);
+		_elidedText = _labelFont->elided(_text, available, Qt::ElideMiddle);
+	}
+	p.setFont(_labelFont);
+	p.drawText(textRect, _elidedText, style::al_top);
 }
 
 void TopBarActionButton::onStateChanged(

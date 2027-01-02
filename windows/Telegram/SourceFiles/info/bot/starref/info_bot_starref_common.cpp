@@ -27,23 +27,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "settings/settings_common.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/controls/userpic_button.h"
+#include "ui/controls/userpic.h"
 #include "ui/controls/who_reacted_context_action.h"
 #include "ui/effects/premium_top_bar.h"
-#include "ui/dynamic_image.h"
-#include "ui/dynamic_thumbnails.h"
 #include "ui/layers/generic_box.h"
+#include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/table_layout.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/text/text_utilities.h"
-#include "ui/toast/toast.h"
+#include "ui/dynamic_image.h"
+#include "ui/dynamic_thumbnails.h"
 #include "ui/new_badges.h"
 #include "ui/painter.h"
 #include "ui/vertical_list.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -857,12 +858,11 @@ std::unique_ptr<Ui::AbstractButton> MakePeerBubbleButton(
 		raw,
 		rpl::single(peer->name()),
 		st::botEmojiStatusName);
-	const auto userpic = raw->lifetime().make_state<Ui::UserpicButton>(
+	const auto userpic = raw->lifetime().make_state<Ui::Userpic>(
 		raw,
 		peer,
 		st::botEmojiStatusUserpic);
 	name->setAttribute(Qt::WA_TransparentForMouseEvents);
-	userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
 
 	if (right) {
 		right->setParent(result.get());

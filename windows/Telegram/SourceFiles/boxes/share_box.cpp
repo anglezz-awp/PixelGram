@@ -8,68 +8,95 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/share_box.h"
 
 #include "api/api_premium.h"
-#include "base/call_delayed.h"
-#include "base/random.h"
-#include "lang/lang_keys.h"
-#include "base/qthelp_url.h"
-#include "storage/localimageloader.h"
-#include "storage/storage_account.h"
-#include "storage/storage_media_prepare.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/chat/attach/attach_prepare.h"
+#include "api/api_sending.h"
 #include "apiwrap.h"
-#include "ui/widgets/chat_filters_tabs_strip.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/multi_select.h"
-#include "ui/widgets/scroll_area.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/wrap/slide_wrap.h"
-#include "ui/text/text_options.h"
-#include "ui/text/text_utilities.h"
-#include "ui/toast/toast.h"
-#include "ui/painter.h"
-#include "ui/ui_utility.h"
-#include "chat_helpers/message_field.h"
-#include "menu/menu_check_item.h"
-#include "menu/menu_send.h"
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h"
-#include "history/view/controls/history_view_forward_panel.h"
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_context_menu.h" // CopyPostLink.
-#include "settings/sections/settings_premium.h"
-#include "window/window_session_controller.h"
+#include "base/call_delayed.h"
+#include "base/qthelp_url.h"
+#include "base/random.h"
 #include "boxes/peer_list_controllers.h"
+#include "boxes/share_community_cells.h"
+#include "boxes/share_topic_grid.h"
 #include "chat_helpers/emoji_suggestions_widget.h"
+#include "chat_helpers/message_field.h"
 #include "chat_helpers/share_message_phrase_factory.h"
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "core/ui_integration.h"
 #include "data/business/data_shortcut_messages.h"
+#include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat_filters.h"
 #include "data/data_community.h"
+#include "data/data_folder.h"
+#include "data/data_forum.h"
+#include "data/data_forum_topic.h"
 #include "data/data_game.h"
 #include "data/data_histories.h"
-#include "data/data_user.h"
 #include "data/data_peer_values.h"
 #include "data/data_saved_messages.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
-#include "data/data_folder.h"
-#include "data/data_forum.h"
-#include "data/data_forum_topic.h"
-#include "data/data_changes.h"
+#include "data/data_user.h"
+#include "history/view/controls/history_view_forward_panel.h"
+#include "history/view/history_view_context_menu.h" // CopyPostLink.
+#include "history/view/history_view_element.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_helpers.h"
+#include "lang/lang_keys.h"
+#include "lottie/lottie_icon.h"
 #include "main/main_session.h"
-#include "core/application.h"
-#include "core/core_settings.h"
+#include "media/stories/media_stories_post.h"
+#include "menu/menu_check_item.h"
+#include "menu/menu_send.h"
+#include "secret_chats/secret_chats_forward.h"
+#include "settings/sections/settings_premium.h"
+#include "storage/localimageloader.h"
+#include "storage/storage_account.h"
+#include "storage/storage_media_prepare.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/boxes/peer_qr_box.h"
+#include "ui/chat/attach/attach_prepare.h"
+#include "ui/text/text_options.h"
+#include "ui/text/text_utilities.h"
+#include "ui/toast/toast.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/chat_filters_tabs_strip.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/multi_select.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/scroll_area.h"
+#include "ui/wrap/slide_wrap.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+#include "ui/ui_utility.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_calls.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
+#include "styles/style_menu_icons.h"
 #include "styles/style_share_box.h"
 
-#include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
+#include <QtGui/QGuiApplication>
+
+namespace {
+constexpr auto kStoryRepostLottieStartDelay = crl::time(450);
+
+struct DestinationRequest {
+	not_null<PeerData*> peer;
+	Fn<QPoint()> globalAnchor;
+	Fn<void(not_null<Data::Thread*>)> chosen;
+};
+
+[[nodiscard]] bool IsCommunity(not_null<PeerData*> peer) {
+	const auto channel = peer->asChannel();
+	return channel && channel->isCommunity();
+}
+
+} // namespace
 
 class ShareBox::Inner final : public Ui::RpWidget {
 public:
@@ -80,6 +107,10 @@ public:
 
 	void setPeerSelectedChangedCallback(
 		Fn<void(not_null<Data::Thread*> thread, bool selected)> callback);
+	Fn<void(DestinationRequest)> showTopics;
+	QPointer<ShareTopicGrid> topicGrid;
+	[[nodiscard]] QRect cellRect(int index) const;
+	[[nodiscard]] Data::Thread *selectionFor(not_null<PeerData*> peer) const;
 	void peerUnselected(not_null<PeerData*> peer);
 
 	[[nodiscard]] std::vector<not_null<Data::Thread*>> selected() const;
@@ -142,7 +173,15 @@ private:
 	[[nodiscard]] not_null<Data::Thread*> chatThread(
 		not_null<Chat*> chat) const;
 
-	void paintChat(Painter &p, not_null<Chat*> chat, int index);
+	[[nodiscard]] bool hasStoryRepost() const {
+		return _hasStoryRepost
+			&& _chatsIndexed.get() == _defaultChatsIndexed.get()
+			&& _filter.isEmpty();
+	}
+	[[nodiscard]] QRect storyRepostRect() const;
+	void paintStoryRepost(QPainter &p);
+
+	void paintChat(QPainter &p, not_null<Chat*> chat, int index);
 	void updateChat(not_null<PeerData*> peer);
 	void updateChatName(not_null<Chat*> chat);
 	void initChatRestriction(not_null<Chat*> chat);
@@ -154,9 +193,9 @@ private:
 	void loadProfilePhotos();
 	void preloadUserpic(not_null<Dialogs::Entry*> entry);
 	void changeCheckState(Chat *chat);
-	void chooseForumTopic(not_null<Data::Forum*> forum);
+	[[nodiscard]] DestinationRequest destinationRequest(
+		not_null<PeerData*> peer);
 	void chooseMonoforumSublist(not_null<Data::SavedMessages*> monoforum);
-	void chooseCommunityChat(not_null<Data::CommunityInfo*> community);
 	enum class ChangeStateWay {
 		Default,
 		SkipCallback,
@@ -167,8 +206,11 @@ private:
 		ChangeStateWay useCallback = ChangeStateWay::Default);
 
 	not_null<Chat*> getChat(not_null<Dialogs::Row*> row);
+	not_null<Chat*> getChat(not_null<History*> history);
 	void setActive(int active);
 	void updateUpon(const QPoint &pos);
+	[[nodiscard]] int restingIndexAt(QPoint pos) const;
+	[[nodiscard]] std::pair<int, int> cellsInside(QRect r) const;
 
 	void refresh();
 
@@ -194,9 +236,14 @@ private:
 	std::vector<not_null<Dialogs::Row*>> _filtered;
 
 	std::map<not_null<PeerData*>, std::unique_ptr<Chat>> _dataMap;
-	base::flat_set<not_null<Data::Thread*>> _selected;
+	std::vector<not_null<Data::Thread*>> _selected;
+	base::flat_map<PeerId, Ui::PeerUserpicView> _memberAvatars;
+	Ui::CommunityUserpicEffect _communityUserpic;
 
 	Fn<void(not_null<Data::Thread*>, bool)> _peerSelectedChangedCallback;
+	bool _hasStoryRepost = false;
+	Ui::Text::String _storyRepostName;
+	std::unique_ptr<Lottie::Icon> _storyRepostLottie;
 
 	bool _searching = false;
 	QString _lastQuery;
@@ -278,6 +325,7 @@ void ShareBox::prepareCommentField() {
 		} else if (_inner->selected().empty()) {
 			setCloseByOutsideClick(true);
 		}
+		computeStarsCount();
 	}, field->lifetime());
 
 	Ui::SendPendingMoveResizeEvents(_comment);
@@ -292,20 +340,82 @@ void ShareBox::prepare() {
 	_select->resizeToWidth(st::boxWideWidth);
 	Ui::SendPendingMoveResizeEvents(_select);
 
-	setTitle(_descriptor.titleOverride
-		? std::move(_descriptor.titleOverride)
-		: tr::lng_share_title());
+	auto title = rpl::combine(
+		_descriptor.titleOverride
+			? std::move(_descriptor.titleOverride)
+			: tr::lng_share_title(),
+		_destinationTitle.value(),
+		[](QString title, QString nested) {
+			return nested.isEmpty() ? title : nested;
+		});
+	setTitle(std::move(title));
 
 	_inner = setInnerWidget(
 		object_ptr<Inner>(this, _descriptor, uiShow()),
 		getTopScrollSkip(),
 		getBottomScrollSkip());
 
+	_inner->showTopics = [=](DestinationRequest request) {
+		if (_topics) {
+			return;
+		}
+		if (_inner->topicGrid) {
+			_inner->topicGrid->finishClose();
+		}
+		const auto &[peer, anchor, chosen] = request;
+		const auto originalTop = scrollTop();
+		_recipientQuery = _select->getQuery();
+		_topics = Ui::CreateChild<ShareTopicGrid>(
+			this,
+			peer,
+			_descriptor.filterCallback,
+			[=](QString query) { _select->setQuery(query); },
+			[=](QString title) { _destinationTitle = std::move(title); },
+			[=](not_null<PeerData*> peer) {
+				return _inner->selectionFor(peer);
+			},
+			!_recipientQuery.isEmpty(),
+			[=](not_null<Data::Thread*> thread) {
+				chosen(thread);
+				if (!IsCommunity(peer) || !_recipientQuery.isEmpty()) {
+					_recipientQuery.clear();
+					applyFilterUpdate({});
+				}
+			},
+			[=] {
+				_topics = nullptr;
+				_destinationTitle = QString();
+				_select->setQuery(_recipientQuery);
+				updateScrollSkips();
+				if (IsCommunity(peer)) {
+					scrollToY(originalTop);
+				}
+				createButtons();
+				setInnerFocus();
+			});
+		_inner->topicGrid = _topics;
+		_select->clearQuery();
+		updateScrollSkips();
+		createButtons();
+		const auto transitionAnchor = [=] {
+			if (IsCommunity(peer)) {
+				scrollToY(originalTop);
+			}
+			return anchor();
+		};
+		_topics->open(transitionAnchor, [=] { _inner->update(); });
+		_select->setInnerFocus();
+	};
+
 	createButtons();
 
 	setDimensions(st::boxWideWidth, st::boxMaxListHeight);
 
 	_select->setQueryChangedCallback([=](const QString &query) {
+		if (_topics) {
+			_topics->filter(query);
+			return;
+		}
 		applyFilterUpdate(query);
 		if (_chatsFilters) {
 			updateScrollSkips();
@@ -321,7 +431,9 @@ void ShareBox::prepare() {
 	});
 	_select->setResizedCallback([=] { updateScrollSkips(); });
 	_select->setSubmittedCallback([=](Qt::KeyboardModifiers modifiers) {
-		if (modifiers.testFlag(Qt::ControlModifier)
+		if (_topics) {
+			_topics->choose();
+		} else if (modifiers.testFlag(Qt::ControlModifier)
 			|| modifiers.testFlag(Qt::MetaModifier)) {
 			submit({});
 		} else {
@@ -358,6 +470,12 @@ void ShareBox::prepare() {
 			setCloseByOutsideClick(true);
 		}
 	});
+
+	_descriptor.session->changes().peerUpdates(
+		Data::PeerUpdate::Flag::StarsPerMessage
+	) | rpl::on_next([=] {
+		computeStarsCount();
+	}, lifetime());
 
 	Ui::Emoji::SuggestionsController::Init(
 		getDelegate()->outerContainer(),
@@ -411,10 +529,18 @@ int ShareBox::contentHeight() const {
 void ShareBox::updateScrollSkips() {
 	setInnerTopSkip(getTopScrollSkip(), true);
 	setInnerBottomSkip(getBottomScrollSkip());
+	if (const auto grid = _inner ? _inner->topicGrid.data() : nullptr) {
+		const auto bottom = (!_topics || grid->community())
+			? getBottomScrollSkip()
+			: 0;
+		const auto area = rect().adjusted(0, _select->height(), 0, -bottom);
+		grid->setHeaderHeight(getTopScrollSkip() - _select->height());
+		grid->setGeometry(area);
+	}
 }
 
 bool ShareBox::searchByUsername(bool searchCache) {
-	auto query = _select->getQuery();
+	auto query = _topics ? _recipientQuery : _select->getQuery();
 	if (query.isEmpty()) {
 		if (_peopleRequest) {
 			_peopleRequest = 0;
@@ -512,6 +638,9 @@ void ShareBox::resizeEvent(QResizeEvent *e) {
 }
 
 void ShareBox::keyPressEvent(QKeyEvent *e) {
+	if (_topics && _topics->handleKey(e->key())) {
+		return;
+	}
 	auto focused = focusWidget();
 	if (_select == focused || _select->isAncestorOf(focusWidget())) {
 		if (e->key() == Qt::Key_Up) {
@@ -532,6 +661,11 @@ void ShareBox::keyPressEvent(QKeyEvent *e) {
 
 SendMenu::Details ShareBox::sendMenuDetails() const {
 	const auto selected = _inner->selected();
+	if (ranges::any_of(selected, [](const auto thread) {
+			return thread->peer()->isSecretChat();
+		})) {
+		return { .type = SendMenu::Type::SilentOnly };
+	}
 	const auto hasPaid = [&] {
 		for (const auto &thread : selected) {
 			if (thread->peer()->starsPerMessageChecked()) {
@@ -561,17 +695,24 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 	}
 	_menu.emplace(parent, st::popupMenuWithIcons);
 
-	if (_descriptor.forwardOptions.show) {
+	const auto selected = _inner->selected();
+	const auto names = ranges::any_of(selected, [](const auto thread) {
+		return !thread->peer()->isSecretChat();
+	});
+	const auto showOptions = _descriptor.forwardOptions.show
+		&& (names || _forwardOptions.captionsCount);
+	if (showOptions) {
 		auto createView = [&](rpl::producer<QString> &&text, bool checked) {
 			auto item = base::make_unique_q<Menu::ItemWithCheck>(
 				_menu->menu(),
 				st::popupMenuWithIcons.menu,
-				Ui::CreateChild<QAction>(_menu->menu().get()),
+				QString(),
+				nullptr,
 				nullptr,
 				nullptr);
 			std::move(
 				text
-			) | rpl::on_next([action = item->action()](QString text) {
+			) | rpl::on_next([action = item.get()](QString text) {
 				action->setText(text);
 			}, item->lifetime());
 			item->init(checked);
@@ -583,9 +724,12 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 			std::move(createView),
 			_forwardOptions,
 			[=](Ui::ForwardOptions value) { _forwardOptions = value; },
-			_menu->lifetime());
+			_menu->lifetime(),
+			names);
 
-		_menu->addSeparator();
+		if (sendMenuDetails().type != SendMenu::Type::Disabled) {
+			_menu->addSeparator();
+		}
 	}
 
 	using namespace SendMenu;
@@ -615,7 +759,7 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 		sendAction);
 	if (result == SendMenu::FillMenuResult::Prepared) {
 		_menu->popupPrepared();
-	} else if (_descriptor.forwardOptions.show
+	} else if (showOptions
 		&& result != SendMenu::FillMenuResult::Failed) {
 		_menu->popup(QCursor::pos());
 	}
@@ -623,6 +767,10 @@ void ShareBox::showMenu(not_null<Ui::RpWidget*> parent) {
 
 void ShareBox::createButtons() {
 	clearButtons();
+	if (_topics && !_topics->community()) {
+		addButton(tr::lng_create_group_back(), [=] { _topics->dismiss(); });
+		return;
+	}
 	if (_hasSelected) {
 		const auto send = addButton(tr::lng_share_confirm(), [=] {
 			submit({});
@@ -644,8 +792,30 @@ void ShareBox::createButtons() {
 			tr::lng_share_confirm()));
 	} else if (_descriptor.copyCallback) {
 		addButton(_copyLinkText.value(), [=] { copyLink(); });
+
+		const auto &style = _descriptor.st.scheduleBox;
+		const auto top = addTopButton(style
+			? *style->topButtonStyle
+			: st::boxTitleMenu);
+		top->setClickedCallback([=] {
+			const auto &menuStyle = style
+				? *style->popupMenuStyle
+				: st::popupMenuWithIcons;
+			_menu.emplace(top, menuStyle);
+			_menu->addAction(
+				tr::lng_group_invite_context_qr(tr::now),
+				[=] { showLinkQr(); },
+				&st::menuIconQrCode);
+			_menu->setForcedOrigin(Ui::PanelAnimation::Origin::TopRight);
+			const auto point = QPoint(top->width(), top->height());
+			_menu->popup(top->mapToGlobal(point));
+		});
 	}
-	addButton(tr::lng_cancel(), [=] { closeBox(); });
+	if (_topics) {
+		addButton(tr::lng_create_group_back(), [=] { _topics->dismiss(); });
+	} else {
+		addButton(tr::lng_cancel(), [=] { closeBox(); });
+	}
 }
 
 void ShareBox::applyFilterUpdate(const QString &query) {
@@ -679,7 +849,9 @@ void ShareBox::innerSelectedChanged(
 		bool checked) {
 	if (checked) {
 		addPeerToMultiSelect(thread);
-		_select->clearQuery();
+		if (!_topics || _topics->community()) {
+			_select->clearQuery();
+		}
 	} else {
 		_select->removeItem(thread->peer()->id.value);
 	}
@@ -773,6 +945,31 @@ void ShareBox::submit(Api::SendOptions options) {
 	}
 }
 
+void ShareBox::showLinkQr() {
+	const auto link = _descriptor.qrLink();
+	if (link.isEmpty()) {
+		return;
+	}
+	const auto peer = _descriptor.qrPeer;
+	const auto title = st::peerQrTitle.style.font->elided(
+		peer ? peer->name() : tr::lng_group_invite_share(tr::now),
+		st::peerQrCardWidth);
+	const auto address = st::peerQrAbout.style.font->elided(
+		link.startsWith(u"https://t.me/"_q)
+			? link.mid(u"https://"_q.size())
+			: link,
+		st::peerQrCardWidth,
+		Qt::ElideMiddle);
+	uiShow()->showBox(Box([=](not_null<Ui::GenericBox*> box) {
+		Ui::FillPeerQrBox(
+			box,
+			nullptr,
+			link,
+			rpl::single(address),
+			rpl::single(title));
+	}));
+}
+
 void ShareBox::copyLink() const {
 	if (const auto onstack = _descriptor.copyCallback) {
 		onstack();
@@ -780,6 +977,8 @@ void ShareBox::copyLink() const {
 }
 
 void ShareBox::selectedChanged() {
+	_submitLifetime.destroy();
+
 	auto hasSelected = _inner->hasSelected();
 	if (_hasSelected != hasSelected) {
 		_hasSelected = hasSelected;
@@ -796,9 +995,13 @@ void ShareBox::computeStarsCount() {
 	for (const auto &thread : _inner->selected()) {
 		perMessage += thread->peer()->starsPerMessageChecked();
 	}
+	if (!perMessage) {
+		_starsToSend = 0;
+		return;
+	}
 	const auto messagesCount = _descriptor.countMessagesCallback
 		? _descriptor.countMessagesCallback(_comment
-			? _comment->entity()->getTextWithTags()
+			? _comment->entity()->getTextWithAppliedMarkdown()
 			: TextWithTags())
 		: 0;
 	_starsToSend = perMessage * messagesCount;
@@ -837,9 +1040,26 @@ ShareBox::Inner::Inner(
 	std::make_unique<Dialogs::IndexedList>(
 		Dialogs::SortMode::Add))
 , _chatsIndexed(_defaultChatsIndexed.get()) {
+	_hasStoryRepost = (_descriptor.repostStoryCallback != nullptr);
 	_rowsTop = st::shareRowsTop;
 	_rowHeight = st::shareRowHeight;
 	setAttribute(Qt::WA_OpaquePaintEvent);
+	_storyRepostName.setText(
+		_st.item.nameStyle,
+		tr::lng_repost_to_story(tr::now));
+	if (_hasStoryRepost) {
+		_storyRepostLottie = Lottie::MakeIcon({
+			.name = u"story_repost"_q,
+			.sizeOverride = Size(st::shareStoryRepostIconSize),
+		});
+		base::call_delayed(kStoryRepostLottieStartDelay, this, [=] {
+			if (_storyRepostLottie) {
+				_storyRepostLottie->animate([=] {
+					update(storyRepostRect());
+				}, 0, _storyRepostLottie->framesCount() - 1);
+			}
+		});
+	}
 
 	if (_descriptor.moneyRestrictionError) {
 		const auto session = _descriptor.session;
@@ -861,7 +1081,7 @@ ShareBox::Inner::Inner(
 			if (const auto history = row->history()) {
 				if (!history->peer->isSelf()
 					&& (history->asForum()
-						|| JoinedCommunityChats(history->peer)
+						|| IsCommunity(history->peer)
 						|| _descriptor.filterCallback(history))) {
 					_defaultChatsIndexed->addToEnd(history);
 				}
@@ -973,7 +1193,10 @@ void ShareBox::Inner::activateSkipRow(int direction) {
 }
 
 int ShareBox::Inner::displayedChatsCount() const {
-	return _filter.isEmpty() ? _chatsIndexed->size() : (_filtered.size() + d_byUsernameFiltered.size());
+	const auto base = _filter.isEmpty()
+		? _chatsIndexed->size()
+		: (_filtered.size() + d_byUsernameFiltered.size());
+	return base + (hasStoryRepost() ? 1 : 0);
 }
 
 void ShareBox::Inner::activateSkipColumn(int direction) {
@@ -1007,9 +1230,18 @@ void ShareBox::Inner::updateChat(not_null<PeerData*> peer) {
 
 void ShareBox::Inner::updateChatName(not_null<Chat*> chat) {
 	const auto peer = chat->peer;
-	const auto text = chat->topic
-		? chat->topic->title()
-		: chat->sublist
+	if (chat->topic) {
+		chat->name.setMarkedText(
+			_st.item.nameStyle,
+			chat->topic->titleWithIconOrLogo(),
+			Ui::NameTextOptions(),
+			Core::TextContext({
+				.session = &peer->session(),
+				.repaint = [=] { repaintChat(peer); },
+			}));
+		return;
+	}
+	const auto text = chat->sublist
 		? chat->sublist->sublistPeer()->name()
 		: peer->isSelf()
 		? tr::lng_saved_messages(tr::now)
@@ -1049,6 +1281,11 @@ void ShareBox::Inner::repaintChatAtIndex(int index) {
 ShareBox::Inner::Chat *ShareBox::Inner::getChatAtIndex(int index) {
 	if (index < 0) {
 		return nullptr;
+	} else if (hasStoryRepost()) {
+		if (index == 0) {
+			return nullptr;
+		}
+		--index;
 	}
 	const auto row = [=] {
 		if (_filter.isEmpty()) {
@@ -1079,11 +1316,12 @@ void ShareBox::Inner::repaintChat(not_null<PeerData*> peer) {
 
 int ShareBox::Inner::chatIndex(not_null<PeerData*> peer) const {
 	int index = 0;
+	const auto shift = hasStoryRepost() ? 1 : 0;
 	if (_filter.isEmpty()) {
 		for (const auto &row : _chatsIndexed->all()) {
 			if (const auto history = row->history()) {
 				if (history->peer == peer) {
-					return index;
+					return index + shift;
 				}
 			}
 			++index;
@@ -1124,7 +1362,8 @@ void ShareBox::Inner::loadProfilePhotos() {
 
 	if (_filter.isEmpty()) {
 		if (!_chatsIndexed->empty()) {
-			const auto index = yFrom / _rowHeight;
+			const auto shift = hasStoryRepost() ? 1 : 0;
+			const auto index = std::max(0, yFrom / _rowHeight - shift);
 			auto i = _chatsIndexed->begin()
 				+ std::min(index, _chatsIndexed->size());
 			for (auto end = _chatsIndexed->cend(); i != end; ++i) {
@@ -1178,10 +1417,15 @@ auto ShareBox::Inner::getChat(not_null<Dialogs::Row*> row)
 	if (const auto data = static_cast<Chat*>(row->attached)) {
 		return data;
 	}
-	const auto history = row->history();
+	const auto chat = getChat(row->history());
+	row->attached = chat.get();
+	return chat;
+}
+
+auto ShareBox::Inner::getChat(not_null<History*> history)
+-> not_null<Chat*> {
 	const auto peer = history->peer;
 	if (const auto i = _dataMap.find(peer); i != end(_dataMap)) {
-		row->attached = i->second.get();
 		return i->second.get();
 	}
 	const auto &[i, ok] = _dataMap.emplace(
@@ -1191,13 +1435,16 @@ auto ShareBox::Inner::getChat(not_null<Dialogs::Row*> row)
 		}));
 	updateChatName(i->second.get());
 	initChatRestriction(i->second.get());
-	row->attached = i->second.get();
 	return i->second.get();
 }
 
 void ShareBox::Inner::setActive(int active) {
 	if (active != _active) {
 		auto changeNameFg = [this](int index, float64 from, float64 to) {
+			if (hasStoryRepost() && index == 0) {
+				repaintChatAtIndex(0);
+				return;
+			}
 			if (auto chat = getChatAtIndex(index)) {
 				chat->nameActive.start([this, peer = chat->peer] {
 					repaintChat(peer);
@@ -1213,7 +1460,7 @@ void ShareBox::Inner::setActive(int active) {
 }
 
 void ShareBox::Inner::paintChat(
-		Painter &p,
+		QPainter &p,
 		not_null<Chat*> chat,
 		int index) {
 	auto x = _rowsLeft
@@ -1223,6 +1470,29 @@ void ShareBox::Inner::paintChat(
 	auto outerWidth = width();
 	auto photoLeft = (_rowWidth - (_st.item.checkbox.imageRadius * 2)) / 2;
 	auto photoTop = st::sharePhotoTop;
+	const auto community = IsCommunity(chat->peer);
+	const auto members = community
+		? SelectedCommunityPeers(chat->peer, _selected)
+		: std::vector<not_null<PeerData*>>();
+	if (community) {
+		const auto size = _st.item.checkbox.imageRadius * 2;
+		const auto area = style::rtlrect(
+			x + photoLeft,
+			y + photoTop,
+			size,
+			size,
+			width());
+		Ui::PaintCommunityUserpicEffect(
+			p,
+			_communityUserpic,
+			area.x(),
+			area.y(),
+			size,
+			st::windowSubTextFg->c);
+		if (chat->checkbox.checked() != !members.empty()) {
+			chat->checkbox.setChecked(!members.empty());
+		}
+	}
 	chat->checkbox.paint(p, x + photoLeft, y + photoTop, outerWidth);
 
 	if (chat->restriction) {
@@ -1243,7 +1513,25 @@ void ShareBox::Inner::paintChat(
 	auto nameWidth = (_rowWidth - st::shareColumnSkip);
 	auto nameLeft = st::shareColumnSkip / 2;
 	auto nameTop = photoTop + _st.item.checkbox.imageRadius * 2 + st::shareNameTop;
-	chat->name.drawLeftElided(p, x + nameLeft, y + nameTop, nameWidth, outerWidth, 2, style::al_top, 0, -1, 0, true);
+	if (!members.empty()) {
+		PaintCommunitySelection(
+			p,
+			members,
+			_memberAvatars,
+			cellRect(index),
+			y + nameTop);
+		return;
+	}
+	const auto context = Ui::Text::PaintContext{
+		.position = { x + nameLeft, y + nameTop },
+		.outerWidth = outerWidth,
+		.availableWidth = nameWidth,
+		.align = style::al_top,
+		.pausedEmoji = !isActiveWindow(),
+		.elisionLines = 2,
+		.elisionBreakEverywhere = true,
+	};
+	chat->name.draw(p, context);
 }
 
 ShareBox::Inner::Chat::Chat(
@@ -1267,19 +1555,54 @@ ShareBox::Inner::Chat::Chat(
 , name(st.checkbox.imageRadius * 2) {
 }
 
+QRect ShareBox::Inner::cellRect(int index) const {
+	return style::rtlrect(
+		_rowsLeft + int(std::floor((index % _columnCount) * _rowWidthReal)),
+		_rowsTop + (index / _columnCount) * _rowHeight,
+		_rowWidth,
+		_rowHeight,
+		width());
+}
+
 void ShareBox::Inner::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	auto r = e->rect();
 	p.setClipRect(r);
 	p.fillRect(r, _st.bg);
-	auto yFrom = r.y(), yTo = r.y() + r.height();
-	auto rowFrom = yFrom / _rowHeight;
-	auto rowTo = (yTo + _rowHeight - 1) / _rowHeight;
-	auto indexFrom = rowFrom * _columnCount;
-	auto indexTo = rowTo * _columnCount;
+	auto [indexFrom, indexTo] = cellsInside(r);
+	if (topicGrid) {
+		for (auto i = indexFrom; i < indexTo; ++i) {
+			p.save();
+			topicGrid->transformParentCell(p, this, cellRect(i));
+			if (const auto chat = getChatAtIndex(i)) {
+				paintChat(p, chat, i);
+			} else if (hasStoryRepost() && !i) {
+				paintStoryRepost(p);
+			}
+			p.restore();
+		}
+		return;
+	}
 	if (_filter.isEmpty()) {
-		if (!_chatsIndexed->empty()) {
+		if (hasStoryRepost()) {
+			if (indexFrom == 0) {
+				paintStoryRepost(p);
+			}
+			auto chatIndexFrom = std::max(0, indexFrom - 1);
+			const auto chatIndexTo = std::max(0, indexTo - 1);
+			if (!_chatsIndexed->empty()) {
+				auto i = _chatsIndexed->begin()
+					+ std::min(chatIndexFrom, _chatsIndexed->size());
+				for (auto end = _chatsIndexed->cend(); i != end; ++i) {
+					if (chatIndexFrom >= chatIndexTo) {
+						break;
+					}
+					paintChat(p, getChat(*i), chatIndexFrom + 1);
+					++chatIndexFrom;
+				}
+			}
+		} else if (!_chatsIndexed->empty()) {
 			auto i = _chatsIndexed->begin()
 				+ std::min(indexFrom, _chatsIndexed->size());
 			for (auto end = _chatsIndexed->cend(); i != end; ++i) {
@@ -1352,13 +1675,41 @@ void ShareBox::Inner::mouseMoveEvent(QMouseEvent *e) {
 }
 
 void ShareBox::Inner::updateUpon(const QPoint &pos) {
+	if (!topicGrid) {
+		_upon = restingIndexAt(pos);
+		return;
+	}
+	_upon = -1;
+	const auto [first, end] = cellsInside(visibleRegion().boundingRect());
+	for (auto i = end; i-- > first;) {
+		const auto resting = topicGrid->parentCellPoint(
+			this,
+			cellRect(i),
+			pos);
+		if (restingIndexAt(resting) == i) {
+			_upon = i;
+			return;
+		}
+	}
+}
+
+std::pair<int, int> ShareBox::Inner::cellsInside(QRect r) const {
+	const auto count = displayedChatsCount();
+	const auto [from, till] = Ui::RowsInRange(
+		r.y(),
+		r.y() + r.height(),
+		_rowHeight,
+		(count + _columnCount - 1) / _columnCount);
+	return { from * _columnCount, std::min(count, till * _columnCount) };
+}
+
+int ShareBox::Inner::restingIndexAt(QPoint pos) const {
 	auto x = pos.x(), y = pos.y();
 	auto row = (y - _rowsTop) / _rowHeight;
 	auto column = int(std::floor((x - _rowsLeft) / _rowWidthReal));
 
 	if (column < 0 || column >= _columnCount) {
-		_upon = -1;
-		return;
+		return -1;
 	}
 
 	auto left = _rowsLeft
@@ -1371,18 +1722,88 @@ void ShareBox::Inner::updateUpon(const QPoint &pos) {
 	if (upon >= displayedChatsCount()) {
 		upon = -1;
 	}
-	_upon = upon;
+	return upon;
 }
 
 void ShareBox::Inner::mousePressEvent(QMouseEvent *e) {
 	if (e->button() == Qt::LeftButton) {
 		updateUpon(e->pos());
+		if (hasStoryRepost() && _upon == 0) {
+			const auto callback = _descriptor.repostStoryCallback;
+			_show->hideLayer();
+			if (callback) {
+				callback();
+			}
+			return;
+		}
 		changeCheckState(getChatAtIndex(_upon));
 	}
 }
 
 void ShareBox::Inner::selectActive() {
-	changeCheckState(getChatAtIndex(_active > 0 ? _active : 0));
+	const auto index = (_active > 0) ? _active : 0;
+	if (hasStoryRepost() && index == 0) {
+		const auto callback = _descriptor.repostStoryCallback;
+		_show->hideLayer();
+		if (callback) {
+			callback();
+		}
+		return;
+	}
+	changeCheckState(getChatAtIndex(index));
+}
+
+QRect ShareBox::Inner::storyRepostRect() const {
+	const auto size = _st.item.checkbox.imageRadius * 2;
+	const auto photoLeft = (_rowWidth - size) / 2;
+	return QRect(
+		_rowsLeft + photoLeft,
+		_rowsTop + st::sharePhotoTop,
+		size,
+		size);
+}
+
+void ShareBox::Inner::paintStoryRepost(QPainter &p) {
+	const auto outerWidth = width();
+	const auto circleRect = storyRepostRect();
+	const auto x = _rowsLeft;
+	const auto y = _rowsTop;
+	const auto size = circleRect.width();
+
+	auto hq = PainterHighQualityEnabler(p);
+	auto gradient = QLinearGradient(
+		circleRect.topLeft(),
+		circleRect.bottomRight());
+	gradient.setStops({
+		{ 0., st::groupCallMuted1->c },
+		{ 1., st::groupCallLive1->c },
+	});
+	p.setPen(Qt::NoPen);
+	p.setBrush(gradient);
+	p.drawEllipse(circleRect);
+
+	if (_storyRepostLottie) {
+		_storyRepostLottie->paintInCenter(p, circleRect);
+	}
+
+	const auto active = (_active == 0);
+	p.setPen(anim::pen(
+		_st.item.nameFg,
+		_st.item.nameFgChecked,
+		active ? 1. : 0.));
+
+	const auto nameWidth = (_rowWidth - st::shareColumnSkip);
+	const auto nameLeft = st::shareColumnSkip / 2;
+	const auto nameTop = st::sharePhotoTop + size + st::shareNameTop;
+	_storyRepostName.drawLeftElided(
+		p,
+		x + nameLeft,
+		y + nameTop,
+		nameWidth,
+		outerWidth,
+		2,
+		style::al_top,
+		0, -1, 0, true);
 }
 
 void ShareBox::Inner::resizeEvent(QResizeEvent *e) {
@@ -1411,65 +1832,56 @@ void ShareBox::Inner::changeCheckState(Chat *chat) {
 	const auto checked = chat->checkbox.checked();
 	const auto forum = chat->peer->forum();
 	const auto monoforum = chat->peer->monoforum();
-	const auto community = JoinedCommunityChats(chat->peer);
-	if (checked || (!forum && !monoforum && !community)) {
+	const auto community = IsCommunity(chat->peer);
+	if (community || (!checked && forum)) {
+		showTopics(destinationRequest(chat->peer));
+	} else if (checked || !monoforum) {
 		changePeerCheckState(chat, !checked);
-	} else if (forum) {
-		chooseForumTopic(forum);
-	} else if (monoforum) {
+	} else {
 		chooseMonoforumSublist(monoforum);
-	} else if (community) {
-		chooseCommunityChat(community);
 	}
 }
 
-void ShareBox::Inner::chooseForumTopic(not_null<Data::Forum*> forum) {
-	const auto guard = base::make_weak(this);
-	const auto weak = std::make_shared<base::weak_qptr<Ui::BoxContent>>();
+DestinationRequest ShareBox::Inner::destinationRequest(
+		not_null<PeerData*> peer) {
+	const auto original = cellRect(chatIndex(peer));
+	const auto fallback = mapToGlobal(rect::center(original));
+	const auto anchor = [=] {
+		const auto index = chatIndex(peer);
+		return (index < 0)
+			? fallback
+			: mapToGlobal(rect::center(cellRect(index)));
+	};
 	auto chosen = [=](not_null<Data::Thread*> thread) {
-		if (const auto strong = *weak) {
-			strong->closeBox();
-		}
-		if (!guard) {
+		const auto chat = getChat(thread->owningHistory());
+		if (chat->checkbox.checked()) {
+			changePeerCheckState(chat, false);
 			return;
 		}
-		const auto row = _chatsIndexed->getRow(thread->owningHistory());
-		if (!row) {
+		if (showLockedError(chat)) {
 			return;
 		}
-		const auto chat = getChat(row);
 		if (const auto topic = thread->asTopic()) {
-			Assert(!chat->topic);
 			chat->topic = topic;
 			chat->topic->destroyed(
 			) | rpl::on_next([=] {
 				changePeerCheckState(chat, false);
 			}, chat->topicLifetime);
 		}
+		if (const auto sublist = thread->asSublist()) {
+			chat->sublist = sublist;
+			sublist->destroyed() | rpl::on_next([=] {
+				changePeerCheckState(chat, false);
+			}, chat->sublistLifetime);
+		}
 		updateChatName(chat);
 		changePeerCheckState(chat, true);
 	};
-	auto initBox = [=](not_null<PeerListBox*> box) {
-		box->addButton(tr::lng_cancel(), [=] {
-			box->closeBox();
-		});
-
-		forum->destroyed(
-		) | rpl::on_next([=] {
-			box->closeBox();
-		}, box->lifetime());
+	return {
+		.peer = peer,
+		.globalAnchor = anchor,
+		.chosen = std::move(chosen),
 	};
-	auto filter = [=](not_null<Data::Thread*> thread) {
-		return guard && _descriptor.filterCallback(thread);
-	};
-	auto box = Box<PeerListBox>(
-		std::make_unique<ChooseTopicBoxController>(
-			forum,
-			std::move(chosen),
-			std::move(filter)),
-		std::move(initBox));
-	*weak = box.data();
-	_show->showBox(std::move(box));
 }
 
 void ShareBox::Inner::chooseMonoforumSublist(
@@ -1488,7 +1900,9 @@ void ShareBox::Inner::chooseMonoforumSublist(
 			return;
 		}
 		const auto chat = getChat(row);
-		Assert(!chat->sublist);
+		if (chat->checkbox.checked()) {
+			changePeerCheckState(chat, false);
+		}
 		chat->sublist = sublist;
 		chat->sublist->destroyed(
 		) | rpl::on_next([=] {
@@ -1520,66 +1934,6 @@ void ShareBox::Inner::chooseMonoforumSublist(
 	_show->showBox(std::move(box));
 }
 
-void ShareBox::Inner::chooseCommunityChat(
-		not_null<Data::CommunityInfo*> community) {
-	const auto guard = base::make_weak(this);
-	const auto weak = std::make_shared<base::weak_qptr<Ui::BoxContent>>();
-	auto chosen = [=](not_null<Data::Thread*> thread) {
-		if (const auto strong = *weak) {
-			strong->closeBox();
-		}
-		if (!guard) {
-			return;
-		}
-		const auto history = thread->owningHistory();
-		auto row = _chatsIndexed->getRow(history);
-		if (!row) {
-			row = _chatsIndexed->addToEnd(history).main;
-		}
-		const auto chat = getChat(row);
-		if (chat->checkbox.checked()) {
-			changePeerCheckState(chat, false);
-		}
-		_chatsIndexed->moveToTop(history);
-		refresh();
-		if (const auto topic = thread->asTopic()) {
-			chat->topic = topic;
-			chat->topic->destroyed(
-			) | rpl::on_next([=] {
-				changePeerCheckState(chat, false);
-			}, chat->topicLifetime);
-		}
-		updateChatName(chat);
-		changePeerCheckState(chat, true);
-	};
-	auto initBox = [=](not_null<PeerListBox*> box) {
-		box->addButton(tr::lng_cancel(), [=] {
-			box->closeBox();
-		});
-
-		community->channel()->flagsValue(
-		) | rpl::filter([=](const ChannelData::Flags::Change &update) {
-			using Flag = ChannelData::Flag;
-			return (update.diff & Flag::Community)
-				&& !(update.value & Flag::Community);
-		}) | rpl::on_next([=] {
-			box->closeBox();
-		}, box->lifetime());
-	};
-	auto filter = [=](not_null<Data::Thread*> thread) {
-		return guard
-			&& (thread->asForum() || _descriptor.filterCallback(thread));
-	};
-	auto box = Box<PeerListBox>(
-		std::make_unique<ChooseCommunityChatBoxController>(
-			community,
-			std::move(chosen),
-			std::move(filter)),
-		std::move(initBox));
-	*weak = box.data();
-	_show->showBox(std::move(box));
-}
-
 void ShareBox::Inner::peerUnselected(not_null<PeerData*> peer) {
 	if (const auto i = _dataMap.find(peer); i != end(_dataMap)) {
 		changePeerCheckState(
@@ -1601,10 +1955,12 @@ void ShareBox::Inner::changePeerCheckState(
 	chat->checkbox.setChecked(checked);
 	const auto thread = chatThread(chat);
 	if (checked) {
-		_selected.emplace(thread);
-		setActive(chatIndex(chat->peer));
+		_selected.push_back(thread);
+		if (!topicGrid || !topicGrid->community()) {
+			setActive(chatIndex(chat->peer));
+		}
 	} else {
-		_selected.remove(thread);
+		std::erase(_selected, thread);
 		if (chat->topic) {
 			chat->topicLifetime.destroy();
 			chat->topic = nullptr;
@@ -1616,6 +1972,10 @@ void ShareBox::Inner::changePeerCheckState(
 			updateChatName(chat);
 		}
 	}
+	if (topicGrid) {
+		topicGrid->updateSelection();
+	}
+	update();
 	if (useCallback != ChangeStateWay::SkipCallback
 		&& _peerSelectedChangedCallback) {
 		_peerSelectedChangedCallback(thread, checked);
@@ -1665,6 +2025,7 @@ rpl::producer<> ShareBox::Inner::searchRequests() const {
 }
 
 void ShareBox::Inner::applyChatFilter(FilterId id) {
+	setActive(-1);
 	if (!id) {
 		_chatsIndexed = _defaultChatsIndexed.get();
 	} else {
@@ -1676,7 +2037,7 @@ void ShareBox::Inner::applyChatFilter(FilterId id) {
 			for (const auto &row : list->all()) {
 				if (const auto history = row->history()) {
 					if (history->asForum()
-							|| JoinedCommunityChats(history->peer)
+							|| IsCommunity(history->peer)
 							|| _descriptor.filterCallback(history)) {
 						_customChatsIndexed->addToEnd(history);
 					}
@@ -1694,10 +2055,8 @@ void ShareBox::Inner::applyChatFilter(FilterId id) {
 		// Global results are deduplicated against the list, refill them.
 		_byUsernameFiltered.clear();
 		d_byUsernameFiltered.clear();
-		setActive(-1);
-		refresh();
 	}
-	update();
+	refresh();
 }
 
 void ShareBox::Inner::peopleReceived(
@@ -1718,7 +2077,7 @@ void ShareBox::Inner::peopleReceived(
 				const auto history = _descriptor.session->data().history(
 					peer);
 				if (!history->asForum()
-					&& !JoinedCommunityChats(peer)
+					&& !IsCommunity(peer)
 					&& !_descriptor.filterCallback(history)) {
 					continue;
 				} else if (history && _chatsIndexed->getRow(history)) {
@@ -1765,14 +2124,14 @@ not_null<Data::Thread*> ShareBox::Inner::chatThread(
 }
 
 std::vector<not_null<Data::Thread*>> ShareBox::Inner::selected() const {
-	auto result = std::vector<not_null<Data::Thread*>>();
-	result.reserve(_dataMap.size());
-	for (const auto &[peer, chat] : _dataMap) {
-		if (chat->checkbox.checked()) {
-			result.push_back(chatThread(chat.get()));
-		}
-	}
-	return result;
+	return _selected;
+}
+
+Data::Thread *ShareBox::Inner::selectionFor(not_null<PeerData*> peer) const {
+	const auto i = _dataMap.find(peer);
+	return (i != end(_dataMap) && i->second->checkbox.checked())
+		? chatThread(i->second.get()).get()
+		: nullptr;
 }
 
 ChatHelpers::ForwardedMessagePhraseArgs CreateForwardedMessagePhraseArgs(
@@ -1815,7 +2174,8 @@ ShareBox::CountMessagesCallback ShareBox::DefaultForwardCountMessages(
 		MessageIdsList msgIds) {
 	return [=](const TextWithTags &comment) {
 		const auto items = history->owner().idsToItems(msgIds);
-		return int(items.size()) + (comment.empty() ? 0 : 1);
+		return int(items.size())
+			+ CountSharedTextParts(&history->session(), comment);
 	};
 }
 
@@ -1825,8 +2185,7 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 		MessageIdsList msgIds,
 		std::optional<TimeId> videoTimestamp) {
 	struct State final {
-		base::flat_set<mtpRequestId> requests;
-		mtpRequestId nextRequestKey = 0;
+		size_t pending = 0;
 		bool failed = false;
 	};
 	const auto state = std::make_shared<State>();
@@ -1836,7 +2195,7 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 			TextWithTags comment,
 			Api::SendOptions options,
 			Data::ForwardOptions forwardOptions) {
-		if (!state->requests.empty()) {
+		if (state->pending) {
 			return; // Share clicked already.
 		}
 		state->failed = false;
@@ -1844,6 +2203,17 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 		const auto items = history->owner().idsToItems(msgIds);
 		const auto existingIds = history->owner().itemsToIds(items);
 		if (existingIds.empty() || result.empty()) {
+			return;
+		}
+		const auto hasSecret = ranges::any_of(result, [](const auto thread) {
+			return thread->peer()->isSecretChat();
+		});
+		if (hasSecret
+			&& (items.size() != msgIds.size()
+				|| options.scheduled
+				|| options.sendAs
+				|| options.shortcutId)) {
+			show->showToast(tr::lng_secret_forward_unavailable(tr::now));
 			return;
 		}
 		if (HistoryView::Controls::HasRichPage(items)) {
@@ -1888,11 +2258,54 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 		const auto donePhraseArgs = CreateForwardedMessagePhraseArgs(
 			result,
 			msgIds);
+		const auto background = hasSecret
+			&& ranges::any_of(items, [](not_null<HistoryItem*> item) {
+				const auto media = item->media();
+				return media
+					&& !media->webpage()
+					&& (media->photo() || media->document());
+			});
 		const auto showRecentForwardsToSelf = result.size() == 1
 			&& result.front()->peer()->isSelf()
 			&& history->session().premium();
+		state->pending = 1;
+		for (const auto &thread : result) {
+			state->pending += thread->peer()->isSecretChat() ? 1 : ranges.size();
+		}
+		const auto finish = [=](bool success) {
+			state->failed |= !success;
+			if (!--state->pending && show->valid()) {
+				if (!hasSecret) {
+					show->hideLayer();
+				}
+				if (!state->failed && !background) {
+					ShowForwardedMessageToast(
+						show,
+						&history->session(),
+						donePhraseArgs);
+				}
+			}
+		};
 		for (const auto &thread : result) {
 			const auto peer = thread->peer();
+			if (const auto secret = peer->asSecretChat()) {
+				const auto done = [=](SecretChats::ForwardResult result) {
+					const auto sent = result.complete();
+					if (!sent && !state->failed && show->valid()) {
+						show->showToast(
+							tr::lng_secret_forward_failed(tr::now));
+					}
+					finish(sent);
+				};
+				SecretChats::Forward(
+					secret,
+					{ .ids = existingIds, .options = forwardOptions },
+					comment,
+					done,
+					{},
+					ShouldSendSilent(peer, options));
+				continue;
+			}
 			const auto threadHistory = thread->owningHistory();
 			const auto forum = threadHistory->asForum();
 			const auto needNewTopic = forum
@@ -1910,9 +2323,10 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 
 			if (!comment.text.isEmpty()) {
 				auto message = Api::MessageToSend(
-					Api::SendAction(effectiveThread, options));
+					Api::SendAction::FromOutsideChat(
+						effectiveThread,
+						options));
 				message.textWithTags = comment;
-				message.action.clearDraft = false;
 				api.sendMessage(std::move(message));
 			}
 
@@ -1921,39 +2335,18 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 				? nullptr
 				: thread->maybeSublistPeer();
 			const auto fromPeer = history->peer;
-			const auto requestDone = [=](
-					const MTPUpdates &updates,
-					mtpRequestId requestKey) {
-				if (showRecentForwardsToSelf) {
-					ApiWrap::ProcessRecentSelfForwards(
-						&threadHistory->session(),
-						updates,
-						peer->id,
-						history->peer->id);
-				}
-				state->requests.remove(requestKey);
-				if (state->requests.empty()) {
-					if (show->valid()) {
-						show->hideLayer();
-						if (!state->failed) {
-							ShowForwardedMessageToast(
-								show,
-								&history->session(),
-								donePhraseArgs);
-						}
-					}
-				}
-			};
 			const auto requestFail = [=](
 					const MTP::Error &error,
-					mtpRequestId requestKey) {
-				state->failed = true;
+					const MTP::Response &) {
 				const auto type = error.type();
 				if (type.startsWith(
 						u"ALLOW_PAYMENT_REQUIRED_"_q)) {
-					show->showToast(
-						u"Payment requirements changed. "
-						"Please, try again."_q);
+					history->session().api().sendMessageFail(
+						type,
+						peer,
+						0,
+						FullMsgId(),
+						show);
 				} else if (type
 					== u"VOICE_MESSAGES_FORBIDDEN"_q) {
 					show->showToast(
@@ -1962,27 +2355,29 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 							lt_user,
 							peer->name()));
 				}
-				state->requests.remove(requestKey);
-				if (state->requests.empty()) {
-					if (show->valid()) {
-						show->hideLayer();
-					}
-				}
+				finish(false);
 			};
 			for (const auto &range : ranges) {
-				const auto mtpMsgIds = ForwardRangeIds(
-					&history->session(),
-					range);
-				if (mtpMsgIds.isEmpty()) {
-					continue;
-				}
-				const auto msgCount = int(mtpMsgIds.size());
+				const auto msgCount = int(range.items.size());
 				const auto starsPaid = std::min(
 					options.starsApproved,
 					msgCount * peer->starsPerMessageChecked());
 				if (starsPaid) {
 					options.starsApproved -= starsPaid;
 				}
+				const auto item = range.items.front();
+				if (item->isSavedMusicItem()) {
+					auto action = Api::SendAction(effectiveThread, options);
+					action.options.starsApproved = starsPaid;
+					if (sublistPeer) {
+						action.replyTo.monoforumPeerId = sublistPeer->id;
+					}
+					Api::ForwardSavedMusic(action, item, finish);
+					continue;
+				}
+				const auto mtpMsgIds = ForwardRangeIds(
+					&history->session(),
+					range);
 				const auto sendFlags = commonSendFlags
 					| (ShouldSendSilent(peer, options)
 						? Flag::f_silent
@@ -2039,8 +2434,6 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 						MTP_long(starsPaid),
 						Api::SuggestToMTP(options.suggest));
 				};
-				const auto requestKey = ++state->nextRequestKey;
-				state->requests.insert(requestKey);
 				histories.sendPreparedMessage(
 					threadHistory,
 					FullReplyTo{ .topicRootId = topicRootId },
@@ -2048,23 +2441,25 @@ ShareBox::SubmitCallback ShareBox::DefaultForwardCallback(
 					std::move(buildMessage),
 					[=](const MTPUpdates &updates,
 							const MTP::Response &) {
-						requestDone(updates, requestKey);
+						if (showRecentForwardsToSelf) {
+							ApiWrap::ProcessRecentSelfForwards(
+								&threadHistory->session(),
+								updates,
+								peer->id,
+								history->peer->id);
+						}
+						finish(true);
 					},
-					[=](const MTP::Error &error,
-							const MTP::Response &) {
-						requestFail(error, requestKey);
-					});
+					requestFail);
 			}
 		}
-		if (state->requests.empty()) {
-			if (show->valid()) {
-				show->hideLayer();
-				ShowForwardedMessageToast(
-					show,
-					&history->session(),
-					donePhraseArgs);
+		if (hasSecret && show->valid()) {
+			show->hideLayer();
+			if (background && !state->failed) {
+				show->showToast(tr::lng_secret_forward_started(tr::now));
 			}
 		}
+		finish(true);
 	};
 }
 
@@ -2099,7 +2494,8 @@ ShareBoxStyleOverrides DarkShareBoxStyle() {
 void FastShareMessage(
 		std::shared_ptr<Main::SessionShow> show,
 		not_null<HistoryItem*> item,
-		ShareBoxStyleOverrides st) {
+		ShareBoxStyleOverrides st,
+		Window::SessionController *controller) {
 	const auto history = item->history();
 	const auto owner = &history->owner();
 	const auto session = &history->session();
@@ -2124,38 +2520,45 @@ void FastShareMessage(
 		= !HistoryView::Controls::HasRichPage(items)
 		|| HistoryView::Controls::CanHideForwardAuthor(session, items);
 
+	const auto qrLink = [=]() -> QString {
+		const auto item = owner->message(msgIds[0]);
+		if (!item) {
+			return {};
+		} else if (item->hasDirectLink()) {
+			return session->api().exportDirectMessageLink(item, false);
+		}
+		const auto bot = item->getMessageBot();
+		const auto game = item->media() ? item->media()->game() : nullptr;
+		return (bot && game)
+			? session->createInternalLinkFull(
+				bot->username() + u"?game="_q + game->shortName)
+			: QString();
+	};
 	auto copyCallback = [=] {
 		const auto item = owner->message(msgIds[0]);
 		if (!item) {
 			return;
-		}
-		if (item->hasDirectLink()) {
+		} else if (item->hasDirectLink()) {
 			using namespace HistoryView;
 			CopyPostLink(show, item->fullId(), Context::History);
-		} else if (const auto bot = item->getMessageBot()) {
-			if (const auto media = item->media()) {
-				if (const auto game = media->game()) {
-					const auto link = session->createInternalLinkFull(
-						bot->username() + u"?game="_q + game->shortName);
-
-					QGuiApplication::clipboard()->setText(link);
-
-					show->showToast({
-						.text = {
-							tr::lng_share_game_link_copied(tr::now),
-						},
-						.iconLottie = u"toast/voip_invite"_q,
-						.iconLottieSize = st::toastLottieIconSize,
-					});
-				}
-			}
+		} else if (const auto link = qrLink(); !link.isEmpty()) {
+			QGuiApplication::clipboard()->setText(link);
+			show->showToast({
+				.text = { tr::lng_share_game_link_copied(tr::now) },
+				.iconLottie = u"toast/voip_invite"_q,
+				.iconLottieSize = st::toastLottieIconSize,
+			});
 		}
 	};
 
 	const auto requiredRight = item->requiredSendRight();
 	const auto requiresInline = item->requiresSendInlineRight();
 	auto filterCallback = [=](not_null<Data::Thread*> thread) {
-		if (const auto user = thread->peer()->asUser()) {
+		if (thread->peer()->isSecretChat()) {
+			const auto current = owner->idsToItems(msgIds);
+			return current.size() == msgIds.size()
+				&& SecretChats::CanForward(thread->peer(), current);
+		} else if (const auto user = thread->peer()->asUser()) {
 			if (user->canSendIgnoreMoneyRestrictions()) {
 				return true;
 			}
@@ -2168,9 +2571,11 @@ void FastShareMessage(
 	auto copyLinkCallback = canCopyLink
 		? Fn<void()>(std::move(copyCallback))
 		: Fn<void()>();
-	show->show(Box<ShareBox>(ShareBox::Descriptor{
+	auto descriptor = ShareBox::Descriptor{
 		.session = session,
 		.copyCallback = std::move(copyLinkCallback),
+		.qrLink = qrLink,
+		.qrPeer = isGame ? item->getMessageBot() : history->peer.get(),
 		.countMessagesCallback = ShareBox::DefaultForwardCountMessages(
 			history,
 			msgIds),
@@ -2187,7 +2592,18 @@ void FastShareMessage(
 				&& canShowRichForwardOptions,
 		},
 		.moneyRestrictionError = ShareMessageMoneyRestrictionError(),
-	}), Ui::LayerOption::CloseOther);
+	};
+	if (controller && Media::Stories::CanRepostMessageToStory(item)) {
+		const auto repostId = item->fullId();
+		descriptor.repostStoryCallback = [=] {
+			if (const auto item = owner->message(repostId)) {
+				Media::Stories::RepostMessageToStory(controller, item);
+			}
+		};
+	}
+	show->show(
+		Box<ShareBox>(std::move(descriptor)),
+		Ui::LayerOption::CloseOther);
 }
 
 void FastShareMessageToSelf(
@@ -2228,7 +2644,7 @@ void FastShareMessage(
 		not_null<Window::SessionController*> controller,
 		not_null<HistoryItem*> item,
 		ShareBoxStyleOverrides st) {
-	FastShareMessage(controller->uiShow(), item, st);
+	FastShareMessage(controller->uiShow(), item, st, controller.get());
 }
 
 void FastShareLink(
@@ -2253,7 +2669,9 @@ void FastShareLink(
 		});
 	};
 	auto countMessagesCallback = [=](const TextWithTags &comment) {
-		return 1;
+		return CountSharedTextParts(
+			&show->session(),
+			ShareLinkText(url, comment));
 	};
 	auto submitCallback = [=](
 			std::vector<not_null<::Data::Thread*>> &&result,
@@ -2279,21 +2697,12 @@ void FastShareLink(
 		}
 
 		*sending = true;
-		if (!comment.text.isEmpty()) {
-			comment.text = url + "\n" + comment.text;
-			const auto add = url.size() + 1;
-			for (auto &tag : comment.tags) {
-				tag.offset += add;
-			}
-		} else {
-			comment.text = url;
-		}
+		const auto text = ShareLinkText(url, std::move(comment));
 		auto &api = show->session().api();
 		for (const auto &thread : result) {
 			auto message = Api::MessageToSend(
-				Api::SendAction(thread, options));
-			message.textWithTags = comment;
-			message.action.clearDraft = false;
+				Api::SendAction::FromOutsideChat(thread, options));
+			message.textWithTags = text;
 			api.sendMessage(std::move(message));
 		}
 		if (*box) {
@@ -2313,6 +2722,7 @@ void FastShareLink(
 		Box<ShareBox>(ShareBox::Descriptor{
 			.session = &show->session(),
 			.copyCallback = std::move(copyCallback),
+			.qrLink = [=] { return url; },
 			.countMessagesCallback = std::move(countMessagesCallback),
 			.submitCallback = std::move(submitCallback),
 			.filterCallback = std::move(filterCallback),
@@ -2323,14 +2733,26 @@ void FastShareLink(
 		anim::type::normal);
 }
 
+TextWithTags ShareLinkText(const QString &link, TextWithTags comment) {
+	if (comment.empty()) {
+		return { link };
+	}
+	comment.text = link + "\n" + comment.text;
+	const auto add = link.size() + 1;
+	for (auto &tag : comment.tags) {
+		tag.offset += add;
+	}
+	return comment;
+}
+
 base::weak_qptr<Ui::BoxContent> FastShareImage(
 		std::shared_ptr<Main::SessionShow> show,
 		QImage image,
 		const QString &caption) {
 	const auto box = std::make_shared<base::weak_qptr<Ui::BoxContent>>();
 	const auto sending = std::make_shared<bool>();
-	const auto countMessages = [](const TextWithTags &comment) {
-		return comment.empty() ? 1 : 2;
+	const auto countMessages = [=](const TextWithTags &comment) {
+		return 1 + CountSharedTextParts(&show->session(), comment);
 	};
 	auto submitCallback = [=](
 			std::vector<not_null<::Data::Thread*>> &&result,
@@ -2358,8 +2780,7 @@ base::weak_qptr<Ui::BoxContent> FastShareImage(
 		*sending = true;
 		auto &api = show->session().api();
 		for (const auto &thread : result) {
-			auto action = Api::SendAction(thread, options);
-			action.clearDraft = false;
+			auto action = Api::SendAction::FromOutsideChat(thread, options);
 			if (!comment.empty()) {
 				auto message = Api::MessageToSend(action);
 				message.textWithTags = comment;

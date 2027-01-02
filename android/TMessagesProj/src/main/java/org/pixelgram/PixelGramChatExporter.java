@@ -245,8 +245,8 @@ public final class PixelGramChatExporter {
         progressDialog.setCanceledOnTouchOutside(false);
         progressDialog.show();
 
-        TLRPC.InputPeer inputPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
-        if (inputPeer == null || inputPeer instanceof TLRPC.TL_inputPeerEmpty) {
+        org.telegram.tlgen.TLGen_InputPeer inputPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        if (inputPeer == null || inputPeer instanceof org.telegram.tlgen.TLGen_InputPeer_inputPeerEmpty) {
             progressDialog.dismiss();
             BulletinFactory.of(fragment).createErrorBulletin(ru ? "Чат недоступен для экспорта" : "Chat unavailable").show();
             return;
@@ -284,7 +284,7 @@ public final class PixelGramChatExporter {
                 });
     }
 
-    private static void fetchHistoryPage(int account, TLRPC.InputPeer peer, int offsetId, int maxMessages,
+    private static void fetchHistoryPage(int account, org.telegram.tlgen.TLGen_InputPeer peer, int offsetId, int maxMessages,
                                          List<TLRPC.Message> collected, Set<Integer> seenIds,
                                          Map<Long, String> senderNames, int[] totalKnown,
                                          AtomicBoolean cancelled, IntCallback onProgress, IntCallback onFloodWait,
@@ -295,7 +295,7 @@ public final class PixelGramChatExporter {
             return;
         }
         int remaining = unlimited ? 100 : Math.min(100, maxMessages - collected.size());
-        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        org.telegram.tlgen.TLMethod_messages_getHistory req = new org.telegram.tlgen.TLMethod_messages_getHistory();
         req.peer = peer;
         req.offset_id = offsetId;
         req.limit = remaining;
@@ -324,21 +324,21 @@ public final class PixelGramChatExporter {
                 onDone.run();
                 return;
             }
-            if (!(response instanceof TLRPC.messages_Messages)) {
+            if (!(response instanceof org.telegram.tlgen.TLGen_messages_Messages)) {
                 onDone.run();
                 return;
             }
-            TLRPC.messages_Messages res = (TLRPC.messages_Messages) response;
+            org.telegram.tlgen.TLGen_messages_Messages res = (org.telegram.tlgen.TLGen_messages_Messages) response;
             if (res.count > totalKnown[0]) {
                 totalKnown[0] = res.count;
             }
             if (res.users != null) {
-                for (TLRPC.User u : res.users) {
+                for (org.telegram.tlgen.TLGen_User u : res.users) {
                     if (u != null) senderNames.put(u.id, UserObject.getUserName(u));
                 }
             }
             if (res.chats != null) {
-                for (TLRPC.Chat c : res.chats) {
+                for (org.telegram.tlgen.TLGen_Chat c : res.chats) {
                     if (c != null && !TextUtils.isEmpty(c.title)) senderNames.put(-c.id, c.title);
                 }
             }
@@ -533,7 +533,7 @@ public final class PixelGramChatExporter {
                         rowBuf.append("<div class=\"txt\">").append(linkifyEscaped(textRaw)).append("</div>");
                     }
                     if (m.media instanceof TLRPC.TL_messageMediaWebPage) {
-                        TLRPC.WebPage wp = ((TLRPC.TL_messageMediaWebPage) m.media).webpage;
+                        org.telegram.tlgen.TLGen_WebPage wp = ((TLRPC.TL_messageMediaWebPage) m.media).webpage;
                         if (wp != null && !TextUtils.isEmpty(wp.url) && !textRaw.contains(wp.url)) {
                             rowBuf.append("<a class=\"wp\" href=\"").append(esc(wp.url)).append("\" target=\"_blank\" rel=\"noopener\">")
                                     .append(esc(!TextUtils.isEmpty(wp.title) ? wp.title : wp.url)).append("</a>");
@@ -684,10 +684,10 @@ public final class PixelGramChatExporter {
         String n = cache.get(senderId);
         if (!TextUtils.isEmpty(n)) return n;
         if (senderId > 0) {
-            TLRPC.User u = MessagesController.getInstance(account).getUser(senderId);
+            org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(senderId);
             if (u != null) return UserObject.getUserName(u);
         } else if (senderId < 0) {
-            TLRPC.Chat c = MessagesController.getInstance(account).getChat(-senderId);
+            org.telegram.tlgen.TLGen_Chat c = MessagesController.getInstance(account).getChat(-senderId);
             if (c != null && !TextUtils.isEmpty(c.title)) return c.title;
         }
         return "ID " + Math.abs(senderId);

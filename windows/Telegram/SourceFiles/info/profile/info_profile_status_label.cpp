@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/profile/info_profile_status_label.h"
 
+#include "base/unixtime.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -17,11 +18,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
-#include "ui/widgets/labels.h"
 #include "ui/text/text_utilities.h"
-#include "ui/basic_click_handlers.h"
-#include "base/unixtime.h"
 #include "settings/pixelgram_settings.h"
+#include "ui/basic_click_handlers.h"
+#include "ui/widgets/labels.h"
 
 #include "styles/style_info.h"
 
@@ -138,7 +138,7 @@ void StatusLabel::refresh() {
 	auto statusText = [&]() -> TextWithEntities {
 		using namespace Ui::Text;
 		auto currentTime = base::unixtime::now();
-		if (auto user = _peer->asUser()) {
+		if (auto user = _peer->asOneOnOne()) {
 			auto result = Data::OnlineTextFull(user, currentTime);
 			if (!user->isSelf()
 				&& !user->isBot()

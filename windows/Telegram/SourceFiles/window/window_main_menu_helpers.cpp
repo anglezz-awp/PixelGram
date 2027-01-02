@@ -20,17 +20,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
-#include "ui/controls/userpic_button.h"
+#include "ui/controls/userpic_painter.h"
 #include "ui/layers/generic_box.h"
-#include "ui/new_badges.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/rect.h"
 #include "ui/ui_utility.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_info.h"
 #include "styles/style_menu_icons.h"
@@ -172,8 +171,16 @@ not_null<Ui::SettingsButton*> AddMyChannelsBox(
 							lt_count,
 							count)
 					: QString());
+			const auto photo = row->lifetime().make_state<Ui::UserpicPainter>(
+				row,
+				peer,
+				*st);
+			const auto area = QRect(
+				st::defaultPeerListItem.photoPosition,
+				st->size);
 			row->paintRequest() | rpl::on_next([=] {
 				auto p = QPainter(row);
+				photo->paint(p, area);
 				const auto &st = st::defaultPeerListItem;
 				const auto availableWidth = row->width()
 					- st::boxRowPadding.right()
@@ -193,10 +200,6 @@ not_null<Ui::SettingsButton*> AddMyChannelsBox(
 			row->setClickedCallback([=] {
 				controller->showPeerHistory(peer);
 			});
-			using Button = Ui::UserpicButton;
-			const auto userpic = Ui::CreateChild<Button>(row, peer, *st);
-			userpic->move(st::defaultPeerListItem.photoPosition);
-			userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
 		};
 
 		const auto inaccessibleWrap = box->verticalLayout()->add(
@@ -355,10 +358,6 @@ void SetupMenuBots(
 					(*menu)->popup(QCursor::pos());
 				}
 			}, button->lifetime());
-
-			if (bots->showMainMenuNewBadge(bot)) {
-				Ui::NewBadge::AddToRight(button);
-			}
 		}
 		wrap->resizeToWidth(width);
 	}, wrap->lifetime());

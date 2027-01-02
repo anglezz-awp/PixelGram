@@ -7,12 +7,14 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "chat_helpers/tabbed_selector.h"
 #include "base/timer.h"
+#include "chat_helpers/tabbed_selector.h"
 #include "inline_bots/inline_bot_layout_item.h"
 #include "layout/layout_mosaic.h"
 
 #include <QtCore/QTimer>
+
+class QPainter;
 
 namespace style {
 struct ComposeIcons;
@@ -63,6 +65,9 @@ struct GifsListDescriptor {
 	std::shared_ptr<Show> show;
 	Fn<bool()> paused;
 	const style::EmojiPan *st = nullptr;
+	PeerData *inlineQueryPeer = nullptr;
+	bool chooseBeforeLoad = false;
+	bool onlyRemoteGifs = false;
 };
 
 class GifsListWidget final
@@ -82,10 +87,19 @@ public:
 	void refreshRecent() override;
 	void preloadImages() override;
 	void clearSelection() override;
+	Ui::TabbedSearch *searchField() override {
+		return _search.get();
+	}
+	QRect moveKeyboardSelection(int key) override;
+	void activateKeyboardSelection() override;
 	object_ptr<TabbedSelector::InnerFooter> createFooter() override;
 
 	void inlineItemLayoutChanged(const InlineBots::Layout::ItemBase *layout) override;
 	void inlineItemRepaint(const InlineBots::Layout::ItemBase *layout) override;
+	[[nodiscard]] bool inlineVideoEnabled() override;
+	void inlineVideoFrame(
+		const InlineBots::Layout::ItemBase *item,
+		bool repaint) override;
 	bool inlineItemVisible(const InlineBots::Layout::ItemBase *layout) override;
 	Data::FileOrigin inlineItemFileOrigin() override;
 
@@ -121,10 +135,11 @@ protected:
 
 	TabbedSelector::InnerFooter *getFooter() const override;
 	void processHideFinished() override;
-	void processPanelHideFinished() override;
 	int countDesiredHeight(int newWidth) override;
 
 private:
+	class Video;
+
 	enum class Section {
 		Inlines,
 		Gifs,
@@ -152,11 +167,14 @@ private:
 	void inlineResultsDone(const MTPmessages_BotResults &result);
 
 	void updateSelected();
-	void paintInlineItems(Painter &p, QRect clip);
+	void updateVideoSurface(bool create = false);
+	void paintContents(QPainter &p, QRect clip);
+	void paintInlineItems(QPainter &p, QRect clip);
 	void refreshIcons();
 	[[nodiscard]] std::vector<StickerIcon> fillIcons();
 
 	void updateInlineItems();
+	void scheduleRepaint();
 	void repaintItems(crl::time now = 0);
 	void showPreview();
 
@@ -177,6 +195,9 @@ private:
 		bool needsCaption = false);
 
 	const std::shared_ptr<Show> _show;
+	const bool _chooseBeforeLoad;
+	const bool _onlyRemoteGifs;
+	Ui::CornersPixmaps _gifCorners;
 	std::unique_ptr<Ui::TabbedSearch> _search;
 
 	MTP::Sender _api;
@@ -200,6 +221,10 @@ private:
 	uint64 _chosenSetId = 0;
 
 	Mosaic::Layout::MosaicLayout<LayoutItem> _mosaic;
+	int _contentHeight = 0;
+	std::unique_ptr<Video> _video;
+	bool _videoFailed = false;
+	bool _repaintAll = false;
 
 	int _selected = -1;
 	int _pressed = -1;

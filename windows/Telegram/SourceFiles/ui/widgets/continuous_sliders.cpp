@@ -10,11 +10,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "settings/pixelgram_settings.h"
 #include "base/timer.h"
 
-#include "ui/painter.h"
-#include "ui/rect.h"
+#include "base/platform/base_platform_info.h"
 #include "base/timer.h"
 #include "base/weak_qptr.h"
-#include "base/platform/base_platform_info.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+
 #include "styles/style_widgets.h"
 
 namespace Ui {
@@ -288,6 +289,7 @@ void FilledSlider::paintEvent(QPaintEvent *e) {
 		return;
 	}
 	auto p = QPainter(this);
+	auto hq = PainterHighQualityEnabler(p);
 	p.setOpacity(fadeOpacity());
 
 	const auto value = getCurrentValue();
@@ -449,7 +451,7 @@ void MediaSlider::paintEvent(QPaintEvent *e) {
 		return;
 	}
 	auto p = QPainter(this);
-	PainterHighQualityEnabler hq(p);
+	auto hq = PainterHighQualityEnabler(p);
 
 	p.setPen(Qt::NoPen);
 	p.setOpacity(fadeOpacity());

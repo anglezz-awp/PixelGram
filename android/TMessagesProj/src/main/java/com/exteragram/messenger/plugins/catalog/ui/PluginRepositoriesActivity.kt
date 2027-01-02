@@ -503,7 +503,7 @@ class PluginRepositoriesActivity : BasePreferencesActivity(), NotificationCenter
         }
     }
 
-    private fun addRepository(chat: TLRPC.Chat) {
+    private fun addRepository(chat: org.telegram.tlgen.TLGen_Chat) {
         controller.addRepository(chat) { added ->
             if (fragmentView == null) {
                 return@addRepository

@@ -7,11 +7,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/history_view_add_poll_option.h"
 
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_element_overlay.h"
-#include "history/view/controls/history_view_webpage_processor.h"
-#include "history/view/media/history_view_media.h"
-#include "history/view/media/menu/history_view_poll_menu.h"
 #include "api/api_polls.h"
 #include "apiwrap.h"
 #include "base/event_filter.h"
@@ -19,12 +14,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/tabbed_selector.h"
 #include "core/file_utilities.h"
 #include "core/ui_integration.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_peer.h"
 #include "data/data_poll.h"
-#include "data/data_user.h"
 #include "data/data_session.h"
+#include "data/data_user.h"
 #include "data/data_web_page.h"
-#include "data/stickers/data_custom_emoji.h"
+#include "history/view/controls/history_view_webpage_processor.h"
+#include "history/view/media/menu/history_view_poll_menu.h"
+#include "history/view/media/history_view_media.h"
+#include "history/view/history_view_element.h"
+#include "history/view/history_view_element_overlay.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
@@ -34,16 +34,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "poll/poll_link_thumbnail.h"
 #include "poll/poll_media_upload.h"
 #include "ui/chat/attach/attach_prepare.h"
-#include "ui/dynamic_thumbnails.h"
 #include "ui/chat/chat_style.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/popup_menu.h"
 #include "ui/layers/generic_box.h"
-#include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/dynamic_thumbnails.h"
+#include "ui/rect.h"
 #include "window/section_widget.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"
@@ -257,19 +258,19 @@ void AddPollOptionWidget::setupAttach() {
 	}
 	_attach->addClickHandler([=] {
 		if (ShowPollMediaPreview(_controller, _mediaState, {
-			.choosePhotoOrVideo = [=] {
+			.choosePhotoOrVideo = crl::guard(this, [=] {
 				_uploader->choosePhotoOrVideo(this, _mediaState);
-			},
-			.chooseDocument = [=] {
+			}),
+			.chooseDocument = crl::guard(this, [=] {
 				_uploader->chooseDocument(this, _mediaState);
-			},
-			.chooseSticker = [=] { showStickerPanel(); },
-			.editPhoto = [=](Ui::PreparedList list) {
+			}),
+			.chooseSticker = crl::guard(this, [=] { showStickerPanel(); }),
+			.editPhoto = crl::guard(this, [=](Ui::PreparedList list) {
 				_uploader->applyPreparedPhotoList(
 					_mediaState,
 					std::move(list));
-			},
-			.remove = [=] { clearMedia(); },
+			}),
+			.remove = crl::guard(this, [=] { clearMedia(); }),
 		})) {
 			return;
 		}
@@ -465,13 +466,13 @@ void AddPollOptionWidget::triggerSubmit() {
 		_itemId,
 		fullText,
 		media,
-		[=] { _submittedEvents.fire({}); },
-		[=](QString error) {
+		crl::guard(this, [=] { _submittedEvents.fire({}); }),
+		crl::guard(this, [=](QString error) {
 			_field->setEnabled(true);
 			Ui::Toast::Show(
 				parentWidget(),
 				mapErrorToText(error));
-		});
+		}));
 }
 
 QString AddPollOptionWidget::mapErrorToText(const QString &error) {
@@ -543,9 +544,11 @@ void ShowAddPollOptionOverlay(
 				return false;
 			}
 			const auto mediaPos = v->mediaTopLeft();
-			const auto innerWidth = v->innerGeometry().width()
-				- st::msgPadding.left()
-				- st::msgPadding.right();
+			const auto outerWidth = v->bubbleless()
+				? media->width()
+				: v->innerGeometry().width();
+			const auto innerWidth = outerWidth
+				- rect::m::sum::h(v->bubblePadding());
 			const auto rect = media->addOptionRect(innerWidth);
 			raw->updatePosition(
 				QPoint(

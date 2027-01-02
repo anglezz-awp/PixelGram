@@ -101,7 +101,6 @@ Data::File RichFilePresentation(const Data::File *file) {
 			break;
 		case SkipReason::None:
 		case SkipReason::Unavailable:
-		case SkipReason::DateLimits:
 			result.skipReason = SkipReason::Unavailable;
 			break;
 		}
@@ -443,6 +442,7 @@ public:
 	const Peer &peer(PeerId peerId) const;
 	const User &user(UserId userId) const;
 
+	QByteArray peerName(PeerId peerId) const;
 	QByteArray wrapPeerName(PeerId peerId) const;
 	QByteArray wrapUserName(UserId userId) const;
 	QByteArray wrapUserNames(const std::vector<UserId> &data) const;
@@ -480,11 +480,13 @@ auto PeersMap::user(UserId userId) const -> const User & {
 	return empty;
 }
 
-QByteArray PeersMap::wrapPeerName(PeerId peerId) const {
+QByteArray PeersMap::peerName(PeerId peerId) const {
 	const auto result = peer(peerId).name();
-	return result.isEmpty()
-		? QByteArray("Deleted")
-		: SerializeString(result);
+	return result.isEmpty() ? QByteArray("Deleted") : result;
+}
+
+QByteArray PeersMap::wrapPeerName(PeerId peerId) const {
+	return SerializeString(peerName(peerId));
 }
 
 QByteArray PeersMap::wrapUserName(UserId userId) const {
@@ -4027,7 +4029,7 @@ auto HtmlWriter::Wrap::pushMessage(
 			"when you added it in the attachment menu."_q
 			: data.fromRequest
 			? "You allowed this bot to message you in his web-app."_q
-			: data.app.isEmpty()
+			: data.appId
 			? ("You allowed this bot to message you when you opened "
 				+ SerializeString(data.app))
 			: ("You allowed this bot to message you when you logged in on "
@@ -4100,20 +4102,24 @@ auto HtmlWriter::Wrap::pushMessage(
 			+ peers.wrapUserNames(data.userIds)
 			+ " to the voice chat";
 	}, [&](const ActionSetMessagesTTL &data) {
-		const auto periodText = (data.period == 7 * 86400)
-			? "7 days"
-			: (data.period == 86400)
-			? "24 hours"
-			: QByteArray();
+		if (!data.period) {
+			return isChannel
+				? QByteArray("New messages will not auto-delete")
+				: (serviceFrom + " has set messages not to auto-delete");
+		}
+		constexpr auto kSecondsInDay = 86400;
+		const auto periodText = (data.period == kSecondsInDay)
+			? QByteArray("24 hours")
+			: (data.period % kSecondsInDay == 0)
+			? (NumberToString(data.period / kSecondsInDay) + " days")
+			: (data.period == 1)
+			? QByteArray("1 second")
+			: (NumberToString(data.period) + " seconds");
 		return isChannel
-			? (data.period
-				? "New messages will auto-delete in " + periodText
-				: "New messages will not auto-delete")
-			: (data.period
-				? (serviceFrom
-					+ " has set messages to auto-delete in " + periodText)
-				: (serviceFrom
-					+ " has set messages not to auto-delete"));
+			? ("New messages will auto-delete in " + periodText)
+			: (serviceFrom
+				+ " has set messages to auto-delete in "
+				+ periodText);
 	}, [&](const ActionGroupCallScheduled &data) {
 		const auto dateText = FormatDateTime(data.date);
 		return isChannel
@@ -4168,7 +4174,9 @@ auto HtmlWriter::Wrap::pushMessage(
 				+ QString::number(*data.iconEmojiId).toUtf8()
 				+ "&raquo;");
 		}
-		return serviceFrom + " changed topic " + parts.join(',');
+		return parts.empty()
+			? (serviceFrom + " changed topic")
+			: (serviceFrom + " changed topic " + parts.join(','));
 	}, [&](const ActionSuggestProfilePhoto &data) {
 		return serviceFrom + " suggests to use this photo";
 	}, [&](const ActionRequestedPeer &data) {
@@ -4241,6 +4249,15 @@ auto HtmlWriter::Wrap::pushMessage(
 			+ QString::number(data.amount).toUtf8()
 			+ " Telegram Stars.";
 	}, [&](const ActionStarGift &data) {
+		if (data.offer) {
+			const auto other = message.out ? dialog.peerId : message.fromId;
+			const auto expires = data.offerExpireAt;
+			return SerializeString(GiftOfferText(
+				data,
+				message.out,
+				peers.peerName(other),
+				FormatDateText(expires) + " at " + FormatTimeText(expires)));
+		}
 		return serviceFrom
 			+ " sent you a gift of "
 			+ QByteArray::number(data.stars)
@@ -4414,6 +4431,12 @@ auto HtmlWriter::Wrap::pushMessage(
 				+ " to "
 				+ peers.wrapPeerName(dialog.peerId)
 				+ address)
+			: !data.onrampProviderName.isEmpty()
+			? ("You topped up "
+				+ amount
+				+ " via "
+				+ SerializeString(data.onrampProviderName)
+				+ address)
 			: (sender + address + " sent you " + amount);
 		if (!data.transactionId.isEmpty()) {
 			result += ", transaction "
@@ -4445,6 +4468,13 @@ auto HtmlWriter::Wrap::pushMessage(
 			: ("You received a TON Connect request" + topic + ".");
 	}, [&](const ActionNoPaidMessagesTokenUsed &data) {
 		return serviceFrom + " started a chat via a free messages link";
+	}, [&](const ActionBotInvite &data) {
+		return (dialog.type == DialogType::Bot)
+			? (peers.wrapUserName(data.inviterId)
+				+ " invited you to this bot")
+			: (serviceFrom
+				+ " was invited by "
+				+ peers.wrapUserName(data.inviterId));
 	}, [](v::null_t) { return QByteArray(); });
 
 	if (!serviceText.isEmpty()) {
@@ -5103,7 +5133,7 @@ QByteArray HtmlWriter::Wrap::pushRichVideoMedia(
 	if (!thumbPath.isEmpty()) {
 		QImageReader reader(basePath + thumbPath);
 		if (!reader.canRead()
-			|| Data::IsSvgFormat(reader.format())
+			|| !Data::IsSupportedFormat(reader.format())
 			|| reader.read().isNull()) {
 			presentation.thumb.file.relativePath.clear();
 		}
@@ -5688,7 +5718,9 @@ QByteArray HtmlWriter::Wrap::composeStart() {
 }
 
 HtmlWriter::Wrap::~Wrap() {
-	(void)close();
+	if (const auto closed = close(); !closed) {
+		LOG(("Export Error: Failed to close '%1'.").arg(closed.path));
+	}
 }
 
 HtmlWriter::HtmlWriter() = default;
@@ -6018,8 +6050,8 @@ Result HtmlWriter::writeStoriesSlice(const Data::StoriesSlice &data) {
 }
 
 Result HtmlWriter::writeStoriesEnd() {
-	pushStoriesSection();
 	if (_stories) {
+		pushStoriesSection();
 		return base::take(_stories)->close();
 	}
 	return Result::Success();
@@ -6105,8 +6137,8 @@ Result HtmlWriter::writeProfileMusicSlice(const Data::ProfileMusicSlice &data) {
 }
 
 Result HtmlWriter::writeProfileMusicEnd() {
-	pushProfileMusicSection();
 	if (_profileMusic) {
+		pushProfileMusicSection();
 		return base::take(_profileMusic)->close();
 	}
 	return Result::Success();
@@ -6450,9 +6482,11 @@ Result HtmlWriter::writeDialogSlice(const Data::MessagesSlice &data) {
 				return result;
 			} else if (const auto next = switchToNextChatFile(newIndex)) {
 				Assert(saved.has_value() || _lastMessageInfo != nullptr);
-				_lastMessageIdsPerFile.push_back(saved
-					? saved->id
-					: _lastMessageInfo->id);
+				const auto id = saved ? saved->id : _lastMessageInfo->id;
+				_lastMessageIdsPerFile.push_back(
+					_lastMessageIdsPerFile.empty()
+						? id
+						: std::max(id, _lastMessageIdsPerFile.back()));
 				block = QByteArray();
 				_lastMessageInfo = nullptr;
 				previous = nullptr;
@@ -6707,9 +6741,7 @@ Result HtmlWriter::writeSections() {
 }
 
 QByteArray HtmlWriter::wrapMessageLink(int messageId, QByteArray text) {
-	const auto it = ranges::find_if(_lastMessageIdsPerFile, [&](int maxMessageId) {
-		return messageId <= maxMessageId;
-	});
+	const auto it = ranges::lower_bound(_lastMessageIdsPerFile, messageId);
 	if (it == end(_lastMessageIdsPerFile)) {
 		return "<a href=\"#go_to_message"
 			+ Data::NumberToString(messageId)

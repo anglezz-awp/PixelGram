@@ -61,9 +61,12 @@ public:
 		return _started.changes();
 	}
 
-	void start(Fn<void(Chunk)> externalProcessing = nullptr);
+	void start(
+		Fn<void(Chunk)> externalProcessing = nullptr,
+		Fn<void(gsl::span<const int16>)> tap = nullptr);
 	void stop(Fn<void(Result&&)> callback = nullptr);
 	void pause(bool value, Fn<void(Result&&)> callback = nullptr);
+	[[nodiscard]] Fn<Result()> takeForDraft();
 
 private:
 	class Inner;

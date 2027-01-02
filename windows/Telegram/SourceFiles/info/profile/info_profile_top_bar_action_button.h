@@ -39,9 +39,9 @@ public:
 		const QString &onLottie);
 	void setLottieColor(const style::color *color);
 	void toggle(bool state);
-	void finishAnimating();
 	void setText(const QString &text);
 	void setStyle(const TopBarActionButtonStyle &style);
+	void setDragHover(bool hover);
 
 	~TopBarActionButton();
 
@@ -54,13 +54,17 @@ protected:
 
 private:
 	void setupLottie(const QString &lottieName);
+	void finishAnimating();
 
 	QString _text;
+	QString _elidedText;
+	style::font _labelFont;
+	int _labelWidth = 0;
 	std::unique_ptr<Lottie::Icon> _lottie;
 	const style::icon *_icon = nullptr;
 
 	bool _isToggle = false;
-	bool _toggleState = false;
+	std::optional<bool> _toggleState;
 	const style::icon *_offIcon = nullptr;
 	const style::icon *_onIcon = nullptr;
 	QString _offLottie;
@@ -70,6 +74,7 @@ private:
 	QColor _bgColor;
 	std::optional<QColor> _fgColor;
 	std::optional<QColor> _rippleColor;
+	bool _dragHover = false;
 	Ui::Animations::Simple _overAnimation;
 
 };

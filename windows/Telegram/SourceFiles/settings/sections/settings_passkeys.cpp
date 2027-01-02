@@ -11,9 +11,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/ui_integration.h"
 #include "data/components/passkeys.h"
+#include "data/stickers/data_custom_emoji.h"
 #include "data/data_passkey_deserialize.h"
 #include "data/data_session.h"
-#include "data/stickers/data_custom_emoji.h"
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
@@ -26,19 +26,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/button_busy.h"
 #include "ui/layers/generic_box.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
 #include "ui/text/custom_emoji_instance.h"
 #include "ui/text/text_utilities.h"
-#include "ui/vertical_list.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/popup_menu.h"
 #include "ui/widgets/menu/menu_add_action_callback.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/wrap/slide_wrap.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/popup_menu.h"
 #include "ui/wrap/vertical_layout.h"
+#include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_channel_earn.h"
 #include "styles/style_chat.h"
@@ -46,6 +44,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_menu_icons.h"
 #include "styles/style_premium.h"
 #include "styles/style_settings.h"
+
+#include <QtGui/QPainter>
 
 namespace Settings {
 namespace {
@@ -435,7 +435,7 @@ void PasskeysNoneBox(
 				box->verticalLayout().get());
 			left->paintRequest(
 			) | rpl::on_next([=] {
-				auto p = Painter(left);
+				auto p = QPainter(left);
 				icon.paint(p, 0, 0, left->width());
 			}, left->lifetime());
 			left->resize(icon.size());
@@ -483,9 +483,8 @@ void PasskeysNoneBox(
 			- st.buttonPadding.left());
 		const auto show = box->uiShow();
 		button->setClickedCallback([=] {
-			session->passkeys().initRegistration(crl::guard(box, [=](
-					const Data::Passkey::RegisterData &data) {
-				Platform::WebAuthn::RegisterKey(data, crl::guard(box, [=](
+			auto start = [=](const Data::Passkey::RegisterData &data) {
+				auto doneNative = [=](
 						Platform::WebAuthn::RegisterResult result) {
 					if (!result.success) {
 						using Error = Platform::WebAuthn::Error;
@@ -493,14 +492,23 @@ void PasskeysNoneBox(
 							show->showToast(
 								tr::lng_settings_passkeys_unsigned_error(
 									tr::now));
+						} else if (result.error == Error::Native) {
+							show->showToast(
+								tr::lng_passkey_error_register(tr::now));
 						}
 						return;
 					}
 					session->passkeys().registerPasskey(
 						result,
 						crl::guard(box, [=] { box->closeBox(); }));
-				}));
-			}));
+				};
+				Platform::WebAuthn::RegisterKey(
+					box,
+					data,
+					crl::guard(box, std::move(doneNative)));
+			};
+			session->passkeys().initRegistration(
+				crl::guard(box, std::move(start)));
 		});
 		if (!canRegister) {
 			Ui::SetButtonDimmed(createButton, true);

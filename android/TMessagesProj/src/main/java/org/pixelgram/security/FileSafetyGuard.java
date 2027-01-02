@@ -179,7 +179,7 @@ public final class FileSafetyGuard {
         try {
             long senderId = msg.getFromChatId();
             if (senderId > 0) {
-                TLRPC.User u = MessagesController.getInstance(account).getUser(senderId);
+                org.telegram.tlgen.TLGen_User u = MessagesController.getInstance(account).getUser(senderId);
                 if (u != null && (u.contact || u.self || u.verified)) {
                     return false;
                 }

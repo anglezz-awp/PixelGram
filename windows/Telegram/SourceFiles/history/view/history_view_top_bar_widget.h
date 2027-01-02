@@ -7,14 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/rp_widget.h"
-#include "ui/unread_badge.h"
-#include "ui/effects/animations.h"
-#include "base/timer.h"
 #include "base/object_ptr.h"
+#include "base/timer.h"
 #include "base/weak_qptr.h"
 #include "data/data_report.h"
 #include "dialogs/dialogs_key.h"
+#include "ui/effects/animations.h"
+#include "ui/rp_widget.h"
+#include "ui/unread_badge.h"
+
+class QPainter;
 
 namespace style {
 struct UserpicButton;
@@ -132,6 +134,7 @@ public:
 		int narrowWidth,
 		float64 narrowRatio);
 	void showPeerMenu();
+	bool startCall();
 
 protected:
 	void paintEvent(QPaintEvent *e) override;
@@ -174,7 +177,7 @@ private:
 
 	void handleEmojiInteractionSeen(const QString &emoticon);
 	bool paintSendAction(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int availableWidth,
@@ -187,15 +190,15 @@ private:
 	int countSelectedButtonsTop(float64 selectedShown);
 	void connectingAnimationCallback();
 
-	void paintTopBar(Painter &p);
+	void paintTopBar(QPainter &p);
 	[[nodiscard]] PeerData *titleNamePeer() const;
 	void paintStatus(
-		Painter &p,
+		QPainter &p,
 		int left,
 		int top,
 		int availableWidth,
 		int outerWidth);
-	bool paintConnectingState(Painter &p, int left, int top, int outerWidth);
+	bool paintConnectingState(QPainter &p, int left, int top, int outerWidth);
 	[[nodiscard]] QRect getMembersShowAreaGeometry() const;
 	[[nodiscard]] bool trackOnlineOf(not_null<PeerData*> user) const;
 	void updateMembersShowArea();
@@ -250,7 +253,7 @@ private:
 	object_ptr<Ui::IconButton> _back;
 	object_ptr<Ui::IconButton> _cancelChoose;
 	object_ptr<Ui::UnreadBadge> _unreadBadge = { nullptr };
-	object_ptr<Ui::AbstractButton> _info = { nullptr };
+	object_ptr<Ui::RpWidget> _info = { nullptr };
 
 	object_ptr<Ui::IconButton> _call;
 	object_ptr<Ui::IconButton> _groupCall;

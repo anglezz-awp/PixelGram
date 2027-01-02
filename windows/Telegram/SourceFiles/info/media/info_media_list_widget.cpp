@@ -7,83 +7,81 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "info/media/info_media_list_widget.h"
 
-#include "info/global_media/info_global_media_provider.h"
-#include "info/media/info_media_common.h"
-#include "info/media/info_media_provider.h"
-#include "info/media/info_media_list_section.h"
-#include "info/media/info_media_grid_zoom.h"
-#include "info/downloads/info_downloads_provider.h"
-#include "info/saved/info_saved_music_provider.h"
-#include "info/stories/info_stories_provider.h"
-#include "info/info_controller.h"
-#include "layout/layout_mosaic.h"
-#include "layout/layout_selection.h"
-#include "data/data_media_types.h"
-#include "data/data_photo.h"
-#include "data/data_chat.h"
-#include "data/data_channel.h"
+#include "base/platform/base_platform_info.h"
+#include "base/call_delayed.h"
+#include "base/weak_ptr.h"
+#include "boxes/delete_messages_box.h"
+#include "boxes/sticker_set_box.h" // StickerPremiumMark
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/file_utilities.h"
 #include "data/data_chat_participant_status.h"
-#include "data/data_peer_values.h"
 #include "data/data_document.h"
+#include "data/data_download_manager.h"
+#include "data/data_file_click_handler.h"
+#include "data/data_forum_topic.h"
+#include "data/data_histories.h"
+#include "data/data_media_types.h"
+#include "data/data_peer_values.h"
+#include "data/data_photo.h"
+#include "data/data_saved_sublist.h"
 #include "data/data_session.h"
 #include "data/data_stories.h"
-#include "data/data_file_click_handler.h"
-#include "data/data_file_origin.h"
-#include "data/data_download_manager.h"
-#include "data/data_forum_topic.h"
-#include "data/data_saved_sublist.h"
 #include "history/view/media/history_view_save_document_action.h"
+#include "history/view/history_view_context_menu.h"
 #include "history/view/history_view_cursor_state.h"
 #include "history/view/history_view_service_message.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_helpers.h"
-#include "history/view/history_view_context_menu.h"
-#include "media/stories/media_stories_controller.h" // ...TogglePinnedToast.
-#include "media/stories/media_stories_share.h" // PrepareShareBox.
-#include "media/stories/media_stories_stealth.h"
-#include "window/window_session_controller.h"
-#include "window/window_peer_menu.h"
-#include "lang/lang_numbers_animation.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/boxes/confirm_box.h"
-#include "ui/controls/delete_message_context_action.h"
-#include "ui/chat/chat_style.h"
-#include "ui/cached_round_corners.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
-#include "ui/ui_utility.h"
-#include "ui/inactive_press.h"
-#include "ui/text/text_utilities.h"
+#include "info/downloads/info_downloads_provider.h"
+#include "info/global_media/info_global_media_provider.h"
+#include "info/media/info_media_common.h"
+#include "info/media/info_media_grid_zoom.h"
+#include "info/media/info_media_list_section.h"
+#include "info/media/info_media_provider.h"
+#include "info/saved/info_saved_music_provider.h"
+#include "info/stories/info_stories_provider.h"
+#include "info/info_controller.h"
 #include "lang/lang_keys.h"
+#include "lang/lang_numbers_animation.h"
+#include "layout/layout_selection.h"
 #include "main/main_account.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
-#include "base/platform/base_platform_info.h"
-#include "base/weak_ptr.h"
-#include "base/call_delayed.h"
 #include "media/player/media_player_instance.h"
-#include "boxes/delete_messages_box.h"
-#include "boxes/peer_list_controllers.h"
-#include "boxes/sticker_set_box.h" // StickerPremiumMark
-#include "core/click_handler_types.h"
-#include "core/file_utilities.h"
-#include "core/application.h"
+#include "media/stories/media_stories_controller.h"
+#include "media/stories/media_stories_share.h" // PrepareShareBox.
+#include "media/stories/media_stories_stealth.h"
+#include "media/stories/media_stories_undo.h"
+#include "menu/menu_item_download_files.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/chat/chat_style.h"
+#include "ui/controls/delete_message_context_action.h"
 #include "ui/toast/toast.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/cached_round_corners.h"
+#include "ui/inactive_press.h"
+#include "ui/painter.h"
+#include "ui/rect.h"
+#include "ui/ui_utility.h"
+#include "window/window_peer_menu.h"
+#include "window/window_session_controller.h"
+
+#include "styles/style_chat.h"
+#include "styles/style_chat_helpers.h"
+#include "styles/style_credits.h" // giftBoxHiddenMark
 #include "styles/style_info.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
-#include "styles/style_chat.h"
-#include "styles/style_credits.h" // giftBoxHiddenMark
-#include "styles/style_chat_helpers.h"
 
 #include <QtCore/QMimeData>
-#include <QtWidgets/QApplication>
 #include <QtGui/QClipboard>
+#include <QtWidgets/QApplication>
 
 namespace Info {
 namespace Media {
@@ -94,13 +92,17 @@ constexpr auto kMediaCountForSearch = 10;
 } // namespace
 
 struct ListWidget::DateBadge {
-	DateBadge(Type type, Fn<void()> checkCallback, Fn<void()> hideCallback);
+	DateBadge(
+		Type type,
+		bool show,
+		Fn<void()> checkCallback,
+		Fn<void()> hideCallback);
 
 	SingleQueuedInvokation check;
 	base::Timer hideTimer;
 	Ui::Animations::Simple opacity;
 	Ui::CornersPixmaps corners;
-	bool goodType = false;
+	const bool enabled;
 	bool shown = false;
 	QString text;
 	int textWidth = 0;
@@ -149,28 +151,33 @@ bool ListWidget::SkipSelectTillItem(const MouseState &state) {
 
 ListWidget::DateBadge::DateBadge(
 	Type type,
+	bool show,
 	Fn<void()> checkCallback,
 	Fn<void()> hideCallback)
 : check(std::move(checkCallback))
 , hideTimer(std::move(hideCallback))
-, goodType(type == Type::Photo
-	|| type == Type::Video
-	|| type == Type::PhotoVideo
-	|| type == Type::GIF) {
+, enabled(show
+	&& (type == Type::Photo
+		|| type == Type::Video
+		|| type == Type::PhotoVideo
+		|| type == Type::GIF)) {
 }
 
 ListWidget::ListWidget(
 	QWidget *parent,
-	not_null<AbstractController*> controller)
+	not_null<AbstractController*> controller,
+	std::unique_ptr<ListProvider> provider)
 : RpWidget(parent)
 , _controller(controller)
-, _provider(MakeProvider(_controller))
+, _provider(provider ? std::move(provider) : MakeProvider(_controller))
 , _sectionsSortedById(!controller->isDownloads()
-	&& !controller->isGlobalMedia())
+	&& !controller->isGlobalMedia()
+	&& _provider->orderedByItemId())
 , _checkMoveToOtherViewer([=] { checkMoveToOtherViewer(); })
 , _rowsScrollCache([=] { update(); })
 , _dateBadge(std::make_unique<DateBadge>(
 	_provider->type(),
+	_provider->showScrollDateBadge(),
 	[=] { scrollDateCheck(); },
 	[=] { scrollDateHide(); }))
 , _selectedLimit(MaxSelectedItems)
@@ -245,6 +252,33 @@ void ListWidget::start() {
 		) | rpl::on_next([this] {
 			restart();
 		}, lifetime());
+
+		if (dynamic_cast<Provider*>(_provider.get())
+			|| globalMediaProvider()) {
+			session().data().histories().pendingMessages().changes(
+			) | rpl::on_next([=](not_null<History*> history) {
+				if (_controller->isGlobalMedia()
+					|| _controller->peer() == history->peer
+					|| _controller->migrated() == history->peer) {
+					refreshRows();
+				}
+			}, lifetime());
+
+			session().data().itemViewRefreshRequest(
+			) | rpl::on_next([=](not_null<const HistoryItem*> item) {
+				const auto layout = _provider->lookupLayout(item);
+				if (!layout
+					|| layout->getItem() != item
+					|| !LayoutAvailabilityChanged(layout)) {
+					return;
+				}
+				_contextMenu = nullptr;
+				_scrollTopState = ListScrollTopState();
+				_zoom = std::make_unique<ListZoom>(this);
+				restart();
+				update();
+			}, lifetime());
+		}
 
 		if (_provider->type() == Type::File) {
 			// For downloads manager.
@@ -477,6 +511,38 @@ void ListWidget::setSelectOnClick(bool enabled) {
 	_selectOnClick = enabled;
 }
 
+void ListWidget::selectItem(not_null<HistoryItem*> item) {
+	if (!_provider->hasSelectRestriction()
+		&& _provider->isMyItem(item)) {
+		applyItemSelection(item, FullSelection);
+	}
+}
+
+void ListWidget::selectAll() {
+	if (_provider->hasSelectRestriction()) {
+		return;
+	}
+	for (const auto &section : _sections) {
+		for (const auto &layout : section.items()) {
+			const auto item = layout->getItem();
+			const auto data = _provider->computeSelectionData(
+				item,
+				FullSelection);
+			ChangeItemSelection(
+				_selected,
+				item,
+				data,
+				_selectedLimit);
+		}
+	}
+	update();
+	pushSelectedItems();
+}
+
+void ListWidget::setContextMenuFactory(ContextMenuFactory factory) {
+	_contextMenuFactory = std::move(factory);
+}
+
 void ListWidget::setSelectedLimit(int limit) {
 	_selectedLimit = std::max(limit, 0);
 }
@@ -543,11 +609,10 @@ void ListWidget::itemRemoved(not_null<const HistoryItem*> item) {
 	}
 	_dragSelected.remove(item);
 
-	if (_pressState.item == item) {
+	if (_pressState.item == item || _overState.item == item) {
 		mouseActionCancel();
 	}
 	if (_overState.item == item) {
-		_mouseAction = MouseAction::None;
 		_overState = {};
 	}
 
@@ -712,6 +777,21 @@ bool ListWidget::hasSelectedItems() const {
 	return isSelectedItem(_selected.cbegin());
 }
 
+bool ListWidget::hasCopyRestrictionForSelected() const {
+	if (const auto peer = _controller->key().peer()) {
+		if (!peer->allowsForwarding()) {
+			return true;
+		}
+	}
+	return ranges::any_of(
+		_selected,
+		[](const auto &entry) {
+			const auto item = entry.first;
+			return !item->history()->peer->allowsForwarding()
+				|| item->forbidsForward();
+		});
+}
+
 void ListWidget::itemLayoutChanged(
 		not_null<const HistoryItem*> item) {
 	if (isItemLayout(item, _overLayout)) {
@@ -790,6 +870,9 @@ bool ListWidget::tooltipWindowActive() const {
 }
 
 void ListWidget::openPhoto(not_null<PhotoData*> photo, FullMsgId id) {
+	if (_provider->open(id)) {
+		return;
+	}
 	using namespace Data;
 
 	const auto albumId = _controller->storiesAlbumId();
@@ -806,6 +889,9 @@ void ListWidget::openDocument(
 		not_null<DocumentData*> document,
 		FullMsgId id,
 		bool showInMediaView) {
+	if (_provider->open(id)) {
+		return;
+	}
 	const auto albumId = _controller->storiesAlbumId();
 	const auto context = Data::StoriesContext{
 		Data::StoriesContextAlbum{ albumId }
@@ -834,10 +920,22 @@ void ListWidget::trackSession(not_null<Main::Session*> session) {
 	}
 	auto &lifetime = _trackedSessions.emplace(session).first->second;
 	subscribeToSession(session, lifetime);
+	const auto foreign = (session != &this->session());
 	session->account().sessionChanges(
 	) | rpl::take(1) | rpl::on_next([=] {
 		_trackedSessions.remove(session);
+		if (foreign) {
+			sessionEnded();
+		}
 	}, lifetime);
+}
+
+void ListWidget::sessionEnded() {
+	_contextMenu = nullptr; // closing it updates the mouse state
+	_contextItem = nullptr;
+	mouseActionCancel();
+	_overState = {};
+	clearSelected();
 }
 
 void ListWidget::markStoryMsgsSelected() {
@@ -1073,7 +1171,7 @@ void ListWidget::visibleTopBottomUpdated(
 	checkMoveToOtherViewer();
 	clearHeavyItems();
 
-	if (_dateBadge->goodType) {
+	if (_dateBadge->enabled) {
 		const auto badgeTop = _visibleTop + _topOverlayHeight;
 		updateDateBadgeFor(badgeTop);
 		if (badgeTop <= 0) {
@@ -1282,7 +1380,7 @@ bool ListWidget::eventHook(QEvent *e) {
 }
 
 void ListWidget::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 
 	if (_zoom->paint(p)) {
 		return;
@@ -1349,7 +1447,7 @@ void ListWidget::paintEvent(QPaintEvent *e) {
 		p.translate(-_reorderState.currentPos);
 	}
 
-	if (_dateBadge->goodType && clip.intersects(_dateBadge->rect)) {
+	if (_dateBadge->enabled && clip.intersects(_dateBadge->rect)) {
 		const auto scrollDateOpacity
 			= _dateBadge->opacity.value(_dateBadge->shown ? 1. : 0.);
 		if (scrollDateOpacity > 0.) {
@@ -1420,6 +1518,18 @@ void ListWidget::showContextMenu(
 		return;
 	}
 	_contextItem = item;
+	if (_contextMenuFactory) {
+		_contextMenu = base::make_unique_q<Ui::PopupMenu>(
+			this,
+			st::popupMenuWithIcons);
+		_contextMenuFactory(_contextMenu.get(), item);
+		if (_contextMenu->empty()) {
+			_contextMenu = nullptr;
+		} else {
+			_contextMenu->popup(e->globalPos());
+		}
+		return;
+	}
 	const auto globalId = item->globalId();
 
 	enum class SelectionState {
@@ -1478,84 +1588,89 @@ void ListWidget::showContextMenu(
 	_contextMenu = base::make_unique_q<Ui::PopupMenu>(
 		this,
 		st::popupMenuWithIcons);
-	if (item->isHistoryEntry()) {
-		_contextMenu->addAction(
-			tr::lng_context_to_msg(tr::now),
-			crl::guard(this, [=] {
-				if (const auto item = MessageByGlobalId(globalId)) {
-					_controller->notifyJumpToMessage();
-					JumpToMessageClickHandler(item)->onClick({});
-				}
-			}),
-			&st::menuIconShowInChat);
-	}
+	if (overSelected == SelectionState::NoSelectedItems) {
+		if (item->isHistoryEntry()) {
+			_contextMenu->addAction(
+				tr::lng_context_to_msg(tr::now),
+				crl::guard(this, [=] {
+					if (const auto item = MessageByGlobalId(globalId)) {
+						_controller->notifyJumpToMessage();
+						JumpToMessageClickHandler(item)->onClick({});
+					}
+				}),
+				&st::menuIconShowInChat);
+		}
 
-	const auto lnkPhoto = link
-		? reinterpret_cast<PhotoData*>(
-			link->property(kPhotoLinkMediaProperty).toULongLong())
-		: nullptr;
-	const auto lnkDocument = link
-		? reinterpret_cast<DocumentData*>(
-			link->property(kDocumentLinkMediaProperty).toULongLong())
-		: nullptr;
-	const auto rowDocument = _overLayout
-		? _overLayout->getDocument()
-		: nullptr;
-	const auto document = rowDocument ? rowDocument : lnkDocument;
-	using ExternalState = Data::DownloadManager::ExternalLoadingState;
-	const auto externalState = _controller->isDownloads()
-		? Core::App().downloadManager().loadingExternalState(item)
-		: std::optional<ExternalState>();
-	if (externalState && !externalState->done) {
-		_contextMenu->addAction(
-			tr::lng_context_cancel_download(tr::now),
-			[globalId] {
-				if (const auto item = MessageByGlobalId(globalId)) {
-					Core::App().downloadManager().cancelLoadingExternal(item);
-				}
-			},
-			&st::menuIconCancel);
-	} else if (document) {
-		if (document->loading()) {
+		const auto lnkPhoto = link
+			? reinterpret_cast<PhotoData*>(
+				link->property(kPhotoLinkMediaProperty).toULongLong())
+			: nullptr;
+		const auto lnkDocument = link
+			? reinterpret_cast<DocumentData*>(
+				link->property(kDocumentLinkMediaProperty).toULongLong())
+			: nullptr;
+		const auto rowDocument = _overLayout
+			? _overLayout->getDocument()
+			: nullptr;
+		const auto document = rowDocument ? rowDocument : lnkDocument;
+		using ExternalState = Data::DownloadManager::ExternalLoadingState;
+		const auto externalState = _controller->isDownloads()
+			? Core::App().downloadManager().loadingExternalState(item)
+			: std::optional<ExternalState>();
+		if (externalState && !externalState->done) {
 			_contextMenu->addAction(
 				tr::lng_context_cancel_download(tr::now),
-				[document] {
-					document->cancel();
+				[globalId] {
+					if (const auto item = MessageByGlobalId(globalId)) {
+						Core::App().downloadManager().cancelLoadingExternal(
+							item);
+					}
 				},
 				&st::menuIconCancel);
-		} else {
-			const auto filepath = _provider->showInFolderPath(item, document);
-			if (!filepath.isEmpty()) {
-				const auto handler = base::fn_delayed(
-					st::defaultDropdownMenu.menu.ripple.hideDuration,
-					this,
-					[filepath] {
-						File::ShowInFolder(filepath);
-					});
+		} else if (document) {
+			if (document->loading()) {
 				_contextMenu->addAction(
-					(Platform::IsMac()
-						? tr::lng_context_show_in_finder(tr::now)
-						: tr::lng_context_show_in_folder(tr::now)),
-					std::move(handler),
-					&st::menuIconShowInFolder);
-			}
-			if (_provider->allowSaveFileAs(item, document)) {
-				HistoryView::AddSaveDocumentAction(
-					Ui::Menu::CreateAddActionCallback(_contextMenu),
+					tr::lng_context_cancel_download(tr::now),
+					[document] {
+						document->cancel();
+					},
+					&st::menuIconCancel);
+			} else {
+				const auto filepath = _provider->showInFolderPath(
 					item,
-					document,
-					_controller->parentController());
+					document);
+				if (!filepath.isEmpty()) {
+					const auto handler = base::fn_delayed(
+						st::defaultDropdownMenu.menu.ripple.hideDuration,
+						this,
+						[filepath] {
+							File::ShowInFolder(filepath);
+						});
+					_contextMenu->addAction(
+						(Platform::IsMac()
+							? tr::lng_context_show_in_finder(tr::now)
+							: tr::lng_context_show_in_folder(tr::now)),
+						std::move(handler),
+						&st::menuIconShowInFolder);
+				}
+				if (_provider->allowSaveFileAs(item, document)) {
+					HistoryView::AddSaveDocumentAction(
+						Ui::Menu::CreateAddActionCallback(_contextMenu),
+						item,
+						document,
+						_controller->parentController());
+				}
 			}
-		}
-	} else if (link && !lnkPhoto) {
-		const auto actionText = link->copyToClipboardContextItemText();
-		if (!actionText.isEmpty()) {
-			_contextMenu->addAction(
-				actionText,
-				[text = link->copyToClipboardText()] {
-					QGuiApplication::clipboard()->setText(text);
-				},
-				&st::menuIconCopy);
+		} else if (link && !lnkPhoto) {
+			const auto actionText = link->copyToClipboardContextItemText();
+			if (!actionText.isEmpty()) {
+				_contextMenu->addAction(
+					actionText,
+					[text = link->copyToClipboardText()] {
+						QGuiApplication::clipboard()->setText(text);
+					},
+					&st::menuIconCopy);
+			}
 		}
 	}
 	if (overSelected == SelectionState::OverSelectedItems) {
@@ -1600,6 +1715,36 @@ void ListWidget::showContextMenu(
 					deleteSelected();
 				}),
 				&st::menuIconDelete);
+		}
+		if (hasSelectedItems()
+			&& _provider->allowSaveSelected()
+			&& !hasCopyRestrictionForSelected()) {
+			auto items = std::vector<not_null<HistoryItem*>>();
+			items.reserve(_selected.size());
+			const auto owner = &_controller->session().data();
+			for (const auto &[selected, data] : _selected) {
+				if (&selected->history()->session()
+					== &_controller->session()) {
+					if (const auto live = owner->message(
+							selected->fullId())) {
+						items.emplace_back(live);
+					}
+				}
+			}
+			if (items.size() == _selected.size()) {
+				ranges::sort(
+					items,
+					[&](
+							not_null<HistoryItem*> a,
+							not_null<HistoryItem*> b) {
+						return (a != b) && _provider->isAfter(b, a);
+					});
+				Menu::AddDownloadFilesAction(
+					_contextMenu,
+					_controller->parentController(),
+					items,
+					crl::guard(this, [this] { clearSelected(); }));
+			}
 		}
 		_contextMenu->addAction(
 			tr::lng_context_clear_selection(tr::now),
@@ -1821,14 +1966,14 @@ void ListWidget::toggleStoryInProfile(
 	}
 	const auto channel = peerIsChannel(list.front().peer);
 	const auto count = int(list.size());
-	const auto controller = _controller;
+	const auto controller = _controller->parentController();
 	const auto sure = [=](Fn<void()> close) {
 		using namespace ::Media::Stories;
-		controller->session().data().stories().toggleInProfileList(
+		ToggleInProfileWithUndo(
+			&controller->session(),
 			list,
-			toProfile);
-		controller->showToast(
-			PrepareToggleInProfileToast(channel, count, toProfile));
+			toProfile,
+			controller->uiShow()->toastParent());
 		close();
 		if (confirmed) {
 			confirmed();
@@ -1848,7 +1993,7 @@ void ListWidget::toggleStoryInProfile(
 		: (channel
 			? tr::lng_stories_channel_archive_sure_many
 			: tr::lng_stories_archive_sure_many);
-	_controller->parentController()->show(Ui::MakeConfirmBox({
+	controller->show(Ui::MakeConfirmBox({
 		.text = (count == 1
 			? onePhrase()
 			: manyPhrase(lt_count, rpl::single(count) | tr::to_count())),
@@ -1919,12 +2064,8 @@ void ListWidget::deleteItems(SelectedItems &&items, Fn<void()> confirmed) {
 			: (count == 1
 				? tr::lng_downloads_delete_in_cloud_one(tr::now)
 				: tr::lng_downloads_delete_in_cloud(tr::now));
-		const auto deleteSure = [=] {
-			Ui::PostponeCall(this, [=] {
-				if (const auto box = _actionBoxWeak.get()) {
-					box->closeBox();
-				}
-			});
+		const auto deleteSure = [=](Fn<void()> close) {
+			Ui::PostponeCall(std::move(close));
 			const auto ids = ranges::views::all(
 				items.list
 			) | ranges::views::transform([](const SelectedItem &item) {
@@ -1972,6 +2113,7 @@ void ListWidget::deleteItems(SelectedItems &&items, Fn<void()> confirmed) {
 		auto box = Box<DeleteMessagesBox>(
 			&_controller->session(),
 			std::move(list));
+		box->setUndoParent(window->uiShow()->toastParent());
 		const auto weak = box.data();
 		window->show(std::move(box));
 		setActionBoxWeak(weak);
@@ -2290,35 +2432,48 @@ style::cursor ListWidget::computeMouseCursor() const {
 void ListWidget::updateDragSelection() {
 	auto fromState = _pressState;
 	auto tillState = _overState;
-	const auto swapStates = isAfter(fromState, tillState);
-	if (swapStates) {
-		std::swap(fromState, tillState);
-	}
 	if (!fromState.item
 		|| !tillState.item
 		|| _provider->hasSelectRestriction()) {
 		clearDragSelection();
 		return;
 	}
-	_provider->applyDragSelection(
-		_dragSelected,
-		fromState.item,
-		SkipSelectFromItem(fromState),
-		tillState.item,
-		SkipSelectTillItem(tillState));
-	_dragSelectAction = [&] {
-		if (_dragSelected.empty()) {
-			return DragSelectAction::None;
-		}
-		const auto &[firstDragItem, data] = swapStates
-			? _dragSelected.front()
-			: _dragSelected.back();
-		if (isSelectedItem(_selected.find(firstDragItem))) {
-			return DragSelectAction::Deselecting;
-		} else {
-			return DragSelectAction::Selecting;
-		}
-	}();
+	const auto swapStates = isAfter(fromState, tillState);
+	if (swapStates) {
+		std::swap(fromState, tillState);
+	}
+	const auto already = hasSelectedItems() ? int(_selected.size()) : 0;
+	const auto available = _selectedLimit - already;
+	const auto single = (_sections.size() == 1);
+	const auto limited = single
+		&& int(_sections.front().items().size())
+			> std::min(int(MaxSelectedItems), available);
+	if ((_sectionsSortedById && _sections.size() > 1)
+		|| (limited && (_sectionsSortedById || _controller->isDownloads()))) {
+		selectFromAnchor(fromState, tillState, swapStates, available);
+	} else {
+		_provider->applyDragSelection(
+			_dragSelected,
+			fromState.item,
+			SkipSelectFromItem(fromState),
+			tillState.item,
+			SkipSelectTillItem(tillState));
+	}
+	if (_dragSelected.empty()) {
+		_dragSelectAction = DragSelectAction::None;
+	} else if (_dragSelectAction == DragSelectAction::None) {
+		const auto before = [&](const auto &a, const auto &b) {
+			return swapStates
+				? _provider->isAfter(a.first, b.first)
+				: _provider->isAfter(b.first, a.first);
+		};
+		const auto first = _dragSelected.contains(_pressState.item)
+			? _pressState.item
+			: ranges::min_element(_dragSelected, before)->first.get();
+		_dragSelectAction = isSelectedItem(_selected.find(first))
+			? DragSelectAction::Deselecting
+			: DragSelectAction::Selecting;
+	}
 	if (!_wasSelectedText
 		&& !_dragSelected.empty()
 		&& _dragSelectAction == DragSelectAction::Selecting) {
@@ -2326,6 +2481,60 @@ void ListWidget::updateDragSelection() {
 		setFocus();
 	}
 	update();
+}
+
+void ListWidget::selectFromAnchor(
+		const MouseState &from,
+		const MouseState &till,
+		bool reversed,
+		int available) {
+	_dragSelected.clear();
+	const auto a = findSectionByItem(from.item);
+	const auto b = findSectionByItem(till.item);
+	if (a == end(_sections) || b == end(_sections) || a > b) {
+		return;
+	}
+	const auto byItem = [](not_null<BaseLayout*> layout) {
+		return layout->getItem().get();
+	};
+	const auto start = ranges::find(a->items(), from.item, byItem);
+	const auto finish = ranges::find(b->items(), till.item, byItem);
+	if (start == end(a->items()) || finish == end(b->items())) {
+		return;
+	}
+	const auto first = int(start - begin(a->items()))
+		+ SkipSelectFromItem(from);
+	const auto last = int(finish - begin(b->items()))
+		- SkipSelectTillItem(till);
+	const auto step = reversed ? -1 : 1;
+	const auto stop = reversed ? a : b;
+	for (auto section = reversed ? b : a;; section += step) {
+		const auto &items = section->items();
+		const auto low = (section == a) ? first : 0;
+		const auto high = (section == b) ? last : int(items.size()) - 1;
+		auto i = reversed ? high : low;
+		for (; i >= low && i <= high; i += step) {
+			const auto item = items[i]->getItem();
+			const auto selected = isSelectedItem(_selected.find(item));
+			if (_dragSelectAction == DragSelectAction::None) {
+				_dragSelectAction = selected
+					? DragSelectAction::Deselecting
+					: DragSelectAction::Selecting;
+			}
+			if (_dragSelectAction == DragSelectAction::Deselecting
+				&& !selected) {
+				continue;
+			} else if (!selected && --available < 0) {
+				return;
+			}
+			_dragSelected.emplace(
+				item,
+				_provider->computeSelectionData(item, FullSelection));
+		}
+		if (section == stop) {
+			break;
+		}
+	}
 }
 
 void ListWidget::clearDragSelection() {
@@ -2526,6 +2735,11 @@ void ListWidget::performDrag() {
 		}
 	}
 
+	// Running animations must keep ticking inside the drag's loop.
+	Ui::Animations::Manager::SetScheduleWithInvokeQueued(true);
+	const auto guard = gsl::finally([] {
+		Ui::Animations::Manager::SetScheduleWithInvokeQueued(false);
+	});
 	// This call enters event loop and can destroy any QObject.
 	_controller->parentController()->widget()->launchDrag(
 		std::move(mimeData),

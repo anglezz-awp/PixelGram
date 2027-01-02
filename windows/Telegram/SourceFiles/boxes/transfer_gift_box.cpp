@@ -7,10 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/transfer_gift_box.h"
 
-#include "apiwrap.h"
 #include "api/api_cloud_password.h"
 #include "api/api_credits.h"
 #include "api/api_text_entities.h"
+#include "apiwrap.h"
 #include "base/call_delayed.h"
 #include "base/unixtime.h"
 #include "boxes/filters/edit_filter_chats_list.h" // CreatePe...tionSubtitle.
@@ -63,6 +63,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "wallet/wallet_panel.h"
 #include "wallet/wallet_session.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h" // peerListSingleRow.
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
@@ -120,17 +121,6 @@ private:
 	ExportOption _exportOption;
 	QPointer<PeerListBox> _box;
 
-};
-
-struct GiftPasswordStep {
-	Fn<void(
-		const QByteArray &tmpPassword,
-		Fn<void()> done,
-		Fn<void(const MTP::Error &)> fail)> send;
-	Fn<void()> boxShown;
-	Fn<void()> succeeded;
-	Fn<void(const MTP::Error &)> failed;
-	Fn<void()> dismissed;
 };
 
 class GiftPasswordFlow final
@@ -203,11 +193,11 @@ void ConfirmExportBox(
 	});
 }
 
-// WHY: a gift call carries only the temporary password, so a password
-// error from it means the server refused that temporary password.
+// WHY: the guarded call's only credential is its temporary password.
 [[nodiscard]] bool TmpPasswordRefused(const QString &type) {
 	const auto refusals = std::array{
 		u"TMP_PASSWORD_INVALID"_q,
+		u"TMP_PASSWORD_REQUIRED"_q,
 		u"PASSWORD_HASH_INVALID"_q,
 		u"SRP_PASSWORD_CHANGED"_q,
 	};
@@ -260,7 +250,7 @@ void GiftPasswordFlow::waitForState() {
 	_waiting = true;
 	base::call_delayed(
 		kPasswordStateTimeout,
-		_confirmation.get(),
+		_handedOff ? _box.get() : _confirmation.get(),
 		[self = shared_from_this()] { self->stateTimeout(); });
 	session->api().cloudPassword().reload([weak = weak_from_this()](
 			std::optional<Core::CloudPasswordState> state) {
@@ -362,7 +352,12 @@ void GiftPasswordFlow::requestTmpPassword(
 		const Core::CloudPasswordResult &check,
 		base::weak_qptr<PasscodeBox> box) {
 	const auto session = _session.get();
-	if (!session || !canPrompt() || _issuing || _sending || _done) {
+	if (!session
+		|| !canPrompt()
+		|| _waiting
+		|| _issuing
+		|| _sending
+		|| _done) {
 		return;
 	}
 	_issuing = true;
@@ -446,9 +441,13 @@ void GiftPasswordFlow::giftFailed(
 	if (refused && session) {
 		session->dropTmpPassword(tmpPassword);
 	}
+	const auto reask = refused
+		&& (stored || type.startsWith(u"TMP_PASSWORD_"_q));
 	if (_abandoned) {
 		return;
-	} else if (refused && stored && canPrompt()) {
+	} else if (_step.closeOnFail && MTP::IgnoreError(error)) {
+		fail(error);
+	} else if (reask && canPrompt()) {
 		waitForState();
 	} else if (!canPrompt() || !showPrePasswordBox(type)) {
 		fail(error);
@@ -456,20 +455,15 @@ void GiftPasswordFlow::giftFailed(
 }
 
 void GiftPasswordFlow::fail(const MTP::Error &error) {
+	if (_step.closeOnFail) {
+		_done = true;
+		if (const auto strong = _box.get()) {
+			strong->closeBox();
+		}
+	}
 	if (_show->valid()) {
 		_step.failed(error);
 	}
-}
-
-void RequestWithGiftPassword(
-		not_null<Window::SessionController*> window,
-		not_null<Ui::BoxContent*> confirmation,
-		GiftPasswordStep step) {
-	const auto flow = std::make_shared<GiftPasswordFlow>(
-		window,
-		confirmation,
-		std::move(step));
-	flow->start();
 }
 
 void ExportOnBlockchain(
@@ -508,35 +502,127 @@ void ExportOnBlockchain(
 	});
 }
 
-[[nodiscard]] bool ListedGift(
-		const Gram::NftItem &item,
-		const std::shared_ptr<Data::UniqueGift> &gift) {
-	return Wallet::UniqueGiftMatchesAddress(gift, item.address)
-		|| (item.kind == Gram::NftKind::TelegramGift
-			&& !item.key.isEmpty()
-			&& !item.key.compare(gift->slug, Qt::CaseInsensitive));
+[[nodiscard]] rpl::producer<TextWithEntities> CollectiblesPathText() {
+	return rpl::single(
+		rpl::empty
+	) | rpl::then(
+		Lang::Updated()
+	) | rpl::map([] {
+		return WalletCollectiblesPath();
+	});
 }
 
-[[nodiscard]] rpl::producer<TextWithEntities> CollectiblesPathText() {
-	const auto prefixed = [](not_null<const style::IconEmoji*> emoji) {
-		return rpl::map([=](const QString &text) {
-			return Ui::Text::IconEmoji(emoji).append(' ').append(text);
-		});
+struct MoveState {
+	rpl::variable<bool> busy;
+	MTP::Error falseError = MTP::Error::Local(
+		u"STARGIFT_WITHDRAW_FALSE"_q,
+		u"payments.withdrawStarGift returned false"_q);
+	uint64 expectId = 0;
+	bool watching = false;
+	bool withdrawn = false;
+	bool finished = false;
+};
+
+[[nodiscard]] GiftPasswordStep MoveToWalletStep(
+		not_null<Window::SessionController*> window,
+		std::shared_ptr<Data::UniqueGift> gift,
+		Data::SavedStarGiftId savedId,
+		bool keepOnProfile,
+		std::shared_ptr<MoveState> state,
+		Fn<void()> close) {
+	const auto session = &window->session();
+	const auto wallet = &session->wallet();
+	const auto show = window->uiShow();
+	const auto weakSession = base::make_weak(session);
+	const auto finish = [=] {
+		if (state->finished) {
+			return;
+		}
+		state->finished = true;
+		state->busy = false;
+		if (keepOnProfile) {
+			session->data().notifyGiftUpdate({
+				.id = savedId,
+				.slug = gift->slug,
+				.action = Data::GiftUpdate::Action::HostChange,
+			});
+		}
+		if (show->valid()) {
+			ShowGiftMovedToast(
+				show,
+				gift->model.document,
+				tr::lng_gift_transfer_to_wallet_done(tr::now, tr::marked),
+				[=] {
+					if (const auto strong = weakSession.get()) {
+						strong->wallet().setCollectiblesTab(true);
+						Wallet::ShowWallet(strong);
+					}
+				});
+		}
+		if (close) {
+			close();
+		}
 	};
-	const auto arrow = Ui::Text::IconEmoji(&st::giftMoveToWalletArrowEmoji);
-	return tr::lng_gift_transfer_to_wallet_path_icons(
-		lt_menu,
-		rpl::single(Ui::Text::IconEmoji(&st::giftMoveToWalletMenuEmoji)),
-		lt_arrow,
-		rpl::single(arrow),
-		lt_money,
-		tr::lng_wallet_menu() | prefixed(&st::giftMoveToWalletMoneyEmoji),
-		lt_arrow_next,
-		rpl::single(arrow),
-		lt_collectibles,
-		tr::lng_wallet_rows_collectibles(
-		) | prefixed(&st::giftMoveToWalletCollectiblesEmoji),
-		tr::marked);
+	const auto disarm = [=] {
+		if (const auto id = base::take(state->expectId)) {
+			wallet->cancelIncomingCollectible(id);
+		}
+		state->watching = false;
+	};
+	const auto arm = [=] {
+		disarm();
+		state->expectId = wallet->expectIncomingCollectible([=](
+				const Gram::NftItem &item) {
+			return ListedGift(item, gift);
+		}, [=](bool) {
+			state->expectId = 0;
+			state->watching = false;
+			if (state->withdrawn) {
+				finish();
+			}
+		});
+		state->watching = (state->expectId != 0);
+	};
+	const auto withdraw = [=](
+			const QByteArray &tmpPassword,
+			Fn<void()> done,
+			Fn<void(const MTP::Error &)> fail) {
+		state->busy = true;
+		using Flag = MTPpayments_WithdrawStarGift::Flag;
+		arm();
+		session->api().request(MTPpayments_WithdrawStarGift(
+			MTP_flags(keepOnProfile ? Flag::f_keep_on_profile : Flag()),
+			Api::InputSavedStarGiftId(savedId, gift),
+			MTP_bytes(tmpPassword)
+		)).done([=](const MTPBool &result) {
+			if (mtpIsTrue(result)) {
+				done();
+				return;
+			}
+			disarm();
+			fail(state->falseError);
+		}).fail([=](const MTP::Error &error) {
+			disarm();
+			fail(error);
+		}).send();
+	};
+	const auto withdrawn = [=] {
+		state->withdrawn = true;
+		state->busy = true;
+		if (!keepOnProfile) {
+			session->data().notifyGiftUpdate({
+				.id = savedId,
+				.action = Data::GiftUpdate::Action::Transfer,
+			});
+		}
+		if (!state->watching) {
+			finish();
+		}
+	};
+	return {
+		.send = withdraw,
+		.succeeded = withdrawn,
+	};
 }
 
 void MoveToWalletBox(
@@ -546,22 +632,12 @@ void MoveToWalletBox(
 		std::shared_ptr<Data::UniqueGift> gift,
 		Data::SavedStarGiftId savedId,
 		bool shownOnProfile) {
-	struct MoveState {
-		rpl::variable<bool> busy;
-		uint64 expectId = 0;
-		bool watching = false;
-		bool withdrawn = false;
-		bool finished = false;
-	};
 	const auto state = std::make_shared<MoveState>();
 	const auto session = &window->session();
 	const auto wallet = &session->wallet();
 	const auto show = window->uiShow();
 	const auto weakSession = base::make_weak(session);
 	const auto weakBox = base::make_weak(box);
-	const auto falseError = MTP::Error::Local(
-		u"STARGIFT_WITHDRAW_FALSE"_q,
-		u"payments.withdrawStarGift returned false"_q);
 
 	wallet->startPolling();
 	box->lifetime().add([=] {
@@ -639,93 +715,12 @@ void MoveToWalletBox(
 		checkbox->setAllowTextLines(0);
 	}
 
-	const auto finish = [=](bool keepOnProfile) {
-		if (state->finished) {
-			return;
-		}
-		state->finished = true;
-		state->busy = false;
-		if (keepOnProfile) {
-			session->data().notifyGiftUpdate({
-				.id = savedId,
-				.slug = gift->slug,
-				.action = Data::GiftUpdate::Action::HostChange,
-			});
-		}
-		if (show->valid()) {
-			ShowGiftMovedToast(
-				show,
-				gift->model.document,
-				tr::lng_gift_transfer_to_wallet_done(tr::now, tr::marked),
-				[=] {
-					if (const auto strong = weakSession.get()) {
-						strong->wallet().setCollectiblesTab(true);
-						Wallet::ShowWallet(strong);
-					}
-				});
-		}
+	const auto close = [=] {
 		if (const auto strong = weakBox.get()) {
 			strong->closeBox();
 		}
 		if (const auto strong = chooser.get()) {
 			strong->closeBox();
-		}
-	};
-	const auto disarm = [=] {
-		if (const auto id = base::take(state->expectId)) {
-			wallet->cancelIncomingCollectible(id);
-		}
-		state->watching = false;
-	};
-	const auto arm = [=](bool keepOnProfile) {
-		disarm();
-		state->expectId = wallet->expectIncomingCollectible([=](
-				const Gram::NftItem &item) {
-			return ListedGift(item, gift);
-		}, [=](bool) {
-			state->expectId = 0;
-			state->watching = false;
-			if (state->withdrawn) {
-				finish(keepOnProfile);
-			}
-		});
-		state->watching = (state->expectId != 0);
-	};
-	const auto withdraw = [=](
-			bool keepOnProfile,
-			const QByteArray &tmpPassword,
-			Fn<void()> done,
-			Fn<void(const MTP::Error &)> fail) {
-		state->busy = true;
-		using Flag = MTPpayments_WithdrawStarGift::Flag;
-		arm(keepOnProfile);
-		session->api().request(MTPpayments_WithdrawStarGift(
-			MTP_flags(keepOnProfile ? Flag::f_keep_on_profile : Flag()),
-			Api::InputSavedStarGiftId(savedId, gift),
-			MTP_bytes(tmpPassword)
-		)).done([=](const MTPBool &result) {
-			if (mtpIsTrue(result)) {
-				done();
-				return;
-			}
-			disarm();
-			fail(falseError);
-		}).fail([=](const MTP::Error &error) {
-			disarm();
-			fail(error);
-		}).send();
-	};
-	const auto withdrawn = [=](bool keepOnProfile) {
-		state->withdrawn = true;
-		state->busy = true;
-		if (!keepOnProfile) {
-			session->data().notifyGiftUpdate({
-				.id = savedId,
-				.action = Data::GiftUpdate::Action::Transfer,
-			});
-		}
-		if (!state->watching) {
-			finish(keepOnProfile);
 		}
 	};
 	const auto failed = [=](const MTP::Error &error) {
@@ -736,7 +731,7 @@ void MoveToWalletBox(
 			return;
 		}
 		if (!Ui::ShowGiftErrorToast(show, error)) {
-			show->showToast((error.type() == falseError.type())
+			show->showToast((error.type() == state->falseError.type())
 				? Lang::Hard::ServerError()
 				: error.type());
 		}
@@ -754,25 +749,20 @@ void MoveToWalletBox(
 				keepOnProfile);
 		}
 		state->busy = true;
-		RequestWithGiftPassword(window, box, {
-			.send = [=](
-					const QByteArray &tmpPassword,
-					Fn<void()> done,
-					Fn<void(const MTP::Error &)> fail) {
-				withdraw(
-					keepOnProfile,
-					tmpPassword,
-					std::move(done),
-					std::move(fail));
-			},
-			.succeeded = [=] { withdrawn(keepOnProfile); },
-			.failed = failed,
-			.dismissed = [=] {
-				if (!state->withdrawn) {
-					state->busy = false;
-				}
-			},
-		});
+		auto step = MoveToWalletStep(
+			window,
+			gift,
+			savedId,
+			keepOnProfile,
+			state,
+			close);
+		step.failed = failed;
+		step.dismissed = [=] {
+			if (!state->withdrawn) {
+				state->busy = false;
+			}
+		};
+		RequestWithGiftPassword(window, box, std::move(step));
 	};
 
 	const auto move = box->addButton(
@@ -897,7 +887,7 @@ void MoveToWalletBox(
 		-> PaintRoundImageCallback override {
 			const auto toWallet = _toWallet;
 			return [=](
-					Painter &p,
+					QPainter &p,
 					int x,
 					int y,
 					int outerWidth,
@@ -1107,7 +1097,11 @@ void TransferGift(
 			const MTPUpdates *updates) {
 		if (result == Payments::CheckoutResult::Free) {
 			Assert(!skipPaymentForm);
-			TransferGift(window, to, gift, savedId, done, true);
+			if (const auto strong = weak.get()) {
+				TransferGift(strong, to, gift, savedId, done, true);
+			} else {
+				done(Payments::CheckoutResult::Cancelled);
+			}
 			return;
 		}
 		done(result);
@@ -1188,6 +1182,7 @@ struct ResaleGiftPurchase {
 	TextWithEntities message;
 	bool hideName = false;
 	CreditsType currency = CreditsType::Stars;
+	Fn<void()> onPaid;
 };
 
 struct ResaleGiftAttemptState {
@@ -1229,17 +1224,23 @@ void BuyResaleGift(
 		*completed = true;
 		if (result == Payments::CheckoutResult::Paid) {
 			purchase.gift->starsForResale = 0;
+			purchase.gift->nanoTonForResale = 0;
 		}
 		done(result);
 		if (result == Payments::CheckoutResult::Paid) {
 			purchase.recipient->owner().notifyGiftUpdate({
 				.slug = purchase.slug,
 				.action = Data::GiftUpdate::Action::ResaleChange,
+				.offSale = true,
 			});
-			Ui::ShowResaleGiftBoughtToast(
-				show,
-				purchase.recipient,
-				*purchase.gift);
+			if (purchase.onPaid) {
+				purchase.onPaid();
+			} else {
+				Ui::ShowResaleGiftBoughtToast(
+					show,
+					purchase.recipient,
+					*purchase.gift);
+			}
 		}
 	};
 
@@ -1270,32 +1271,10 @@ void BuyResaleGift(
 		if (failure) {
 			paymentDone(*failure, nullptr);
 		} else if (price != was) {
-			const auto cost = price.ton()
-				? Ui::Text::IconEmoji(&st::tonIconEmoji).append(
-					Lang::FormatCreditsAmountDecimal(price))
-				: Ui::Text::IconEmoji(&st::starIconEmoji).append(
-					Lang::FormatCountDecimal(price.whole()));
-			const auto cancelled = [=](Fn<void()> close) {
-				close();
+			const auto cancelled = [=] {
 				paymentDone(Payments::CheckoutResult::Cancelled, nullptr);
 			};
-			show->show(Ui::MakeConfirmBox({
-				.text = tr::lng_gift_buy_price_change_text(
-					tr::now,
-					lt_price,
-					Ui::Text::Wrapped(cost, EntityType::Bold),
-					tr::marked),
-				.confirmed = [=](Fn<void()> close) {
-					close();
-					submit();
-				},
-				.cancelled = cancelled,
-				.confirmText = tr::lng_gift_buy_resale_button(
-					lt_cost,
-					rpl::single(cost),
-					tr::marked),
-				.title = tr::lng_gift_buy_price_change_title(),
-			}));
+			show->show(MakeResaleGiftPriceChangeBox(price, submit, cancelled));
 		} else {
 			submit();
 		}
@@ -1320,15 +1299,18 @@ base::weak_qptr<Ui::GenericBox> ShowBuyResaleGiftConfirm(
 		});
 		const auto gift = state->purchase.gift;
 		const auto to = state->purchase.recipient;
+		const auto choice = !gift->onlyAcceptTon
+			&& (gift->starsForResale > 0)
+			&& (gift->nanoTonForResale > 0);
 
-		if (gift->onlyAcceptTon) {
+		if (!choice && initiallyTon) {
 			box->addRow(
 				object_ptr<Ui::FlatLabel>(
 					box,
 					tr::lng_gift_buy_resale_only_ton(tr::rich),
 					st::resaleConfirmTonOnly),
 				st::boxRowPadding + st::resaleConfirmTonOnlyMargin);
-		} else {
+		} else if (choice) {
 			const auto tabs = box->addRow(
 				object_ptr<Ui::SubTabs>(
 					box,
@@ -1399,18 +1381,19 @@ base::weak_qptr<Ui::GenericBox> ShowBuyResaleGiftConfirm(
 			BuyResaleGift(show, std::move(selected), done);
 		};
 
-		auto price = state->ton.value() | rpl::map([=](bool ton) {
+		auto price = rpl::combine(
+			state->ton.value(),
+			rpl::single(rpl::empty) | rpl::then(Lang::Updated())
+		) | rpl::map([=](bool ton, rpl::empty_value) {
 			return ton
-				? tr::lng_action_gift_for_ton(
-					lt_count_decimal,
-					rpl::single(gift->nanoTonForResale
-						/ float64(Ui::kNanosInOne)),
-					tr::bold)
+				? tr::bold(Data::FormatGiftGramAmountWithUnit(
+					gift->nanoTonForResale))
 				: tr::lng_action_gift_for_stars(
+					tr::now,
 					lt_count_decimal,
-					rpl::single(gift->starsForResale * 1.),
+					gift->starsForResale * 1.,
 					tr::bold);
-		}) | rpl::flatten_latest();
+		});
 		Ui::ConfirmBox(box, {
 			.text = to->isSelf()
 				? tr::lng_gift_buy_resale_confirm_self(
@@ -1433,68 +1416,41 @@ base::weak_qptr<Ui::GenericBox> ShowBuyResaleGiftConfirm(
 	}), Ui::LayerOption::KeepOther);
 }
 
-} // namespace
-
-void PaintGiftMoveUserpic(
-		Painter &p,
-		int x,
-		int y,
-		int outerWidth,
-		int size,
-		const style::icon &icon) {
-	x = style::RightToLeft() ? (outerWidth - x - size) : x;
-
-	auto bg = QLinearGradient(x, y, x, y + size);
-	bg.setStops({
-		{ 0., st::historyPeerSavedMessagesBg->c },
-		{ 1., st::historyPeerSavedMessagesBg2->c }
-	});
-	PainterHighQualityEnabler hq(p);
-	p.setBrush(bg);
-	p.setPen(Qt::NoPen);
-	p.drawEllipse(x, y, size, size);
-
-	icon.paintInCenter(p, QRect(x, y, size, size));
-}
-
-void ShowGiftMovedToast(
-		std::shared_ptr<Ui::Show> show,
-		not_null<DocumentData*> sticker,
-		TextWithEntities text,
-		Fn<void()> view) {
+template <typename ShowFn>
+base::weak_ptr<Ui::Toast::Instance> ShowToastWithActionImpl(
+		ShowFn &&showToast,
+		Ui::Toast::Config &&config,
+		rpl::producer<QString> action,
+		Fn<void()> callback) {
 	const auto &st = st::historyPremiumToast;
 	const auto &viewSt = st::historyPremiumViewSet;
-	const auto label = tr::lng_gift_transfer_to_wallet_view(tr::now);
-	const auto side = Ui::Emoji::GetCustomSizeLarge();
-	const auto rightSkip = viewSt.style.font->width(label)
-		- viewSt.width
-		- st.padding.right();
-	const auto weak = show->showToast(Ui::Toast::Config{
-		.text = std::move(text),
-		.iconContent = Ui::MakeCustomEmojiToastIcon(
-			&sticker->session(),
-			sticker->id,
-			QSize(side, side)),
-		.padding = rpl::single(QMargins(0, 0, rightSkip, 0)),
-		.st = &st,
-		.acceptinput = true,
-		.duration = kMovedToWalletToastDuration,
+	const auto font = viewSt.style.font;
+	const auto skip = viewSt.width + st.padding.right();
+	config.padding = rpl::duplicate(
+		action
+	) | rpl::map([=](const QString &label) {
+		return QMargins(0, 0, font->width(label) - skip, 0);
 	});
+	config.st = &st;
+	config.acceptinput = true;
+	const auto weak = showToast(std::move(config));
 	const auto strong = weak.get();
 	if (!strong) {
-		return;
+		return weak;
 	}
 	const auto widget = strong->widget();
 	const auto button = Ui::CreateChild<Ui::RoundButton>(
 		widget.get(),
-		tr::lng_gift_transfer_to_wallet_view(),
+		std::move(action),
 		viewSt);
 	button->show();
 	button->setClickedCallback([=] {
 		if (const auto strong = weak.get()) {
 			strong->hideAnimated();
 		}
-		view();
+		if (callback) {
+			callback();
+		}
 	});
 	rpl::combine(
 		widget->sizeValue(),
@@ -1505,6 +1461,196 @@ void ShowGiftMovedToast(
 			(outer.height() - inner.height()) / 2,
 			outer.width());
 	}, widget->lifetime());
+	return weak;
+}
+
+} // namespace
+
+object_ptr<Ui::GenericBox> MakeResaleGiftPriceChangeBox(
+		CreditsAmount price,
+		Fn<void()> confirmed,
+		Fn<void()> cancelled) {
+	const auto cost = price.ton()
+		? Data::FormatGiftResaleTon(
+			price.whole() * Ui::kNanosInOne + price.nano())
+		: Ui::Text::IconEmoji(&st::starIconEmoji).append(
+			Lang::FormatCountDecimal(price.whole()));
+	return Ui::MakeConfirmBox({
+		.text = tr::lng_gift_buy_price_change_text(
+			tr::now,
+			lt_price,
+			Ui::Text::Wrapped(cost, EntityType::Bold),
+			tr::marked),
+		.confirmed = [=](Fn<void()> close) {
+			close();
+			confirmed();
+		},
+		.cancelled = [=](Fn<void()> close) {
+			close();
+			cancelled();
+		},
+		.confirmText = tr::lng_gift_buy_resale_button(
+			lt_cost,
+			rpl::single(cost),
+			tr::marked),
+		.title = tr::lng_gift_buy_price_change_title(),
+	});
+}
+
+void PaintGiftMoveUserpic(
+		QPainter &p,
+		int x,
+		int y,
+		int outerWidth,
+		int size,
+		const style::icon &icon) {
+	PaintGiftMoveUserpic(
+		p,
+		x,
+		y,
+		outerWidth,
+		size,
+		icon,
+		st::historyPeerSavedMessagesBg->c,
+		st::historyPeerSavedMessagesBg2->c);
+}
+
+void PaintGiftMoveUserpic(
+		QPainter &p,
+		int x,
+		int y,
+		int outerWidth,
+		int size,
+		const style::icon &icon,
+		const QColor &top,
+		const QColor &bottom) {
+	x = style::RightToLeft() ? (outerWidth - x - size) : x;
+
+	auto bg = QLinearGradient(x, y, x, y + size);
+	bg.setStops({ { 0., top }, { 1., bottom } });
+	auto hq = PainterHighQualityEnabler(p);
+	p.setBrush(bg);
+	p.setPen(Qt::NoPen);
+	p.drawEllipse(x, y, size, size);
+
+	icon.paintInCenter(p, QRect(x, y, size, size));
+}
+
+base::weak_ptr<Ui::Toast::Instance> ShowToastWithAction(
+		std::shared_ptr<Ui::Show> show,
+		Ui::Toast::Config &&config,
+		rpl::producer<QString> action,
+		Fn<void()> callback) {
+	return ShowToastWithActionImpl(
+		[&](Ui::Toast::Config &&config) {
+			return show->showToast(std::move(config));
+		},
+		std::move(config),
+		std::move(action),
+		std::move(callback));
+}
+
+base::weak_ptr<Ui::Toast::Instance> ShowToastWithAction(
+		not_null<QWidget*> parent,
+		Ui::Toast::Config &&config,
+		rpl::producer<QString> action,
+		Fn<void()> callback) {
+	return ShowToastWithActionImpl(
+		[&](Ui::Toast::Config &&config) {
+			return Ui::Toast::Show(parent, std::move(config));
+		},
+		std::move(config),
+		std::move(action),
+		std::move(callback));
+}
+
+void ShowGiftMovedToast(
+		std::shared_ptr<Ui::Show> show,
+		not_null<DocumentData*> sticker,
+		TextWithEntities text,
+		Fn<void()> view) {
+	const auto side = Ui::Emoji::GetCustomSizeLarge();
+	ShowToastWithAction(
+		std::move(show),
+		Ui::Toast::Config{
+			.text = std::move(text),
+			.iconContent = Ui::MakeCustomEmojiToastIcon(
+				&sticker->session(),
+				sticker->id,
+				QSize(side, side)),
+			.duration = kMovedToWalletToastDuration,
+		},
+		tr::lng_gift_transfer_to_wallet_view(),
+		std::move(view));
+}
+
+TextWithEntities WalletCollectiblesPath() {
+	const auto prefixed = [](
+			not_null<const style::IconEmoji*> emoji,
+			const QString &text) {
+		return Ui::Text::IconEmoji(emoji).append(' ').append(text);
+	};
+	const auto arrow = Ui::Text::IconEmoji(&st::giftMoveToWalletArrowEmoji);
+	return tr::lng_gift_transfer_to_wallet_path_icons(
+		tr::now,
+		lt_menu,
+		Ui::Text::IconEmoji(&st::giftMoveToWalletMenuEmoji),
+		lt_arrow,
+		arrow,
+		lt_money,
+		prefixed(
+			&st::giftMoveToWalletMoneyEmoji,
+			tr::lng_wallet_menu(tr::now)),
+		lt_arrow_next,
+		arrow,
+		lt_collectibles,
+		prefixed(
+			&st::giftMoveToWalletCollectiblesEmoji,
+			tr::lng_wallet_rows_collectibles(tr::now)),
+		tr::marked);
+}
+
+bool ListedGift(
+		const Gram::NftItem &item,
+		const std::shared_ptr<Data::UniqueGift> &gift) {
+	return Wallet::UniqueGiftMatchesAddress(gift, item.address)
+		|| (item.kind == Gram::NftKind::TelegramGift
+			&& !item.key.isEmpty()
+			&& !item.key.compare(gift->slug, Qt::CaseInsensitive));
+}
+
+void RequestWithGiftPassword(
+		not_null<Window::SessionController*> window,
+		not_null<Ui::BoxContent*> confirmation,
+		GiftPasswordStep step) {
+	const auto flow = std::make_shared<GiftPasswordFlow>(
+		window,
+		confirmation,
+		std::move(step));
+	flow->start();
+}
+
+void MoveCraftedGiftToWallet(
+		not_null<Window::SessionController*> window,
+		const Data::GiftUpgradeResult &result) {
+	const auto show = window->uiShow();
+	const auto keepOnProfile = result.saved
+		&& window->session().local().readPref<bool>(
+			kGiftMoveKeepOnProfilePref,
+			true);
+	const auto step = MoveToWalletStep(
+		window,
+		result.info.unique,
+		result.manageId,
+		keepOnProfile,
+		std::make_shared<MoveState>(),
+		nullptr);
+	const auto password = QByteArray(); // Not asked right after a craft.
+	step.send(password, step.succeeded, [=](const MTP::Error &error) {
+		if (!MTP::IgnoreError(error) && show->valid()) {
+			show->showToast(tr::lng_gift_craft_return_failed(tr::now));
+		}
+	});
 }
 
 void ShowTransferToBox(
@@ -1536,6 +1682,7 @@ void ShowTransferToBox(
 			}
 			state->sent = true;
 			const auto weak = base::make_weak(box);
+			const auto weakController = base::make_weak(controller);
 			const auto done = [=](Payments::CheckoutResult result) {
 				if (result == Payments::CheckoutResult::Cancelled) {
 					closeParentBox();
@@ -1546,7 +1693,9 @@ void ShowTransferToBox(
 					state->sent = false;
 				} else {
 					if (savedId.isUser()) {
-						controller->showPeerHistory(peer);
+						if (const auto strong = weakController.get()) {
+							strong->showPeerHistory(peer);
+						}
 					}
 					closeParentBox();
 					if (const auto strong = weak.get()) {
@@ -1879,25 +2028,29 @@ void SetPeerTheme(
 		true);
 }
 
-void ShowBuyResaleGiftBox(
+bool CanBuyResaleGiftByInvoice(const Data::UniqueGift &gift) {
+	return !Data::UniqueGiftOnchainPurchase(gift)
+		&& !(gift.fixedSale && !gift.onchainSale);
+}
+
+void ShowResaleGiftComposer(
 		std::shared_ptr<ChatHelpers::Show> show,
 		std::shared_ptr<Data::UniqueGift> gift,
-		bool forceTon,
 		not_null<PeerData*> to,
-		Fn<void(bool ok)> closeParentBox) {
-	const auto attempt = std::make_shared<ResaleGiftAttemptState>();
+		TextWithEntities cost,
+		Fn<base::weak_qptr<Ui::GenericBox>(
+			not_null<Ui::GenericBox*> composer,
+			ResaleGiftMessage message)> confirm) {
 	show->show(Box([=](not_null<Ui::GenericBox*> box) {
 		struct State {
 			rpl::variable<TextWithEntities> message;
 			rpl::variable<bool> hideName;
 			rpl::variable<bool> messageAllowed;
-			std::shared_ptr<ResaleGiftAttemptState> attempt;
 			bool confirmationOpen = false;
 		};
 		const auto state = box->lifetime().make_state<State>();
 		state->hideName = to->isSelf();
 		state->messageAllowed = Ui::StarGiftMessageAllowedValue(to);
-		state->attempt = attempt;
 
 		box->setStyle(st::giftBox);
 		box->setWidth(st::boxWideWidth);
@@ -1908,10 +2061,6 @@ void ShowBuyResaleGiftBox(
 		});
 
 		const auto container = box->verticalLayout();
-		const auto initiallyTon = gift->onlyAcceptTon || forceTon;
-		const auto initialCost = initiallyTon
-			? Data::FormatGiftResaleTon(*gift)
-			: Data::FormatGiftResaleStars(*gift);
 		auto message = rpl::combine(
 			state->message.value(),
 			tr::lng_gift_send_message_preview(),
@@ -1933,7 +2082,7 @@ void ShowBuyResaleGiftBox(
 			container,
 			to,
 			gift,
-			initialCost,
+			cost,
 			std::move(message)));
 
 		const auto messageWrap = container->add(
@@ -1991,30 +2140,18 @@ void ShowBuyResaleGiftBox(
 					rpl::single(to->shortName()))));
 
 		const auto button = box->addButton(rpl::single(QString()), [=] {
-			if (state->confirmationOpen || state->attempt->inFlight) {
+			if (state->confirmationOpen) {
 				return;
 			}
 			state->confirmationOpen = true;
-			const auto finish = crl::guard(box, [=](bool ok) {
-				closeParentBox(ok);
-				box->closeBox();
-			});
-			const auto confirmation = ShowBuyResaleGiftConfirm(
-				show,
-				ResaleGiftPurchase{
-					.slug = gift->slug,
-					.recipient = to,
-					.gift = gift,
-					.message = state->messageAllowed.current()
+			const auto confirmation = confirm(
+				box,
+				ResaleGiftMessage{
+					.text = (state->messageAllowed.current()
 						? state->message.current()
-						: tr::marked(),
+						: tr::marked()),
 					.hideName = state->hideName.current(),
-					.currency = initiallyTon
-						? CreditsType::Ton
-						: CreditsType::Stars,
-				},
-				state->attempt,
-				finish);
+				});
 			if (const auto strong = confirmation.get()) {
 				strong->boxClosing() | rpl::on_next(crl::guard(box, [=] {
 					state->confirmationOpen = false;
@@ -2025,9 +2162,55 @@ void ShowBuyResaleGiftBox(
 		});
 		button->setText(tr::lng_gift_buy_resale_button(
 			lt_cost,
-			rpl::single(initialCost),
+			rpl::single(cost),
 			tr::marked));
 	}));
+}
+
+void ShowBuyResaleGiftBox(
+		std::shared_ptr<ChatHelpers::Show> show,
+		std::shared_ptr<Data::UniqueGift> gift,
+		bool forceTon,
+		not_null<PeerData*> to,
+		Fn<void(bool ok)> closeParentBox,
+		Fn<void()> onPaid) {
+	if (!CanBuyResaleGiftByInvoice(*gift)) {
+		return;
+	}
+	const auto attempt = std::make_shared<ResaleGiftAttemptState>();
+	const auto ton = Data::UniqueGiftResaleBuyTon(*gift, forceTon);
+	ShowResaleGiftComposer(
+		show,
+		gift,
+		to,
+		(ton
+			? Data::FormatGiftResaleTon(*gift)
+			: Data::FormatGiftResaleStars(*gift)),
+		[=](not_null<Ui::GenericBox*> box, ResaleGiftMessage message)
+		-> base::weak_qptr<Ui::GenericBox> {
+			if (attempt->inFlight) {
+				return nullptr;
+			}
+			const auto finish = crl::guard(box, [=](bool ok) {
+				if (closeParentBox) {
+					closeParentBox(ok);
+				}
+				box->closeBox();
+			});
+			return ShowBuyResaleGiftConfirm(
+				show,
+				ResaleGiftPurchase{
+					.slug = gift->slug,
+					.recipient = to,
+					.gift = gift,
+					.message = std::move(message.text),
+					.hideName = message.hideName,
+					.currency = ton ? CreditsType::Ton : CreditsType::Stars,
+					.onPaid = onPaid,
+				},
+				attempt,
+				finish);
+		});
 }
 
 bool ShowResaleGiftLater(

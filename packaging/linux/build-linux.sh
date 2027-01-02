@@ -119,7 +119,8 @@ if [ ! -f "${LIBWEBRTC_CACHE}/.pin_${LIBWEBRTC_PIN}" ]; then
 fi
 rsync -a --delete --exclude='/.git' --exclude='/.pin_*' "${LIBWEBRTC_CACHE}/" "${SRC_LINUX}/Telegram/lib_webrtc/"
 
-# Compat shim for tgcalls@158c681c (removed legacy BroadcastPart callbacks from GroupInstanceDescriptor)
+# Compat shim for legacy tdesktop (<=7.4.x) against tgcalls@158c681c; skipped on v7.6.1+
+if grep -q 'requestAudioBroadcastPart' "${SRC_LINUX}/Telegram/SourceFiles/calls/group/calls_group_call.cpp" 2>/dev/null; then
 python3 - "${SRC_LINUX}/Telegram/SourceFiles/calls/group/calls_group_call.cpp" <<'PY'
 import re, sys
 p = sys.argv[1]
@@ -165,6 +166,7 @@ s = s.replace('}(), true, _rtmp);', '}());')
 s = s.replace('}(), true, false);', '}());')
 open(p, 'w', encoding='utf-8').write(s)
 PY
+fi
 
 # Drop legacy tgcalls v1 InstanceImpl registration (removed in tgcalls@158c681c)
 sed -i '/tgcalls::Register<tgcalls::InstanceImpl>/d' "${SRC_LINUX}/Telegram/SourceFiles/calls/calls_call.cpp"
@@ -187,6 +189,7 @@ DOCKERFILE
 fi
 
 # Boost 1.92 in centos_env:latest has header-only boost/regex.hpp in /usr/local/include without libboost_regex.a
+if [ -d "${SRC_LINUX}/cmake/external/boost" ]; then
 cat > "${SRC_LINUX}/cmake/external/boost/CMakeLists.txt" <<'EOF'
 add_library(external_boost_regex INTERFACE IMPORTED GLOBAL)
 add_library(desktop-app::external_boost_regex ALIAS external_boost_regex)
@@ -216,9 +219,11 @@ INTERFACE
     ${libs_loc}/regex/include
 )
 EOF
+fi
 
 # Qt 6.12+ in centos_env:latest merged qwayland-generic + qwayland-egl into qwayland
 # and folded Qt6WaylandEglClientHwIntegration into Qt6WaylandClient
+if [ -f "${SRC_LINUX}/cmake/external/qt/CMakeLists.txt" ]; then
 python3 - "${SRC_LINUX}/cmake/external/qt/CMakeLists.txt" <<'PY'
 import sys
 p = sys.argv[1]
@@ -236,6 +241,7 @@ if old3 in s:
     s = s.replace(old3, "")
 open(p, 'w', encoding='utf-8').write(s)
 PY
+fi
 
 # Drop legacy tgcalls v1 InstanceImpl registration (removed in tgcalls@158c681c)
 sed -i '/tgcalls::Register<tgcalls::InstanceImpl>/d' "${SRC_LINUX}/Telegram/SourceFiles/calls/calls_call.cpp"

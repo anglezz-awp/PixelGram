@@ -76,7 +76,8 @@ class ListWidget final
 public:
 	ListWidget(
 		QWidget *parent,
-		not_null<AbstractController*> controller);
+		not_null<AbstractController*> controller,
+		std::unique_ptr<ListProvider> provider = nullptr);
 	~ListWidget();
 
 	Main::Session &session() const;
@@ -98,6 +99,12 @@ public:
 	[[nodiscard]] bool hasRows() const;
 	void selectionAction(SelectionAction action);
 	void setSelectOnClick(bool enabled);
+	void selectItem(not_null<HistoryItem*> item);
+	void selectAll();
+	using ContextMenuFactory = Fn<void(
+		not_null<Ui::PopupMenu*>,
+		not_null<HistoryItem*>)>;
+	void setContextMenuFactory(ContextMenuFactory factory);
 	void setSelectedLimit(int limit);
 
 	struct ReorderDescriptor {
@@ -255,6 +262,7 @@ private:
 	void invalidateGlobalMediaSliceView();
 	void markStoryMsgsSelected();
 	void trackSession(not_null<Main::Session*> session);
+	void sessionEnded();
 
 	[[nodiscard]] SelectedItems collectSelectedItems() const;
 	[[nodiscard]] MessageIdsList collectSelectedIds() const;
@@ -268,6 +276,7 @@ private:
 		const SelectedMap::const_iterator &i);
 	[[nodiscard]] bool hasSelectedText() const;
 	[[nodiscard]] bool hasSelectedItems() const;
+	[[nodiscard]] bool hasCopyRestrictionForSelected() const;
 	void clearSelected();
 	void forwardSelected();
 	void forwardItem(GlobalMsgId globalId);
@@ -349,6 +358,11 @@ private:
 		ContextMenuSource source);
 
 	void updateDragSelection();
+	void selectFromAnchor(
+		const MouseState &from,
+		const MouseState &till,
+		bool reversed,
+		int available);
 	void clearDragSelection();
 
 	void updateDateBadgeFor(int top);
@@ -452,6 +466,7 @@ private:
 	int _activeShiftAnimations = 0;
 	Ui::Animations::Simple _returnAnimation;
 	ReorderDescriptor _reorderDescriptor;
+	ContextMenuFactory _contextMenuFactory;
 	bool _inDragArea = false;
 
 };

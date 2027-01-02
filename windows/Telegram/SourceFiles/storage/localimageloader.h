@@ -7,8 +7,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/variant.h"
 #include "api/api_common.h"
+#include "api/api_media.h"
+#include "base/variant.h"
+#include "history/history_item_transcription.h"
 
 #include <memory>
 
@@ -27,6 +29,7 @@ class Session;
 } // namespace Main
 
 namespace Storage {
+class SecretFileUpload;
 struct ArchiveEntries;
 } // namespace Storage
 
@@ -154,6 +157,7 @@ struct SendingAlbum {
 	Api::SendOptions options;
 	bool musicPreparedBatching = false;
 	bool sent = false;
+	bool failed = false;
 
 };
 
@@ -210,6 +214,8 @@ struct FilePrepareResult {
 	QByteArray thumbmd5;
 	QImage thumb;
 
+	int64 bigFileThresholdOverride = 0;
+
 	QImage goodThumbnail;
 	QByteArray goodThumbnailBytes;
 
@@ -218,6 +224,7 @@ struct FilePrepareResult {
 
 	PreparedPhotoThumbs photoThumbs;
 	TextWithTags caption;
+	HistoryTranscription transcription;
 	bool spoiler = false;
 	bool forceFile = false;
 	std::shared_ptr<Media::Encode::VideoSource> videoSource;
@@ -226,6 +233,9 @@ struct FilePrepareResult {
 	std::shared_ptr<Ui::PreparedFileArchive> archive;
 	std::shared_ptr<Storage::ArchiveEntries> archiveEntries;
 	QString transcodedTempPath;
+	std::shared_ptr<const QString> temporaryPath;
+	std::shared_ptr<Storage::SecretFileUpload> secretUpload;
+	Fn<void(MsgId)> messageCreated;
 
 	std::vector<MTPInputDocument> attachedStickers;
 
@@ -273,6 +283,7 @@ public:
 		std::shared_ptr<Ui::PreparedFileArchive> archive;
 		uint64 idOverride = 0;
 		QString displayName;
+		std::shared_ptr<const QString> temporaryPath;
 	};
 
 	struct VoiceArgs {
@@ -281,8 +292,9 @@ public:
 		crl::time duration = 0;
 		VoiceWaveform waveform;
 		bool video = false;
+		Api::RoundVideoSource videoSource;
 		FileLoadTo to;
-		TextWithTags caption;
+		HistoryTranscription transcription;
 	};
 
 	explicit FileLoadTask(Args &&args);
@@ -295,6 +307,7 @@ public:
 
 	struct ProcessArgs {
 		bool generateGoodThumbnail = true;
+		bool allowVideoTranscode = true;
 	};
 	void process(ProcessArgs &&args);
 
@@ -336,16 +349,22 @@ private:
 	QByteArray _content;
 	std::unique_ptr<FileLoadTask> _videoCover;
 	std::unique_ptr<Ui::PreparedFileInformation> _information;
+	std::vector<MTPInputDocument> _attachedStickers;
 	crl::time _duration = 0;
 	VoiceWaveform _waveform;
 	SendMediaType _type;
+	std::shared_ptr<Media::Encode::VideoSource> _videoSource;
+	std::vector<Data::VideoMessageShapeChange> _shapes;
 	TextWithTags _caption;
+	HistoryTranscription _transcription;
 	bool _spoiler = false;
 	bool _forceFile = false;
+	bool _invalidVoiceFile = false;
 	bool _sendLargePhotos = false;
 	std::shared_ptr<Media::Encode::Job> _animationJob;
 	bool _animationAsGif = true;
 	std::shared_ptr<Ui::PreparedFileArchive> _archive;
+	std::shared_ptr<const QString> _temporaryPath;
 
 	std::shared_ptr<FilePrepareResult> _result;
 

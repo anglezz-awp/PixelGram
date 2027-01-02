@@ -7,11 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/rp_widget.h"
-#include "ui/effects/animations.h"
-#include "ui/layers/box_content.h"
 #include "base/bytes.h"
 #include "base/timer.h"
+#include "ui/effects/animations.h"
+#include "ui/layers/box_content.h"
+#include "ui/rp_widget.h"
 
 namespace base {
 enum class SystemUnlockResult;
@@ -22,6 +22,8 @@ class PasswordInput;
 class LinkButton;
 class RoundButton;
 class CheckView;
+class PopupMenu;
+class VerticalLayout;
 } // namespace Ui
 
 namespace Main {
@@ -49,6 +51,10 @@ enum class PasscodeAttempt : uchar {
 [[nodiscard]] PasscodeAttempt TryPasscode(
 	const QString &passcode,
 	Fn<void(bool correct)> done);
+
+[[nodiscard]] base::unique_qptr<Ui::PopupMenu> CreateAccountsMenu(
+	not_null<QWidget*> parent,
+	not_null<Main::Session*> current);
 
 class LockWidget : public Ui::RpWidget {
 public:
@@ -109,6 +115,20 @@ private:
 
 	rpl::lifetime _systemUnlockSuggested;
 	base::Timer _systemUnlockCooldown;
+
+};
+
+class SimLockWidget final : public LockWidget {
+public:
+	SimLockWidget(QWidget *parent, not_null<Controller*> window);
+
+private:
+	void showAccountsMenu();
+
+	const not_null<Main::Session*> _session;
+	object_ptr<Ui::VerticalLayout> _layout;
+	Ui::RoundButton *_switch = nullptr;
+	base::unique_qptr<Ui::PopupMenu> _accountsMenu;
 
 };
 

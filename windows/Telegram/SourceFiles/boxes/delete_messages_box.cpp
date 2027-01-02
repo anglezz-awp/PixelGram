@@ -11,26 +11,25 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "core/core_settings.h"
-#include "data/data_channel.h"
-#include "data/data_chat.h"
 #include "data/data_histories.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "dialogs/dialogs_undo.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "history/history_undo.h"
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl_validator.h"
 #include "ui/boxes/confirm_box.h"
-#include "ui/layers/generic_box.h"
-#include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
 #include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
-#include "ui/rect.h"
 #include "ui/wrap/slide_wrap.h"
+#include "ui/rect.h"
+
 #include "styles/style_chat_helpers.h"
 #include "styles/style_layers.h"
 
@@ -229,6 +228,14 @@ void DeleteMessagesBox::prepare() {
 				appendDetails({
 					tr::lng_delete_for_me_chat_hint(tr::now, lt_count, count)
 				});
+			} else if (peer->isSecretChat()) {
+				appendDetails(
+					{
+						tr::lng_delete_for_both_hint(
+							tr::now,
+							lt_count,
+							count)
+					});
 			} else if (!peer->isSelf()
 				&& (!peer->isUser() || !peer->asUser()->isInaccessible())) {
 				if (const auto user = peer->asUser(); user && user->isBot()) {
@@ -348,7 +355,7 @@ auto DeleteMessagesBox::revokeText(not_null<PeerData*> peer) const
 	if (peer == _wipeHistoryPeer) {
 		if (!peer->canRevokeFullHistory()) {
 			return std::nullopt;
-		} else if (const auto user = peer->asUser()) {
+		} else if (const auto user = peer->asOneOnOne()) {
 			result.checkbox = tr::lng_delete_for_other_check(
 				tr::now,
 				lt_user,
@@ -555,33 +562,33 @@ void DeleteMessagesBox::deleteAndClear() {
 		const auto lastDayToDelete = _wipeHistoryLastToDelete;
 
 		invokeCallbackAndClose();
-		session->data().histories().deleteMessagesByDates(
+		HistoryView::DeleteByDatesWithUndo(
 			session->data().history(peer),
 			firstDayToDelete,
 			lastDayToDelete,
 			revoke);
-		session->data().sendHistoryChangeNotifications();
 		return;
 	} else if (const auto peer = _wipeHistoryPeer) {
 		const auto justClear = _wipeHistoryJustClear;
 		invokeCallbackAndClose();
 
 		if (justClear) {
-			session->api().clearHistory(peer, revoke);
+			HistoryView::ClearWithUndo(
+				{ session->data().history(peer) },
+				revoke);
 		} else {
-			Core::App().closeChatFromWindows(peer);
 			// Don't delete old history by default,
 			// because Android app doesn't.
 			//
 			//if (const auto from = peer->migrateFrom()) {
 			//	peer->session().api().deleteConversation(from, false);
 			//}
-			session->api().deleteConversation(peer, revoke);
+			Dialogs::DeleteChatsWithUndo({ { peer, revoke } });
 		}
 		return;
 	}
 	const auto ids = _ids;
+	const auto parent = _undoParent;
 	invokeCallbackAndClose();
-	session->data().histories().deleteMessages(ids, revoke);
-	session->data().sendHistoryChangeNotifications();
+	HistoryView::DeleteMessagesWithUndo(session, ids, revoke, parent);
 }

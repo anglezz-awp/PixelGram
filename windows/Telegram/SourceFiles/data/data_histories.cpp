@@ -10,6 +10,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_histories.h"
 
 #include "api/api_text_entities.h"
+#include "apiwrap.h"
+#include "base/random.h"
+#include "base/unixtime.h"
+#include "core/application.h"
 #include "data/business/data_shortcut_messages.h"
 #include "data/components/ephemeral_messages.h"
 #include "data/components/scheduled_messages.h"
@@ -23,20 +27,20 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_forum_topic.h"
 #include "data/data_saved_music.h"
 #include "data/data_saved_sublist.h"
+#include "data/data_secret_chat.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "base/unixtime.h"
-#include "base/random.h"
-#include "main/main_session.h"
-#include "window/notifications_manager.h"
+#include "history/view/history_view_element.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
-#include "history/view/history_view_element.h"
 #include "iv/iv_rich_page.h"
-#include "core/application.h"
-#include "apiwrap.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "secret_chats/secret_chats_instance.h"
+#include "ui/toast/toast.h"
+#include "window/notifications_manager.h"
 
 namespace Data {
 namespace {
@@ -187,7 +191,10 @@ void Histories::clearAll() {
 
 void Histories::readInbox(not_null<History*> history) {
 	DEBUG_LOG(("Reading: readInbox called."));
-	if (history->lastServerMessageKnown()) {
+	if (const auto secret = history->peer->asSecretChat()) {
+		secret->session().secretChats().readHistory(secret);
+		return;
+	} else if (history->lastServerMessageKnown()) {
 		const auto last = history->lastServerMessage();
 		DEBUG_LOG(("Reading: last known, reading till %1."
 			).arg(last ? last->id.bare : 0));
@@ -219,6 +226,10 @@ void Histories::readInbox(not_null<History*> history) {
 void Histories::readInboxTill(not_null<HistoryItem*> item) {
 	const auto shown = item;
 	const auto history = item->history();
+	if (const auto secret = history->peer->asSecretChat()) {
+		secret->session().secretChats().readHistoryTill(secret, item);
+		return;
+	}
 	if (!item->isRegular()) {
 		readClientSideMessage(item);
 		auto view = item->mainView();
@@ -265,6 +276,10 @@ void Histories::readInboxTill(
 		bool force) {
 	Expects(IsServerMsgId(tillId) || (!tillId && !force));
 
+	if (history->peer->isSecretChat() || PixelGram::CurrentConfig().dontReadMessages) {
+		return;
+	}
+
 	DEBUG_LOG(("Reading: readInboxTill %1, force %2."
 		).arg(tillId.bare
 		).arg(Logs::b(force)));
@@ -286,7 +301,7 @@ void Histories::readInboxTill(
 		}
 	});
 
-	Core::App().notifications().clearIncomingFromHistory(history);
+	Core::App().notifications().clearIncomingFromHistory(history, tillId);
 
 	const auto needsRequest = history->readInboxTillNeedsRequest(tillId);
 	if (!needsRequest && !force) {
@@ -419,6 +434,8 @@ void Histories::requestDialogEntry(
 		if (channel->isCommunity()) {
 			return;
 		}
+	} else if (history->peer->isSecretChat()) {
+		return;
 	}
 	const auto i = _dialogRequests.find(history);
 	if (i != end(_dialogRequests)) {
@@ -519,12 +536,17 @@ void Histories::dialogEntryApplied(not_null<History*> history) {
 	}
 }
 
+bool Histories::dialogEntryQueued(not_null<History*> history) const {
+	return _dialogRequestsPending.contains(history);
+}
+
 void Histories::applyPeerDialogs(const MTPmessages_PeerDialogs &dialogs) {
 	Expects(dialogs.type() == mtpc_messages_peerDialogs);
 
 	const auto &data = dialogs.c_messages_peerDialogs();
 	_owner->processUsers(data.vusers());
 	_owner->processChats(data.vchats());
+	ApplyResponseTopics(_owner, data.vtopics(), data.vmessages().v);
 	_owner->processMessages(data.vmessages(), NewMessageType::Last);
 	for (const auto &dialog : data.vdialogs().v) {
 		dialog.match([&](const MTPDdialog &data) {
@@ -551,7 +573,14 @@ void Histories::applyPeerDialogs(const MTPmessages_PeerDialogs &dialogs) {
 void Histories::changeDialogUnreadMark(
 		not_null<History*> history,
 		bool unread) {
+	if (unread && history->pendingReadTill()) {
+		history->setPendingReadTill(0);
+		return;
+	}
 	history->setUnreadMark(unread);
+	if (history->peer->isSecretChat()) {
+		return;
+	}
 
 	using Flag = MTPmessages_MarkDialogUnread::Flag;
 	session().api().request(MTPmessages_MarkDialogUnread(
@@ -625,8 +654,55 @@ void Histories::requestGroupAround(not_null<HistoryItem*> item) {
 			_chatListGroupRequests.erase(i);
 		}
 	}
+	const auto requestId = sendGroupAroundRequest(item, [=](
+			const MTPmessages_Messages *result) {
+		if (result) {
+			_owner->processExistingMessages(
+				history->peer->asChannel(),
+				*result);
+		}
+		_chatListGroupRequests.remove(key);
+		if (result) {
+			history->migrateToOrMe()->applyChatListGroup(
+				history->peer->id,
+				*result);
+		}
+	});
+	_chatListGroupRequests.emplace(
+		key,
+		ChatListGroupRequest{ .aroundId = id, .requestId = requestId });
+}
+
+void Histories::loadGroup(not_null<HistoryItem*> item, Fn<void()> done) {
+	const auto groupId = item->groupId().raw();
+	sendGroupAroundRequest(item, [=](const MTPmessages_Messages *result) {
+		if (result) {
+			result->match([](const MTPDmessages_messagesNotModified &) {
+			}, [&](const auto &data) {
+				_owner->processUsers(data.vusers());
+				_owner->processChats(data.vchats());
+				auto list = QVector<MTPMessage>();
+				for (const auto &message : data.vmessages().v) {
+					if (message.type() == mtpc_message
+						&& (message.c_message().vgrouped_id().value_or_empty()
+							== groupId)) {
+						list.push_back(message);
+					}
+				}
+				_owner->processMessages(list, NewMessageType::Existing);
+			});
+		}
+		done();
+	});
+}
+
+int Histories::sendGroupAroundRequest(
+		not_null<HistoryItem*> item,
+		Fn<void(const MTPmessages_Messages*)> done) {
+	const auto history = item->history();
+	const auto id = item->id;
 	constexpr auto kMaxAlbumCount = 10;
-	const auto requestId = sendRequest(history, RequestType::History, [=](
+	return sendRequest(history, RequestType::History, [=](
 			Fn<void()> finish) {
 		return session().api().request(MTPmessages_GetHistory(
 			history->peer->input(),
@@ -638,22 +714,13 @@ void Histories::requestGroupAround(not_null<HistoryItem*> item) {
 			MTP_int(0), // min_id
 			MTP_long(0) // hash
 		)).done([=](const MTPmessages_Messages &result) {
-			_owner->processExistingMessages(
-				history->peer->asChannel(),
-				result);
-			_chatListGroupRequests.remove(key);
-			history->migrateToOrMe()->applyChatListGroup(
-				history->peer->id,
-				result);
+			done(&result);
 			finish();
 		}).fail([=] {
-			_chatListGroupRequests.remove(key);
+			done(nullptr);
 			finish();
 		}).send();
 	});
-	_chatListGroupRequests.emplace(
-		key,
-		ChatListGroupRequest{ .aroundId = id, .requestId = requestId });
 }
 
 void Histories::sendPendingReadInbox(not_null<History*> history) {
@@ -750,6 +817,13 @@ void Histories::sendReadRequests() {
 void Histories::sendReadRequest(not_null<History*> history, State &state) {
 	Expects(state.willReadTill > state.sentReadTill);
 
+	if (PixelGram::CurrentConfig().dontReadMessages) {
+		state.willReadTill = 0;
+		state.willReadWhen = 0;
+		checkEmptyState(history);
+		return;
+	}
+
 	const auto tillId = state.sentReadTill = base::take(state.willReadTill);
 	state.willReadWhen = 0;
 	state.sentReadDone = false;
@@ -776,10 +850,6 @@ void Histories::sendReadRequest(not_null<History*> history, State &state) {
 			sendReadRequests();
 			finish();
 		};
-		if (PixelGram::CurrentConfig().dontReadMessages) {
-			finished();
-			return 0;
-		}
 		if (const auto channel = history->peer->asChannel()) {
 			return session().api().request(MTPchannels_ReadHistory(
 				channel->inputChannel(),
@@ -857,7 +927,7 @@ void Histories::deleteAllMessages(
 		MsgId deleteTillId,
 		bool justClear,
 		bool revoke) {
-	sendRequest(history, RequestType::Delete, [=](Fn<void()> finish) {
+	const auto remove = [=](Fn<void()> finish) {
 		const auto peer = history->peer;
 		const auto chat = peer->asChat();
 		const auto channel = peer->asChannel();
@@ -866,11 +936,12 @@ void Histories::deleteAllMessages(
 				channel->inputChannel()
 			)).done([=](const MTPUpdates &result) {
 				session().api().applyUpdates(result);
+				finish();
 			//}).fail([=](const MTP::Error &error) {
 			//	if (error.type() == u"CHANNEL_TOO_LARGE"_q) {
 			//		Ui::show(Box<Ui::InformBox>(tr::lng_cant_delete_channel(tr::now)));
 			//	}
-			}).send();
+			}).fail(finish).send();
 		} else if (channel) {
 			using Flag = MTPchannels_DeleteHistory::Flag;
 			return session().api().request(MTPchannels_DeleteHistory(
@@ -909,7 +980,7 @@ void Histories::deleteAllMessages(
 			return session().api().request(MTPmessages_DeleteHistory(
 				MTP_flags(flags),
 				peer->input(),
-				MTP_int(0),
+				MTP_int(deleteTillId),
 				MTPint(), // min_date
 				MTPint() // max_date
 			)).done([=](const MTPmessages_AffectedHistory &result) {
@@ -926,25 +997,8 @@ void Histories::deleteAllMessages(
 				finish();
 			}).fail(finish).send();
 		}
-	});
-}
-
-void Histories::deleteMessagesByDates(
-		not_null<History*> history,
-		QDate firstDayToDelete,
-		QDate lastDayToDelete,
-		bool revoke) {
-	const auto firstSecondToDelete = base::unixtime::serialize(
-		{ firstDayToDelete, QTime(0, 0) }
-	);
-	const auto lastSecondToDelete = base::unixtime::serialize(
-		{ lastDayToDelete, QTime(23, 59, 59) }
-	);
-	deleteMessagesByDates(
-		history,
-		firstSecondToDelete - 1,
-		lastSecondToDelete + 1,
-		revoke);
+	};
+	sendRequest(history, RequestType::Delete, remove);
 }
 
 void Histories::deleteMessagesByDates(
@@ -984,6 +1038,9 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 	base::flat_map<not_null<History*>, QVector<MTPint>> idsByPeer;
 	base::flat_map<not_null<PeerData*>, QVector<MTPint>> scheduledIdsByPeer;
 	base::flat_map<BusinessShortcutId, QVector<MTPint>> quickIdsByShortcut;
+	auto secretIdsByPeer = base::flat_map<
+		not_null<SecretChatData*>,
+		std::vector<int64>>();
 	base::flat_set<not_null<DocumentData*>> savedMusic;
 	for (const auto &itemId : ids) {
 		if (const auto item = _owner->message(itemId)) {
@@ -1024,15 +1081,33 @@ void Histories::deleteMessages(const MessageIdsList &ids, bool revoke) {
 				_owner->session().ephemeralMessages().deleteMessage(item);
 				continue;
 			}
-			remove.push_back(item);
+			if (!history->peer->isSecretChat()) {
+				remove.push_back(item);
+			}
 			if (item->isRegular()) {
+				history->rememberDeletedMessage(itemId.msg);
 				idsByPeer[history].push_back(MTP_int(itemId.msg));
+			} else if (const auto secret
+			= history->peer->asSecretChat()) {
+				secretIdsByPeer[secret].push_back(
+					itemId.msg.bare);
 			}
 		}
 	}
 
 	for (const auto &[history, ids] : idsByPeer) {
 		history->owner().histories().deleteMessages(history, ids, revoke);
+	}
+	for (const auto &[peer, msgIds] : secretIdsByPeer) {
+		peer->session().secretChats().requestDeletion(
+			peer,
+			msgIds,
+			[](bool accepted) {
+				if (!accepted) {
+					Ui::Toast::Show(
+						tr::lng_secret_deletion_not_saved(tr::now));
+				}
+			});
 	}
 	for (const auto &[peer, ids] : scheduledIdsByPeer) {
 		peer->session().api().request(MTPmessages_DeleteScheduledMessages(
@@ -1152,6 +1227,48 @@ bool Histories::isCreatingTopic(
 	return forum && forum->creating(rootId);
 }
 
+PaidSend *Histories::collectingPaidSend(PeerId peerId) const {
+	return (_collectingPaidSend && _collectingPaidSend->peerId() == peerId)
+		? _collectingPaidSend
+		: nullptr;
+}
+
+void Histories::commitPendingPaidSend(PeerId peerId) {
+	if (const auto pending = _pendingPaidSends.take(peerId)) {
+		(*pending)->commit();
+	}
+}
+
+void Histories::collectPaidSend(
+		std::shared_ptr<PaidSend> batch,
+		Fn<void()> prepare) {
+	commitPendingPaidSend(batch->peerId());
+	const auto was = std::exchange(_collectingPaidSend, batch.get());
+	const auto guard = gsl::finally([&] { _collectingPaidSend = was; });
+	prepare();
+	if (!batch->empty()) {
+		_pendingPaidSends.emplace(batch->peerId(), batch);
+	}
+}
+
+void Histories::finishPaidSend(std::shared_ptr<PaidSend> batch, bool commit) {
+	const auto i = _pendingPaidSends.find(batch->peerId());
+	if (i == end(_pendingPaidSends) || i->second != batch) {
+		return;
+	}
+	_pendingPaidSends.erase(i);
+	if (commit) {
+		batch->commit();
+	} else {
+		batch->cancel();
+	}
+}
+
+bool Histories::inPaidSendBatch(FullMsgId id) const {
+	const auto i = _pendingPaidSends.find(id.peer);
+	return i != end(_pendingPaidSends) && i->second->groups(id);
+}
+
 int Histories::sendPreparedMessage(
 		not_null<History*> history,
 		FullReplyTo replyTo,
@@ -1159,6 +1276,24 @@ int Histories::sendPreparedMessage(
 		Fn<PreparedMessage(not_null<History*>, FullReplyTo)> message,
 		Fn<void(const MTPUpdates&, const MTP::Response&)> done,
 		Fn<void(const MTP::Error&, const MTP::Response&)> fail) {
+	if (history->peer->isSecretChat()) {
+		if (fail) {
+			fail(MTP::Error::Local("SECRET_CHAT_UNSUPPORTED", QString()), {});
+		}
+		return 0;
+	}
+	if (const auto batch = collectingPaidSend(history->peer->id)) {
+		batch->postpone([=] {
+			sendPreparedMessage(
+				history,
+				replyTo,
+				randomId,
+				message,
+				done,
+				fail);
+		});
+		return 0;
+	}
 	markReadAfterAction(history);
 	if (isCreatingTopic(history, replyTo.topicRootId)) {
 		const auto id = ++_requestAutoincrement;

@@ -7,16 +7,16 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "api/api_unread_things.h"
 
-#include "data/data_peer.h"
+#include "apiwrap.h"
 #include "data/data_channel.h"
 #include "data/data_forum_topic.h"
+#include "data/data_peer.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
-#include "main/main_session.h"
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_unread_things.h"
-#include "apiwrap.h"
+#include "main/main_session.h"
 
 namespace Api {
 namespace {
@@ -50,6 +50,9 @@ bool UnreadThings::trackPollVotes(Data::Thread *thread) const {
 }
 
 void UnreadThings::preloadEnough(Data::Thread *thread) {
+	if (thread && thread->peer()->isSecretChat()) {
+		return;
+	}
 	if (trackMentions(thread)) {
 		preloadEnoughMentions(thread);
 	}

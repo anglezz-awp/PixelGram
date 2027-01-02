@@ -7,11 +7,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/timer.h"
 #include "base/qt/qt_compare.h"
-#include "ui/rp_widget.h"
+#include "base/timer.h"
 #include "ui/effects/animations.h"
 #include "ui/text/text_custom_emoji.h"
+#include "ui/rp_widget.h"
+
+class QTextEdit;
 
 namespace style {
 struct EmojiPan;
@@ -64,6 +66,7 @@ public:
 	[[nodiscard]] auto debouncedQueryValue() const
 		-> rpl::producer<std::vector<QString>>;
 
+	[[nodiscard]] not_null<QTextEdit*> rawTextEdit() const;
 	void cancel();
 	void setLoading(bool loading);
 	void stealFocus();
@@ -141,6 +144,7 @@ public:
 	[[nodiscard]] auto debouncedQueryValue() const
 		->rpl::producer<std::vector<QString>>;
 
+	[[nodiscard]] not_null<QTextEdit*> rawTextEdit() const;
 	void cancel();
 	void setLoading(bool loading);
 	void stealFocus();

@@ -61,7 +61,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/popup_menu.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/wrap/vertical_layout.h"
-#include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
 #include "window/window_session_controller.h"
@@ -76,6 +75,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_share_box.h"
 #include "styles/style_widgets.h"
 
+#include <QtGui/QPainter>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 
@@ -573,7 +573,7 @@ GlobalMusicSearchSection::~GlobalMusicSearchSection() {
 }
 
 bool GlobalMusicSearchSection::available() const {
-	return !_botUsername.isEmpty();
+	return !_queryPeer->isSecretChat() && !_botUsername.isEmpty();
 }
 
 void GlobalMusicSearchSection::setQuery(QString query) {
@@ -675,7 +675,7 @@ void GlobalMusicSearchSection::visibleTopBottomUpdated(
 }
 
 void GlobalMusicSearchSection::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 	const auto clip = e->rect();
 	const auto paused = _controller->isGifPausedAtLeastFor(
 		Window::GifPauseReason::Layer);
@@ -1700,11 +1700,19 @@ void MusicAttachBox(
 			int top) {
 		return std::max(boxHeight - searchHeight - bottomHeight - top, 0);
 	}));
+	const auto limit = peer->isSecretChat()
+		? Ui::MaxAlbumItems()
+		: MaxSelectedItems;
+	const auto sendMenuDetails = [=] {
+		return peer->isSecretChat()
+			? SendMenu::Details{ .type = SendMenu::Type::SilentOnly }
+			: show->sendMenuDetails();
+	};
 	for (const auto section : { savedMusic, yourChats }) {
 		section->list()->setSelectOnClick(true);
-		section->list()->setSelectedLimit(MaxSelectedItems);
+		section->list()->setSelectedLimit(limit);
 	}
-	globalSearch->setSelectedLimit(MaxSelectedItems);
+	globalSearch->setSelectedLimit(limit);
 
 	struct ViewportAnchor {
 		enum class Kind : uchar {
@@ -1771,6 +1779,8 @@ void MusicAttachBox(
 
 		auto action = actionFactory();
 		ApplySendOptions(action.options, options);
+		action.options.groupEphemeralFileCommand
+			= options.groupEphemeralFileCommand;
 		action.clearDraft = false;
 		action.replyTo = replyTo;
 
@@ -1831,6 +1841,11 @@ void MusicAttachBox(
 		if (ephemeralReply && items.size() > 1) {
 			controller->showToast(
 				tr::lng_ephemeral_reply_single_message(tr::now));
+			return;
+		} else if (items.size() > 1
+			&& IsEphemeralCommandFileCaption(action.history, text)) {
+			controller->showToast(
+				tr::lng_ephemeral_command_single_message(tr::now));
 			return;
 		}
 
@@ -1895,7 +1910,7 @@ void MusicAttachBox(
 				[=] {
 					return state->selection.empty()
 						? SendMenu::Details()
-						: show->sendMenuDetails();
+						: sendMenuDetails();
 				},
 				SendMenu::DefaultCallback(show, [=](Api::SendOptions options) {
 					state->sendSelected(options);
@@ -1916,7 +1931,7 @@ void MusicAttachBox(
 			state->globalSelection);
 		const auto remaining = std::max(
 			0,
-			MaxSelectedItems - int(state->selection.size()));
+			limit - int(state->selection.size()));
 		savedMusic->list()->setSelectedLimit(
 			int(state->savedSelection.list.size()) + remaining);
 		yourChats->list()->setSelectedLimit(
@@ -2487,7 +2502,7 @@ void MusicAttachBox(
 					TextWithTags(),
 					peer,
 					CurrentSendType(action),
-					show->sendMenuDetails());
+					sendMenuDetails());
 				sendBox->setReplyTo(action.replyTo);
 				sendBox->setConfirmedCallback(crl::guard(box, [=](
 						std::shared_ptr<Ui::PreparedBundle> bundle,

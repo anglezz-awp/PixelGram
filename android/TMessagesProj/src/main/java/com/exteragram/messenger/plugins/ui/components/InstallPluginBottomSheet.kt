@@ -1406,7 +1406,7 @@ class InstallPluginBottomSheet(
         val name = plugin.getName()
 
         if (plugin.getPack() != null && plugin.getIndex() >= 0) {
-            val inputStickerSet = TLRPC.TL_inputStickerSetShortName().apply {
+            val inputStickerSet = org.telegram.tlgen.TLGen_InputStickerSet_inputStickerSetShortName().apply {
                 short_name = plugin.getPack()
             }
 
@@ -1534,7 +1534,7 @@ class InstallPluginBottomSheet(
             private fun isTrustedSource(messageObject: MessageObject): Boolean {
                 val peer = messageObject.messageOwner?.fwd_from?.from_id
                 val channelId = when {
-                    messageObject.isForwarded -> (peer as? TLRPC.TL_peerChannel)?.channel_id ?: return false
+                    messageObject.isForwarded -> (peer as? org.telegram.tlgen.TLGen_Peer_peerChannel)?.channel_id ?: return false
                     messageObject.isFromChannel && !messageObject.isFromChat -> -messageObject.dialogId
                     else -> return false
                 }

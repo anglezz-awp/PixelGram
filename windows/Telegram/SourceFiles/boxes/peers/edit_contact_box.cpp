@@ -18,18 +18,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/click_handler_types.h"
 #include "core/ui_integration.h"
+#include "data/stickers/data_custom_emoji.h"
+#include "data/stickers/data_stickers.h"
 #include "data/data_changes.h"
 #include "data/data_document.h"
 #include "data/data_premium_limits.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
-#include "data/stickers/data_custom_emoji.h"
-#include "data/stickers/data_stickers.h"
 #include "editor/photo_editor_common.h"
 #include "editor/photo_editor_layer_widget.h"
 #include "history/view/controls/history_view_characters_limit.h"
 #include "info/profile/info_profile_values.h"
-#include "ui/wrap/padding_wrap.h"
 #include "info/userpic/info_userpic_emoji_builder_common.h"
 #include "info/userpic/info_userpic_emoji_builder_menu_item.h"
 #include "lang/lang_keys.h"
@@ -37,25 +36,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_frame_generator.h"
 #include "main/main_session.h"
 #include "settings/settings_common.h"
-#include "ui/animated_icon.h"
-#include "ui/controls/emoji_button_factory.h"
-#include "ui/controls/emoji_button.h"
-#include "ui/controls/userpic_button.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/controls/emoji_button.h"
+#include "ui/controls/emoji_button_factory.h"
+#include "ui/controls/userpic_button.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 #include "ui/text/text_entity.h"
-#include "ui/text/text_utilities.h"
-#include "ui/toast/toast.h"
-#include "ui/vertical_list.h"
-#include "ui/widgets/checkbox.h"
 #include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/checkbox.h"
 #include "ui/widgets/labels.h"
 #include "ui/widgets/popup_menu.h"
-#include "ui/wrap/vertical_layout.h"
+#include "ui/wrap/padding_wrap.h"
 #include "ui/wrap/slide_wrap.h"
-#include "ui/painter.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/animated_icon.h"
+#include "ui/vertical_list.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_edit_peer_members.h"
@@ -87,27 +85,30 @@ void SendRequest(
 		const QString &first,
 		const QString &last,
 		const QString &phone,
-		const TextWithEntities &note) {
+		const std::optional<TextWithEntities> &note) {
 	const auto wasContact = user->isContact();
 	using Flag = MTPcontacts_AddContact::Flag;
 	user->session().api().request(MTPcontacts_AddContact(
-		MTP_flags(Flag::f_note
+		MTP_flags((note ? Flag::f_note : Flag(0))
 			| (sharePhone ? Flag::f_add_phone_privacy_exception : Flag(0))),
 		user->inputUser(),
 		MTP_string(first),
 		MTP_string(last),
 		MTP_string(phone),
-		note.text.isEmpty()
-			? MTPTextWithEntities()
-			: MTP_textWithEntities(
-				MTP_string(note.text),
-				Api::EntitiesToMTP(&user->session(), note.entities))
+		(note && !note->text.isEmpty())
+			? MTP_textWithEntities(
+				MTP_string(note->text),
+				Api::EntitiesToMTP(&user->session(), note->entities))
+			: MTPTextWithEntities()
 	)).done([=](const MTPUpdates &result) {
 		user->setName(
 			first,
 			last,
 			user->nameOrPhone,
 			user->editableUsername());
+		if (note) {
+			user->setNote(*note);
+		}
 		user->session().api().applyUpdates(result);
 		if (const auto settings = user->barSettings()) {
 			const auto flags = PeerBarSetting::AddContact
@@ -160,11 +161,9 @@ Cover::Cover(
 		this,
 		controller,
 		_user,
-		Ui::UserpicButton::Role::OpenPhoto,
+		Ui::UserpicButton::Role::PreviewPhoto,
 		Ui::UserpicButton::Source::PeerPhoto,
 		_st.photo) {
-	_userpic->setAttribute(Qt::WA_TransparentForMouseEvents);
-
 	_name = object_ptr<Ui::FlatLabel>(this, _st.name);
 	_name->setSelectable(true);
 	_name->setContextCopyText(tr::lng_profile_copy_fullname(tr::now));
@@ -261,6 +260,7 @@ private:
 	base::unique_qptr<Ui::PopupMenu> _photoMenu;
 	Ui::RpWidget *_suggestIconWidget = nullptr;
 	Ui::RpWidget *_cameraIconWidget = nullptr;
+	TextWithTags _initialNote;
 	QString _phone;
 	Fn<void()> _focus;
 	Fn<void()> _save;
@@ -396,6 +396,9 @@ void Controller::initNameFields(
 				};
 			}()
 			: TextWithEntities();
+		const auto sendNote = _notesField
+			&& ((_notesField->getTextWithTags() != _initialNote)
+				|| (!_user->isContact() && !noteValue.text.isEmpty()));
 		SendRequest(
 			base::make_weak(_box),
 			_user,
@@ -403,7 +406,7 @@ void Controller::initNameFields(
 			firstValue,
 			lastValue,
 			_phone,
-			noteValue);
+			sendNote ? std::make_optional(noteValue) : std::nullopt);
 	};
 	const auto submit = [=] {
 		const auto firstValue = first->getLastText().trimmed();
@@ -469,6 +472,7 @@ void Controller::setupNotesField() {
 			}
 		}
 	));
+	_initialNote = _notesField->getTextWithTags();
 
 	const auto container = _box->getDelegate()->outerContainer();
 	using Selector = ChatHelpers::TabbedSelector;
@@ -724,8 +728,8 @@ void Controller::setupPhotoButtons() {
 				tr::now,
 				lt_user,
 				_user->shortName()),
-			.confirmed = [=](Fn<void()> close) {
-				_window->session().api().peerPhoto().clearPersonal(_user);
+			.confirmed = [user = _user](Fn<void()> close) {
+				user->session().api().peerPhoto().clearPersonal(user);
 				close();
 			},
 			.confirmText = tr::lng_profile_photo_reset_button(tr::now),
@@ -838,9 +842,9 @@ void Controller::showPhotoMenu(bool suggest) {
 						.cropType = Editor::EditorData::CropType::Ellipse,
 						.keepAspectRatio = true,
 					},
-					[=](QImage &&editedImage) {
+					crl::guard(_box, [=](QImage &&editedImage) {
 						processChosenPhoto(std::move(editedImage), suggest);
-					},
+					}),
 					QGuiApplication::clipboard()->image());
 			};
 			_photoMenu->addAction(
@@ -855,9 +859,9 @@ void Controller::showPhotoMenu(bool suggest) {
 		_photoMenu.get(),
 		_window->session().api().peerPhoto().emojiListValue(
 			Api::PeerPhoto::EmojiListType::Profile),
-		[=](UserpicBuilder::Result data) {
+		crl::guard(_box, [=](UserpicBuilder::Result data) {
 			processChosenPhotoWithMarkup(std::move(data), suggest);
-		},
+		}),
 		false);
 
 	_photoMenu->popup(QCursor::pos());
@@ -885,9 +889,9 @@ void Controller::choosePhotoFile(bool suggest) {
 			.cropType = Editor::EditorData::CropType::Ellipse,
 			.keepAspectRatio = true,
 		},
-		[=](QImage &&image) {
+		crl::guard(_box, [=](QImage &&image) {
 			processChosenPhoto(std::move(image), suggest);
-		});
+		}));
 }
 
 void Controller::processChosenPhoto(QImage &&image, bool suggest) {
@@ -942,7 +946,7 @@ void Controller::executeWithDelay(
 	}
 
 	if (icon && icon->valid() && icon->animating()) {
-		base::call_delayed(50, [=] {
+		base::call_delayed(50, _box, [=] {
 			executeWithDelay(callback, suggest, false);
 		});
 	} else {

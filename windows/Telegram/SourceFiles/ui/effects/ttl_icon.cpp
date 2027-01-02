@@ -9,24 +9,58 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "ui/arc_angles.h"
 #include "ui/painter.h"
+
 #include "styles/style_dialogs.h"
 
 namespace Ui {
+namespace {
+
+[[nodiscard]] style::font FittingFont(const QString &text, int width) {
+	const auto &font = st::dialogsScamFont;
+	if (font->width(text) <= width) {
+		return font;
+	}
+	const auto min = st::dialogsTTLBadgeMinFont->size();
+	for (auto size = font->size() - 1; size >= min; --size) {
+		auto smaller = style::font(size, font->flags(), font->family());
+		if (smaller->width(text) <= width) {
+			return smaller;
+		}
+	}
+	return st::dialogsTTLBadgeMinFont;
+}
+
+} // namespace
 
 void PaintTimerIcon(
 		QPainter &p,
 		const QRect &innerRect,
 		const QString &text,
 		const QColor &color) {
-	p.setFont(st::dialogsScamFont);
-	p.setPen(color);
-	p.drawText(
-		innerRect,
-		(text.size() > 2) ? text.mid(0, 2) : text,
-		style::al_center);
-
 	constexpr auto kPenWidth = 1.5;
 	const auto penWidth = style::ConvertScaleExact(kPenWidth);
+	const auto available = innerRect.width() - 2 * penWidth;
+	if (available <= 0) {
+		return;
+	}
+	const auto font = FittingFont(text, int(available));
+	p.save();
+	p.setFont(font);
+	p.setPen(color);
+	const auto width = font->width(text);
+	if (width > available) {
+		p.save();
+		p.translate(innerRect.x() + penWidth, innerRect.y());
+		p.scale(available / width, 1.);
+		p.drawText(
+			QRect(0, 0, width, innerRect.height()),
+			text,
+			style::al_center);
+		p.restore();
+	} else {
+		p.drawText(innerRect, text, style::al_center);
+	}
+
 	auto pen = QPen(color);
 	pen.setJoinStyle(Qt::RoundJoin);
 	pen.setCapStyle(Qt::RoundCap);
@@ -41,6 +75,7 @@ void PaintTimerIcon(
 	pen.setStyle(Qt::DotLine);
 	p.setPen(pen);
 	p.drawEllipse(innerRect);
+	p.restore();
 }
 
 } // namespace Ui
