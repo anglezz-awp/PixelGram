@@ -7851,7 +7851,8 @@ public class MessageObject {
         message.voiceTranscriptionRated = true; // nothing to rate: not the server's recognition
         message.voiceTranscriptionId = 0;
         message.voiceTranscriptionWords = savedTranscriptionWords(message);
-        if (first && !message.voiceTranscriptionExpanded) message.voiceTranscriptionOpen = true; // seen already: as it was left
+        // PixelGram: keep saved voice transcriptions collapsed by default (user opens manually).
+        if (first && !message.voiceTranscriptionExpanded) message.voiceTranscriptionOpen = false;
     }
 
     /** The message was edited into a plain caption (or its media replaced): the transcription kept in its local params
@@ -7967,7 +7968,10 @@ public class MessageObject {
             (isVoice() || isRoundVideo() && TranscribeButton.isVideoTranscriptionOpen(this)) &&
             messageOwner.voiceTranscriptionOpen &&
             messageOwner.voiceTranscription != null &&
-            (messageOwner.voiceTranscriptionFinal || TranscribeButton.isTranscribing(this))
+            (
+                (!messageOwner.voiceTranscriptionFinal && TranscribeButton.isTranscribing(this)) ||
+                (messageOwner.voiceTranscriptionFinal && (messageOwner.voiceTranscriptionExpanded || transcriptionSearchFound))
+            )
         );
     }
 

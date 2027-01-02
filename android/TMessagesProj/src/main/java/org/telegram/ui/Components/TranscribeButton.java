@@ -208,17 +208,7 @@ public class TranscribeButton {
         }
         clickedToOpen = false;
         final MessageObject messageObject = parent.getMessageObject();
-        if (shouldBeOpen && messageObject != null && messageObject.messageOwner != null && messageObject.messageOwner.voiceTranscriptionExpanded
-            && messageObject.transcriptionPreviewable && messageObject.canTranscriptionPreview()) {
-            // expanded → half: the first lines with "Show transcript", the button stays open
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && selectorDrawable instanceof RippleDrawable) {
-                selectorDrawable.setState(StateSet.NOTHING);
-                parent.invalidate();
-            }
-            pressed = false;
-            collapseToPreview(messageObject);
-            return;
-        }
+        // PixelGram: close directly from expanded -> closed without stopping at half-open preview.
         boolean processClick, toOpen = !shouldBeOpen;
         if (!shouldBeOpen) {
             processClick = !loading;
@@ -1089,6 +1079,7 @@ public class TranscribeButton {
                     owner.voiceTranscriptionLocal = true;
                     owner.voiceTranscriptionFinal = false;
                     owner.voiceTranscriptionOpen = true;
+                    owner.voiceTranscriptionExpanded = true;
                     openVideoTranscription(messageObject);
                     NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.voiceTranscriptionUpdate, messageObject, null, null, (Boolean) true, (Boolean) false);
                     return;
@@ -1102,6 +1093,7 @@ public class TranscribeButton {
                     owner.voiceTranscriptionLocal = true;
                     owner.voiceTranscriptionFinal = true;
                     owner.voiceTranscriptionOpen = true;
+                    owner.voiceTranscriptionExpanded = true;
                     owner.voiceTranscriptionId = 0;
                     openVideoTranscription(messageObject);
                     MessagesStorage.getInstance(account).updateMessageVoiceTranscription(dialogId, messageObject.getId(), text, owner);

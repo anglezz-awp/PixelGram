@@ -165,6 +165,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private float panTranslationY;
     private float animationTranslationY;
     private float pinchStartDistance;
+    private float pinchStartZoomRatio = 1f;
     private float zoomProgress;
     private int zoomPointerId1 = -1;
     private int zoomPointerId2 = -1;
@@ -1395,8 +1396,12 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     }
 
     /** A drag anywhere off the circle and the controls turns the dial (the hand off the frame); a tap there still does
-     *  nothing. */
+     *  nothing. Disabled in GCam mode where CameraZoomBar owns zoom so no invisible reversed-direction arc interferes. */
     private void vmAnywhereZoom(MotionEvent event) {
+        if (gcamMode) {
+            anywhereZoom = false;
+            return;
+        }
         final int am = event.getActionMasked();
         if (am == MotionEvent.ACTION_DOWN) {
             anywhereZoom = session != null && stateInfo != null && stateInfo.canControlCamera() && !dualOn && event.getPointerCount() == 1;
@@ -2109,7 +2114,10 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         zoomRatioShown = (float) Math.exp(k * Math.log(max));
         zoomProgress = (zoomRatioShown - 1f) / (max - 1f);
         session.setZoom(zoomProgress);
-        if (!dualOn) zoomDial.holdDial(zoomRatioShown);
+        if (!dualOn) {
+            if (zoomBar != null) zoomBar.setZoomRatio(zoomRatioShown);
+            else zoomDial.holdDial(zoomRatioShown);
+        }
     }
 
     /** The video's bottom edge in window coordinates (NaN when not laid out). */
@@ -2122,7 +2130,9 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
     private final int[] vmTmpLoc = new int[2];
 
     public void vmHoldZoomEnd() {
-        zoomDial.endHoldDial();
+        if (!gcamMode) {
+            zoomDial.endHoldDial();
+        }
     }
 
     private final VideoMessageGenieView genieView;
@@ -3275,7 +3285,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (handlePipTouch(view, event)) {
             return true; // the PiP takes its own touches
         }
-        if (event.getPointerCount() == 1 && !pinchZoomActive && !dualOn
+        if (!gcamMode && event.getPointerCount() == 1 && !pinchZoomActive && !dualOn
                 && stateInfo.canControlCamera() && zoomDial.handleTouch(event)) {
             return true;
         }
@@ -3292,11 +3302,13 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
         if (event.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN
                 && event.getPointerCount() == 2
                 && stateInfo.canControlCamera()) {
+            if (zoomDialAnimator != null) zoomDialAnimator.cancel();
+            if (zoomResetAnimator != null) zoomResetAnimator.cancel();
             zoomPointerId1 = event.getPointerId(0);
             zoomPointerId2 = event.getPointerId(1);
             pinchStartDistance = pointerDistance(event, 0, 1);
-            pinchZoomActive = pinchStartDistance > 0f;
-            zoomProgress = 0f;
+            pinchStartZoomRatio = Math.max(0.1f, zoomRatioShown);
+            pinchZoomActive = pinchStartDistance > dp(10);
             return true;
         }
         if (event.getActionMasked() == MotionEvent.ACTION_MOVE && pinchZoomActive) {
@@ -3306,7 +3318,11 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                 finishZoomGesture();
                 return true;
             }
-            float scale = pointerDistance(event, index1, index2) / pinchStartDistance;
+            float curDist = pointerDistance(event, index1, index2);
+            if (pinchStartDistance <= 0f || curDist <= 0f) {
+                return true;
+            }
+            float scale = curDist / pinchStartDistance;
             float minimumZoomRatio = capabilities == null
                     ? 1f
                     : Math.min(1f, capabilities.getMinimumZoomRatio());
@@ -3314,7 +3330,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
                     ? 1f
                     : Math.max(1f, capabilities.getMaximumZoomRatio());
             float requestedZoomRatio = clamp(
-                    1f + (scale - 1f) / ZOOM_GESTURE_EFFORT,
+                    pinchStartZoomRatio * scale,
                     minimumZoomRatio,
                     maximumZoomRatio
             );
@@ -3358,7 +3374,7 @@ public final class InstantCameraView2 extends InstantCameraViewBase {
 
     private void finishZoomGesture() {
         if (!pinchZoomActive) return;
-        zoomDial.endHoldDial();
+        if (!gcamMode) zoomDial.endHoldDial();
         pinchZoomActive = false;
         zoomPointerId1 = -1;
         zoomPointerId2 = -1;

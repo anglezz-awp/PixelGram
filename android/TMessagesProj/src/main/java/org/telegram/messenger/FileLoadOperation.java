@@ -303,9 +303,10 @@ public class FileLoadOperation {
 
     private void updateParams() {
         if (org.pixelgram.PixelGramConfig.boostNetworkSpeed) {
+            boolean premium = UserConfig.getInstance(currentAccount).isPremium();
             downloadChunkSizeBig = 1024 * 512;
-            maxDownloadRequests = 12;
-            maxDownloadRequestsBig = 12;
+            maxDownloadRequests = 16;
+            maxDownloadRequestsBig = premium ? 32 : 24;
         } else if ((preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get()) && !forceSmallChunk) {
             downloadChunkSizeBig = 1024 * 512;
             maxDownloadRequests = 8;
@@ -867,11 +868,14 @@ public class FileLoadOperation {
             int rawConns = (premium || boost) ? Math.max(ConnectionsManager.DownloadConnectionsCount, 4) : 2;
             // downloadConnectionsCount must stay a power of 2 because startDownloadRequest masks with (count - 1).
             downloadConnectionsCount = rawConns >= 8 ? 8 : (rawConns >= 4 ? 4 : 2);
-            int byteBudget = (premium ? 16 : (boost ? 6 : 2)) * 1024 * 1024;
+            int byteBudget = (premium || boost ? 16 : 2) * 1024 * 1024;
             int byBudget = byteBudget / Math.max(1, currentDownloadChunkSize);
-            int minReq = boost ? Math.max(currentMaxDownloadRequests, 12) : currentMaxDownloadRequests;
+            int minReq = boost ? Math.max(currentMaxDownloadRequests, 16) : currentMaxDownloadRequests;
             int maxCap = currentDownloadChunkSize <= 32 * 1024 ? (boost ? 16 : 12) : 32;
             currentMaxDownloadRequests = Math.max(minReq, Math.min(maxCap, byBudget));
+        } else if (boost && !isStory) {
+            int rawConns = Math.max(ConnectionsManager.DownloadConnectionsCount, 4);
+            downloadConnectionsCount = rawConns >= 8 ? 8 : (rawConns >= 4 ? 4 : 2);
         } else if (preloadPrefixSize > 0 && key == null && !encryptFile && !isPreloadVideoOperation) {
             boolean premium = UserConfig.getInstance(currentAccount).isPremium();
             if (premium || boost) {
@@ -2490,7 +2494,9 @@ public class FileLoadOperation {
             }
 
             int flags = (isForceRequest ? ConnectionsManager.RequestFlagForceDownload : 0);
-            if (useDownloadByteBudget) {
+            // Skip native 2 MB DownloadRequestBudget cap for non-Premium when speed boost is enabled
+            // so tgnet uses MAX_DOWNLOAD_REQUESTS (32) across 8 parallel connections immediately.
+            if (useDownloadByteBudget && !org.pixelgram.PixelGramConfig.boostNetworkSpeed) {
                 flags |= ConnectionsManager.RequestFlagDownloadByteBudget;
                 if (totalBytesCount < 20 * 1024) {
                     flags |= ConnectionsManager.RequestFlagSmallDownload;
