@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PixelGram — Material 3 Expressive Telegram Client for Windows, Linux &amp; Android</title>
-  <meta name="description" content="Official PixelGram (13.5.x, github.com/anglezz-awp/PixelGram) — open-source Telegram client for Windows, Linux, and Android with Material 3 Expressive design, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited pinned chats, cloud profile banners, and LinkGuard security.">
-  <meta name="keywords" content="PixelGram, Telegram mod, Material You Telegram client, Material 3 Expressive Telegram, ghost mode, anti-delete Telegram, auto-reply Telegram, unlimited pinned chats, Windows Telegram client, Linux Telegram client, AppImage Telegram, Android Telegram mod, LinkGuard, open source Telegram">
+  <meta name="description" content="Official PixelGram (13.6.x, github.com/anglezz-awp/PixelGram) — open-source Telegram client for Windows, Linux, and Android with Material 3 Expressive design, built-in WS-Proxy, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited pinned chats, cloud profile banners, and LinkGuard security.">
+  <meta name="keywords" content="PixelGram, Telegram mod, Material You Telegram client, Material 3 Expressive Telegram, ghost mode, anti-delete Telegram, auto-reply Telegram, unlimited pinned chats, Windows Telegram client, Linux Telegram client, AppImage Telegram, NixOS Telegram, Gentoo Telegram, Wayland Telegram, WS-Proxy Telegram, Android Telegram mod, LinkGuard, open source Telegram">
   <meta name="author" content="anglezz">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#151113" media="(prefers-color-scheme: dark)">
@@ -19,7 +19,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PixelGram">
   <meta property="og:title" content="PixelGram — Material 3 Expressive Telegram Client for Windows, Linux &amp; Android">
-  <meta property="og:description" content="Open-source Telegram client for Windows, Linux &amp; Android (v13.5.x) with Material 3 Expressive palettes, Ghost Mode, deleted-message archive, Auto-Reply, unlimited pins, and LinkGuard.">
+  <meta property="og:description" content="Open-source Telegram client for Windows, Linux &amp; Android (v13.6.x) with Material 3 Expressive palettes, built-in WS-Proxy, Ghost Mode, deleted-message archive, Auto-Reply, unlimited pins, and LinkGuard.">
   <meta property="og:url" content="https://anglezz-awp.github.io/PixelGram/">
   <meta property="og:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero_en.jpg">
   <meta property="og:image:alt" content="PixelGram interface preview with Material You theme and settings">
@@ -30,7 +30,7 @@
   <meta name="twitter:description" content="Open-source Telegram client for Windows, Linux, and Android with Material 3 Expressive design, Ghost Mode, Auto-Reply, unlimited pins, and local deleted-message archive.">
   <meta name="twitter:image" content="https://anglezz-awp.github.io/PixelGram/assets/pixelgram_hero_en.jpg">
 
-  <link rel="icon" type="image/png" href="./media/pixelgram-icon.png">
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="./media/pixelgram-icon.png">
   <link rel="apple-touch-icon" href="./media/pixelgram-icon.png">
 
   <!-- Fonts: Roboto Flex (Material 3 Expressive) + JetBrains Mono -->
@@ -46,12 +46,12 @@
     "name": "PixelGram",
     "applicationCategory": "CommunicationApplication",
     "operatingSystem": "Windows, Linux, Android",
-    "softwareVersion": "13.5.18",
+    "softwareVersion": "13.6.3",
     "license": "https://www.gnu.org/licenses/gpl-3.0.html",
     "url": "https://anglezz-awp.github.io/PixelGram/",
     "downloadUrl": "https://github.com/anglezz-awp/PixelGram/releases/latest",
     "codeRepository": "https://github.com/anglezz-awp/PixelGram",
-    "description": "Independent open-source Telegram client for Windows and Android (13.5.x) featuring Material 3 Expressive theming, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited local pinned chats, profile banners, LinkGuard security, and Android plugins.",
+    "description": "Independent open-source Telegram client for Windows, Linux, and Android (13.6.x) featuring Material 3 Expressive theming, built-in WS-Proxy, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited local pinned chats, profile banners, LinkGuard security, and Android plugins.",
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -104,6 +104,8 @@
       --on-secondary-container: #2b151c;
       --tertiary-container: #f7dec8;
       --on-tertiary-container: #2d1604;
+      --icon-bg: #7b0b22;
+      --icon-fg: #ffc4d2;
 
       --shadow-sm: 0 1px 2px rgba(24, 14, 18, 0.05);
       --shadow-md: 0 14px 36px rgba(24, 14, 18, 0.08);
@@ -145,6 +147,7 @@
       --accent-container: #e9ddff; --on-accent-container: #22005d;
       --secondary-container: #e8def8; --on-secondary-container: #1d192b;
       --tertiary-container: #ffd8e4; --on-tertiary-container: #31111d;
+      --icon-bg: #452882; --icon-fg: #e8dcff;
       --header-bg: rgba(250, 248, 252, 0.84);
     }
     :root[data-theme="dark"][data-palette="lavender"] {
@@ -153,6 +156,7 @@
       --accent-container: #4f378b; --on-accent-container: #e9ddff;
       --secondary-container: #332d41; --on-secondary-container: #e8def8;
       --tertiary-container: #4b2535; --on-tertiary-container: #ffd8e4;
+      --icon-bg: #3b2075; --icon-fg: #e8dcff;
       --header-bg: rgba(19, 17, 22, 0.84);
     }
 
@@ -162,6 +166,7 @@
       --accent-container: #d4e3ff; --on-accent-container: #001c3a;
       --secondary-container: #dce4f1; --on-secondary-container: #161d29;
       --tertiary-container: #d2f0e9; --on-tertiary-container: #00201b;
+      --icon-bg: #0c417a; --icon-fg: #cfe3ff;
       --header-bg: rgba(247, 249, 252, 0.84);
     }
     :root[data-theme="dark"][data-palette="ocean"] {
@@ -170,6 +175,7 @@
       --accent-container: #004785; --on-accent-container: #d4e3ff;
       --secondary-container: #273241; --on-secondary-container: #dce4f1;
       --tertiary-container: #1f413c; --on-tertiary-container: #d2f0e9;
+      --icon-bg: #093769; --icon-fg: #cfe3ff;
       --header-bg: rgba(16, 19, 23, 0.84);
     }
 
@@ -179,6 +185,7 @@
       --accent-container: #b5f1d4; --on-accent-container: #002115;
       --secondary-container: #d8e8df; --on-secondary-container: #12211a;
       --tertiary-container: #d4e7f4; --on-tertiary-container: #0a1f2c;
+      --icon-bg: #0b5138; --icon-fg: #b8f3d8;
       --header-bg: rgba(246, 250, 247, 0.84);
     }
     :root[data-theme="dark"][data-palette="emerald"] {
@@ -187,6 +194,7 @@
       --accent-container: #005139; --on-accent-container: #b5f1d4;
       --secondary-container: #25362d; --on-secondary-container: #d8e8df;
       --tertiary-container: #203744; --on-tertiary-container: #d4e7f4;
+      --icon-bg: #08442e; --icon-fg: #b8f3d8;
       --header-bg: rgba(16, 21, 18, 0.84);
     }
 
@@ -196,6 +204,7 @@
       --accent-container: #ffdcbe; --on-accent-container: #2e1500;
       --secondary-container: #efe1d1; --on-secondary-container: #26190d;
       --tertiary-container: #dde8cb; --on-tertiary-container: #18220b;
+      --icon-bg: #6e3900; --icon-fg: #ffdcbe;
       --header-bg: rgba(251, 249, 245, 0.84);
     }
     :root[data-theme="dark"][data-palette="amber"] {
@@ -204,6 +213,7 @@
       --accent-container: #6d3a00; --on-accent-container: #ffdcbe;
       --secondary-container: #3b2f23; --on-secondary-container: #efe1d1;
       --tertiary-container: #303a22; --on-tertiary-container: #dde8cb;
+      --icon-bg: #5c2f00; --icon-fg: #ffdcbe;
       --header-bg: rgba(22, 19, 16, 0.84);
     }
 
@@ -348,7 +358,18 @@
       width: 24px;
       height: 24px;
       border-radius: 7px;
-      object-fit: cover;
+      display: block;
+      flex-shrink: 0;
+    }
+
+    .pg-app-icon .pg-icon-bg {
+      fill: var(--icon-bg);
+      transition: fill 280ms var(--ease);
+    }
+
+    .pg-app-icon .pg-icon-fg {
+      fill: var(--icon-fg);
+      transition: fill 280ms var(--ease);
     }
 
     .nav-links {
@@ -646,6 +667,7 @@
     }
 
     .hero-shot-wrap {
+      position: relative;
       border-radius: 18px;
       overflow: hidden;
       border: 1px solid var(--hairline);
@@ -653,7 +675,8 @@
       aspect-ratio: 16 / 10;
     }
 
-    .hero-shot-wrap img {
+    .hero-shot-wrap img,
+    .hero-shot-wrap .shot-recolor-canvas {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -661,8 +684,29 @@
       transition: transform 480ms var(--ease);
     }
 
-    .hero-visual:hover .hero-shot-wrap img {
+    .hero-visual:hover .hero-shot-wrap img,
+    .hero-visual:hover .hero-shot-wrap .shot-recolor-canvas {
       transform: scale(1.015);
+    }
+
+    .shot-recolor-canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      z-index: 1;
+    }
+
+    /* Fallback CSS Material You tint when opened directly via file:// (canvas CORS) */
+    [data-recolor-fallback="mono"]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: var(--accent);
+      mix-blend-mode: color;
+      opacity: 0.34;
+      transition: background-color 280ms var(--ease);
     }
 
     .hero-rosette-badge {
@@ -684,13 +728,13 @@
       transition: color 280ms var(--ease);
     }
 
-    .hero-rosette-badge img {
+    .hero-rosette-badge .pg-app-icon {
       position: relative;
       z-index: 1;
       width: 44px;
       height: 44px;
       border-radius: 13px;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     }
 
     /* Quick Hero Palette Bar */
@@ -1495,7 +1539,8 @@
       aspect-ratio: 16 / 9;
     }
 
-    .shot-media img {
+    .shot-media img,
+    .shot-media .shot-recolor-canvas {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -1503,7 +1548,8 @@
       transition: transform 420ms var(--ease);
     }
 
-    .shot:hover .shot-media img { transform: scale(1.025); }
+    .shot:hover .shot-media img,
+    .shot:hover .shot-media .shot-recolor-canvas { transform: scale(1.025); }
 
     .shot figcaption {
       padding: 0 8px 4px;
@@ -1601,19 +1647,56 @@
     }
 
     .linux-cmd-box {
-      padding: 14px 16px;
+      padding: 12px 14px;
       border-radius: 16px;
       background: var(--surface-low);
       border: 1px solid var(--hairline);
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
+    }
+
+    .linux-cmd-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
     }
 
     .linux-cmd-label {
       font-size: 12px;
       color: var(--text-muted);
       font-weight: 500;
+    }
+
+    .linux-cmd-label a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .cmd-copy-btn {
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      transition: background-color 160ms var(--ease), color 160ms var(--ease), border-color 160ms var(--ease);
+      flex-shrink: 0;
+    }
+
+    .cmd-copy-btn:hover {
+      background: var(--surface-high);
+      color: var(--text-primary);
+    }
+
+    .cmd-copy-btn.copied {
+      background: var(--accent-container);
+      color: var(--on-accent-container);
+      border-color: transparent;
     }
 
     .linux-cmd-code {
@@ -1623,7 +1706,7 @@
       border-radius: 12px;
       background: var(--surface);
       border: 1px solid var(--hairline);
-      color: var(--text);
+      color: var(--text-primary);
       overflow-x: auto;
       white-space: nowrap;
       user-select: all;
@@ -1715,12 +1798,13 @@
       animation: slowSpin 22s linear infinite;
     }
 
-    .community-emblem img {
+    .community-emblem .pg-app-icon {
       position: relative;
       z-index: 1;
       width: 40px;
       height: 40px;
       border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     }
 
     .community-left h3 {
@@ -1883,7 +1967,7 @@
       }
       .feature-card.wide { grid-column: span 1; }
       .hero-rosette-badge { width: 68px; height: 68px; left: 4px; bottom: -10px; }
-      .hero-rosette-badge img { width: 34px; height: 34px; }
+      .hero-rosette-badge .pg-app-icon { width: 34px; height: 34px; }
       .community-banner { padding: 24px; border-radius: 28px; }
       .nav-links {
         display: none;
@@ -1915,6 +1999,13 @@
   </style>
 </head>
 <body>
+  <!-- Reusable Material You PixelGram App Icon Symbol -->
+  <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+    <symbol id="pg-app-icon-sym" viewBox="0 0 100 100">
+      <rect class="pg-icon-bg" x="0" y="0" width="100" height="100" rx="22"/>
+      <path class="pg-icon-fg" d="M61.82 30.18 Q75.59 24.41 76.56 24.61 Q77.54 24.80 78.22 25.78 Q78.91 26.76 78.81 28.12 Q78.71 29.49 78.22 31.54 Q77.73 33.59 77.73 34.67 Q77.73 35.74 78.32 37.01 Q78.91 38.28 78.91 39.16 Q78.91 40.04 78.61 40.72 Q78.32 41.41 76.76 43.07 Q75.20 44.73 75.20 45.61 Q75.20 46.48 75.98 47.95 Q76.76 49.41 76.86 50.29 Q76.95 51.17 76.56 52.05 Q76.17 52.93 74.80 54.20 Q73.44 55.47 73.24 55.86 Q73.05 56.25 73.05 57.03 Q73.05 57.81 73.83 59.28 Q74.61 60.74 74.71 61.82 Q74.80 62.89 74.41 63.67 Q74.02 64.45 72.66 66.02 Q71.29 67.58 70.61 70.41 Q69.92 73.24 69.24 73.93 Q68.55 74.61 67.97 74.90 Q67.38 75.20 66.60 75.29 Q65.82 75.39 64.94 75.20 Q64.06 75.00 57.81 70.61 Q51.56 66.21 50.98 66.31 Q50.39 66.41 47.27 69.34 Q44.14 72.27 43.16 72.36 Q42.19 72.46 41.70 71.68 Q41.21 70.90 41.70 65.82 Q42.19 60.74 42.77 59.47 Q43.36 58.20 52.64 49.51 Q61.91 40.82 63.87 38.87 Q65.82 36.91 65.62 36.33 Q65.43 35.74 64.45 35.94 Q63.48 36.13 52.25 43.85 Q41.02 51.56 38.38 53.32 Q35.74 55.08 34.96 55.37 Q34.18 55.66 33.01 55.66 Q31.84 55.66 26.56 54.20 Q21.29 52.73 20.31 51.86 Q19.34 50.98 19.34 50.10 Q19.34 49.22 19.53 48.83 Q19.73 48.44 20.90 47.66 Q22.07 46.88 26.07 45.21 Q30.08 43.55 30.66 43.07 Q31.25 42.58 31.64 41.89 Q32.03 41.21 32.91 40.53 Q33.79 39.84 34.67 39.75 Q35.55 39.65 36.43 39.94 Q37.30 40.23 38.18 40.23 Q39.06 40.23 39.75 39.75 Q40.43 39.26 40.92 38.28 Q41.41 37.30 42.29 36.62 Q43.16 35.94 45.61 35.94 Q48.05 35.94 61.82 30.18 Z"/>
+    </symbol>
+  </svg>
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header">
@@ -1924,7 +2015,7 @@
           <svg class="brand-rosette" viewBox="0 0 100 100" fill="currentColor">
             <path d="M50 3C57 3 61 10 67 12C73 14 81 11 86 16C91 21 88 29 90 35C92 41 99 45 99 52C99 59 92 63 90 69C88 75 91 83 86 88C81 93 73 90 67 92C61 94 57 101 50 101C43 101 39 94 33 92C27 90 19 93 14 88C9 83 12 75 10 69C8 63 1 59 1 52C1 45 8 41 10 35C12 29 9 21 14 16C19 11 27 14 33 12C39 10 43 3 50 3Z"/>
           </svg>
-          <img class="brand-icon" src="./media/pixelgram-icon.png" alt="" width="24" height="24">
+          <svg class="brand-icon pg-app-icon" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><use href="#pg-app-icon-sym"/></svg>
         </span>
         <span>PixelGram</span>
       </a>
@@ -1961,7 +2052,7 @@
         <div>
           <div class="hero-meta mono">
             <span class="status-dot" aria-hidden="true"></span>
-            <span id="version-badge">v13.5.18</span>
+            <span id="version-badge">v13.6.3</span>
             <span>&middot;</span>
             <span>Windows, Linux &amp; Android</span>
             <span>&middot;</span>
@@ -1973,7 +2064,7 @@
             <span class="accent-word" data-i18n="hero_title_2">Material 3 Expressive</span>
           </h1>
           <p class="hero-lead" data-i18n="hero_subtitle">
-            Open-source Telegram client for Windows and Android. Dynamic Material You palettes, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited pinned chats, and built-in privacy guards.
+            Open-source Telegram client for Windows, Linux, and Android. Dynamic Material You palettes, built-in WS-Proxy, Ghost Mode, local deleted-message archive, Auto-Reply, unlimited pinned chats, and privacy guards.
           </p>
 
           <div class="hero-actions">
@@ -2005,7 +2096,7 @@
               </svg>
             </span>
             <p data-i18n-html="auth_notice_short">
-              Official builds are published only at <code>github.com/anglezz-awp/PixelGram</code> (versions <code>13.5.x</code>). We have no affiliation with Telegram or other projects sharing the name (such as <code>pixelgram.jettax.xyz</code> / <code>0.x</code>).
+              Official builds are published only at <code>github.com/anglezz-awp/PixelGram</code> (versions <code>13.6.x</code>). We have no affiliation with Telegram or other projects sharing the name (such as <code>pixelgram.jettax.xyz</code> / <code>0.x</code>).
             </p>
           </div>
         </div>
@@ -2022,6 +2113,7 @@
                 src="./assets/windows-chats-en.jpg"
                 data-src-en="./assets/windows-chats-en.jpg"
                 data-src-ru="./assets/windows-chats.jpg"
+                data-recolor="mono"
                 alt="PixelGram Desktop with Material 3 Expressive floating chat bar and grid background"
                 data-lightbox>
             </div>
@@ -2031,7 +2123,7 @@
             <svg class="rosette-svg" viewBox="0 0 100 100" fill="currentColor">
               <path d="M50 3C57 3 61 10 67 12C73 14 81 11 86 16C91 21 88 29 90 35C92 41 99 45 99 52C99 59 92 63 90 69C88 75 91 83 86 88C81 93 73 90 67 92C61 94 57 101 50 101C43 101 39 94 33 92C27 90 19 93 14 88C9 83 12 75 10 69C8 63 1 59 1 52C1 45 8 41 10 35C12 29 9 21 14 16C19 11 27 14 33 12C39 10 43 3 50 3Z"/>
             </svg>
-            <img src="./media/pixelgram-icon.png" alt="" width="44" height="44">
+            <svg class="pg-app-icon" viewBox="0 0 100 100" width="44" height="44" aria-hidden="true"><use href="#pg-app-icon-sym"/></svg>
           </div>
 
           <div class="hero-palette-bar">
@@ -2054,7 +2146,7 @@
         <div class="section-head reveal">
           <h2 data-i18n="features_title">Everything built for daily Telegram use</h2>
           <p data-i18n="features_subtitle">
-            Every feature comes directly from our open Windows Desktop and Android monorepo, synced across both platforms with zero telemetry.
+            Every feature comes directly from our open Windows, Linux, and Android monorepo, synced across platforms with zero telemetry.
           </p>
         </div>
 
@@ -2070,11 +2162,11 @@
                   <path d="M12 2a10 10 0 0 0 0 20 2 2 0 0 0 2-2v-1a2 2 0 0 1 2-2h1.5A4.5 4.5 0 0 0 22 12.5C22 6.7 17.5 2 12 2z"></path>
                 </svg>
               </div>
-              <span class="platform-tag mono">Windows &amp; Android</span>
+              <span class="platform-tag mono">Desktop &amp; Android</span>
             </div>
             <h3 data-i18n="feat_m3_title">Material 3 Expressive &amp; classic switch</h3>
             <p data-i18n="feat_m3_desc">
-              Floating M3 Expressive chat headers and compose bars, 12 tonal presets, custom HEX/HSV picker, chat backgrounds, avatar shapes, expressive QR codes, and Google Camera round video UI on Android. Prefer classic Telegram for chats or settings? Switch each part independently.
+              Floating M3 Expressive chat headers, Material chat list cards, 12 tonal presets, custom HEX/HSV picker, full PixelGram settings search, smooth inertial desktop scroll, and Google Camera round video UI with zoom bar on Android. Prefer classic Telegram for any component? Toggle each one independently.
             </p>
             <ul class="spec-list mono">
               <li>M3 Expressive tokens</li>
@@ -2093,7 +2185,7 @@
                   <path d="M9 10h.01M15 10h.01M12 2a8 8 0 0 0-8 8v11l3-2 2.5 2L12 19l2.5 2L17 19l3 2V10a8 8 0 0 0-8-8z"></path>
                 </svg>
               </div>
-              <span class="platform-tag mono">Windows &amp; Android</span>
+              <span class="platform-tag mono">Desktop &amp; Android</span>
             </div>
             <h3 data-i18n="feat_ghost_title">Ghost Mode &amp; Spy Archive</h3>
             <p data-i18n="feat_ghost_desc">
@@ -2118,7 +2210,7 @@
                   <path d="M20 18v-2a4 4 0 0 0-4-4H4"></path>
                 </svg>
               </div>
-              <span class="platform-tag mono">v13.5.18</span>
+              <span class="platform-tag mono">Desktop &amp; Android</span>
             </div>
             <h3 data-i18n="feat_ar_title">Smart Auto-Reply</h3>
             <p data-i18n="feat_ar_desc">
@@ -2134,7 +2226,7 @@
                   <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76z"></path>
                 </svg>
               </div>
-              <span class="platform-tag mono">Windows &amp; Android</span>
+              <span class="platform-tag mono">Desktop &amp; Android</span>
             </div>
             <h3 data-i18n="feat_pins_title">Unlimited pinned chats</h3>
             <p data-i18n="feat_pins_desc">
@@ -2155,7 +2247,7 @@
             </div>
             <h3 data-i18n="feat_banner_title">Profile banners &amp; badge</h3>
             <p data-i18n="feat_banner_desc">
-              Set images, GIFs, gradients, or patterns in your profile header plus a PixelGram rosette badge synced automatically between Windows and Android.
+              Set images, GIFs, gradients, or patterns in your profile header plus a PixelGram rosette badge synced automatically between Windows, Linux, and Android.
             </p>
           </article>
 
@@ -2188,7 +2280,7 @@
             </div>
             <h3 data-i18n="feat_plugins_title">Python plugins &amp; analyzer</h3>
             <p data-i18n="feat_plugins_desc">
-              exteraGram-compatible plugin engine with a built-in catalog, .plugin/.elyx/.eaf install, and static security inspection before running.
+              exteraGram-compatible plugin engine on Telegram Layer 239 with a built-in catalog, .plugin/.elyx/.eaf install, and static security inspection before running.
             </p>
           </article>
 
@@ -2204,9 +2296,9 @@
               </div>
               <span class="platform-tag mono">Proxy &amp; Updates</span>
             </div>
-            <h3 data-i18n="feat_upd_title">WS-Proxy &amp; auto-updates</h3>
+            <h3 data-i18n="feat_upd_title">Instant WS-Proxy &amp; auto-updates</h3>
             <p data-i18n="feat_upd_desc">
-              Built-in resilient WS-Proxy, auto-reveal spoilers, SHA-256 verified in-app updates on Windows and Android, and reliable FCM push.
+              Built-in parallel Happy-Eyeballs WS-Proxy (ws:// + wss:// auto-fallback, accessible right on the login and proxy screens), video loop toggle, SHA-256 verified updates, and reliable FCM push.
             </p>
           </article>
         </div>
@@ -2483,14 +2575,14 @@
         <div class="section-head reveal">
           <h2 data-i18n="gallery_title">Interface screenshots</h2>
           <p data-i18n="gallery_subtitle">
-            Real captures from PixelGram on Android and Windows Desktop. Click any screenshot to inspect full size.
+            Real captures from PixelGram on Android and Desktop (Windows &amp; Linux). Screenshots adapt live to your selected Material You accent — click any to zoom.
           </p>
         </div>
 
         <div class="gallery-grid">
           <figure class="shot reveal" style="--reveal-delay: 0ms">
             <div class="shot-media">
-              <img src="./assets/pixelgram_themes_en.jpg" data-src-en="./assets/pixelgram_themes_en.jpg" data-src-ru="./assets/pixelgram_themes.png" alt="PixelGram Android theme customization, 12 accent presets, HEX/HSV palette picker, and Spy settings" data-lightbox>
+              <img src="./assets/pixelgram_themes_en.jpg" data-src-en="./assets/pixelgram_themes_en.jpg" data-src-ru="./assets/pixelgram_themes.png" data-recolor="lavender-themes" alt="PixelGram Android theme customization, 12 accent presets, HEX/HSV palette picker, and Spy settings" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_1_title">Customization, accent picker &amp; Spy Archive</span>
@@ -2500,7 +2592,7 @@
 
           <figure class="shot reveal" style="--reveal-delay: 70ms">
             <div class="shot-media">
-              <img src="./assets/pixelgram_hero_en.jpg" data-src-en="./assets/pixelgram_hero_en.jpg" data-src-ru="./assets/pixelgram_hero.png" alt="PixelGram Android plugins list and Material You settings categories" data-lightbox>
+              <img src="./assets/pixelgram_hero_en.jpg" data-src-en="./assets/pixelgram_hero_en.jpg" data-src-ru="./assets/pixelgram_hero.png" data-recolor="lavender-hero" alt="PixelGram Android plugins list and Material You settings categories" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_2_title">Settings overview &amp; Plugin system</span>
@@ -2510,21 +2602,21 @@
 
           <figure class="shot reveal" style="--reveal-delay: 140ms">
             <div class="shot-media">
-              <img src="./assets/windows-chats-en.jpg" data-src-en="./assets/windows-chats-en.jpg" data-src-ru="./assets/windows-chats.jpg" alt="PixelGram Windows Desktop chat list, grid chat background, snowflakes, and Material 3 Expressive chat view" loading="lazy" data-lightbox>
+              <img src="./assets/windows-chats-en.jpg" data-src-en="./assets/windows-chats-en.jpg" data-src-ru="./assets/windows-chats.jpg" data-recolor="mono" alt="PixelGram Desktop chat list, grid chat background, snowflakes, and Material 3 Expressive chat view" loading="lazy" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_3_title">Desktop chat list &amp; Material 3 chats</span>
-              <span class="shot-meta mono">Windows x64</span>
+              <span class="shot-meta mono">Windows &amp; Linux</span>
             </figcaption>
           </figure>
 
           <figure class="shot reveal" style="--reveal-delay: 210ms">
             <div class="shot-media">
-              <img src="./assets/windows-settings-en.jpg" data-src-en="./assets/windows-settings-en.jpg" data-src-ru="./assets/windows-settings.jpg" alt="PixelGram Windows Desktop appearance settings, live preview, Material Design and Classic UI switch" loading="lazy" data-lightbox>
+              <img src="./assets/windows-settings-en.jpg" data-src-en="./assets/windows-settings-en.jpg" data-src-ru="./assets/windows-settings.jpg" data-recolor="mono" alt="PixelGram Desktop appearance settings, live preview, Material Design and Classic UI switch" loading="lazy" data-lightbox>
             </div>
             <figcaption>
               <span class="shot-title" data-i18n="shot_4_title">Desktop Appearance &amp; Classic UI switch</span>
-              <span class="shot-meta mono">Windows x64</span>
+              <span class="shot-meta mono">Windows &amp; Linux</span>
             </figcaption>
           </figure>
         </div>
@@ -2537,7 +2629,7 @@
         <div class="section-head reveal">
           <h2 data-i18n="dl_title">Download PixelGram</h2>
           <p data-i18n="dl_subtitle">
-            Signed builds for Windows and Android are pulled directly from GitHub Releases with SHA-256 checksums.
+            Official builds for Windows, Linux, and Android are pulled directly from GitHub Releases with SHA-256 checksums.
           </p>
         </div>
 
@@ -2545,16 +2637,16 @@
           <article class="platform-card reveal" style="--reveal-delay: 0ms">
             <div class="platform-top">
               <h3>Windows</h3>
-              <span class="platform-tag mono">x64 &middot; Telegram Desktop base</span>
+              <span class="platform-tag mono">x64 &middot; Telegram Desktop 7.6.1 base</span>
             </div>
             <div class="dl-list">
-              <a class="dl-row" id="dl-win-setup" href="https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.18/PixelGram-Windows-x64-setup.exe" target="_blank" rel="noopener noreferrer">
+              <a class="dl-row" id="dl-win-setup" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span class="dl-name" data-i18n="dl_win_setup">Windows x64 Installer (.exe)</span>
-                <span class="dl-size mono" id="size-win-setup">61.0 MB</span>
+                <span class="dl-size mono" id="size-win-setup">.exe</span>
               </a>
-              <a class="dl-row" id="dl-win-portable" href="https://github.com/anglezz-awp/PixelGram/releases/download/v13.5.18/PixelGram-Windows-x64-portable.zip" target="_blank" rel="noopener noreferrer">
+              <a class="dl-row" id="dl-win-portable" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span class="dl-name" data-i18n="dl_win_portable">Windows x64 Portable (.zip)</span>
-                <span class="dl-size mono" id="size-win-portable">168.3 MB</span>
+                <span class="dl-size mono" id="size-win-portable">.zip</span>
               </a>
             </div>
           </article>
@@ -2562,7 +2654,7 @@
           <article class="platform-card reveal" style="--reveal-delay: 80ms">
             <div class="platform-top">
               <h3>Android</h3>
-              <span class="platform-tag mono">arm64-v8a / armeabi-v7a</span>
+              <span class="platform-tag mono">arm64-v8a / armeabi-v7a &middot; Layer 239</span>
             </div>
             <div class="dl-list">
               <a class="dl-row" id="dl-android-apk" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
@@ -2571,7 +2663,7 @@
               </a>
               <a class="dl-row" id="dl-checksums" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
                 <span class="dl-name" data-i18n="dl_checksums">Release notes &amp; SHA-256 checksums</span>
-                <span class="dl-size mono" id="release-tag-inline">latest</span>
+                <span class="dl-size mono" id="release-tag-inline">v13.6.3</span>
               </a>
             </div>
           </article>
@@ -2579,14 +2671,10 @@
           <article class="platform-card platform-card-wide reveal" style="--reveal-delay: 140ms">
             <div class="platform-top">
               <h3>Linux</h3>
-              <span class="platform-tag mono">Universal x86_64 &middot; Ubuntu / Debian / Fedora / Arch / CachyOS</span>
+              <span class="platform-tag mono">x86_64 &middot; Wayland / X11 &middot; NixOS / Gentoo / Arch / Debian / Fedora</span>
             </div>
             <div class="linux-dl-layout">
               <div class="dl-list">
-                <a class="dl-row" id="dl-linux-tar" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
-                  <span class="dl-name" data-i18n="dl_linux_tar">Linux Universal Portable (.tar.xz)</span>
-                  <span class="dl-size mono" id="size-linux-tar">.tar.xz</span>
-                </a>
                 <a class="dl-row" id="dl-linux-appimage" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
                   <span class="dl-name" data-i18n="dl_linux_appimage">Linux Universal AppImage (.AppImage)</span>
                   <span class="dl-size mono" id="size-linux-appimage">.AppImage</span>
@@ -2595,14 +2683,35 @@
                   <span class="dl-name" data-i18n="dl_linux_deb">Debian / Ubuntu / Mint Package (.deb)</span>
                   <span class="dl-size mono" id="size-linux-deb">.deb</span>
                 </a>
+                <a class="dl-row" id="dl-linux-tar" href="https://github.com/anglezz-awp/PixelGram/releases/latest" target="_blank" rel="noopener noreferrer">
+                  <span class="dl-name" data-i18n="dl_linux_tar">Linux Universal Portable (.tar.xz)</span>
+                  <span class="dl-size mono" id="size-linux-tar">.tar.xz</span>
+                </a>
+                <a class="dl-row" href="https://github.com/anglezz-awp/PixelGram/tree/main/packaging/linux/gentoo" target="_blank" rel="noopener noreferrer">
+                  <span class="dl-name" data-i18n="dl_linux_gentoo">Gentoo Linux EAPI 8 Overlay (net-im/pixelgram-bin)</span>
+                  <span class="dl-size mono">ebuild</span>
+                </a>
               </div>
               <div class="dl-list">
                 <div class="linux-cmd-box">
-                  <span class="linux-cmd-label" data-i18n="dl_linux_cmd_any">One-line universal installer (any distro)</span>
+                  <div class="linux-cmd-head">
+                    <span class="linux-cmd-label" data-i18n="dl_linux_cmd_any">One-line universal installer (any distro)</span>
+                    <button class="cmd-copy-btn mono" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/anglezz-awp/PixelGram/main/packaging/linux/install.sh | bash" data-i18n="btn_copy">Copy</button>
+                  </div>
                   <code class="linux-cmd-code mono">curl -fsSL https://raw.githubusercontent.com/anglezz-awp/PixelGram/main/packaging/linux/install.sh | bash</code>
                 </div>
                 <div class="linux-cmd-box">
-                  <span class="linux-cmd-label" data-i18n="dl_linux_cmd_arch">Arch Linux / CachyOS / SteamOS (PKGBUILD)</span>
+                  <div class="linux-cmd-head">
+                    <span class="linux-cmd-label" data-i18n="dl_linux_cmd_nix">NixOS / Nix Flake</span>
+                    <button class="cmd-copy-btn mono" type="button" data-copy="nix run github:anglezz-awp/PixelGram" data-i18n="btn_copy">Copy</button>
+                  </div>
+                  <code class="linux-cmd-code mono">nix run github:anglezz-awp/PixelGram</code>
+                </div>
+                <div class="linux-cmd-box">
+                  <div class="linux-cmd-head">
+                    <span class="linux-cmd-label" data-i18n="dl_linux_cmd_arch">Arch Linux / CachyOS / SteamOS (PKGBUILD)</span>
+                    <button class="cmd-copy-btn mono" type="button" data-copy="git clone https://github.com/anglezz-awp/PixelGram.git && cd PixelGram/packaging/linux/aur && makepkg -si" data-i18n="btn_copy">Copy</button>
+                  </div>
                   <code class="linux-cmd-code mono">git clone https://github.com/anglezz-awp/PixelGram.git &amp;&amp; cd PixelGram/packaging/linux/aur &amp;&amp; makepkg -si</code>
                 </div>
               </div>
@@ -2619,7 +2728,7 @@
             </svg>
           </span>
           <div data-i18n-html="verify_notice_full">
-            <strong>Make sure you're downloading our PixelGram.</strong> Our official versions follow the <code>13.5.x</code> numbering (Windows &amp; Android) and are distributed exclusively via <code>github.com/anglezz-awp/PixelGram</code> and <code>@pixelgram4a</code>. We have <strong>no connection</strong> to Telegram or any other client using the PixelGram name (including <code>pixelgram.jettax.xyz</code> and <code>0.x</code> desktop builds).
+            <strong>Make sure you're downloading our PixelGram.</strong> Our official versions follow the <code>13.6.x</code> numbering (Windows, Linux &amp; Android) and are distributed exclusively via <code>github.com/anglezz-awp/PixelGram</code> and <code>@pixelgram4a</code>. We have <strong>no connection</strong> to Telegram or any other client using the PixelGram name (including <code>pixelgram.jettax.xyz</code> and <code>0.x</code> desktop builds).
           </div>
         </div>
 
@@ -2630,11 +2739,11 @@
               <svg class="rosette-svg" viewBox="0 0 100 100" fill="currentColor">
                 <path d="M50 3C57 3 61 10 67 12C73 14 81 11 86 16C91 21 88 29 90 35C92 41 99 45 99 52C99 59 92 63 90 69C88 75 91 83 86 88C81 93 73 90 67 92C61 94 57 101 50 101C43 101 39 94 33 92C27 90 19 93 14 88C9 83 12 75 10 69C8 63 1 59 1 52C1 45 8 41 10 35C12 29 9 21 14 16C19 11 27 14 33 12C39 10 43 3 50 3Z"/>
               </svg>
-              <img src="./media/pixelgram-icon.png" alt="" width="40" height="40">
+              <svg class="pg-app-icon" viewBox="0 0 100 100" width="40" height="40" aria-hidden="true"><use href="#pg-app-icon-sym"/></svg>
             </div>
             <div>
               <h3 data-i18n="comm_title">Follow development</h3>
-              <p data-i18n="comm_desc">Release announcements, changelogs, and early builds for Windows and Android.</p>
+              <p data-i18n="comm_desc">Release announcements, changelogs, and early builds for Windows, Linux, and Android.</p>
             </div>
           </div>
           <div class="community-actions">
@@ -2650,7 +2759,7 @@
     <div class="container footer-inner">
       <div class="footer-meta">
         <div class="brand">
-          <img class="brand-icon" src="./media/pixelgram-icon.png" alt="" width="24" height="24">
+          <svg class="brand-icon pg-app-icon" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><use href="#pg-app-icon-sym"/></svg>
           <span>PixelGram</span>
         </div>
         <p class="footer-disclaimer" data-i18n="footer_disclaimer">
@@ -2703,8 +2812,240 @@
         emerald: '#1B6D4F',
         amber: '#8F4E00'
       };
+      var paletteHue = {
+        cherry: 342,
+        lavender: 265,
+        ocean: 212,
+        emerald: 156,
+        amber: 32
+      };
+      var paletteIconColors = {
+        cherry: ['#7b0b22', '#ffc4d2'],
+        lavender: ['#452882', '#e8dcff'],
+        ocean: ['#0c417a', '#cfe3ff'],
+        emerald: ['#0b5138', '#b8f3d8'],
+        amber: ['#6e3900', '#ffdcbe']
+      };
 
-      var customVars = ['--accent', '--accent-hover', '--on-accent', '--accent-container', '--on-accent-container', '--secondary-container', '--on-secondary-container'];
+      var customVars = ['--accent', '--accent-hover', '--on-accent', '--accent-container', '--on-accent-container', '--secondary-container', '--on-secondary-container', '--icon-bg', '--icon-fg'];
+      var activeHue = 342;
+      var faviconLink = document.getElementById('dynamic-favicon');
+      var iconPlanePath = (document.querySelector('#pg-app-icon-sym path') || {}).getAttribute
+        ? document.querySelector('#pg-app-icon-sym path').getAttribute('d')
+        : '';
+
+      function updateFavicon(bgColor, fgColor) {
+        if (!faviconLink || !iconPlanePath) return;
+        var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+          + '<rect width="100" height="100" rx="22" fill="' + bgColor + '"/>'
+          + '<path fill="' + fgColor + '" d="' + iconPlanePath + '"/>'
+          + '</svg>';
+        faviconLink.type = 'image/svg+xml';
+        faviconLink.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      }
+
+      // ============================================================
+      // Smart Material You Screenshot Recoloring Engine
+      // Preserves colorful photos/avatars/emojis; recolors UI surfaces & accents
+      // ============================================================
+      var shotOrigCache = {};
+      var shotRecolorRaf = 0;
+
+      function hslToRgb(h, s, l) {
+        var r, g, b;
+        if (s === 0) {
+          r = g = b = l;
+        } else {
+          var q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+          var p = 2 * l - q;
+          var hk = h;
+          var tr = hk + 1 / 3; if (tr > 1) tr -= 1;
+          var tg = hk;
+          var tb = hk - 1 / 3; if (tb < 0) tb += 1;
+          r = tr < 1 / 6 ? p + (q - p) * 6 * tr : tr < 0.5 ? q : tr < 2 / 3 ? p + (q - p) * (2 / 3 - tr) * 6 : p;
+          g = tg < 1 / 6 ? p + (q - p) * 6 * tg : tg < 0.5 ? q : tg < 2 / 3 ? p + (q - p) * (2 / 3 - tg) * 6 : p;
+          b = tb < 1 / 6 ? p + (q - p) * 6 * tb : tb < 0.5 ? q : tb < 2 / 3 ? p + (q - p) * (2 / 3 - tb) * 6 : p;
+        }
+        return [r * 255, g * 255, b * 255];
+      }
+
+      function rgbToHsl(r, g, b) {
+        r /= 255; g /= 255; b /= 255;
+        var max = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        var min = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        var h = 0, s = 0, l = (max + min) * 0.5;
+        if (max !== min) {
+          var d = max - min;
+          s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+          if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+          else if (max === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+          h /= 6;
+        }
+        return [h, s, l];
+      }
+
+      function ensureShotCanvas(img) {
+        var wrap = img.parentElement;
+        if (!wrap) return null;
+        var canvas = wrap.querySelector('canvas.shot-recolor-canvas');
+        if (!canvas) {
+          canvas = document.createElement('canvas');
+          canvas.className = 'shot-recolor-canvas';
+          canvas.setAttribute('aria-hidden', 'true');
+          canvas.addEventListener('click', function () { img.click(); });
+          wrap.appendChild(canvas);
+        }
+        return canvas;
+      }
+
+      function getCachedSource(img, cb) {
+        var src = img.getAttribute('src');
+        if (!src) return;
+        if (shotOrigCache[src] === 'blocked') {
+          cb(null);
+          return;
+        }
+        if (shotOrigCache[src]) {
+          cb(shotOrigCache[src]);
+          return;
+        }
+        function extract() {
+          if (img.getAttribute('src') !== src) return;
+          if (!img.naturalWidth || !img.naturalHeight) return;
+          var scale = Math.min(1, 1280 / img.naturalWidth);
+          var w = Math.max(1, Math.round(img.naturalWidth * scale));
+          var h = Math.max(1, Math.round(img.naturalHeight * scale));
+          var tmp = document.createElement('canvas');
+          tmp.width = w;
+          tmp.height = h;
+          var ctx = tmp.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, w, h);
+          try {
+            var data = ctx.getImageData(0, 0, w, h);
+            shotOrigCache[src] = { w: w, h: h, data: data.data };
+            cb(shotOrigCache[src]);
+          } catch (err) {
+            shotOrigCache[src] = 'blocked';
+            cb(null);
+          }
+        }
+        var currentMatches = !img.currentSrc || img.currentSrc.indexOf(src.replace(/^\.\//, '')) !== -1;
+        if (img.complete && img.naturalWidth > 0 && currentMatches) extract();
+        else img.addEventListener('load', extract, { once: true });
+      }
+
+      function recolorSingleShot(img) {
+        var mode = img.getAttribute('data-recolor');
+        if (!mode) return;
+        var wrap = img.parentElement;
+        getCachedSource(img, function (entry) {
+          var targetHueDeg = activeHue;
+          if (!entry) {
+            if (wrap) {
+              if (mode === 'mono') wrap.setAttribute('data-recolor-fallback', 'mono');
+              else {
+                var deg = Math.round(targetHueDeg - 268);
+                img.style.filter = Math.abs(deg) < 6 ? '' : ('hue-rotate(' + deg + 'deg)');
+              }
+            }
+            return;
+          }
+          if (wrap) wrap.removeAttribute('data-recolor-fallback');
+          var canvas = ensureShotCanvas(img);
+          if (!canvas) return;
+          // Skip heavy work if lavender screenshot already matches lavender preset
+          if (mode.indexOf('lavender') === 0 && Math.abs(((targetHueDeg - 268 + 540) % 360) - 180) < 6) {
+            canvas.style.display = 'none';
+            return;
+          }
+          canvas.style.display = 'block';
+          if (canvas.width !== entry.w || canvas.height !== entry.h) {
+            canvas.width = entry.w;
+            canvas.height = entry.h;
+          }
+          var ctx = canvas.getContext('2d');
+          var outImg = ctx.createImageData(entry.w, entry.h);
+          var src = entry.data;
+          var dst = outImg.data;
+          var len = src.length;
+          var th = ((targetHueDeg % 360) + 360) % 360 / 360;
+
+          if (mode === 'mono') {
+            for (var i = 0; i < len; i += 4) {
+              var r = src[i], g = src[i + 1], b = src[i + 2];
+              var mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
+              var mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+              var sat = mx > 0 ? (mx - mn) / mx : 0;
+              if (sat >= 0.18) {
+                dst[i] = r; dst[i + 1] = g; dst[i + 2] = b; dst[i + 3] = 255;
+                continue;
+              }
+              var w = sat <= 0.06 ? 1 : (0.18 - sat) / 0.12;
+              var lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+              var ts, tl;
+              if (lum < 0.45) {
+                ts = 0.12 + 0.16 * (lum / 0.45);
+                tl = lum;
+              } else if (lum < 0.72) {
+                ts = 0.18;
+                tl = lum;
+              } else {
+                var bf = (lum - 0.72) / 0.22;
+                if (bf > 1) bf = 1;
+                ts = 0.20 + 0.48 * bf;
+                tl = lum - 0.08 * bf;
+                if (tl < 0) tl = 0;
+              }
+              var rgb = hslToRgb(th, ts, tl);
+              var iw = 1 - w;
+              dst[i] = r * iw + rgb[0] * w;
+              dst[i + 1] = g * iw + rgb[1] * w;
+              dst[i + 2] = b * iw + rgb[2] * w;
+              dst[i + 3] = 255;
+            }
+          } else {
+            var isHero = mode === 'lavender-hero';
+            var srcH = isHero ? 276 : 268;
+            var fullBand = isHero ? 52 : 40;
+            var fadeBand = isHero ? 82 : 66;
+            var span = fadeBand - fullBand;
+            var delta = targetHueDeg - srcH;
+            for (var j = 0; j < len; j += 4) {
+              var rr = src[j], gg = src[j + 1], bb = src[j + 2];
+              var hsl = rgbToHsl(rr, gg, bb);
+              var hDeg = hsl[0] * 360;
+              var s = hsl[1], l = hsl[2];
+              var dh = Math.abs(((hDeg - srcH + 540) % 360) - 180);
+              var hw = dh <= fullBand ? 1 : (dh >= fadeBand ? 0 : (fadeBand - dh) / span);
+              if (hw > 0 && s > 0.04) {
+                var nh = (((hDeg + delta * hw) % 360) + 360) % 360 / 360;
+                var nrgb = hslToRgb(nh, s, l);
+                dst[j] = nrgb[0]; dst[j + 1] = nrgb[1]; dst[j + 2] = nrgb[2]; dst[j + 3] = 255;
+              } else if (l < 0.22 && s <= 0.16) {
+                var ns = s + 0.06;
+                if (ns > 0.18) ns = 0.18;
+                var drgb = hslToRgb(th, ns, l);
+                dst[j] = drgb[0]; dst[j + 1] = drgb[1]; dst[j + 2] = drgb[2]; dst[j + 3] = 255;
+              } else {
+                dst[j] = rr; dst[j + 1] = gg; dst[j + 2] = bb; dst[j + 3] = 255;
+              }
+            }
+          }
+          ctx.putImageData(outImg, 0, 0);
+        });
+      }
+
+      function scheduleRecolorScreenshots(hueDeg) {
+        activeHue = hueDeg;
+        if (shotRecolorRaf) cancelAnimationFrame(shotRecolorRaf);
+        shotRecolorRaf = requestAnimationFrame(function () {
+          shotRecolorRaf = 0;
+          document.querySelectorAll('img[data-recolor]').forEach(function (img) {
+            recolorSingleShot(img, activeHue);
+          });
+        });
+      }
 
       function clearCustomVars() {
         customVars.forEach(function (v) { root.style.removeProperty(v); });
@@ -2751,6 +3092,12 @@
           root.style.setProperty('--secondary-container', 'hsl(' + h + ', 28%, 90%)');
           root.style.setProperty('--on-secondary-container', 'hsl(' + h + ', 24%, 16%)');
         }
+        var iconBg = 'hsl(' + h + ', ' + Math.max(46, Math.min(76, s + 10)) + '%, 26%)';
+        var iconFg = 'hsl(' + h + ', ' + Math.max(60, Math.min(92, s + 18)) + '%, 87%)';
+        root.style.setProperty('--icon-bg', iconBg);
+        root.style.setProperty('--icon-fg', iconFg);
+        updateFavicon(iconBg, iconFg);
+        scheduleRecolorScreenshots(h);
         if (schemeLabel) schemeLabel.textContent = 'Material 3 \u00b7 ' + hex.toUpperCase();
         if (customHexLabel) customHexLabel.textContent = hex.toUpperCase();
         document.querySelectorAll('.swatch').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
@@ -2800,6 +3147,9 @@
         if (schemeLabel) schemeLabel.textContent = 'Material 3 \u00b7 ' + paletteNames[key];
         if (customPicker && paletteHex[key]) customPicker.value = paletteHex[key].toLowerCase();
         if (customHexLabel && paletteHex[key]) customHexLabel.textContent = paletteHex[key];
+        var ic = paletteIconColors[key] || paletteIconColors.cherry;
+        updateFavicon(ic[0], ic[1]);
+        scheduleRecolorScreenshots(paletteHue[key] !== undefined ? paletteHue[key] : 342);
       }
 
       applyPalette(root.getAttribute('data-palette') || 'cherry');
@@ -3018,7 +3368,7 @@
         reveals.forEach(function (el) { el.classList.add('is-visible'); });
       }
 
-      // Screenshot Lightbox
+      // Screenshot Lightbox (uses active recolored canvas when present)
       var dialog = document.getElementById('lightbox');
       var dialogImg = document.getElementById('lightbox-img');
       var dialogCap = document.getElementById('lightbox-caption');
@@ -3027,7 +3377,17 @@
       document.querySelectorAll('img[data-lightbox]').forEach(function (img) {
         img.addEventListener('click', function () {
           if (img.hidden || !dialog.showModal) return;
-          dialogImg.src = img.currentSrc || img.src;
+          var wrap = img.parentElement;
+          var canvas = wrap ? wrap.querySelector('canvas.shot-recolor-canvas') : null;
+          if (canvas && canvas.style.display !== 'none' && canvas.width > 0) {
+            try {
+              dialogImg.src = canvas.toDataURL('image/jpeg', 0.92);
+            } catch (e) {
+              dialogImg.src = img.currentSrc || img.src;
+            }
+          } else {
+            dialogImg.src = img.currentSrc || img.src;
+          }
           dialogImg.alt = img.alt;
           var fig = img.closest('figure');
           var title = fig ? fig.querySelector('.shot-title') : null;
@@ -3037,6 +3397,35 @@
       });
       dialogClose.addEventListener('click', function () { dialog.close(); });
       dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+
+      // Copy buttons for Linux install commands
+      document.querySelectorAll('.cmd-copy-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var cmd = btn.getAttribute('data-copy');
+          if (!cmd) return;
+          function markCopied() {
+            btn.classList.add('copied');
+            btn.textContent = currentLang === 'ru' ? 'Скопировано' : 'Copied';
+            setTimeout(function () {
+              btn.classList.remove('copied');
+              btn.textContent = currentLang === 'ru' ? 'Копировать' : 'Copy';
+            }, 1600);
+          }
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(cmd).then(markCopied).catch(markCopied);
+          } else {
+            var ta = document.createElement('textarea');
+            ta.value = cmd;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+            markCopied();
+          }
+        });
+      });
 
       // EN / RU Switcher
       var i18n = {
@@ -3051,12 +3440,12 @@
           cta_source: 'Исходный код',
           hero_title_1: 'Telegram в стиле',
           hero_title_2: 'Material 3 Expressive',
-          hero_subtitle: 'Открытый клиент Telegram для Windows и Android. Динамические палитры Material You, режим призрака, локальный архив удалённых сообщений, автоответчик, бесконечные закрепы и встроенная защита.',
+          hero_subtitle: 'Открытый клиент Telegram для Windows, Linux и Android. Динамические палитры Material You, встроенный WS-Proxy, режим призрака, локальный архив удалённых сообщений, автоответчик, бесконечные закрепы и защита приватности.',
           palette_try: 'Попробуйте акцент Material You',
           features_title: 'Всё, что нужно в Telegram каждый день',
-          features_subtitle: 'Все функции работают в реальных сборках Windows и Android из одного открытого репозитория без телеметрии.',
+          features_subtitle: 'Все функции работают в реальных сборках Windows, Linux и Android из одного открытого репозитория без телеметрии.',
           feat_m3_title: 'Material 3 Expressive и классический вид',
-          feat_m3_desc: 'Плавающая шапка и строка ввода по токенам Google M3 Expressive, 12 палитр, выбор HEX/HSV, фоны чатов, формы аватаров, выразительный QR-код и кружки в стиле Google Camera на Android. Любую часть интерфейса можно переключить обратно на классический Telegram.',
+          feat_m3_desc: 'Плавающая шапка и карточки чатов Material 3 Expressive, 12 палитр, выбор HEX/HSV, полный поиск по настройкам мода, плавный инерционный скролл на ПК и кружки в стиле Google Camera с зумом на Android. Любой компонент можно вернуть в классический вид Telegram.',
           feat_ghost_title: 'Режим призрака и архив Шпиона',
           feat_ghost_desc: 'Скрытие прочтения, статуса онлайн, просмотра историй и набора текста. Локальное сохранение удалённых сообщений, истории правок и TTL-медиа в удобном архиве с шифрованием Keystore AES-256-GCM на Android.',
           feat_ar_title: 'Умный автоответчик',
@@ -3064,13 +3453,13 @@
           feat_pins_title: 'Бесконечные закрепы',
           feat_pins_desc: 'Закрепляйте сколько угодно чатов сверх лимита Telegram — дополнительные закрепы сохраняются локально и не слетают после перезапуска.',
           feat_banner_title: 'Баннеры профиля и бейдж',
-          feat_banner_desc: 'Ставьте картинки, GIF, градиенты или узоры в шапку профиля и фирменный значок PixelGram с автоматической синхронизацией между ПК и Android.',
+          feat_banner_desc: 'Ставьте картинки, GIF, градиенты или узоры в шапку профиля и фирменный значок PixelGram с автоматической синхронизацией между Windows, Linux и Android.',
           feat_sec_title: 'LinkGuard и защита файлов',
           feat_sec_desc: 'Очищает трекеры в ссылках, предупреждает о редиректах и опасных APK/EXE файлах с проверкой SHA-256 на VirusTotal и офлайн-антискам баннером в ЛС.',
           feat_plugins_title: 'Python-плагины и анализатор',
-          feat_plugins_desc: 'Совместимый с exteraGram движок плагинов со встроенным каталогом, установкой .plugin/.elyx/.eaf и статической проверкой безопасности.',
-          feat_upd_title: 'WS-Proxy и автообновления',
-          feat_upd_desc: 'Надёжный встроенный WS-Proxy, автораскрытие спойлеров, автообновления прямо в клиенте с проверкой SHA-256 и стабильные push FCM.',
+          feat_plugins_desc: 'Совместимый с exteraGram движок плагинов на Telegram Layer 239 со встроенным каталогом, установкой .plugin/.elyx/.eaf и статической проверкой безопасности.',
+          feat_upd_title: 'Быстрый WS-Proxy и автообновления',
+          feat_upd_desc: 'Встроенный параллельный WS-Proxy (авто-фолбэк ws:// + wss://, кнопка прямо на экране входа и в прокси), повтор видео в плеере, автообновления с SHA-256 и стабильные push FCM.',
           try_title: 'Попробуйте PixelGram прямо здесь',
           try_subtitle: 'Проверьте движок Material You, Режим призрака, студию баннеров профиля и симулятор автоответчика ещё до установки.',
           tab_theme: 'Темы и чат',
@@ -3119,24 +3508,27 @@
           demo_ar_tpl: 'Шаблон ответа',
           ar_send: 'Тест',
           gallery_title: 'Скриншоты интерфейса',
-          gallery_subtitle: 'Реальные скриншоты PixelGram для Android и Windows Desktop. Нажмите на любой скрин, чтобы открыть его крупнее.',
+          gallery_subtitle: 'Реальные скриншоты PixelGram для Android и ПК (Windows и Linux). Скрины перекрашиваются в реальном времени под выбранный акцент Material You — нажмите, чтобы открыть крупнее.',
           shot_1_title: 'Кастом, палитра акцентов и настройки Шпиона',
           shot_2_title: 'Обзор настроек и система плагинов',
           shot_3_title: 'Список чатов и чаты Material 3 на ПК',
           shot_4_title: 'Внешний вид и переключатель классического дизайна',
           dl_title: 'Скачать PixelGram',
-          dl_subtitle: 'Подписанные сборки для Windows и Android подтягиваются напрямую из GitHub Releases с контрольными суммами SHA-256.',
+          dl_subtitle: 'Официальные сборки для Windows, Linux и Android подтягиваются напрямую из GitHub Releases с контрольными суммами SHA-256.',
           dl_win_setup: 'Установщик Windows x64 (.exe)',
           dl_win_portable: 'Портативная версия Windows x64 (.zip)',
           dl_android_apk: 'Подписанный APK для Android (.apk)',
           dl_linux_tar: 'Универсальный Linux Portable (.tar.xz)',
           dl_linux_appimage: 'Универсальный Linux AppImage (.AppImage)',
           dl_linux_deb: 'Пакет для Debian / Ubuntu / Mint (.deb)',
+          dl_linux_gentoo: 'Оверлей Gentoo Linux EAPI 8 (net-im/pixelgram-bin)',
           dl_linux_cmd_any: 'Установка одной командой (любой дистрибутив)',
+          dl_linux_cmd_nix: 'NixOS / Nix Flake',
           dl_linux_cmd_arch: 'Arch Linux / CachyOS / SteamOS (PKGBUILD)',
+          btn_copy: 'Копировать',
           dl_checksums: 'Описание релиза и SHA-256 суммы',
           comm_title: 'Следите за обновлениями',
-          comm_desc: 'Анонсы релизов, списки изменений и новые сборки для Windows и Android.',
+          comm_desc: 'Анонсы релизов, списки изменений и новые сборки для Windows, Linux и Android.',
           comm_star: 'Звезда на GitHub',
           footer_disclaimer: 'Независимый open-source проект anglezz-awp (GPLv3). Не связан с Telegram и сайтом pixelgram.jettax.xyz.'
         }
@@ -3145,8 +3537,8 @@
       var i18nHtml = {
         en: {},
         ru: {
-          auth_notice_short: 'Официальные сборки выходят только на <code>github.com/anglezz-awp/PixelGram</code> (версии <code>13.5.x</code>). Мы не связаны с Telegram и другими модами с похожим названием (включая <code>pixelgram.jettax.xyz</code> / <code>0.x</code>).',
-          verify_notice_full: '<strong>Проверьте, что скачиваете именно наш PixelGram.</strong> Наши официальные версии имеют нумерацию <code>13.5.x</code> (Windows и Android) и публикуются только на <code>github.com/anglezz-awp/PixelGram</code> и в канале <code>@pixelgram4a</code>. У нас <strong>нет никакой связи</strong> с Telegram и другими клиентами с названием PixelGram (в том числе <code>pixelgram.jettax.xyz</code> и сборками <code>0.x</code>).'
+          auth_notice_short: 'Официальные сборки выходят только на <code>github.com/anglezz-awp/PixelGram</code> (версии <code>13.6.x</code>). Мы не связаны с Telegram и другими модами с похожим названием (включая <code>pixelgram.jettax.xyz</code> / <code>0.x</code>).',
+          verify_notice_full: '<strong>Проверьте, что скачиваете именно наш PixelGram.</strong> Наши официальные версии имеют нумерацию <code>13.6.x</code> (Windows, Linux и Android) и публикуются только на <code>github.com/anglezz-awp/PixelGram</code> и в канале <code>@pixelgram4a</code>. У нас <strong>нет никакой связи</strong> с Telegram и другими клиентами с названием PixelGram (в том числе <code>pixelgram.jettax.xyz</code> и сборками <code>0.x</code>).'
         }
       };
 
@@ -3174,7 +3566,10 @@
         });
         document.querySelectorAll('img[data-src-en][data-src-ru]').forEach(function (img) {
           var nextSrc = currentLang === 'ru' ? img.getAttribute('data-src-ru') : img.getAttribute('data-src-en');
-          if (nextSrc && img.getAttribute('src') !== nextSrc) img.setAttribute('src', nextSrc);
+          if (nextSrc && img.getAttribute('src') !== nextSrc) {
+            img.setAttribute('src', nextSrc);
+            if (img.hasAttribute('data-recolor')) recolorSingleShot(img, activeHue);
+          }
         });
         if (arInput) {
           arInput.placeholder = currentLang === 'ru'
