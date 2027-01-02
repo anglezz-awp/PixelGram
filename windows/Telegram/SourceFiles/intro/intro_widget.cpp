@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_text_entities.h"
 #include "base/platform/base_platform_info.h"
 #include "boxes/abstract_box.h"
+#include "boxes/connection_box.h"
 #include "core/application.h"
 #include "core/update_checker.h"
 #include "countries/countries_instance.h"
@@ -88,6 +89,12 @@ Widget::Widget(
 		this,
 		tr::lng_menu_settings(),
 		st::defaultBoxButton))
+, _proxy(
+	this,
+	object_ptr<Ui::RoundButton>(
+		this,
+		tr::lng_proxy_settings(),
+		st::defaultBoxButton))
 , _next(
 	this,
 	object_ptr<Ui::RoundButton>(this, nullptr, *_nextStyle))
@@ -96,6 +103,10 @@ Widget::Widget(
 		account,
 		rpl::single(true))) {
 	_settings->entity()->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_proxy->entity()->setTextTransform(Ui::RoundButtonTextTransform::ToUpper);
+	_proxy->entity()->setClickedCallback([=] {
+		controller->show(ProxiesBoxController::CreateOwningBox(_account));
+	});
 	controller->setDefaultFloatPlayerDelegate(floatPlayerDelegate());
 
 	getData()->country = ComputeNewAccountCountry();
@@ -415,6 +426,7 @@ void Widget::historyMove(StackAction action, Animate animate) {
 
 	auto stepHasCover = getStep()->hasCover();
 	_settings->toggle(!stepHasCover, anim::type::normal);
+	_proxy->toggle(!stepHasCover, anim::type::normal);
 	if (_testModeLabel) {
 		_testModeLabel->toggle(!stepHasCover, anim::type::normal);
 	}
@@ -444,6 +456,7 @@ void Widget::fixOrder() {
 	if (_update) _update->raise();
 	if (_changeLanguage) _changeLanguage->raise();
 	_settings->raise();
+	_proxy->raise();
 	_back->raise();
 	floatPlayerRaiseAll();
 	_connecting->raise();
@@ -453,6 +466,7 @@ void Widget::moveToStep(Step *step, StackAction action, Animate animate) {
 	appendStep(step);
 	_back->raise();
 	_settings->raise();
+	_proxy->raise();
 	if (_update) {
 		_update->raise();
 	}
@@ -708,6 +722,7 @@ void Widget::showControls() {
 	_connecting->setForceHidden(false);
 	auto hasCover = getStep()->hasCover();
 	_settings->toggle(!hasCover, anim::type::instant);
+	_proxy->toggle(!hasCover, anim::type::instant);
 	if (_testModeLabel) {
 		_testModeLabel->toggle(!hasCover, anim::type::instant);
 	}
@@ -758,6 +773,7 @@ void Widget::hideControls() {
 	_next->hide(anim::type::instant);
 	_connecting->setForceHidden(true);
 	_settings->hide(anim::type::instant);
+	_proxy->hide(anim::type::instant);
 	if (_testModeLabel) _testModeLabel->hide(anim::type::instant);
 	if (_update) _update->hide(anim::type::instant);
 	if (_changeLanguage) _changeLanguage->hide(anim::type::instant);
@@ -829,16 +845,18 @@ void Widget::updateControlsGeometry() {
 		getStep()->hasCover() ? st::introCoverHeight : 0,
 		shown);
 	_settings->moveToRight(skip, controlsTop + skip);
+	_proxy->moveToRight(skip + _settings->width() + skip, controlsTop + skip);
+	const auto rightButtonsWidth = _settings->width() + skip + _proxy->width();
 	if (_testModeLabel) {
 		_testModeLabel->moveToRight(
-			skip + _settings->width() + skip,
+			skip + rightButtonsWidth + skip,
 			_settings->y()
 				+ (_settings->height()
 				- _testModeLabel->height()) / 2);
 	}
 	if (_update) {
 		_update->moveToRight(
-			skip + _settings->width() + skip,
+			skip + rightButtonsWidth + skip,
 			_settings->y());
 	}
 	_back->moveToLeft(0, controlsTop);

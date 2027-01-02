@@ -46,6 +46,9 @@ namespace {
 
 std::atomic<uint64> g_sessionCounter = 0;
 std::atomic<bool> g_preferPlainWs = false;
+QString g_lastWorkingBaseDomain;
+bool g_lastWorkingTls = false;
+bool g_hasWorkingMirror = false;
 rpl::variable<QString> g_status = QString();
 
 // Proxy traffic and secrets must never be written to disk by release builds.
@@ -93,41 +96,53 @@ static const QStringList kCfDomains = {
 
 struct MirrorTarget {
 	QString host;
+	QString baseDomain;
 	bool useTls = true;
 };
 
 std::vector<MirrorTarget> BuildMirrors(int dc) {
 	std::vector<MirrorTarget> mirrors;
 	const auto &cfg = CurrentConfig();
-	const auto custom = cfg.wsProxyCustomDomain.trimmed().toLower();
-	if (!custom.isEmpty() && IsValidWsProxyCustomDomain(custom)) {
-		mirrors.push_back({ custom, true });
-	}
-	const auto plainFirst = cfg.wsProxyDisableTls || g_preferPlainWs.load();
-	if (plainFirst) {
-		for (const auto &dom : kCfDomains) {
-			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(dom), false });
-		}
-		if (!cfg.wsProxyDisableTls) {
-			for (int i = 0; i < std::min(int(kCfDomains.size()), 4); ++i) {
-				mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(kCfDomains[i]), true });
+	const auto addUnique = [&](const QString &host, const QString &base, bool tls) {
+		for (const auto &m : mirrors) {
+			if (m.host == host && m.useTls == tls) {
+				return;
 			}
 		}
-	} else {
-		// Try 2 fast WSS (443) mirrors first, then automatically fall back to WS (80)
-		// to bypass ISP/TSPU TLS-SNI drops without requiring manual settings changes.
-		const auto tlsProbeCount = std::min(int(kCfDomains.size()), 2);
-		for (int i = 0; i < tlsProbeCount; ++i) {
-			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(kCfDomains[i]), true });
-		}
-		for (const auto &dom : kCfDomains) {
-			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(dom), false });
-		}
-		for (int i = tlsProbeCount; i < int(kCfDomains.size()); ++i) {
-			mirrors.push_back({ u"kws%1.%2"_q.arg(dc).arg(kCfDomains[i]), true });
+		mirrors.push_back({ host, base, tls });
+	};
+	const auto custom = cfg.wsProxyCustomDomain.trimmed().toLower();
+	if (!custom.isEmpty() && IsValidWsProxyCustomDomain(custom)) {
+		addUnique(custom, custom, !cfg.wsProxyDisableTls);
+		if (!cfg.wsProxyDisableTls) {
+			addUnique(custom, custom, false);
 		}
 	}
-	mirrors.push_back({ u"kws%1.web.telegram.org"_q.arg(dc), true });
+	// Pin last proven working mirror first so reconnects & media DCs connect in <200ms.
+	if (g_hasWorkingMirror && !g_lastWorkingBaseDomain.isEmpty()) {
+		const auto host = g_lastWorkingBaseDomain.contains(u"kws"_q)
+			? g_lastWorkingBaseDomain
+			: u"kws%1.%2"_q.arg(dc).arg(g_lastWorkingBaseDomain);
+		addUnique(host, g_lastWorkingBaseDomain, g_lastWorkingTls);
+	}
+	// First parallel race batch: port 80 on mirror 0 + port 80 on mirror 1 + port 443 on mirror 0
+	// (avoids 7s+ sequential TLS timeouts on TSPU-filtered networks while keeping WSS instant where open).
+	if (kCfDomains.size() >= 2) {
+		addUnique(u"kws%1.%2"_q.arg(dc).arg(kCfDomains[0]), kCfDomains[0], false);
+		addUnique(u"kws%1.%2"_q.arg(dc).arg(kCfDomains[1]), kCfDomains[1], false);
+		if (!cfg.wsProxyDisableTls && !g_preferPlainWs.load()) {
+			addUnique(u"kws%1.%2"_q.arg(dc).arg(kCfDomains[0]), kCfDomains[0], true);
+		}
+	}
+	for (const auto &dom : kCfDomains) {
+		addUnique(u"kws%1.%2"_q.arg(dc).arg(dom), dom, false);
+	}
+	if (!cfg.wsProxyDisableTls) {
+		for (const auto &dom : kCfDomains) {
+			addUnique(u"kws%1.%2"_q.arg(dc).arg(dom), dom, true);
+		}
+	}
+	addUnique(u"kws%1.web.telegram.org"_q.arg(dc), u"web.telegram.org"_q, true);
 	return mirrors;
 }
 
@@ -348,12 +363,14 @@ public:
 			_client->deleteLater();
 			_client = nullptr;
 		}
+		cancelAllRacers(nullptr);
 		if (_ws) {
 			auto oldWs = _ws.release();
 			oldWs->onClosed = nullptr;
 			oldWs->onBinary = nullptr;
 			oldWs->onConnected = nullptr;
 			oldWs->onError = nullptr;
+			oldWs->onActivity = nullptr;
 			oldWs->close();
 			oldWs->deleteLater();
 		}
@@ -482,6 +499,26 @@ private:
 		}
 	}
 
+	void cancelAllRacers(Core::WebSocketClient *keep) {
+		for (auto &racer : _raceClients) {
+			if (!racer || racer.get() == keep) {
+				continue;
+			}
+			auto raw = racer.release();
+			raw->onClosed = nullptr;
+			raw->onBinary = nullptr;
+			raw->onConnected = nullptr;
+			raw->onError = nullptr;
+			raw->onActivity = nullptr;
+			raw->close();
+			raw->deleteLater();
+		}
+		if (!keep) {
+			_raceClients.clear();
+		}
+		_activeRacers = 0;
+	}
+
 	void startWebSocket() {
 		if (_closed) return;
 		if (_mirrors.empty()) {
@@ -491,116 +528,127 @@ private:
 			close();
 			return;
 		}
-		_ws = std::make_unique<Core::WebSocketClient>(this);
-		const auto &target = _mirrors[_mirrorIndex];
-		const auto domain = target.host;
-		const auto useTls = target.useTls;
-		const auto port = useTls ? 443 : 80;
-		const auto scheme = useTls ? u"wss"_q : u"ws"_q;
+		cancelAllRacers(nullptr);
+
+		constexpr auto kBatchSize = 3;
+		const auto batchStart = _mirrorIndex;
+		const auto batchEnd = std::min(batchStart + kBatchSize, int(_mirrors.size()));
+		_mirrorIndex = batchEnd;
+		_activeRacers = batchEnd - batchStart;
+
 		const auto configuredTimeout = std::clamp(CurrentConfig().wsProxyConnectTimeoutMs, 2000, 30000);
-		// Keep initial TLS probes snappy (<=3.5s) so blocked port 443 falls back to port 80 quickly.
-		const auto timeoutMs = (useTls && _mirrorIndex < 2 && !CurrentConfig().wsProxyDisableTls)
-			? std::min(configuredTimeout, 3500)
-			: configuredTimeout;
+		const auto timeoutMs = (batchStart == 0)
+			? std::min(configuredTimeout, 2800)
+			: std::min(configuredTimeout, 4000);
 
-		LogProxy(u"[%1] Connecting upstream WebSocket: %2://%3:%4/apiws (attempt %5)"_q
-			.arg(_id)
-			.arg(scheme)
-			.arg(domain)
-			.arg(port)
-			.arg(_mirrorIndex + 1));
+		for (int i = batchStart; i < batchEnd; ++i) {
+			const auto target = _mirrors[i];
+			const auto domain = target.host;
+			const auto baseDomain = target.baseDomain;
+			const auto useTls = target.useTls;
+			const auto port = useTls ? 443 : 80;
+			const auto scheme = useTls ? u"wss"_q : u"ws"_q;
 
-		_ws->onConnected = [this, domain, useTls] {
-			if (_closed) return;
-			_wsConnected = true;
-			if (!useTls) {
-				g_preferPlainWs.store(true);
-			}
-			LogProxy(u"[%1] Upstream WebSocket connected to %2! 101 Switching Protocols. Sending relay_init (64 bytes)..."_q
-				.arg(_id).arg(domain));
+			auto candidate = std::make_unique<Core::WebSocketClient>(this);
+			auto *raw = candidate.get();
 
-			if (_ws) {
-				_ws->sendBinary(_relayInit);
-				for (const auto &frame : _pendingFrames) {
-					_upPackets++;
-					_upBytes += frame.size();
-					LogProxy(u"[%1] client -> ws (buffered): frame %2 bytes (total up: %3 pkts, %4 bytes)"_q
-						.arg(_id).arg(frame.size()).arg(_upPackets).arg(_upBytes));
-					_ws->sendBinary(frame);
+			LogProxy(u"[%1] Racing upstream WebSocket: %2://%3:%4/apiws (idx %5)"_q
+				.arg(_id).arg(scheme).arg(domain).arg(port).arg(i));
+
+			raw->onConnected = [this, raw, domain, baseDomain, useTls] {
+				if (_closed || _wsConnected) {
+					return;
 				}
-				_pendingFrames.clear();
-				_pendingBytes = 0;
-			}
-		};
+				_wsConnected = true;
+				if (!useTls) {
+					g_preferPlainWs.store(true);
+				}
+				g_lastWorkingBaseDomain = baseDomain;
+				g_lastWorkingTls = useTls;
+				g_hasWorkingMirror = true;
 
-		_ws->onActivity = [this] {
-			if (!_closed) {
+				for (auto &racer : _raceClients) {
+					if (racer.get() == raw) {
+						_ws = std::move(racer);
+						break;
+					}
+				}
+				cancelAllRacers(raw);
+				_raceClients.clear();
+
+				LogProxy(u"[%1] Upstream WebSocket won race: %2! Sending relay_init..."_q
+					.arg(_id).arg(domain));
+
+				if (_ws) {
+					_ws->sendBinary(_relayInit);
+					for (const auto &frame : _pendingFrames) {
+						_upPackets++;
+						_upBytes += frame.size();
+						_ws->sendBinary(frame);
+					}
+					_pendingFrames.clear();
+					_pendingBytes = 0;
+				}
+			};
+
+			raw->onActivity = [this, raw] {
+				if (!_closed && _ws.get() == raw) {
+					_idleTimer.start();
+				}
+			};
+
+			raw->onBinary = [this, raw](QByteArray data) {
+				if (_closed || _ws.get() != raw || data.isEmpty()) return;
 				_idleTimer.start();
-			}
-		};
+				MTP::aesCtrEncrypt(bytes::make_span(data.data(), data.size()), _relayDecKey.constData(), &_relayDecState);
+				MTP::aesCtrEncrypt(bytes::make_span(data.data(), data.size()), _cltEncKey.constData(), &_cltEncState);
 
-		_ws->onBinary = [this](QByteArray data) {
-			if (_closed || data.isEmpty()) return;
-			_idleTimer.start();
-			// Decrypt from Telegram upstream
-			MTP::aesCtrEncrypt(bytes::make_span(data.data(), data.size()), _relayDecKey.constData(), &_relayDecState);
-			// Encrypt for tdesktop client
-			MTP::aesCtrEncrypt(bytes::make_span(data.data(), data.size()), _cltEncKey.constData(), &_cltEncState);
+				_downPackets++;
+				_downBytes += data.size();
 
-			_downPackets++;
-			_downBytes += data.size();
-			LogProxy(u"[%1] ws -> client: frame %2 bytes (total down: %3 pkts, %4 bytes)"_q
-				.arg(_id).arg(data.size()).arg(_downPackets).arg(_downBytes));
-
-			if (_client && _client->isOpen()) {
-				_client->write(data);
-			}
-		};
-
-		_ws->onError = [this](QString err) {
-			LogProxy(u"[%1] Upstream WebSocket error: %2"_q.arg(_id).arg(err));
-		};
-
-		_ws->onClosed = [this] {
-			if (_closed) return;
-			if (!_wsConnected && tryNextMirror()) {
-				return;
-			}
-			LogProxy(u"[%1] Upstream WebSocket closed. Terminating session."_q.arg(_id));
-			close();
-		};
-
-		_ws->connectTo(domain, port, u"/apiws"_q, u"binary"_q, useTls, timeoutMs);
-	}
-
-	bool tryNextMirror() {
-		if (_mirrorIndex + 1 < int(_mirrors.size())) {
-			_mirrorIndex++;
-			LogProxy(u"[%1] Upstream mirror failed. Switching to mirror index %2..."_q.arg(_id).arg(_mirrorIndex));
-
-			if (_ws) {
-				auto oldWs = _ws.release();
-				oldWs->onClosed = nullptr;
-				oldWs->onBinary = nullptr;
-				oldWs->onConnected = nullptr;
-				oldWs->onError = nullptr;
-				oldWs->close();
-				oldWs->deleteLater();
-			}
-			crl::on_main(this, [this] {
-				if (!_closed) {
-					startWebSocket();
+				if (_client && _client->isOpen()) {
+					_client->write(data);
 				}
-			});
-			return true;
+			};
+
+			raw->onError = [this](QString err) {
+				LogProxy(u"[%1] Upstream WebSocket error: %2"_q.arg(_id).arg(err));
+			};
+
+			raw->onClosed = [this, raw] {
+				if (_closed) return;
+				if (_wsConnected) {
+					if (_ws.get() == raw) {
+						LogProxy(u"[%1] Active upstream WebSocket closed. Terminating session."_q.arg(_id));
+						close();
+					}
+					return;
+				}
+				_activeRacers = std::max(0, _activeRacers - 1);
+				if (_activeRacers == 0) {
+					if (_mirrorIndex < int(_mirrors.size())) {
+						crl::on_main(this, [this] {
+							if (!_closed && !_wsConnected) {
+								startWebSocket();
+							}
+						});
+					} else {
+						close();
+					}
+				}
+			};
+
+			_raceClients.push_back(std::move(candidate));
+			raw->connectTo(domain, port, u"/apiws"_q, u"binary"_q, useTls, timeoutMs);
 		}
-		return false;
 	}
 
 	uint64 _id = 0;
 	QTimer _idleTimer;
 	QPointer<QTcpSocket> _client;
 	std::unique_ptr<Core::WebSocketClient> _ws;
+	std::vector<std::unique_ptr<Core::WebSocketClient>> _raceClients;
+	int _activeRacers = 0;
 	std::unique_ptr<MsgSplitter> _splitter;
 	std::vector<MirrorTarget> _mirrors;
 	QByteArray _clientBuffer;
@@ -784,6 +832,8 @@ void Stop() {
 
 void Restart() {
 	g_preferPlainWs.store(false);
+	g_hasWorkingMirror = false;
+	g_lastWorkingBaseDomain.clear();
 	Stop();
 	Start();
 }

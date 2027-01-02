@@ -93,12 +93,21 @@ void WebSocketClient::connectTo(
 	_secure = secure;
 	_state = State::Connecting;
 	_lastError = QString();
-	_handshakeTimer.start(std::clamp(handshakeTimeoutMs, 2000, 30000));
+	_handshakeTimer.start(std::clamp(handshakeTimeoutMs, 1500, 30000));
+	_socket.setSocketOption(QAbstractSocket::LowDelayOption, 1);
 	if (_secure) {
 		_socket.setPeerVerifyName(host);
-		_socket.connectToHostEncrypted(host, quint16(port));
+		_socket.connectToHostEncrypted(
+			host,
+			quint16(port),
+			QIODevice::ReadWrite,
+			QAbstractSocket::IPv4Protocol);
 	} else {
-		_socket.connectToHost(host, quint16(port));
+		_socket.connectToHost(
+			host,
+			quint16(port),
+			QIODevice::ReadWrite,
+			QAbstractSocket::IPv4Protocol);
 	}
 }
 
@@ -123,6 +132,7 @@ void WebSocketClient::sendUpgradeRequest() {
 		: (_host + u":"_q + QString::number(_port));
 	auto request = u"GET "_q + _target + u" HTTP/1.1\r\n"_q
 		+ u"Host: "_q + host + u"\r\n"_q
+		+ u"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36\r\n"_q
 		+ u"Upgrade: websocket\r\n"_q
 		+ u"Connection: Upgrade\r\n"_q
 		+ u"Sec-WebSocket-Key: "_q + QString::fromLatin1(_key) + u"\r\n"_q

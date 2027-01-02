@@ -91,6 +91,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
     private boolean useProxySettings;
 
     private int rowCount;
+    private int wsProxyRow;
+    private int wsProxyInfoRow;
     @Keep
     private int useProxyRow;
     private int autoDisableOnVpnRow;
@@ -416,6 +418,28 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         frameLayout.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP | Gravity.LEFT));
         listView.setAdapter(listAdapter);
         listView.setOnItemClickListener((view, position) -> {
+            if (position == wsProxyRow) {
+                boolean enabled = !org.pixelgram.PixelGramConfig.wsProxyEnabled;
+                org.pixelgram.PixelGramConfig.wsProxyEnabled = enabled;
+                org.pixelgram.PixelGramConfig.save();
+                org.pixelgram.pixel.PixelHaptics.toggle(view, enabled);
+                org.pixelgram.pixel.PixelSoundEngine.playToggle(enabled);
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(enabled);
+                }
+                if (enabled) {
+                    org.pixelgram.proxy.WsProxyServer.start();
+                    org.pixelgram.proxy.WsProxyServer.applyProxyToTelegram();
+                } else {
+                    org.pixelgram.proxy.WsProxyServer.stop();
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    final SharedPreferences prefs = MessagesController.getGlobalMainSettings();
+                    useProxySettings = prefs.getBoolean("proxy_enabled", false) && !SharedConfig.proxyList.isEmpty();
+                    updateRows(true);
+                }, 250);
+                return;
+            }
             if (position == useProxyRow) {
                 if (SharedConfig.currentProxy == null) {
                     if (!proxyList.isEmpty()) {
@@ -627,6 +651,8 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
 
     private void updateRows(boolean notify) {
         rowCount = 0;
+        wsProxyRow = rowCount++;
+        wsProxyInfoRow = rowCount++;
         useProxyRow = rowCount++;
         autoDisableOnVpnRow = rowCount++;
         if (useProxySettings && SharedConfig.currentProxy != null && SharedConfig.proxyList.size() > 1 && IS_PROXY_ROTATION_AVAILABLE) {
@@ -892,7 +918,12 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 }
                 case VIEW_TYPE_TEXT_CHECK: {
                     TextCheckCell checkCell = (TextCheckCell) holder.itemView;
-                    if (position == useProxyRow) {
+                    if (position == wsProxyRow) {
+                        String wsLabel = org.pixelgram.ui.PixelGramUiHelper.isRu()
+                                ? "Встроенный WS-Прокси PixelGram"
+                                : "Built-in PixelGram WS-Proxy";
+                        checkCell.setTextAndCheck(wsLabel, org.pixelgram.PixelGramConfig.wsProxyEnabled, false);
+                    } else if (position == useProxyRow) {
                         boolean pausedByVpn = org.pixelgram.proxy.WsProxyServer.isVpnActive()
                                 && (org.pixelgram.PixelGramConfig.proxyPausedByVpn || org.pixelgram.proxy.WsProxyServer.isPausedByVpn());
                         String label = getString(R.string.UseProxySettings);
@@ -912,7 +943,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 }
                 case VIEW_TYPE_INFO: {
                     TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
-                    if (position == rotationTimeoutInfoRow) {
+                    if (position == wsProxyInfoRow) {
+                        cell.setText(org.pixelgram.proxy.WsProxyServer.getStatusText());
+                    } else if (position == rotationTimeoutInfoRow) {
                         cell.setText(getString(R.string.ProxyRotationTimeoutInfo));
                     }
                     break;
@@ -958,7 +991,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 }
             } else if (holder.getItemViewType() == VIEW_TYPE_TEXT_CHECK && payloads.contains(PAYLOAD_CHECKED_CHANGED)) {
                 TextCheckCell checkCell = (TextCheckCell) holder.itemView;
-                if (position == useProxyRow) {
+                if (position == wsProxyRow) {
+                    checkCell.setChecked(org.pixelgram.PixelGramConfig.wsProxyEnabled);
+                } else if (position == useProxyRow) {
                     checkCell.setChecked(useProxySettings);
                 } else if (position == autoDisableOnVpnRow) {
                     checkCell.setChecked(org.pixelgram.PixelGramConfig.wsProxyAutoDisableOnVpn);
@@ -976,7 +1011,9 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             if (viewType == VIEW_TYPE_TEXT_CHECK) {
                 TextCheckCell checkCell = (TextCheckCell) holder.itemView;
                 int position = holder.getAdapterPosition();
-                if (position == useProxyRow) {
+                if (position == wsProxyRow) {
+                    checkCell.setChecked(org.pixelgram.PixelGramConfig.wsProxyEnabled);
+                } else if (position == useProxyRow) {
                     checkCell.setChecked(useProxySettings);
                 } else if (position == autoDisableOnVpnRow) {
                     checkCell.setChecked(org.pixelgram.PixelGramConfig.wsProxyAutoDisableOnVpn);
@@ -989,7 +1026,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
         @Override
         public boolean isEnabled(RecyclerView.ViewHolder holder) {
             int position = holder.getAdapterPosition();
-            return position == useProxyRow || position == autoDisableOnVpnRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
+            return position == wsProxyRow || position == useProxyRow || position == autoDisableOnVpnRow || position == rotationRow || position == proxyAddRow || position == deleteAllRow || position >= proxyStartRow && position < proxyEndRow;
         }
 
         @Override
@@ -1033,6 +1070,10 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
             // Random stable ids, could be anything non-repeating
             if (position == useProxyShadowRow) {
                 return -1;
+            } else if (position == wsProxyRow) {
+                return -13;
+            } else if (position == wsProxyInfoRow) {
+                return -14;
             } else if (position == proxyShadowRow) {
                 return -2;
             } else if (position == proxyAddRow) {
@@ -1064,7 +1105,7 @@ public class ProxyListActivity extends BaseFragment implements NotificationCente
                 return VIEW_TYPE_SHADOW;
             } else if (position == proxyAddRow || position == deleteAllRow) {
                 return VIEW_TYPE_TEXT_SETTING;
-            } else if (position == useProxyRow || position == autoDisableOnVpnRow || position == rotationRow) {
+            } else if (position == wsProxyRow || position == useProxyRow || position == autoDisableOnVpnRow || position == rotationRow) {
                 return VIEW_TYPE_TEXT_CHECK;
             } else if (position == connectionsHeaderRow) {
                 return VIEW_TYPE_HEADER;

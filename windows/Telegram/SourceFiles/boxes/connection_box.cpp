@@ -15,6 +15,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "core/local_url_handlers.h"
+#include "core/pixelgram_ws_proxy.h"
+#include "lang/lang_instance.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
@@ -23,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/mtproto_config.h"
 #include "mtproto/proxy_check.h"
 #include "qr/qr_generate.h"
+#include "settings/pixelgram_settings.h"
 #include "settings/settings_common.h"
 #include "storage/localstorage.h"
 #include "ui/boxes/confirm_box.h"
@@ -1359,6 +1362,43 @@ void ProxiesBox::setupContent() {
 			updateDragSelection(QCursor::pos());
 		}
 	}, inner->lifetime());
+
+	{
+		const auto isRu = Lang::GetInstance().id().startsWith(u"ru"_q);
+		const auto wsProxyCheck = inner->add(
+			object_ptr<Ui::Checkbox>(
+				inner,
+				isRu
+					? u"Встроенный WS-Прокси PixelGram"_q
+					: u"Built-in PixelGram WS-Proxy"_q,
+				PixelGram::CurrentConfig().wsProxyEnabled),
+			st::proxyTryIPv6Padding);
+		inner->add(
+			object_ptr<Ui::FlatLabel>(
+				inner,
+				PixelGram::WsProxy::StatusValue(),
+				st::boxDividerLabel),
+			style::margins(
+				st::proxyTryIPv6Padding.left(),
+				0,
+				st::proxyTryIPv6Padding.right(),
+				st::proxyUsePadding.bottom()));
+		wsProxyCheck->checkedChanges(
+		) | rpl::on_next([=](bool checked) {
+			auto &cfg = PixelGram::CurrentConfig();
+			if (cfg.wsProxyEnabled == checked) {
+				return;
+			}
+			cfg.wsProxyEnabled = checked;
+			PixelGram::SaveConfig();
+			if (checked) {
+				PixelGram::WsProxy::Start();
+				PixelGram::WsProxy::ApplyProxyToTelegram();
+			} else {
+				PixelGram::WsProxy::Stop();
+			}
+		}, wsProxyCheck->lifetime());
+	}
 
 	_tryIPv6 = inner->add(
 		object_ptr<Ui::Checkbox>(
