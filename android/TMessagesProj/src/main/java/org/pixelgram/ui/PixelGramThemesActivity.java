@@ -153,6 +153,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
     private int uiTweaksHeaderRow;
     private int centerTitleRow;
+    private int headerTitleRow;
     private int hideFabRow;
     private int hideSearchRow;
     private int downloadBadgeRow;
@@ -161,6 +162,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
     private int hideUnreadRow;
     private int bottomBarRow;
     private int threeDotsMenuRow;
+    private int chatThreeDotsMenuRow;
     private int resetPresetRow;
     private int resetThemeColorsRow;
     private int endSpacerRow;
@@ -265,6 +267,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
         uiTweaksHeaderRow = rowCount++;
         centerTitleRow = rowCount++;
+        headerTitleRow = rowCount++;
         hideFabRow = rowCount++;
         hideSearchRow = rowCount++;
         downloadBadgeRow = rowCount++;
@@ -273,6 +276,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         hideUnreadRow = rowCount++;
         bottomBarRow = rowCount++;
         threeDotsMenuRow = rowCount++;
+        chatThreeDotsMenuRow = rowCount++;
         resetPresetRow = rowCount++;
         resetThemeColorsRow = rowCount++;
         endSpacerRow = rowCount++;
@@ -460,6 +464,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == centerTitleRow) {
             title = ru ? "Заголовок по центру" : "Center header title";
             desc = ru ? "Выравнивает заголовок верхней панели по центру экрана." : "Centers the ActionBar title horizontally.";
+        } else if (position == headerTitleRow) {
+            title = PixelGramI18n.t("header_title_row");
+            desc = PixelGramI18n.t("header_title_desc");
         } else if (position == hideFabRow) {
             title = ru ? "Скрыть плавающую кнопку" : "Hide floating button";
             desc = ru ? "Скрывает круглую кнопку нового сообщения/истории на экране чатов." : "Hides the floating action button in chat list.";
@@ -503,8 +510,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             title = ru ? "Настройки нижней панели" : "Bottom bar settings";
             desc = ru ? "Позволяет скрыть лишние вкладки («Новости / Лента», «Контакты», «Звонки», «Настройки», «Профиль») в нижней панели." : "Choose which tabs (Feed, Contacts, Calls, Settings, Profile) to show in the bottom bar.";
         } else if (position == threeDotsMenuRow) {
-            title = ru ? "Меню трёх точек (чаты)" : "Chats 3-dot menu";
-            desc = ru ? "Позволяет выбрать, какие пункты будут показаны в меню трёх точек на экране чатов." : "Customize items shown in the chats 3-dot menu.";
+            title = PixelGramI18n.t("menu_list_title");
+            desc = PixelGramI18n.t("menu_list_desc");
+        } else if (position == chatThreeDotsMenuRow) {
+            title = PixelGramI18n.t("menu_chat_title");
+            desc = PixelGramI18n.t("menu_chat_desc");
         } else if (position == resetPresetRow) {
             title = ru ? "Сбросить текущий пресет" : "Reset current preset";
             desc = ru ? "Возвращает только активный пресет оформления к исходным настройкам. Остальные пресеты не затрагиваются."
@@ -522,7 +532,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
         View previewGraphic = new CustomSettingPreviewView(act, position, ru);
-        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 184, 0, 0, 0, 12));
+        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 214, 0, 0, 0, 12));
 
         android.widget.TextView msgTv = new android.widget.TextView(act);
         msgTv.setText(desc);
@@ -651,7 +661,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             textPaint.setTextSize(AndroidUtilities.dp(10));
             textPaint.setTypeface(after ? AndroidUtilities.bold() : Typeface.DEFAULT);
             textPaint.setTextAlign(Paint.Align.CENTER);
-            c.drawText(after ? (ru ? "После" : "After") : (ru ? "До" : "Before"), (l + rgt) / 2f, t + AndroidUtilities.dp(15), textPaint);
+            c.drawText(after ? PixelGramI18n.t("after") : PixelGramI18n.t("before"), (l + rgt) / 2f, t + AndroidUtilities.dp(15), textPaint);
             textPaint.setTypeface(Typeface.DEFAULT);
             textPaint.setTextAlign(Paint.Align.LEFT);
 
@@ -1002,24 +1012,92 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setTextAlign(Paint.Align.CENTER);
                 c.drawText(after ? (ru ? "Под тему" : "Themed") : (ru ? "Сток" : "Stock"), midX, btm - AndroidUtilities.dp(10), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
-            } else if (pos == threeDotsMenuRow) {
-                // Realistic top bar + ⋮ + anchored popup dropdown
+            } else if (pos == threeDotsMenuRow || pos == chatThreeDotsMenuRow) {
+                // Authentic background screen mockup (Chat List with rows+bottom tabs vs Open Chat with bubbles+input bar)
                 paint.setColor(r.surfaceContainerLowest);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
+                // Top ActionBar
+                RectF hdr = new RectF(bodyL + AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(24));
                 paint.setColor(r.primaryContainer);
-                c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(4), bodyR - AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(24)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                c.drawRoundRect(hdr, AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                if (pos == chatThreeDotsMenuRow) {
+                    // Inside chat header: ← + avatar + contact name bar + ⋮
+                    paint.setColor(r.onPrimaryContainer);
+                    textPaint.setColor(r.onPrimaryContainer);
+                    textPaint.setTextSize(AndroidUtilities.dp(9f));
+                    c.drawText("←", hdr.left + AndroidUtilities.dp(4), hdr.centerY() + AndroidUtilities.dp(3), textPaint);
+                    paint.setColor(r.primary);
+                    c.drawCircle(hdr.left + AndroidUtilities.dp(21), hdr.centerY(), AndroidUtilities.dp(6), paint);
+                    paint.setColor(r.onPrimaryContainer);
+                    c.drawRoundRect(new RectF(hdr.left + AndroidUtilities.dp(31), hdr.centerY() - AndroidUtilities.dp(3), hdr.left + AndroidUtilities.dp(66), hdr.centerY() + AndroidUtilities.dp(2)), AndroidUtilities.dp(2), AndroidUtilities.dp(2), paint);
+                    // Background chat message bubbles + bottom input bar
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(60), bodyL + AndroidUtilities.dp(62), bodyTop + AndroidUtilities.dp(78)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                    paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.primaryContainer, 190));
+                    c.drawRoundRect(new RectF(bodyR - AndroidUtilities.dp(64), bodyTop + AndroidUtilities.dp(88), bodyR - AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(106)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(116), bodyL + AndroidUtilities.dp(58), bodyTop + AndroidUtilities.dp(134)), AndroidUtilities.dp(7), AndroidUtilities.dp(7), paint);
+                    // Bottom composer pill + send circle
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(22), bodyR - AndroidUtilities.dp(26), bodyBtm - AndroidUtilities.dp(6)), AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+                    paint.setColor(r.primary);
+                    c.drawCircle(bodyR - AndroidUtilities.dp(14), bodyBtm - AndroidUtilities.dp(14), AndroidUtilities.dp(7), paint);
+                } else {
+                    // Chat list header: Telegram wordmark + ⋮
+                    textPaint.setColor(r.onPrimaryContainer);
+                    textPaint.setTextSize(AndroidUtilities.dp(8f));
+                    textPaint.setTypeface(AndroidUtilities.bold());
+                    c.drawText("PixelGram", hdr.left + AndroidUtilities.dp(7), hdr.centerY() + AndroidUtilities.dp(2.8f), textPaint);
+                    textPaint.setTypeface(Typeface.DEFAULT);
+                    // Background chat list rows (avatars + unread dot) + bottom nav bar
+                    drawMiniChatRow(c, bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(46), bodyR - AndroidUtilities.dp(8), r.secondaryContainer, r, true, 2);
+                    drawMiniChatRow(c, bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(78), bodyR - AndroidUtilities.dp(8), r.tertiaryContainer, r, false, 0);
+                    drawMiniChatRow(c, bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(110), bodyR - AndroidUtilities.dp(8), r.primaryContainer, r, false, 1);
+                    paint.setColor(r.surfaceContainerHigh);
+                    c.drawRoundRect(new RectF(bodyL + AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(22), bodyR - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(5)), AndroidUtilities.dp(8), AndroidUtilities.dp(8), paint);
+                    for (int tabIdx = 0; tabIdx < 3; tabIdx++) {
+                        float ix = bodyL + (bodyW) * (tabIdx + 0.5f) / 3f;
+                        drawMiniIcon(c, tabIdx, ix, bodyBtm - AndroidUtilities.dp(13.5f), AndroidUtilities.dp(4), tabIdx == 0 ? r.primary : r.onSurfaceVariant);
+                    }
+                }
+                // ⋮ dots on right side of header
                 paint.setColor(r.onPrimaryContainer);
-                for (int d = -1; d <= 1; d++) c.drawCircle(bodyR - AndroidUtilities.dp(12), bodyTop + AndroidUtilities.dp(14 + d * 4), AndroidUtilities.dp(1.3f), paint);
-                RectF pop = new RectF(bodyL + AndroidUtilities.dp(12), bodyTop + AndroidUtilities.dp(28), bodyR - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(8));
-                paint.setColor(r.surfaceContainerHigh);
-                c.drawRoundRect(pop, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
-                String[] items = after
-                        ? (ru ? new String[]{"✓ Призрак", "✓ Прокси"} : new String[]{"✓ Ghost", "✓ Proxy"})
-                        : (ru ? new String[]{"• Тема", "• Контакты", "• Звонки", "• Призрак"} : new String[]{"• Theme", "• Contacts", "• Calls", "• Ghost"});
-                textPaint.setTextSize(AndroidUtilities.dp(9f));
+                for (int d = -1; d <= 1; d++) c.drawCircle(hdr.right - AndroidUtilities.dp(8), hdr.centerY() + AndroidUtilities.dp(d * 3.5f), AndroidUtilities.dp(1.2f), paint);
+                // Popup anchored right under ⋮
+                RectF pop = new RectF(bodyL + AndroidUtilities.dp(16), bodyTop + AndroidUtilities.dp(26), bodyR - AndroidUtilities.dp(6), bodyBtm - AndroidUtilities.dp(28));
+                paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.surfaceContainerHighest, 244));
+                c.drawRoundRect(pop, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(AndroidUtilities.dpf2(0.8f));
+                paint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.outline, 100));
+                c.drawRoundRect(pop, AndroidUtilities.dp(9), AndroidUtilities.dp(9), paint);
+                paint.setStyle(Paint.Style.FILL);
+                String[] items = (pos == chatThreeDotsMenuRow)
+                        ? (after
+                                ? new String[]{"✓ " + PixelGramI18n.t("short_search"), "✓ " + PixelGramI18n.t("short_lock")}
+                                : new String[]{
+                                        "• " + PixelGramI18n.t("short_mute"),
+                                        "• " + PixelGramI18n.t("short_call"),
+                                        "• " + PixelGramI18n.t("short_search"),
+                                        "• " + PixelGramI18n.t("short_deleted"),
+                                        "• " + PixelGramI18n.t("short_export"),
+                                        "• " + PixelGramI18n.t("short_lock")
+                                })
+                        : (after
+                                ? new String[]{"✓ " + PixelGramI18n.t("pg_ghost"), "✓ " + PixelGramI18n.t("pg_proxy")}
+                                : new String[]{
+                                        "• " + PixelGramI18n.t("short_theme"),
+                                        "• " + PixelGramI18n.t("menu_list_items_1"),
+                                        "• " + PixelGramI18n.t("menu_list_items_2"),
+                                        "• " + PixelGramI18n.t("menu_list_items_3"),
+                                        "• " + PixelGramI18n.t("pg_ghost"),
+                                        "• " + PixelGramI18n.t("pg_proxy")
+                                });
+                textPaint.setTextSize(AndroidUtilities.dp(8f));
+                float step = (pop.height() - AndroidUtilities.dp(10)) / Math.max(4f, items.length);
                 for (int i = 0; i < items.length; i++) {
                     textPaint.setColor(after ? r.primary : r.onSurface);
-                    c.drawText(items[i], pop.left + AndroidUtilities.dp(8), pop.top + AndroidUtilities.dp(18 + i * 18), textPaint);
+                    c.drawText(items[i], pop.left + AndroidUtilities.dp(7), pop.top + AndroidUtilities.dp(13) + i * step, textPaint);
                 }
             } else if (pos == downloadBadgeRow) {
                 paint.setColor(r.surfaceContainerLowest);
@@ -1247,11 +1325,6 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     }
                     paint.setStyle(Paint.Style.FILL);
                 }
-                textPaint.setColor(after ? r.primary : r.onSurfaceVariant);
-                textPaint.setTextSize(AndroidUtilities.dp(9f));
-                textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (ru ? "Отклик" : "Haptic") : (ru ? "Без вибро" : "Off"), midX, bodyBtm - AndroidUtilities.dp(10), textPaint);
-                textPaint.setTextAlign(Paint.Align.LEFT);
             } else if (pos == pixelSoundsRow || pos == pixelSoundVolRow) {
                 paint.setColor(r.surfaceContainerLowest);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
@@ -1314,24 +1387,17 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     c.drawPath(curve, paint);
                     paint.setStyle(Paint.Style.FILL);
                 }
-                textPaint.setColor(after ? r.primary : r.onSurfaceVariant);
-                textPaint.setTextSize(AndroidUtilities.dp(9f));
-                textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (ru ? "Пружина" : "Spring") : (ru ? "Резко" : "Linear"), midX, bodyBtm - AndroidUtilities.dp(10), textPaint);
-                textPaint.setTextAlign(Paint.Align.LEFT);
             } else if (pos == bubbleRadiusRow || pos == cardRadiusRow || pos == cardMarginRow) {
                 paint.setColor(r.surfaceContainerLowest);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
-                float pad = (pos == cardMarginRow && after) ? AndroidUtilities.dp(14) : AndroidUtilities.dp(3);
-                float rr = (pos == bubbleRadiusRow || pos == cardRadiusRow) ? AndroidUtilities.dp(after ? 16 : 4) : AndroidUtilities.dp(10);
+                float pad = (pos == cardMarginRow && after) ? AndroidUtilities.dp(16) : AndroidUtilities.dp(4);
+                float rr = (pos == bubbleRadiusRow || pos == cardRadiusRow) ? AndroidUtilities.dp(after ? 18 : 3) : AndroidUtilities.dp(10);
                 paint.setColor(r.primaryContainer);
-                rect.set(bodyL + pad, midY - AndroidUtilities.dp(24), bodyR - pad, midY + AndroidUtilities.dp(24));
+                rect.set(bodyL + pad, bodyTop + AndroidUtilities.dp(18), bodyR - pad, midY - AndroidUtilities.dp(4));
                 c.drawRoundRect(rect, rr, rr, paint);
-                textPaint.setColor(r.onPrimaryContainer);
-                textPaint.setTextSize(AndroidUtilities.dp(10));
-                textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (pos == cardMarginRow ? (ru ? "Отступ" : "Margin") : "18 dp") : (pos == cardMarginRow ? (ru ? "Широко" : "Wide") : "4 dp"), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
-                textPaint.setTextAlign(Paint.Align.LEFT);
+                paint.setColor(r.secondaryContainer);
+                rect.set(bodyL + pad, midY + AndroidUtilities.dp(6), bodyR - pad, bodyBtm - AndroidUtilities.dp(18));
+                c.drawRoundRect(rect, rr, rr, paint);
             } else if (pos == monochromeIconsRow) {
                 paint.setColor(r.surfaceContainerLowest);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
@@ -1451,7 +1517,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setTextAlign(Paint.Align.LEFT);
                 drawMiniChatRow(c, bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(68), bodyR - AndroidUtilities.dp(8), r.primaryContainer, r, false, 0);
                 drawMiniChatRow(c, bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(98), bodyR - AndroidUtilities.dp(8), r.secondaryContainer, r, false, 0);
-            } else if (pos == centerTitleRow) {
+            } else if (pos == centerTitleRow || pos == headerTitleRow) {
                 paint.setColor(r.surfaceContainerLowest);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
                 RectF hdr = new RectF(bodyL + AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(10), bodyR - AndroidUtilities.dp(4), bodyTop + AndroidUtilities.dp(38));
@@ -1464,7 +1530,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(r.onPrimaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                 textPaint.setTypeface(AndroidUtilities.bold());
-                if (after) {
+                if (pos == headerTitleRow) {
+                    c.drawText(after ? "PixelGram" : "Telegram", hdr.left + AndroidUtilities.dp(25), hdr.centerY() + AndroidUtilities.dp(3.5f), textPaint);
+                } else if (after) {
                     textPaint.setTextAlign(Paint.Align.CENTER);
                     c.drawText("Telegram", midX, hdr.centerY() + AndroidUtilities.dp(3.5f), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
@@ -2067,6 +2135,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             PixelGramConfig.save();
             PixelGramUiHelper.animateSwitch(view, PixelGramConfig.centerActionBarTitle);
             applyUiRefresh();
+        } else if (position == headerTitleRow) {
+            showHeaderTitleDialog();
         } else if (position == hideFabRow) {
             PixelGramConfig.hideFloatingButton = !PixelGramConfig.hideFloatingButton;
             PixelGramConfig.save();
@@ -2160,6 +2230,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             showBottomBarDialog();
         } else if (position == threeDotsMenuRow) {
             showThreeDotsMenuDialog();
+        } else if (position == chatThreeDotsMenuRow) {
+            showChatThreeDotsMenuDialog();
         } else if (position == resetPresetRow) {
             if (getParentActivity() == null) return;
             String[] presetLabels = ru ? CUSTOM_PRESET_LABELS_RU : CUSTOM_PRESET_LABELS_EN;
@@ -2227,9 +2299,16 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         android.app.Activity act = getParentActivity();
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
-        String[] labels = ru
-                ? new String[]{"Дневной / Ночной режим", "Контакты", "Звонки", "Создать группу", "Избранное", "PixelGram", "Призрак (быстрый тумблер)", "Прокси"}
-                : new String[]{"Day / Night Mode", "Contacts", "Calls", "New Group", "Saved Messages", "PixelGram", "Ghost Mode toggle", "Proxy"};
+        String[] labels = new String[]{
+                PixelGramI18n.t("menu_list_items_0"),
+                PixelGramI18n.t("menu_list_items_1"),
+                PixelGramI18n.t("menu_list_items_2"),
+                PixelGramI18n.t("menu_list_items_3"),
+                PixelGramI18n.t("menu_list_items_4"),
+                "PixelGram",
+                PixelGramI18n.t("menu_list_items_6"),
+                PixelGramI18n.t("pg_proxy")
+        };
         boolean[] checked = new boolean[]{
                 PixelGramConfig.menuShowDayNight,
                 PixelGramConfig.drawerShowContacts,
@@ -2253,7 +2332,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             box.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Меню трёх точек (чаты)" : "Chats 3-dot Menu")
+                .setTitle(PixelGramI18n.t("menu_list_title"))
                 .setView(box)
                 .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
                     PixelGramConfig.menuShowDayNight = checked[0];
@@ -2264,6 +2343,69 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     PixelGramConfig.menuShowPixelGram = checked[5];
                     PixelGramConfig.menuShowGhost = checked[6];
                     PixelGramConfig.menuShowProxy = checked[7];
+                    PixelGramConfig.save();
+                    applyUiRefresh();
+                })
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .show();
+    }
+
+    private void showChatThreeDotsMenuDialog() {
+        android.app.Activity act = getParentActivity();
+        if (act == null || act.isFinishing()) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        String[] labels = new String[]{
+                PixelGramI18n.t("menu_chat_items_0"),
+                PixelGramI18n.t("menu_chat_items_1"),
+                PixelGramI18n.t("menu_chat_items_2"),
+                PixelGramI18n.t("menu_chat_items_3"),
+                PixelGramI18n.t("menu_chat_items_4"),
+                PixelGramI18n.t("lock_settings_action"),
+                PixelGramI18n.t("menu_chat_items_6"),
+                PixelGramI18n.t("menu_chat_items_7"),
+                PixelGramI18n.t("menu_chat_items_8"),
+                PixelGramI18n.t("menu_chat_items_9")
+        };
+        boolean[] checked = new boolean[]{
+                PixelGramConfig.chatMenuShowMute,
+                PixelGramConfig.chatMenuShowCall,
+                PixelGramConfig.chatMenuShowSearch,
+                PixelGramConfig.chatMenuShowDeleted,
+                PixelGramConfig.chatMenuShowExport,
+                PixelGramConfig.chatMenuShowLock,
+                PixelGramConfig.chatMenuShowTranslate,
+                PixelGramConfig.chatMenuShowColors,
+                PixelGramConfig.chatMenuShowClearHistory,
+                PixelGramConfig.chatMenuShowDelete
+        };
+        android.widget.ScrollView scroll = new android.widget.ScrollView(act);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(act);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        for (int i = 0; i < labels.length; i++) {
+            final int idx = i;
+            TextCheckCell cell = new TextCheckCell(act);
+            cell.setTextAndCheck(labels[i], checked[i], i < labels.length - 1);
+            cell.setOnClickListener(v -> {
+                checked[idx] = !checked[idx];
+                PixelGramUiHelper.animateSwitch(v, checked[idx]);
+            });
+            box.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+        scroll.addView(box);
+        new AlertDialog.Builder(act)
+                .setTitle(PixelGramI18n.t("menu_chat_title"))
+                .setView(scroll)
+                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                    PixelGramConfig.chatMenuShowMute = checked[0];
+                    PixelGramConfig.chatMenuShowCall = checked[1];
+                    PixelGramConfig.chatMenuShowSearch = checked[2];
+                    PixelGramConfig.chatMenuShowDeleted = checked[3];
+                    PixelGramConfig.chatMenuShowExport = checked[4];
+                    PixelGramConfig.chatMenuShowLock = checked[5];
+                    PixelGramConfig.chatMenuShowTranslate = checked[6];
+                    PixelGramConfig.chatMenuShowColors = checked[7];
+                    PixelGramConfig.chatMenuShowClearHistory = checked[8];
+                    PixelGramConfig.chatMenuShowDelete = checked[9];
                     PixelGramConfig.save();
                     applyUiRefresh();
                 })
@@ -2390,7 +2532,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 0xFFE06C75, // Coral (PixelGram / Pixel 4 — kept)
                 0xFF4F93F2, // Pixel 8 Pro — Bay (Sky Blue)
                 0xFF7B8E47, // Pixel 7 Pro — Hazel (Rich Olive)
-                0xFFDCA652, // Pixel 6 Pro — Sorta Sunny (Warm Sand)
+                0xFFD6C09D, // Pixel 6 Pro — Sorta Sunny (Warm Champagne Beige)
                 0xFFEC5E96, // Pixel 11 — Hibiscus (Pink)
                 obsidianSeed, // Pixel 9 Pro — Obsidian (Smoked Graphite, Neutral)
                 0xFFD86642, // Pixel 11 Pro — Canyon (Terracotta)
@@ -2558,6 +2700,50 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 })
                 .setNegativeButton(ru ? "Отмена" : "Cancel", null)
                 .show();
+    }
+
+    private void showHeaderTitleDialog() {
+        if (getParentActivity() == null) return;
+        boolean ru = PixelGramUiHelper.isRu();
+        String[] opts = new String[]{
+                "Telegram",
+                "PixelGram",
+                PixelGramI18n.t("header_title_mode_2"),
+                "@username",
+                PixelGramI18n.t("header_title_mode_4")
+        };
+        PixelGramUiHelper.showChoiceDialog(getParentActivity(),
+                PixelGramI18n.t("header_title_row"), opts, PixelGramConfig.dialogsHeaderTitleMode, idx -> {
+                    if (idx == 4) {
+                        android.app.Activity act = getParentActivity();
+                        android.widget.EditText et = new android.widget.EditText(act);
+                        et.setSingleLine(true);
+                        et.setText(PixelGramConfig.dialogsHeaderCustomTitle != null ? PixelGramConfig.dialogsHeaderCustomTitle : "");
+                        et.setHint(ru ? "Например: Мой Telegram" : "e.g. My Telegram");
+                        et.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
+                        et.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray3));
+                        android.widget.LinearLayout wrap = new android.widget.LinearLayout(act);
+                        wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), 0);
+                        wrap.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+                        new AlertDialog.Builder(act)
+                                .setTitle(ru ? "Свой заголовок" : "Custom title")
+                                .setView(wrap)
+                                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                                    PixelGramConfig.dialogsHeaderTitleMode = 4;
+                                    PixelGramConfig.dialogsHeaderCustomTitle = et.getText().toString().trim();
+                                    PixelGramConfig.save();
+                                    if (listAdapter != null) listAdapter.notifyItemChanged(headerTitleRow);
+                                    applyUiRefresh();
+                                })
+                                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                                .show();
+                    } else {
+                        PixelGramConfig.dialogsHeaderTitleMode = idx;
+                        PixelGramConfig.save();
+                        if (listAdapter != null) listAdapter.notifyItemChanged(headerTitleRow);
+                        applyUiRefresh();
+                    }
+                });
     }
 
     private void showPaletteColorPickerDialog() {
@@ -3622,6 +3808,15 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                             : new String[]{"Default", "Grid", "Gradient", "Solid", "Dots", "Diagonal", "Waves", "Image", "Circles"};
                     int m = Math.max(0, Math.min(bgNames.length - 1, PixelGramConfig.chatBgMode));
                     cell.setTextAndValue(ru ? "Фон чата" : "Chat Background", bgNames[m] + (PixelGramConfig.chatSnowfall ? "  ❄" : ""), div);
+                } else if (position == headerTitleRow) {
+                    String[] titleOpts = ru
+                            ? new String[]{"Telegram", "PixelGram", "Имя", "@username", "Свой текст"}
+                            : new String[]{"Telegram", "PixelGram", "Name", "@username", "Custom text"};
+                    int tm = Math.max(0, Math.min(titleOpts.length - 1, PixelGramConfig.dialogsHeaderTitleMode));
+                    String val = tm == 4 && PixelGramConfig.dialogsHeaderCustomTitle != null && !PixelGramConfig.dialogsHeaderCustomTitle.trim().isEmpty()
+                            ? PixelGramConfig.dialogsHeaderCustomTitle.trim()
+                            : titleOpts[tm];
+                    cell.setTextAndValue(PixelGramI18n.t("header_title_row"), val, div);
                 } else if (position == tabViewModeRow) {
                     String[] opts = ru ? new String[]{"Названия и значки", "Только значки", "Только названия"}
                             : new String[]{"Labels & Icons", "Icons only", "Labels only"};
@@ -3630,7 +3825,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == bottomBarRow) {
                     cell.setText(ru ? "Настройки нижней панели" : "Bottom bar settings", div);
                 } else if (position == threeDotsMenuRow) {
-                    cell.setText(ru ? "Меню трёх точек (чаты)" : "Chats 3-dot menu", div);
+                    cell.setText(PixelGramI18n.t("menu_list_title"), div);
+                } else if (position == chatThreeDotsMenuRow) {
+                    cell.setText(PixelGramI18n.t("menu_chat_title"), div);
                 } else if (position == resetPresetRow) {
                     cell.setTextColor(Theme.getColor(Theme.key_text_RedBold));
                     cell.setText(ru ? "Сбросить текущий пресет" : "Reset current preset", div);

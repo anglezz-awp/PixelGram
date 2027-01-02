@@ -505,6 +505,7 @@ public class ChatActivity extends BaseFragment implements
     private boolean emojiStatusSpamHintEmojiThemed;
     private int pollAddOptionColorKey = -1;
     private ActionBarMenuSubItem scrimPopupRedItem;
+    private ActionBarMenuItem.Item pgChatLockItem;
     private final java.util.Set<ActionBarMenuItem.Item> redHeaderItems = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private final java.util.Set<ActionBarMenuItem.Item> redHeaderItemsGlobal = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private AnimatorSet bottomOverlayAnimation;
@@ -3456,6 +3457,7 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public void onFragmentDestroy() {
+        org.pixelgram.security.ChatLockManager.onChatExit(dialog_id);
         forwardHideAuthorOnce = false;
         pendingForwardHideAuthor = false;
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
@@ -4035,6 +4037,8 @@ public class ChatActivity extends BaseFragment implements
                 } else if (id == 9942) {
                     String chatTitle = currentChat != null ? currentChat.title : (currentUser != null ? UserObject.getUserName(currentUser) : "");
                     org.pixelgram.PixelGramChatExporter.showExportDialog(ChatActivity.this, dialog_id, chatTitle);
+                } else if (id == 9943) {
+                    org.pixelgram.security.ChatLockManager.openSettingsWithAuth(ChatActivity.this, currentAccount, dialog_id);
                 } else if (id == clear_history || id == delete_chat || id == auto_delete_timer) {
                     if (getParentActivity() == null) {
                         return;
@@ -4560,6 +4564,10 @@ public class ChatActivity extends BaseFragment implements
                     }
                 });
                 muteItemGap = headerItem.lazilyAddColoredGap();
+                if (!org.pixelgram.PixelGramConfig.chatMenuShowMute) {
+                    muteItem.setVisibility(View.GONE);
+                    if (muteItemGap != null) muteItemGap.setVisibility(View.GONE);
+                }
             }
             if (currentChat != null) {
                 headerItem.lazilyAddSubItem(open_direct, R.drawable.msg_markunread, getString(R.string.ChannelOpenDirect));
@@ -4568,7 +4576,7 @@ public class ChatActivity extends BaseFragment implements
             if (currentUser != null && chatMode != MODE_SAVED) {
                 headerItem.lazilyAddSubItem(call, R.drawable.msg_callback, LocaleController.getString(R.string.Call));
                 headerItem.lazilyAddSubItem(video_call, R.drawable.msg_videocall, LocaleController.getString(R.string.VideoCall));
-                if (userFull != null && userFull.phone_calls_available) {
+                if (userFull != null && userFull.phone_calls_available && org.pixelgram.PixelGramConfig.chatMenuShowCall) {
                     headerItem.showSubItem(call);
                     if (userFull.video_calls_available) {
                         headerItem.showSubItem(video_call);
@@ -4583,11 +4591,17 @@ public class ChatActivity extends BaseFragment implements
 
             if (searchItem != null) {
                 headerItem.lazilyAddSubItem(search, R.drawable.msg_search, LocaleController.getString(R.string.Search));
+                headerItem.setSubItemShown(search, org.pixelgram.PixelGramConfig.chatMenuShowSearch);
             }
             headerItem.lazilyAddSubItem(9941, R.drawable.msg_delete,
                     org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Посмотреть удалёнки" : "View Deleted Messages");
+            headerItem.setSubItemShown(9941, org.pixelgram.PixelGramConfig.chatMenuShowDeleted);
             headerItem.lazilyAddSubItem(9942, R.drawable.msg_archive,
                     org.pixelgram.ui.PixelGramUiHelper.isRu() ? "Экспорт чата (HTML)" : "Export Chat (HTML)");
+            headerItem.setSubItemShown(9942, org.pixelgram.PixelGramConfig.chatMenuShowExport);
+            pgChatLockItem = headerItem.lazilyAddSubItem(9943, R.drawable.outline_header_lock_24,
+                    org.pixelgram.ui.PixelGramI18n.t("lock_settings_action"));
+            headerItem.setSubItemShown(9943, org.pixelgram.PixelGramConfig.chatMenuShowLock);
             if (ChatObject.isBoostSupported(currentChat) && (getUserConfig().isPremium() || ChatObject.isBoosted(chatInfo) || ChatObject.hasAdminRights(currentChat))) {
                 RLottieDrawable drawable = new RLottieDrawable(R.raw.boosts, dp(24), dp(24));
                 headerItem.lazilyAddSubItem(boost_group, drawable, LocaleController.getString(ChatObject.isChannelAndNotMegaGroup(currentChat) ? R.string.BoostingBoostChannelMenu : R.string.BoostingBoostGroupMenu));
@@ -4608,6 +4622,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if (themeDelegate.isThemeChangeAvailable(true)) {
                 headerItem.lazilyAddSubItem(change_colors, R.drawable.msg_background, LocaleController.getString(R.string.SetWallpapers));
+                headerItem.setSubItemShown(change_colors, org.pixelgram.PixelGramConfig.chatMenuShowColors);
             }
             if (currentUser != null && currentUser.self && getDialogId() != UserObject.VERIFY) {
                 headerItem.lazilyAddSubItem(add_shortcut, R.drawable.msg_home, LocaleController.getString(R.string.AddShortcut));
@@ -4615,6 +4630,7 @@ public class ChatActivity extends BaseFragment implements
             if (!isTopic && !ChatObject.isMonoForum(currentChat)) {
                 clearHistoryItem = headerItem.lazilyAddSubItem(clear_history, R.drawable.msg_clear,
                     LocaleController.getString(UserObject.isBotForum(currentUser) ? R.string.ClearAllHistory : R.string.ClearHistory));
+                headerItem.setSubItemShown(clear_history, org.pixelgram.PixelGramConfig.chatMenuShowClearHistory);
             }
             boolean addedSettings = false;
             if (!isTopic) {
@@ -4643,6 +4659,9 @@ public class ChatActivity extends BaseFragment implements
                     } else {
                         headerItem.lazilyAddSubItem(delete_chat, R.drawable.msg_delete, LocaleController.getString(R.string.DeleteChatUser));
                     }
+                }
+                if (!org.pixelgram.PixelGramConfig.chatMenuShowDelete) {
+                    headerItem.setSubItemShown(delete_chat, false);
                 }
             }
             if (ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat)) {
@@ -12263,7 +12282,10 @@ public class ChatActivity extends BaseFragment implements
         if (translateItem == null) {
             return;
         }
-        translateItem.setVisibility(getMessagesController().getTranslateController().isTranslateDialogHidden(getDialogId()) && getMessagesController().getTranslateController().isDialogTranslatable(getDialogId()) ? View.VISIBLE : View.GONE);
+        boolean visible = org.pixelgram.PixelGramConfig.chatMenuShowTranslate
+                && getMessagesController().getTranslateController().isTranslateDialogHidden(getDialogId())
+                && getMessagesController().getTranslateController().isDialogTranslatable(getDialogId());
+        translateItem.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
     private Animator infoTopViewAnimator;
@@ -26240,10 +26262,12 @@ public class ChatActivity extends BaseFragment implements
                                 }
                                 audioCallIconItem.setVisibility(View.VISIBLE);
                             }
-                        } else {
+                        } else if (org.pixelgram.PixelGramConfig.chatMenuShowCall) {
                             headerItem.showSubItem(call, true);
+                        } else {
+                            headerItem.hideSubItem(call);
                         }
-                        if (userInfo.video_calls_available) {
+                        if (userInfo.video_calls_available && org.pixelgram.PixelGramConfig.chatMenuShowCall) {
                             headerItem.showSubItem(video_call, true);
                         } else {
                             headerItem.hideSubItem(video_call);

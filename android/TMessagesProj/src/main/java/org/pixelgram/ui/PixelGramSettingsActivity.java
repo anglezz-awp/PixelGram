@@ -716,59 +716,59 @@ public class PixelGramSettingsActivity extends BaseFragment {
             if (type == TYPE_HEADER) {
                 HeaderCell cell = (HeaderCell) holder.itemView;
                 cell.setText(position == mainHeaderRow
-                        ? (ru ? "Основные категории" : "Core Categories")
-                        : (ru ? "Инструменты и защита" : "Tools & Security"));
+                        ? PixelGramI18n.t("pg_cat_core")
+                        : PixelGramI18n.t("pg_cat_tools"));
             } else {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 if (position == visualRow) {
                     String val = PixelGramConfig.usesMaterialColors()
                             ? VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))]
                             : "Classic UI";
-                    cell.setTextAndValue(ru ? "Кастом" : "Custom", val, div);
+                    cell.setTextAndValue(PixelGramI18n.t("pg_custom"), val, div);
                 } else if (position == proxyRow) {
                     String pVal = WsProxyServer.isPausedByVpn()
-                            ? (ru ? "Пауза (VPN)" : "Paused (VPN)")
-                            : (WsProxyServer.isRunning() ? (ru ? "Вкл" : "On") : (ru ? "Выкл" : "Off"));
-                    cell.setTextAndValue(ru ? "Прокси" : "Proxy", pVal, div);
+                            ? PixelGramI18n.t("pg_vpn_pause")
+                            : (WsProxyServer.isRunning() ? PixelGramI18n.t("pg_on") : PixelGramI18n.t("pg_off"));
+                    cell.setTextAndValue(PixelGramI18n.t("pg_proxy"), pVal, div);
                 } else if (position == ghostRow) {
                     int active = PixelGramConfig.activeGhostCount();
                     String val = PixelGramConfig.ghostMode
-                            ? (ru ? "Вкл (" + active + "/4)" : "On (" + active + "/4)")
-                            : (active > 0 ? active + "/4" : (ru ? "Выкл" : "Off"));
-                    cell.setTextAndValue(ru ? "Призрак" : "Ghost Mode", val, div);
+                            ? (PixelGramI18n.t("pg_on") + " (" + active + "/4)")
+                            : (active > 0 ? active + "/4" : PixelGramI18n.t("pg_off"));
+                    cell.setTextAndValue(PixelGramI18n.t("pg_ghost"), val, div);
                 } else if (position == spyRow) {
                     int[] st = GhostStore.getStatsSync();
-                    cell.setTextAndValue(ru ? "Шпион" : "Spy Mode",
+                    cell.setTextAndValue(PixelGramI18n.t("pg_spy"),
                             st[0] + " / " + st[2], div);
                 } else if (position == autoReplyRow) {
                     int active = org.pixelgram.PixelGramAutoReplyManager.getActiveRuleCount();
                     String val = org.pixelgram.PixelGramAutoReplyManager.isEnabled()
-                            ? (ru ? "Вкл (" + active + ")" : "On (" + active + ")")
-                            : (ru ? "Выкл" : "Off");
-                    cell.setTextAndValue(ru ? "Автоответчик" : "Auto-Reply", val, div);
+                            ? (PixelGramI18n.t("pg_on") + " (" + active + ")")
+                            : PixelGramI18n.t("pg_off");
+                    cell.setTextAndValue(PixelGramI18n.t("pg_autoreply"), val, div);
                 } else if (position == pluginsRow) {
                     int pl = PixelGramPluginEngine.getEnabledCount();
-                    cell.setTextAndValue(ru ? "Плагины" : "Plugins",
-                            pl + (ru ? " акт." : " active"), div);
+                    cell.setTextAndValue(PixelGramI18n.t("pg_plugins"),
+                            pl + PixelGramI18n.t("pg_active_short"), div);
                 } else if (position == securityBrowserRow) {
-                    cell.setTextAndValue(ru ? "Браузер и защита" : "Browser & Security",
+                    cell.setTextAndValue(PixelGramI18n.t("pg_security"),
                             PixelGramConfig.linkGuardEnabled ? "LinkGuard ON" : "OFF", div);
                 } else if (position == speechTranscribeRow) {
                     boolean ready = org.telegram.ui.Dictation.DictationAsr.anyDownloaded();
-                    cell.setTextAndValue(ru ? "Расшифровка входящих ГС" : "Transcribe Incoming Voice",
-                            ready ? (ru ? "Без Premium" : "Ready (Free)") : (ru ? "Скачать язык" : "Setup language"), div);
+                    cell.setTextAndValue(PixelGramI18n.t("pg_transcribe"),
+                            ready ? PixelGramI18n.t("pg_ready_free") : PixelGramI18n.t("pg_setup_lang"), div);
                 } else if (position == notificationsRow) {
-                    cell.setTextAndValue(ru ? "Уведомления / Push" : "Notifications & Push",
+                    cell.setTextAndValue(PixelGramI18n.t("pg_push"),
                             notificationStatus(ru), div);
                 } else if (position == otherSettingsRow) {
-                    cell.setTextAndValue(ru ? "Прочее" : "Other",
-                            ru ? "Чаты, камера, звонки" : "Chats, camera, calls", div);
+                    cell.setTextAndValue(PixelGramI18n.t("pg_other"),
+                            PixelGramI18n.t("pg_other_val"), div);
                 } else if (position == configsRow) {
-                    cell.setTextAndValue(ru ? "Конфиги и сброс" : "Configs & Reset",
+                    cell.setTextAndValue(PixelGramI18n.t("pg_configs"),
                             "JSON", div);
                 } else if (position == supportRow) {
-                    cell.setTextAndValue(ru ? "Поддержать проект" : "Support project",
-                            ru ? "По желанию" : "Optional", div);
+                    cell.setTextAndValue(PixelGramI18n.t("pg_support"),
+                            PixelGramI18n.t("pg_support_val"), div);
                 }
             }
         }

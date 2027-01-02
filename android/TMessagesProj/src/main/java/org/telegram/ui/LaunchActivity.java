@@ -583,8 +583,9 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     snowPaint.setAlpha(Math.round((135 + (i % 4) * 28) * org.pixelgram.ui.PixelGramUiHelper.snowFade(y)));
                     canvas.drawCircle(x * w, y * h, sr[i], snowPaint);
                 }
-                if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE && !ApplicationLoader.mainInterfacePaused) {
-                    postInvalidateOnAnimation();
+                if (isAttachedToWindow() && getWindowVisibility() == View.VISIBLE && !ApplicationLoader.mainInterfacePaused && !ApplicationLoader.mainInterfaceStopped) {
+                    // Cap snow redraws to ~30 FPS so 120Hz LTPO panels can idle between ticks
+                    postInvalidateDelayed(33L);
                 }
             }
         };
@@ -7199,6 +7200,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onStop() {
         super.onStop();
         GramWalletStorageAuth.onActivityStopped(this);
+        org.pixelgram.security.ChatLockManager.onAppBackground();
         isStarted = false;
         PipCoordinator.getInstance().onActivityStop(this);
         try {

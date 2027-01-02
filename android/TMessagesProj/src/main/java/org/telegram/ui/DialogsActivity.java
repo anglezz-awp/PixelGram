@@ -1017,8 +1017,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                 }
                 blurBounds.set(0, top, getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
-                if (searchAnimationProgress < 0) {
-                    drawBlurRect(canvas, 0, blurBounds, searchAnimationProgress == 1f ? actionBarSearchPaint : actionBarDefaultPaint);
+                if (searchAnimationProgress == 0f && (scrollYOffset < -dp(2) || progressToActionMode > 0)) {
+                    float headerAlpha = progressToActionMode > 0 ? 1f : Utilities.clamp((-scrollYOffset - dp(2)) / dp(24), 1f, 0f);
+                    if (headerAlpha < 1f) {
+                        int sc = canvas.saveLayerAlpha(blurBounds.left, blurBounds.top, blurBounds.right, blurBounds.bottom, Math.round(255 * headerAlpha), Canvas.ALL_SAVE_FLAG);
+                        drawBlurRect(canvas, 0, blurBounds, actionBarDefaultPaint);
+                        canvas.restoreToCount(sc);
+                    } else {
+                        drawBlurRect(canvas, 0, blurBounds, actionBarDefaultPaint);
+                    }
                 }
                 if (searchAnimationProgress > 0 && searchAnimationProgress < 1f) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
@@ -3521,14 +3528,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 actionBar.setMainDialogsTitle(!onlySelect && searchString == null);
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
-                logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
-                // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
-                // theme hook only recolors when the color differs from the last one applied
-                logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
-                SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
-                ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                actionBar.setTitle(ssb, statusDrawable);
+                String customTitle = org.pixelgram.PixelGramConfig.resolveDialogsHeaderTitle(currentAccount);
+                if (customTitle != null) {
+                    logoDrawable = null;
+                    actionBar.setTitle(customTitle, statusDrawable);
+                } else {
+                    logoDrawable = context.getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
+                    logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
+                    // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
+                    // theme hook only recolors when the color differs from the last one applied
+                    logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
+                    SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
+                    ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    actionBar.setTitle(ssb, statusDrawable);
+                }
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -8213,6 +8226,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         } else {
+            if (!onlySelect && org.pixelgram.security.ChatLockManager.needsUnlock(dialogId)) {
+                final long lockedDid = dialogId;
+                final View fView = view;
+                final int fPos = position;
+                final RecyclerListView.Adapter fAdapter = adapter;
+                final float fX = x, fY = y;
+                org.pixelgram.security.ChatLockManager.verifyAndRun(getParentActivity(), lockedDid, null, () ->
+                        onItemClick(fView, fPos, fAdapter, fX, fY));
+                return;
+            }
             Bundle args = new Bundle();
             if (DialogObject.isEncryptedDialog(dialogId)) {
                 args.putInt("enc_id", DialogObject.getEncryptedChatId(dialogId));
@@ -14804,6 +14827,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     }
                     if (dialogStoriesCell != null) {
                         dialogStoriesCell.updateColors();
+                    }
+                    if (!onlySelect && folderId == 0 && communityId == 0 && searchString == null && actionBar != null) {
+                        String customTitle = org.pixelgram.PixelGramConfig.resolveDialogsHeaderTitle(currentAccount);
+                        if (customTitle != null) {
+                            logoDrawable = null;
+                            actionBar.setTitle(customTitle, statusDrawable);
+                        } else if (logoDrawable == null && getContext() != null) {
+                            logoDrawable = getContext().getResources().getDrawable(R.drawable.telegram_logo_2).mutate();
+                            logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
+                            logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);
+                            SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
+                            ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                            actionBar.setTitle(ssb, statusDrawable);
+                        }
                     }
                     if (logoDrawable != null) {
                         final int logoColor = getThemedColor(Theme.key_telegram_color_dialogsLogo);

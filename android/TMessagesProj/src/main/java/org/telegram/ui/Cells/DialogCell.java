@@ -1713,7 +1713,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     lastPrintString = null;
                     printingStringType = -1;
                 }
-                if (draftVoice || draftMessage != null) {
+                if (org.pixelgram.security.ChatLockManager.isLocked(currentDialogId)) {
+                    checkMessage = false;
+                    showChecks = false;
+                    currentMessagePaint = Theme.dialogs_messagePrintingPaint[paintIndex];
+                    messageString = "\uD83D\uDD12 " + org.pixelgram.ui.PixelGramI18n.t("locked_chat");
+                } else if (draftVoice || draftMessage != null) {
                     checkMessage = false;
                     messageNameString = getString(R.string.Draft);
                     if (draftMessage != null && TextUtils.isEmpty(draftMessage.message) && draftMessage.rich_message == null) {
@@ -4345,9 +4350,27 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         final String pgStyle = org.pixelgram.PixelGramProfileManager.resolveEffectiveBadgeStyle(user, pgInfo.badgeStyle);
                         final Drawable pgD = org.pixelgram.PixelGramProfileManager.getSharedBadgeDrawable(pgStyle, 14);
                         final float pgNameW = nameLayout.getLineCount() > 0 ? nameLayout.getLineWidth(0) : 0f;
-                        final float pgX = nameLeft + nameLayoutTranslateX + pgNameW + dp(4);
+                        float pgX = nameLeft + nameLayoutTranslateX + pgNameW + dp(4);
+                        if (drawPremium) {
+                            pgX += dp(24);
+                        } else if (drawVerified && Theme.dialogs_verifiedDrawable != null) {
+                            pgX += Theme.dialogs_verifiedDrawable.getIntrinsicWidth() + dp(4);
+                        } else if (drawScam != 0 && getScamDrawable(drawScam) != null) {
+                            pgX += getScamDrawable(drawScam).getIntrinsicWidth() + dp(4);
+                        }
+                        if (dialogMuted && Theme.dialogs_muteDrawable != null) {
+                            pgX += Theme.dialogs_muteDrawable.getIntrinsicWidth() + dp(4);
+                        }
                         final float pgY = nameTop + (nameLayout.getHeight() - pgD.getIntrinsicHeight()) / 2f;
-                        if (pgX + pgD.getIntrinsicWidth() <= nameLeft + nameWidth) {
+                        float pgMaxRight = nameLeft + nameWidth + dp(24);
+                        if (timeLayout != null && currentDialogFolderId == 0) {
+                            float rightBound = timeLeft;
+                            if ((drawCheck1 || drawCheck2 || drawClock) && checkDrawLeft > 0) {
+                                rightBound = Math.min(rightBound, checkDrawLeft);
+                            }
+                            pgMaxRight = rightBound - dp(4);
+                        }
+                        if (pgX + pgD.getIntrinsicWidth() <= pgMaxRight) {
                             canvas.save();
                             canvas.translate(pgX, pgY);
                             pgD.draw(canvas);
@@ -5899,8 +5922,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private MessageObject getCaptionMessage() {
         if (groupMessages == null) {
-            if (message != null && (message.caption != null || message.hasSavedTranscription())) {
-                return message; // a saved transcription reads as the voice's text here
+            // Keep voice messages displayed as "Voice message" in the chat list rather than transcription text.
+            if (message != null && (message.caption != null || (message.hasSavedTranscription() && !message.isVoice()))) {
+                return message;
             }
             return null;
         }
@@ -5909,9 +5933,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         int hasCaption = 0;
         for (int i = 0; i < groupMessages.size(); ++i) {
             MessageObject msg = groupMessages.get(i);
-            if (msg != null && (msg.caption != null || msg.hasSavedTranscription())) {
+            if (msg != null && (msg.caption != null || (msg.hasSavedTranscription() && !msg.isVoice()))) {
                 captionMessage = msg;
-                if (!TextUtils.isEmpty(msg.caption) || msg.hasSavedTranscription()) {
+                if (!TextUtils.isEmpty(msg.caption) || (msg.hasSavedTranscription() && !msg.isVoice())) {
                     hasCaption++;
                 }
             }
@@ -6197,7 +6221,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (applyThumbs) {
                 applyThumbs(stringBuilder);
             }
-        } else if (captionMessage != null && (captionMessage.caption != null || captionMessage.hasSavedTranscription())) {
+        } else if (captionMessage != null && (captionMessage.caption != null || (captionMessage.hasSavedTranscription() && !captionMessage.isVoice()))) {
             MessageObject message = captionMessage;
             CharSequence mess = message.caption != null ? message.caption.toString() : message.messageOwner.message;
             CharSequence emoji;

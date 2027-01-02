@@ -103,13 +103,55 @@ public final class PixelGramUiHelper {
         listView.addOnItemTouchListener(new RecyclerView.SimpleOnItemTouchListener() {
             private View pressedRow;
             private float downX, downY;
+            private final Runnable safetyRelease = this::releasePressed;
 
             private void releasePressed() {
+                listView.removeCallbacks(safetyRelease);
                 if (pressedRow != null) {
-                    PixelMotion.springScale(pressedRow, 1.0f,
-                            androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM, 0.68f);
+                    View target = pressedRow;
                     pressedRow = null;
+                    PixelMotion.springScale(target, 1.0f,
+                            androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM, 0.78f);
                 }
+            }
+
+            private void resetAllVisibleChildren() {
+                listView.removeCallbacks(safetyRelease);
+                pressedRow = null;
+                for (int i = 0; i < listView.getChildCount(); i++) {
+                    View ch = listView.getChildAt(i);
+                    if (ch != null && (ch.getScaleX() != 1f || ch.getScaleY() != 1f)) {
+                        ch.setScaleX(1f);
+                        ch.setScaleY(1f);
+                    }
+                }
+            }
+
+            {
+                listView.getViewTreeObserver().addOnWindowFocusChangeListener(hasFocus -> {
+                    if (!hasFocus) resetAllVisibleChildren();
+                });
+                listView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+                    @Override
+                    public void onScrollStateChanged(@androidx.annotation.NonNull RecyclerView rv, int newState) {
+                        if (newState != RecyclerView.SCROLL_STATE_IDLE) releasePressed();
+                    }
+                });
+                listView.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
+                    @Override
+                    public void onChildViewAttachedToWindow(@androidx.annotation.NonNull View view) {
+                        if (view.getScaleX() != 1f || view.getScaleY() != 1f) {
+                            view.setScaleX(1f);
+                            view.setScaleY(1f);
+                        }
+                    }
+
+                    @Override
+                    public void onChildViewDetachedFromWindow(@androidx.annotation.NonNull View view) {
+                        view.setScaleX(1f);
+                        view.setScaleY(1f);
+                    }
+                });
             }
 
             @Override
@@ -125,6 +167,7 @@ public final class PixelGramUiHelper {
                         PixelMotion.springScale(child, 0.982f,
                                 androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM,
                                 androidx.dynamicanimation.animation.SpringForce.DAMPING_RATIO_NO_BOUNCY);
+                        rv.postDelayed(safetyRelease, 260L);
                     }
                 } else if (act == android.view.MotionEvent.ACTION_MOVE && pressedRow != null) {
                     if (Math.hypot(e.getX() - downX, e.getY() - downY) > AndroidUtilities.touchSlop) {
@@ -148,11 +191,8 @@ public final class PixelGramUiHelper {
 
     public static void styleCardItem(View view, boolean isFirst, boolean isLast) {
         if (view == null) return;
-        if (view.getScaleX() != 1f || view.getScaleY() != 1f) {
-            PixelMotion.springScale(view, 1.0f,
-                    androidx.dynamicanimation.animation.SpringForce.STIFFNESS_MEDIUM,
-                    androidx.dynamicanimation.animation.SpringForce.DAMPING_RATIO_NO_BOUNCY);
-        }
+        view.setScaleX(1f);
+        view.setScaleY(1f);
         boolean useClassicLayout = !PixelGramConfig.usesMaterialColors() && !PixelGramConfig.useMaterialSettings();
         if (useClassicLayout) {
             view.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
@@ -413,12 +453,13 @@ public final class PixelGramUiHelper {
         canvas.restore();
         if (host != null && (chat || PixelGramConfig.yougramSnowfall)
                 && host.isAttachedToWindow() && host.getWindowVisibility() == View.VISIBLE
-                && !org.telegram.messenger.ApplicationLoader.mainInterfaceStopped) {
-            // VSync-aligned invalidation eliminates stutter and frame-pacing wobble on 60/90/120 Hz displays.
+                && !org.telegram.messenger.ApplicationLoader.mainInterfaceStopped
+                && !org.telegram.messenger.ApplicationLoader.mainInterfacePaused) {
+            // Cap gentle snowfall to ~30 FPS (4x fewer GPU redraws on 120Hz OLEDs vs VSync loop)
             if (chat) {
-                host.postInvalidateOnAnimation();
+                host.postInvalidateDelayed(33L);
             } else {
-                host.postInvalidateOnAnimation(0, 0, width, (int) Math.ceil(maxH));
+                host.postInvalidateDelayed(33L, 0, 0, width, (int) Math.ceil(maxH));
             }
         }
     }

@@ -174,6 +174,18 @@ public final class PixelGramConfig {
     public static int downloadPathMode = 0; // 0=Default, 1=Downloads/PixelGram, 2=AppFiles
     public static int mapProvider = 0; // 0=Ask/System, 1=Google, 2=Yandex, 3=2GIS
     public static boolean centerActionBarTitle = false;
+    public static int dialogsHeaderTitleMode = 0; // 0=Telegram, 1=PixelGram, 2=First/Full Name, 3=@username, 4=Custom
+    public static String dialogsHeaderCustomTitle = "";
+    // Per-chat passcode lock (kept strictly local, never exported to JSON configs)
+    public static String chatLockPinHash = "";
+    public static String chatLockPinSalt = "";
+    public static int chatLockPinLength = 0;
+    public static int chatLockType = 0; // 0 = PIN 4, 1 = PIN 6, 2 = Alphanumeric password
+    public static boolean chatLockBiometric = true;
+    public static boolean chatLockBiometricClass3Only = true; // true = BIOMETRIC_STRONG (Class 3), false = BIOMETRIC_WEAK (Class 2)
+    public static boolean chatLockOnBackground = true;
+    public static long chatLockAutoLockMs = 300_000L; // -1 = timer off, 0 = immediate on exit, >0 = timeout ms
+    public static final java.util.HashSet<Long> lockedChatIds = new java.util.HashSet<>();
     public static boolean hideFloatingButton = true;
     public static boolean hideSearchBar = false;
     public static boolean showDownloadBadge = true;
@@ -199,6 +211,16 @@ public final class PixelGramConfig {
     public static boolean menuShowPixelGram = true;
     public static boolean menuShowGhost = true;
     public static boolean menuShowProxy = true;
+    public static boolean chatMenuShowMute = true;
+    public static boolean chatMenuShowCall = true;
+    public static boolean chatMenuShowSearch = true;
+    public static boolean chatMenuShowDeleted = true;
+    public static boolean chatMenuShowExport = true;
+    public static boolean chatMenuShowLock = true;
+    public static boolean chatMenuShowTranslate = true;
+    public static boolean chatMenuShowColors = true;
+    public static boolean chatMenuShowClearHistory = true;
+    public static boolean chatMenuShowDelete = true;
     public static boolean monochromeUiIcons = false;
     public static boolean ghostHeaderIcon = true;
     public static int ghostListMode = 0; // 0 = exclude selected, 1 = only for selected
@@ -1108,6 +1130,27 @@ public final class PixelGramConfig {
         downloadPathMode = p.getInt("downloadPathMode", 0);
         mapProvider = p.getInt("mapProvider", 0);
         centerActionBarTitle = p.getBoolean("centerActionBarTitle", false);
+        dialogsHeaderTitleMode = Math.max(0, Math.min(4, p.getInt("dialogsHeaderTitleMode", 0)));
+        dialogsHeaderCustomTitle = p.getString("dialogsHeaderCustomTitle", "");
+        chatLockPinHash = p.getString("chatLockPinHash", "");
+        chatLockPinSalt = p.getString("chatLockPinSalt", "");
+        chatLockPinLength = Math.max(0, p.getInt("chatLockPinLength", 0));
+        chatLockType = Math.max(0, Math.min(2, p.getInt("chatLockType", 0)));
+        chatLockBiometric = p.getBoolean("chatLockBiometric", true);
+        chatLockBiometricClass3Only = p.getBoolean("chatLockBiometricClass3Only", true);
+        chatLockOnBackground = p.getBoolean("chatLockOnBackground", true);
+        chatLockAutoLockMs = p.getLong("chatLockAutoLockMs", 300_000L);
+        lockedChatIds.clear();
+        String lockedRaw = p.getString("lockedChatIdsCsv", "");
+        if (!lockedRaw.isEmpty()) {
+            for (String part : lockedRaw.split(",")) {
+                try {
+                    long id = Long.parseLong(part.trim());
+                    if (id != 0) lockedChatIds.add(id);
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
         hideFloatingButton = p.getBoolean("hideFloatingButton", true);
         hideSearchBar = p.getBoolean("hideSearchBar", false);
         showDownloadBadge = p.getBoolean("showDownloadBadge", true);
@@ -1133,6 +1176,16 @@ public final class PixelGramConfig {
         menuShowPixelGram = p.getBoolean("menuShowPixelGram", true);
         menuShowGhost = p.getBoolean("menuShowGhost", true);
         menuShowProxy = p.getBoolean("menuShowProxy", true);
+        chatMenuShowMute = p.getBoolean("chatMenuShowMute", true);
+        chatMenuShowCall = p.getBoolean("chatMenuShowCall", true);
+        chatMenuShowSearch = p.getBoolean("chatMenuShowSearch", true);
+        chatMenuShowDeleted = p.getBoolean("chatMenuShowDeleted", true);
+        chatMenuShowExport = p.getBoolean("chatMenuShowExport", true);
+        chatMenuShowLock = p.getBoolean("chatMenuShowLock", true);
+        chatMenuShowTranslate = p.getBoolean("chatMenuShowTranslate", true);
+        chatMenuShowColors = p.getBoolean("chatMenuShowColors", true);
+        chatMenuShowClearHistory = p.getBoolean("chatMenuShowClearHistory", true);
+        chatMenuShowDelete = p.getBoolean("chatMenuShowDelete", true);
         monochromeUiIcons = p.getBoolean("monochromeUiIcons", false);
         ghostHeaderIcon = p.getBoolean("ghostHeaderIcon_v2", true);
         ghostListMode = Math.max(0, Math.min(1, p.getInt("ghostListMode", 0)));
@@ -1323,6 +1376,8 @@ public final class PixelGramConfig {
                 .putInt("downloadPathMode", downloadPathMode)
                 .putInt("mapProvider", mapProvider)
                 .putBoolean("centerActionBarTitle", centerActionBarTitle)
+                .putInt("dialogsHeaderTitleMode", dialogsHeaderTitleMode)
+                .putString("dialogsHeaderCustomTitle", dialogsHeaderCustomTitle != null ? dialogsHeaderCustomTitle : "")
                 .putBoolean("hideFloatingButton", hideFloatingButton)
                 .putBoolean("hideSearchBar", hideSearchBar)
                 .putBoolean("showDownloadBadge", showDownloadBadge)
@@ -1348,6 +1403,16 @@ public final class PixelGramConfig {
                 .putBoolean("menuShowPixelGram", menuShowPixelGram)
                 .putBoolean("menuShowGhost", menuShowGhost)
                 .putBoolean("menuShowProxy", menuShowProxy)
+                .putBoolean("chatMenuShowMute", chatMenuShowMute)
+                .putBoolean("chatMenuShowCall", chatMenuShowCall)
+                .putBoolean("chatMenuShowSearch", chatMenuShowSearch)
+                .putBoolean("chatMenuShowDeleted", chatMenuShowDeleted)
+                .putBoolean("chatMenuShowExport", chatMenuShowExport)
+                .putBoolean("chatMenuShowLock", chatMenuShowLock)
+                .putBoolean("chatMenuShowTranslate", chatMenuShowTranslate)
+                .putBoolean("chatMenuShowColors", chatMenuShowColors)
+                .putBoolean("chatMenuShowClearHistory", chatMenuShowClearHistory)
+                .putBoolean("chatMenuShowDelete", chatMenuShowDelete)
                 .putBoolean("monochromeUiIcons", monochromeUiIcons)
                 .putBoolean("ghostHeaderIcon_v2", ghostHeaderIcon)
                 .putInt("ghostListMode", ghostListMode)
@@ -1552,6 +1617,8 @@ public final class PixelGramConfig {
         downloadPathMode = 0;
         mapProvider = 0;
         centerActionBarTitle = false;
+        dialogsHeaderTitleMode = 0;
+        dialogsHeaderCustomTitle = "";
         hideFloatingButton = true;
         hideSearchBar = false;
         showDownloadBadge = true;
@@ -1577,6 +1644,16 @@ public final class PixelGramConfig {
         menuShowPixelGram = true;
         menuShowGhost = true;
         menuShowProxy = true;
+        chatMenuShowMute = true;
+        chatMenuShowCall = true;
+        chatMenuShowSearch = true;
+        chatMenuShowDeleted = true;
+        chatMenuShowExport = true;
+        chatMenuShowLock = true;
+        chatMenuShowTranslate = true;
+        chatMenuShowColors = true;
+        chatMenuShowClearHistory = true;
+        chatMenuShowDelete = true;
         monochromeUiIcons = false;
         ghostHeaderIcon = true;
         ghostListMode = 0;
@@ -1784,6 +1861,16 @@ public final class PixelGramConfig {
             visual.put("menuShowPixelGram", menuShowPixelGram);
             visual.put("menuShowGhost", menuShowGhost);
             visual.put("menuShowProxy", menuShowProxy);
+            visual.put("chatMenuShowMute", chatMenuShowMute);
+            visual.put("chatMenuShowCall", chatMenuShowCall);
+            visual.put("chatMenuShowSearch", chatMenuShowSearch);
+            visual.put("chatMenuShowDeleted", chatMenuShowDeleted);
+            visual.put("chatMenuShowExport", chatMenuShowExport);
+            visual.put("chatMenuShowLock", chatMenuShowLock);
+            visual.put("chatMenuShowTranslate", chatMenuShowTranslate);
+            visual.put("chatMenuShowColors", chatMenuShowColors);
+            visual.put("chatMenuShowClearHistory", chatMenuShowClearHistory);
+            visual.put("chatMenuShowDelete", chatMenuShowDelete);
             visual.put("drawerShowGroups", drawerShowGroups);
             visual.put("drawerShowContacts", drawerShowContacts);
             visual.put("drawerShowCalls", drawerShowCalls);
@@ -1805,6 +1892,8 @@ public final class PixelGramConfig {
             visual.put("downloadPathMode", downloadPathMode);
             visual.put("mapProvider", mapProvider);
             visual.put("centerActionBarTitle", centerActionBarTitle);
+            visual.put("dialogsHeaderTitleMode", dialogsHeaderTitleMode);
+            visual.put("dialogsHeaderCustomTitle", dialogsHeaderCustomTitle != null ? dialogsHeaderCustomTitle : "");
             visual.put("hideFloatingButton", hideFloatingButton);
             visual.put("hideSearchBar", hideSearchBar);
             visual.put("showDownloadBadge", showDownloadBadge);
@@ -2066,6 +2155,16 @@ public final class PixelGramConfig {
                 menuShowPixelGram = visual.optBoolean("menuShowPixelGram", menuShowPixelGram);
                 menuShowGhost = visual.optBoolean("menuShowGhost", menuShowGhost);
                 menuShowProxy = visual.optBoolean("menuShowProxy", menuShowProxy);
+                chatMenuShowMute = visual.optBoolean("chatMenuShowMute", chatMenuShowMute);
+                chatMenuShowCall = visual.optBoolean("chatMenuShowCall", chatMenuShowCall);
+                chatMenuShowSearch = visual.optBoolean("chatMenuShowSearch", chatMenuShowSearch);
+                chatMenuShowDeleted = visual.optBoolean("chatMenuShowDeleted", chatMenuShowDeleted);
+                chatMenuShowExport = visual.optBoolean("chatMenuShowExport", chatMenuShowExport);
+                chatMenuShowLock = visual.optBoolean("chatMenuShowLock", chatMenuShowLock);
+                chatMenuShowTranslate = visual.optBoolean("chatMenuShowTranslate", chatMenuShowTranslate);
+                chatMenuShowColors = visual.optBoolean("chatMenuShowColors", chatMenuShowColors);
+                chatMenuShowClearHistory = visual.optBoolean("chatMenuShowClearHistory", chatMenuShowClearHistory);
+                chatMenuShowDelete = visual.optBoolean("chatMenuShowDelete", chatMenuShowDelete);
                 drawerShowGroups = visual.optBoolean("drawerShowGroups", drawerShowGroups);
                 drawerShowContacts = visual.optBoolean("drawerShowContacts", drawerShowContacts);
                 drawerShowCalls = visual.optBoolean("drawerShowCalls", drawerShowCalls);
@@ -2095,6 +2194,8 @@ public final class PixelGramConfig {
                 downloadPathMode = Math.max(0, Math.min(2, visual.optInt("downloadPathMode", downloadPathMode)));
                 mapProvider = Math.max(0, Math.min(3, visual.optInt("mapProvider", mapProvider)));
                 centerActionBarTitle = visual.optBoolean("centerActionBarTitle", centerActionBarTitle);
+                dialogsHeaderTitleMode = Math.max(0, Math.min(4, visual.optInt("dialogsHeaderTitleMode", dialogsHeaderTitleMode)));
+                dialogsHeaderCustomTitle = visual.optString("dialogsHeaderCustomTitle", dialogsHeaderCustomTitle);
                 hideFloatingButton = visual.optBoolean("hideFloatingButton", hideFloatingButton);
                 hideSearchBar = visual.optBoolean("hideSearchBar", hideSearchBar);
                 showDownloadBadge = visual.optBoolean("showDownloadBadge", showDownloadBadge);
@@ -2231,5 +2332,57 @@ public final class PixelGramConfig {
     public static synchronized java.util.ArrayList<Long> getLocallyPinnedDialogs(int account, int folderId) {
         java.util.ArrayList<Long> list = localPinnedDialogsMap.get(account + ":" + folderId);
         return list != null ? new java.util.ArrayList<>(list) : new java.util.ArrayList<>();
+    }
+
+    public static synchronized void saveChatLockPrefs() {
+        StringBuilder sb = new StringBuilder();
+        for (Long id : lockedChatIds) {
+            if (id == null || id == 0) continue;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(id);
+        }
+        prefs().edit()
+                .putString("chatLockPinHash", chatLockPinHash != null ? chatLockPinHash : "")
+                .putString("chatLockPinSalt", chatLockPinSalt != null ? chatLockPinSalt : "")
+                .putInt("chatLockPinLength", chatLockPinLength)
+                .putInt("chatLockType", chatLockType)
+                .putBoolean("chatLockBiometric", chatLockBiometric)
+                .putBoolean("chatLockBiometricClass3Only", chatLockBiometricClass3Only)
+                .putBoolean("chatLockOnBackground", chatLockOnBackground)
+                .putLong("chatLockAutoLockMs", chatLockAutoLockMs)
+                .putString("lockedChatIdsCsv", sb.toString())
+                .apply();
+    }
+
+    /** Returns null for default Telegram wordmark logo, or custom title text for DialogsActivity header. */
+    public static String resolveDialogsHeaderTitle(int currentAccount) {
+        switch (dialogsHeaderTitleMode) {
+            case 1:
+                return "PixelGram";
+            case 2: {
+                org.telegram.tlgen.TLGen_User me = org.telegram.messenger.UserConfig.getInstance(currentAccount).getCurrentUser();
+                if (me != null) {
+                    String name = org.telegram.messenger.UserObject.getUserName(me);
+                    if (name != null && !name.trim().isEmpty()) return name.trim();
+                }
+                return "PixelGram";
+            }
+            case 3: {
+                org.telegram.tlgen.TLGen_User me = org.telegram.messenger.UserConfig.getInstance(currentAccount).getCurrentUser();
+                if (me != null) {
+                    String un = org.telegram.messenger.UserObject.getPublicUsername(me);
+                    if (un != null && !un.trim().isEmpty()) return "@" + un.trim();
+                    String name = org.telegram.messenger.UserObject.getUserName(me);
+                    if (name != null && !name.trim().isEmpty()) return name.trim();
+                }
+                return "PixelGram";
+            }
+            case 4: {
+                String t = dialogsHeaderCustomTitle != null ? dialogsHeaderCustomTitle.trim() : "";
+                return t.isEmpty() ? "PixelGram" : t;
+            }
+            default:
+                return null;
+        }
     }
 }

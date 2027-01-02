@@ -51,6 +51,9 @@ public class PixelGramSecurityActivity extends BaseFragment {
     private ListAdapter listAdapter;
 
     private int rowCount;
+    private int chatLockHeaderRow;
+    private int chatLockRow;
+    private int chatLockSpacerRow;
     private int browserHeaderRow;
     private int forceInAppRow;
     private int blockDangerRedirectsRow;
@@ -88,6 +91,9 @@ public class PixelGramSecurityActivity extends BaseFragment {
 
     private void updateRows() {
         rowCount = 0;
+        chatLockHeaderRow = rowCount++;
+        chatLockRow = rowCount++;
+        chatLockSpacerRow = rowCount++;
         browserHeaderRow = rowCount++;
         forceInAppRow = rowCount++;
         blockDangerRedirectsRow = rowCount++;
@@ -154,7 +160,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         String title = null;
         String desc = null;
-        if (position == forceInAppRow) {
+        if (position == chatLockRow) {
+            title = PixelGramI18n.t("chat_lock_title");
+            desc = PixelGramI18n.t("chat_lock_desc");
+        } else if (position == forceInAppRow) {
             title = ru ? "Открывать ссылки во встроенном браузере" : "Open links in in-app browser";
             desc = ru ? "Перехватывает внешние ссылки и открывает их внутри защищённого встроенного браузера Telegram/PixelGram." : "Opens external links inside the built-in browser.";
         } else if (position == blockDangerRedirectsRow) {
@@ -212,7 +221,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
         wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
         View previewGraphic = new SecuritySettingPreviewView(act, position, ru);
-        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 184, 0, 0, 0, 12));
+        wrap.addView(previewGraphic, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 208, 0, 0, 0, 12));
 
         TextView msgTv = new TextView(act);
         msgTv.setText(desc);
@@ -303,7 +312,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
             tp.setTextSize(AndroidUtilities.dp(10));
             tp.setTypeface(after ? AndroidUtilities.bold() : Typeface.DEFAULT);
             tp.setTextAlign(Paint.Align.CENTER);
-            c.drawText(after ? (ru ? "После" : "After") : (ru ? "До" : "Before"), (l + rgt) / 2f, t + AndroidUtilities.dp(15), tp);
+            c.drawText(after ? PixelGramI18n.t("after") : PixelGramI18n.t("before"), (l + rgt) / 2f, t + AndroidUtilities.dp(15), tp);
             tp.setTypeface(Typeface.DEFAULT);
             tp.setTextAlign(Paint.Align.LEFT);
 
@@ -322,7 +331,53 @@ public class PixelGramSecurityActivity extends BaseFragment {
             rect.set(bl, bt, br, bb);
             c.drawRoundRect(rect, AndroidUtilities.dp(11), AndroidUtilities.dp(11), p);
 
-            if (pos == fileShieldRow) {
+            if (pos == chatLockRow) {
+                // Visual mini chat list -> masked row + fullscreen PIN keypad (no text pills)
+                float hdrB = bt + AndroidUtilities.dp(22);
+                p.setColor(r.primaryContainer);
+                rect.set(bl + AndroidUtilities.dp(4), bt + AndroidUtilities.dp(4), br - AndroidUtilities.dp(4), hdrB);
+                c.drawRoundRect(rect, AndroidUtilities.dp(7), AndroidUtilities.dp(7), p);
+                p.setColor(r.primary);
+                c.drawCircle(bl + AndroidUtilities.dp(13), bt + AndroidUtilities.dp(13), AndroidUtilities.dp(4.5f), p);
+                p.setColor(r.onPrimaryContainer);
+                rect.set(bl + AndroidUtilities.dp(22), bt + AndroidUtilities.dp(11), bl + AndroidUtilities.dp(56), bt + AndroidUtilities.dp(15));
+                c.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), p);
+                if (!after) {
+                    // Open chat list rows with avatars
+                    for (int i = 0; i < 3; i++) {
+                        float ry = hdrB + AndroidUtilities.dp(18 + i * 32);
+                        p.setColor(i == 0 ? r.primaryContainer : (i == 1 ? r.secondaryContainer : r.tertiaryContainer));
+                        c.drawCircle(bl + AndroidUtilities.dp(16), ry, AndroidUtilities.dp(9), p);
+                        p.setColor(ColorUtils.setAlphaComponent(r.onSurface, 165));
+                        rect.set(bl + AndroidUtilities.dp(31), ry - AndroidUtilities.dp(5), br - AndroidUtilities.dp(28), ry - AndroidUtilities.dp(1));
+                        c.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), p);
+                        p.setColor(ColorUtils.setAlphaComponent(r.onSurfaceVariant, 110));
+                        rect.set(bl + AndroidUtilities.dp(31), ry + AndroidUtilities.dp(2), br - AndroidUtilities.dp(12), ry + AndroidUtilities.dp(6));
+                        c.drawRoundRect(rect, AndroidUtilities.dp(2), AndroidUtilities.dp(2), p);
+                    }
+                } else {
+                    // Mini full-screen dark passcode keypad card with 4 dots + 3x3 circles
+                    p.setColor(0xFF1A2533);
+                    rect.set(bl + AndroidUtilities.dp(6), hdrB + AndroidUtilities.dp(6), br - AndroidUtilities.dp(6), bb - AndroidUtilities.dp(6));
+                    c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+                    for (int i = 0; i < 4; i++) {
+                        float dx = mx + (i - 1.5f) * AndroidUtilities.dp(11);
+                        p.setStyle(i < 2 ? Paint.Style.FILL : Paint.Style.STROKE);
+                        p.setStrokeWidth(AndroidUtilities.dpf2(1.2f));
+                        p.setColor(0xFFFFFFFF);
+                        c.drawCircle(dx, hdrB + AndroidUtilities.dp(26), AndroidUtilities.dp(3.2f), p);
+                    }
+                    p.setStyle(Paint.Style.FILL);
+                    for (int row = 0; row < 3; row++) {
+                        for (int col = 0; col < 3; col++) {
+                            float kx = mx + (col - 1) * AndroidUtilities.dp(18);
+                            float ky = hdrB + AndroidUtilities.dp(48 + row * 17);
+                            p.setColor(0x38FFFFFF);
+                            c.drawCircle(kx, ky, AndroidUtilities.dp(6.2f), p);
+                        }
+                    }
+                }
+            } else if (pos == fileShieldRow) {
                 // File card: фото.jpg.apk -> Shield alert + permission chips + VirusTotal hash pill
                 rect.set(bl + AndroidUtilities.dp(6), bt + AndroidUtilities.dp(10), br - AndroidUtilities.dp(6), bt + AndroidUtilities.dp(50));
                 p.setColor(after ? ColorUtils.setAlphaComponent(red, 36) : r.surfaceContainerHigh);
@@ -440,21 +495,23 @@ public class PixelGramSecurityActivity extends BaseFragment {
                     tp.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == forceInAppRow) {
+                // Visual mini chat card -> internal browser card with lock/shield vs external arrow leaving frame
                 p.setColor(after ? r.primaryContainer : r.surfaceContainerHigh);
                 rect.set(bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(14), br - AndroidUtilities.dp(8), bb - AndroidUtilities.dp(14));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
-                drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(22), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(38),
-                        after ? r.surfaceContainerLowest : ColorUtils.setAlphaComponent(r.onSurface, 20),
-                        after ? r.primary : r.onSurfaceVariant,
-                        after ? "PixelGram · https" : "Chrome", 7f);
+                rect.set(bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(22), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(36));
+                p.setColor(after ? r.surfaceContainerLowest : ColorUtils.setAlphaComponent(r.onSurface, 24));
+                c.drawRoundRect(rect, AndroidUtilities.dp(7), AndroidUtilities.dp(7), p);
                 if (after) {
-                    drawShield(c, mx, my + AndroidUtilities.dp(12), AndroidUtilities.dp(16), r.primary);
+                    drawShield(c, mx, my + AndroidUtilities.dp(12), AndroidUtilities.dp(17), r.primary);
                 } else {
-                    tp.setColor(r.onSurfaceVariant);
-                    tp.setTextSize(AndroidUtilities.dp(8));
-                    tp.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Выход из чата ↗" : "Leaves app ↗", mx, my + AndroidUtilities.dp(16), tp);
-                    tp.setTextAlign(Paint.Align.LEFT);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(AndroidUtilities.dp(2.4f));
+                    p.setColor(r.onSurfaceVariant);
+                    c.drawLine(mx - AndroidUtilities.dp(10), my + AndroidUtilities.dp(22), mx + AndroidUtilities.dp(12), my, p);
+                    c.drawLine(mx + AndroidUtilities.dp(2), my, mx + AndroidUtilities.dp(12), my, p);
+                    c.drawLine(mx + AndroidUtilities.dp(12), my, mx + AndroidUtilities.dp(12), my + AndroidUtilities.dp(10), p);
+                    p.setStyle(Paint.Style.FILL);
                 }
             } else if (pos == blockDangerRedirectsRow) {
                 drawChip(c, bl + AndroidUtilities.dp(10), bt + AndroidUtilities.dp(20), br - AndroidUtilities.dp(10), bt + AndroidUtilities.dp(39),
@@ -484,24 +541,32 @@ public class PixelGramSecurityActivity extends BaseFragment {
                             ColorUtils.setAlphaComponent(green, 38), green, "example.com/page", 6.8f);
                     drawShield(c, mx, bb - AndroidUtilities.dp(18), AndroidUtilities.dp(9), green);
                 } else {
-                    tp.setColor(r.onSurfaceVariant);
-                    tp.setTextSize(AndroidUtilities.dp(7.5f));
+                    p.setColor(ColorUtils.setAlphaComponent(r.onSurfaceVariant, 70));
+                    c.drawCircle(mx, my + AndroidUtilities.dp(14), AndroidUtilities.dp(14), p);
+                    tp.setColor(r.surfaceContainerLowest);
+                    tp.setTextSize(AndroidUtilities.dp(16));
+                    tp.setTypeface(AndroidUtilities.bold());
                     tp.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Куда ведёт — ?" : "Destination hidden", mx, my + AndroidUtilities.dp(16), tp);
+                    c.drawText("?", mx, my + AndroidUtilities.dp(20), tp);
+                    tp.setTypeface(Typeface.DEFAULT);
                     tp.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == lgRdapRow) {
-                rect.set(bl + AndroidUtilities.dp(12), bt + AndroidUtilities.dp(24), br - AndroidUtilities.dp(12), bt + AndroidUtilities.dp(84));
+                // Visual mini calendar card with top binding bars
+                float cw = AndroidUtilities.dp(56);
+                float ch = AndroidUtilities.dp(58);
+                rect.set(mx - cw / 2f, my - ch / 2f, mx + cw / 2f, my + ch / 2f);
                 p.setColor(after ? ColorUtils.setAlphaComponent(amber, 32) : r.surfaceContainerHigh);
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
+                rect.set(mx - cw / 2f, my - ch / 2f, mx + cw / 2f, my - ch / 2f + AndroidUtilities.dp(16));
+                p.setColor(after ? amber : ColorUtils.setAlphaComponent(r.onSurfaceVariant, 110));
+                c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setColor(after ? amber : r.onSurfaceVariant);
-                tp.setTextSize(AndroidUtilities.dp(after ? 18 : 13));
+                tp.setTextSize(AndroidUtilities.dp(after ? 19 : 20));
                 tp.setTypeface(AndroidUtilities.bold());
                 tp.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? "2d" : "?", mx, bt + AndroidUtilities.dp(60), tp);
+                c.drawText(after ? "2d" : "?", mx, my + AndroidUtilities.dp(18), tp);
                 tp.setTypeface(Typeface.DEFAULT);
-                tp.setTextSize(AndroidUtilities.dp(7.5f));
-                c.drawText(after ? (ru ? "Создан 2 дня назад" : "2 days old") : (ru ? "Возраст неизвестен" : "Age hidden"), mx, bb - AndroidUtilities.dp(26), tp);
                 tp.setTextAlign(Paint.Align.LEFT);
             } else if (pos == lgCleanTrackersRow || pos == lgCleanOutgoingRow || pos == lgAggressiveCleanRow) {
                 drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(26), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(46),
@@ -544,6 +609,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
 
     private void onRowClick(View view, int position) {
         boolean ru = PixelGramUiHelper.isRu();
+        if (position == chatLockRow) {
+            org.pixelgram.security.ChatLockManager.openSettingsWithAuth(PixelGramSecurityActivity.this, currentAccount, 0L);
+            return;
+        }
         if (position == forceInAppRow) {
             PixelGramConfig.forceInAppBrowser = !PixelGramConfig.forceInAppBrowser;
             PixelGramConfig.save();
@@ -699,11 +768,11 @@ public class PixelGramSecurityActivity extends BaseFragment {
     }
 
     private boolean isFirstInCard(int position) {
-        return position == browserHeaderRow || position == scamHeaderRow || position == lgHeaderRow;
+        return position == chatLockHeaderRow || position == browserHeaderRow || position == scamHeaderRow || position == lgHeaderRow;
     }
 
     private boolean isLastInCard(int position) {
-        return position == tgBrowserSettingsRow || position == scamBasesRefreshRow || position == lgUpdateDbRow;
+        return position == chatLockRow || position == tgBrowserSettingsRow || position == scamBasesRefreshRow || position == lgUpdateDbRow;
     }
 
     private class ListAdapter extends RecyclerListView.SelectionAdapter {
@@ -726,10 +795,10 @@ public class PixelGramSecurityActivity extends BaseFragment {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == browserHeaderRow || position == scamHeaderRow || position == lgHeaderRow) return TYPE_HEADER;
-            if (position == browserSpacerRow) return TYPE_SPACER;
+            if (position == chatLockHeaderRow || position == browserHeaderRow || position == scamHeaderRow || position == lgHeaderRow) return TYPE_HEADER;
+            if (position == chatLockSpacerRow || position == browserSpacerRow) return TYPE_SPACER;
             if (position == infoRow || position == scamBasesInfoRow) return TYPE_INFO;
-            if (position == tgBrowserSettingsRow || position == scamBasesRefreshRow || position == lgShowModeRow
+            if (position == chatLockRow || position == tgBrowserSettingsRow || position == scamBasesRefreshRow || position == lgShowModeRow
                     || position == lgWhitelistRow || position == lgUpdateDbRow) return TYPE_SETTINGS;
             return TYPE_CHECK;
         }
@@ -775,7 +844,9 @@ public class PixelGramSecurityActivity extends BaseFragment {
 
             if (t == TYPE_HEADER) {
                 String hdr;
-                if (position == browserHeaderRow) {
+                if (position == chatLockHeaderRow) {
+                    hdr = ru ? "Блокировка отдельных чатов" : "Per-chat Lock";
+                } else if (position == browserHeaderRow) {
                     hdr = ru ? "Встроенный браузер Telegram" : "Built-in Telegram Browser";
                 } else if (position == scamHeaderRow) {
                     hdr = ru ? "Антискам и проверка файлов" : "Anti-Scam & File Guard";
@@ -832,7 +903,13 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 }
             } else if (t == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
-                if (position == tgBrowserSettingsRow) {
+                if (position == chatLockRow) {
+                    int n = org.pixelgram.security.ChatLockManager.lockedCount();
+                    boolean hasPin = org.pixelgram.security.ChatLockManager.hasPin();
+                    String val = !hasPin ? (ru ? "Выкл" : "Off")
+                            : (n > 0 ? String.valueOf(n) : "ON");
+                    sc.setTextAndValue(PixelGramI18n.t("chat_lock_title"), val, div);
+                } else if (position == tgBrowserSettingsRow) {
                     sc.setText(ru ? "Параметры браузера" : "Telegram Browser Settings", div);
                 } else if (position == scamBasesRefreshRow) {
                     int total = ScamBaseController.getIdsCount();

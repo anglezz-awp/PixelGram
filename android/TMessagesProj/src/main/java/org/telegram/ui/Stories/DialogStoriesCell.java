@@ -644,6 +644,12 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 LocaleController.formatPluralString("Stories", totalCount);
         }
 
+        if (currentTitle == null && type != TYPE_ARCHIVE) {
+            String pgCustomTitle = org.pixelgram.PixelGramConfig.resolveDialogsHeaderTitle(currentAccount);
+            if (pgCustomTitle != null) {
+                currentTitle = pgCustomTitle;
+            }
+        }
         if (!hasOverlayText) {
             titleView.setText(currentTitle, animated && !LocaleController.isRTL);
         }
@@ -955,7 +961,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             telegramLogoView.setTranslationX(titleView.getTranslationX() + dp(1));
             telegramLogoView.setTranslationY(bottomY - barOffset + dp(14 + FAKE_TOP_PADDING + 4.333f) + translationOffset /*titleView.getTranslationY() + dpf2(37.33f)*/);
 
-            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + telegramLogoView.getMeasuredWidth());
+            float logoRightW = (telegramLogoView != null && telegramLogoView.getVisibility() == VISIBLE)
+                    ? telegramLogoView.getMeasuredWidth()
+                    : (titleView.getDrawable() != null ? titleView.getDrawable().getCurrentWidth() : 0);
+            emojiStatusView.setTranslationX(titleView.getTranslationX() - dpf2(3.33f) + logoRightW);
             emojiStatusView.setTranslationY(bottomY - barOffset + dp(14 - 11 + FAKE_TOP_PADDING + 4.333f) + translationOffset);
 
             subtitleOverlayContainer.setTranslationX(titleView.getTranslationX());
@@ -2233,8 +2242,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
     private void checkUi_titleVisibility() {
         final boolean hideForCenterTitle = org.pixelgram.PixelGramConfig.centerActionBarTitle && type != TYPE_ARCHIVE;
         final float progress = hideForCenterTitle ? 0f : MathUtils.clamp(Math.min(collapsedProgress, collapsedProgress2), 0, 1);
-        final float titleVisibility = animatorHasTitleText.getFloatValue();
-        final float logoVisibility = 1f - titleVisibility;
+        final boolean hasCustomTitle = type != TYPE_ARCHIVE && org.pixelgram.PixelGramConfig.resolveDialogsHeaderTitle(currentAccount) != null;
+        final float titleVisibility = hasCustomTitle ? 1f : animatorHasTitleText.getFloatValue();
+        final float logoVisibility = hasCustomTitle ? 0f : (1f - titleVisibility);
         final float titleAlpha = titleVisibility * progress;
         final float logoAlpha = logoVisibility * progress;
 
