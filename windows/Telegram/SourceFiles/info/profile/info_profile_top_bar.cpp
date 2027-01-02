@@ -2239,7 +2239,10 @@ void TopBar::paintEdges(QPainter &p, const QRect &clip) const {
 		return;
 	}
 	if (PixelGram::CurrentConfig().materialProfile) {
-		paintEdges(p, clip, st::boxBg);
+		paintEdges(
+			p,
+			clip,
+			(_wrap.current() == Wrap::Layer ? st::boxBg : st::windowBg));
 		return;
 	}
 	paintEdges(p, clip, st::boxDividerBg);
@@ -3334,6 +3337,11 @@ void TopBar::paintEvent(QPaintEvent *e) {
 			}
 			p.setClipPath(_cachedClipPath);
 		}
+		const auto bannerFadeBg = _solidBg
+			? *_solidBg
+			: (_wrap.current() == Wrap::Layer
+				? st::boxBg->c
+				: st::windowBg->c);
 		if (hasCustomBanner) {
 			QImage frame;
 			if (_pixelgramProfile->bannerType == u"mp4"_q
@@ -3358,7 +3366,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
 				*_pixelgramProfile,
 				frame,
 				finalOpacity,
-				st::windowBg->c,
+				bannerFadeBg,
 				PixelGram::IsPixelGramDeveloper(_peer->asUser()),
 				PixelGram::CanUseDonorExclusive(_peer->asUser()));
 		} else {
@@ -3366,7 +3374,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
 				p,
 				rect(),
 				std::clamp(_progress.current(), 0.0, 1.0),
-				st::windowBg->c);
+				bannerFadeBg);
 		}
 		p.restore();
 	}

@@ -178,18 +178,24 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public int heightDefault = 70;
     public boolean m3CardFirst = false;
     public boolean m3CardLast = false;
+    public boolean disableMaterialCard = false;
     private final Paint m3CardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path m3CardPath = new Path();
     private final float[] m3CardRadii = new float[8];
     private final RectF m3CardRect = new RectF();
 
     private boolean isMaterialCardRow() {
-        return org.pixelgram.PixelGramConfig.useMaterialChatList()
+        return !disableMaterialCard
+                && org.pixelgram.PixelGramConfig.useMaterialChatList()
                 && currentDialogFolderId == 0
-                && !inPreviewMode;
+                && !inPreviewMode
+                && !(getParent() instanceof org.telegram.ui.Cells.ProfileChannelCell);
     }
 
     private void syncMaterialCardMetrics() {
+        if (disableMaterialCard || getParent() instanceof org.telegram.ui.Cells.ProfileChannelCell) {
+            return;
+        }
         if (isMaterialCardRow()) {
             avatarStart = 18;
             messagePaddingStart = 79;
@@ -4164,16 +4170,23 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 if (isSelected) {
                     cardBg = roles.secondaryContainer;
                 } else if (isDark) {
-                    canvasBg = roles.surface;
-                    cardBg = roles.surfaceContainer;
-                    if (cardBg == canvasBg) {
-                        cardBg = roles.surfaceContainerHigh;
+                    cardBg = roles.surfaceContainerHigh;
+                    int diff = Math.abs(Color.red(cardBg) - Color.red(canvasBg))
+                            + Math.abs(Color.green(cardBg) - Color.green(canvasBg))
+                            + Math.abs(Color.blue(cardBg) - Color.blue(canvasBg));
+                    if (diff < 18) {
+                        cardBg = androidx.core.graphics.ColorUtils.blendARGB(canvasBg, 0xFFFFFFFF, 0.08f);
                     }
                 } else {
-                    canvasBg = roles.surfaceContainerLow;
-                    cardBg = roles.surfaceContainerLowest;
+                    cardBg = roles.surfaceContainerLow;
+                    int diff = Math.abs(Color.red(cardBg) - Color.red(canvasBg))
+                            + Math.abs(Color.green(cardBg) - Color.green(canvasBg))
+                            + Math.abs(Color.blue(cardBg) - Color.blue(canvasBg));
+                    if (diff < 14) {
+                        cardBg = androidx.core.graphics.ColorUtils.blendARGB(canvasBg, 0xFF000000, 0.045f);
+                    }
                 }
-                borderBg = androidx.core.graphics.ColorUtils.setAlphaComponent(roles.outlineVariant, isDark ? 36 : 42);
+                borderBg = androidx.core.graphics.ColorUtils.setAlphaComponent(roles.outlineVariant, isDark ? 42 : 48);
             } else {
                 if (isSelected) {
                     cardBg = androidx.core.graphics.ColorUtils.blendARGB(canvasBg, Theme.getColor(Theme.key_chats_actionBackground, resourcesProvider), 0.20f);

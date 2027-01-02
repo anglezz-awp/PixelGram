@@ -2359,7 +2359,7 @@ void FetchLatestRelease(
 } // namespace
 
 QString CurrentDesktopVersion() {
-	return u"13.6.1"_q;
+	return u"13.6.2"_q;
 }
 
 std::optional<UpdateInfo> AvailableUpdate() {
@@ -3830,21 +3830,32 @@ void PaintPixelGramBadge(
 }
 
 void PaintProfileBanner(
-		QPainter &p,
-		QRect rect,
+		QPainter &targetPainter,
+		QRect targetRect,
 		const RemoteProfileInfo &info,
 		const QImage &mediaFrame,
 		float64 opacity,
 		QColor fadeBgColor,
 		bool allowDevExclusive,
 		bool allowDonorExclusive) {
-	if (rect.isEmpty() || info.bannerType == u"none"_q || opacity <= 0.01) {
+	if (targetRect.isEmpty() || info.bannerType == u"none"_q || opacity <= 0.01) {
 		return;
 	}
-	p.save();
-	p.setOpacity(std::clamp(opacity, 0.0, 1.0));
+	const auto dpr = std::max(1.0, double(targetPainter.device() ? targetPainter.device()->devicePixelRatioF() : 1.0));
+	const auto pxW = std::max(1, int(std::lround(targetRect.width() * dpr)));
+	const auto pxH = std::max(1, int(std::lround(targetRect.height() * dpr)));
+	static thread_local QImage sBannerBuf;
+	if (sBannerBuf.size() != QSize(pxW, pxH)
+		|| sBannerBuf.format() != QImage::Format_ARGB32_Premultiplied) {
+		sBannerBuf = QImage(pxW, pxH, QImage::Format_ARGB32_Premultiplied);
+	}
+	sBannerBuf.setDevicePixelRatio(dpr);
+	sBannerBuf.fill(Qt::transparent);
+
+	const QRect rect(0, 0, targetRect.width(), targetRect.height());
+	QPainter p(&sBannerBuf);
 	PainterHighQualityEnabler hq(p);
-	p.setClipRect(rect, Qt::IntersectClip);
+	p.setClipRect(rect);
 
 	const auto c1 = QColor::fromRgba(info.bannerColor ? info.bannerColor : 0xFF98264E);
 	const auto c2 = QColor::fromRgba(info.bannerColor2 ? info.bannerColor2 : 0xFF3E0019);
@@ -4811,30 +4822,79 @@ void PaintProfileBanner(
 		}
 	}
 
-	// Subtle top scrim for action icons + silky bottom fade into UI background (no hard edge)
-	const auto bgFade = fadeBgColor.isValid() ? fadeBgColor : st::windowBg->c;
-	auto fade0 = bgFade;
-	fade0.setAlpha(0);
-	auto fade1 = bgFade;
-	fade1.setAlpha(95);
-	auto fade2 = bgFade;
-	fade2.setAlpha(212);
-	auto fade3 = bgFade;
-	fade3.setAlpha(255);
+	// Progressive bottom blur over lower half of the banner (smooth frosted dissolve into profile)
+	if (pxW >= 16 && pxH >= 24) {
+		p.end();
+		sBannerBuf.setDevicePixelRatio(1.0);
+		const auto stripY = int(pxH * 0.42);
+		const auto stripH = pxH - stripY;
+		if (stripH >= 8) {
+			auto strip = sBannerBuf.copy(0, stripY, pxW, stripH);
+			const auto smallW = std::max(4, pxW / 12);
+			const auto smallH = std::max(4, stripH / 12);
+			auto blurred = strip.scaled(
+				smallW,
+				smallH,
+				Qt::IgnoreAspectRatio,
+				Qt::SmoothTransformation
+			).scaled(
+				pxW,
+				stripH,
+				Qt::IgnoreAspectRatio,
+				Qt::SmoothTransformation);
+			blurred.setDevicePixelRatio(1.0);
+			{
+				QPainter mp(&blurred);
+				mp.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+				QLinearGradient maskGrad(0, 0, 0, stripH);
+				maskGrad.setColorAt(0.00, QColor(0, 0, 0, 0));
+				maskGrad.setColorAt(0.32, QColor(0, 0, 0, 145));
+				maskGrad.setColorAt(0.68, QColor(0, 0, 0, 245));
+				maskGrad.setColorAt(1.00, QColor(0, 0, 0, 255));
+				mp.fillRect(0, 0, pxW, stripH, maskGrad);
+			}
+			{
+				QPainter bp(&sBannerBuf);
+				bp.setCompositionMode(QPainter::CompositionMode_SourceOver);
+				bp.drawImage(QPoint(0, stripY), blurred);
+			}
+		}
+		sBannerBuf.setDevicePixelRatio(dpr);
+		p.begin(&sBannerBuf);
+		p.setRenderHint(QPainter::Antialiasing, true);
+		p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+	}
 
-	QLinearGradient topScrim(0, rect.top(), 0, rect.top() + rect.height() * 0.34);
+	// Subtle top scrim for action icons + silky multi-stop bottom fade into exact UI background (zero hard edge)
+	const auto bgFade = fadeBgColor.isValid() ? fadeBgColor : st::boxBg->c;
+	auto fade0 = bgFade; fade0.setAlpha(0);
+	auto fade1 = bgFade; fade1.setAlpha(44);
+	auto fade2 = bgFade; fade2.setAlpha(132);
+	auto fade3 = bgFade; fade3.setAlpha(216);
+	auto fade4 = bgFade; fade4.setAlpha(252);
+	auto fade5 = bgFade; fade5.setAlpha(255);
+
+	QLinearGradient topScrim(0, rect.top(), 0, rect.top() + rect.height() * 0.32);
 	topScrim.setColorAt(0.0, QColor(0, 0, 0, 74));
 	topScrim.setColorAt(1.0, QColor(0, 0, 0, 0));
 	p.fillRect(rect, topScrim);
 
 	QLinearGradient bottomFade(0, rect.top(), 0, rect.bottom());
-	bottomFade.setColorAt(0.0, fade0);
-	bottomFade.setColorAt(0.46, fade0);
-	bottomFade.setColorAt(0.68, fade1);
-	bottomFade.setColorAt(0.86, fade2);
-	bottomFade.setColorAt(1.0, fade3);
+	bottomFade.setColorAt(0.00, fade0);
+	bottomFade.setColorAt(0.40, fade0);
+	bottomFade.setColorAt(0.56, fade1);
+	bottomFade.setColorAt(0.72, fade2);
+	bottomFade.setColorAt(0.85, fade3);
+	bottomFade.setColorAt(0.95, fade4);
+	bottomFade.setColorAt(1.00, fade5);
 	p.fillRect(rect, bottomFade);
-	p.restore();
+	p.end();
+
+	targetPainter.save();
+	targetPainter.setOpacity(std::clamp(opacity, 0.0, 1.0));
+	targetPainter.setClipRect(targetRect, Qt::IntersectClip);
+	targetPainter.drawImage(targetRect.topLeft(), sBannerBuf);
+	targetPainter.restore();
 }
 
 void PaintFallbackProfileBackdrop(

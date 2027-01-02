@@ -2031,9 +2031,37 @@ BlockPart DetailsFiller::makePersonalChannel(not_null<UserData*> user) {
 	auto result = object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 		parent,
 		object_ptr<Ui::VerticalLayout>(parent));
+	const auto cardWrap = result.data();
 	const auto container = result->entity();
 	const auto window = _controller->parentController();
 	const auto duration = st::slideWrapDuration;
+
+	cardWrap->paintRequest(
+	) | rpl::on_next([=] {
+		if (!PixelGram::CurrentConfig().materialProfile) {
+			return;
+		}
+		if (cardWrap->height() <= style::ConvertScale(8)) {
+			return;
+		}
+		QPainter p(cardWrap);
+		PainterHighQualityEnabler hq(p);
+		const auto &roles = PixelGram::CurrentM3Roles();
+		const auto bg = roles.surfaceContainerLow.isValid()
+			? roles.surfaceContainerLow
+			: st::windowBgOver->c;
+		const auto hMargin = style::ConvertScale(12);
+		const auto vMargin = style::ConvertScale(4);
+		const auto cardRect = cardWrap->rect().adjusted(
+			hMargin,
+			vMargin,
+			-hMargin,
+			-vMargin);
+		const auto radius = style::ConvertScale(16);
+		p.setPen(Qt::NoPen);
+		p.setBrush(bg);
+		p.drawRoundedRect(cardRect, radius, radius);
+	}, cardWrap->lifetime());
 
 	result->toggleOn(PersonalChannelValue(
 		user
@@ -2089,10 +2117,14 @@ BlockPart DetailsFiller::makePersonalChannel(not_null<UserData*> user) {
 	}
 
 	{
+		const auto cardPadV = PixelGram::CurrentConfig().materialProfile
+			? style::ConvertScale(6)
+			: 0;
 		const auto onlyChannelWrap = container->add(
 			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 				container,
-				object_ptr<Ui::VerticalLayout>(container)));
+				object_ptr<Ui::VerticalLayout>(container)),
+			QMargins(0, cardPadV, 0, cardPadV));
 		onlyChannelWrap->toggleOn(rpl::duplicate(channel) | rpl::map([=] {
 			return user->personalChannelId()
 				&& !user->personalChannelMessageId();
@@ -2131,10 +2163,14 @@ BlockPart DetailsFiller::makePersonalChannel(not_null<UserData*> user) {
 	}
 
 	{
+		const auto cardPadV = PixelGram::CurrentConfig().materialProfile
+			? style::ConvertScale(6)
+			: 0;
 		const auto messageChannelWrap = container->add(
 			object_ptr<Ui::SlideWrap<Ui::VerticalLayout>>(
 				container,
-				object_ptr<Ui::VerticalLayout>(container)));
+				object_ptr<Ui::VerticalLayout>(container)),
+			QMargins(0, cardPadV, 0, cardPadV));
 		messageChannelWrap->setDuration(duration);
 		messageChannelWrap->toggleOn(rpl::duplicate(channel) | rpl::map([=] {
 			return user->personalChannelId()
@@ -2240,8 +2276,10 @@ BlockPart DetailsFiller::makePersonalChannel(not_null<UserData*> user) {
 
 			line->sizeValue() | rpl::filter_size(
 			) | rpl::on_next([=](const QSize &size) {
+				const auto m3Card = PixelGram::CurrentConfig().materialProfile;
 				const auto left = stLabeled.left();
-				const auto right = st::infoPersonalChannelDateSkip;
+				const auto right = st::infoPersonalChannelDateSkip
+					+ (m3Card ? style::ConvertScale(6) : 0);
 				const auto top = stLabeled.top();
 				date->moveToRight(right, top, size.width());
 
@@ -2279,7 +2317,10 @@ BlockPart DetailsFiller::makePersonalChannel(not_null<UserData*> user) {
 					st::defaultRippleAnimation);
 				inner->geometryValue(
 				) | rpl::on_next([=](const QRect &rect) {
-					button->setGeometry(rect);
+					const auto hInset = PixelGram::CurrentConfig().materialProfile
+						? style::ConvertScale(12)
+						: 0;
+					button->setGeometry(rect.adjusted(hInset, 0, -hInset, 0));
 				}, button->lifetime());
 				const auto channelPeer = item->history()->peer;
 				const auto msg = item->fullId().msg;
