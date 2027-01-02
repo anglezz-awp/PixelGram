@@ -122,10 +122,10 @@ public class PixelGramSpyActivity extends BaseFragment {
                 if (listAdapter != null) {
                     boolean ru = PixelGramUiHelper.isRu();
                     PixelGramUiHelper.updateSettingsValueAt(listView, openSecretArchiveRow,
-                            ru ? "Архив исчезающих медиа" : "Secret Media Archive",
-                            stats[2] + (ru ? " сохр." : " saved"), false);
+                            org.pixelgram.ui.PixelGramI18n.tr("Архив исчезающих медиа", "Secret Media Archive"),
+                            stats[2] + (org.pixelgram.ui.PixelGramI18n.tr(" сохр.", " saved")), false);
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbStatsRow,
-                            ru ? "База сообщений" : "Message archive",
+                            org.pixelgram.ui.PixelGramI18n.tr("База сообщений", "Message archive"),
                             formatStatsText(ru), true);
                 }
             });
@@ -178,7 +178,7 @@ public class PixelGramSpyActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Шпион" : "Spy");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Шпион", "Spy"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -213,56 +213,56 @@ public class PixelGramSpyActivity extends BaseFragment {
         String title = null;
         String desc = null;
         if (position == antiDeleteRow) {
-            title = ru ? "Анти-удаление сообщений" : "Anti-Delete messages";
-            desc = ru ? "Сохраняет сообщения, которые собеседник удалил для всех, и помечает их в чате." : "Keeps messages deleted by others and marks them in chat.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Анти-удаление сообщений", "Anti-Delete messages");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сохраняет сообщения, которые собеседник удалил для всех, и помечает их в чате.", "Keeps messages deleted by others and marks them in chat.");
         } else if (position == antiDeleteMarkRow) {
-            title = ru ? "Метка удалённых" : "Deleted mark";
-            desc = ru ? "Выбирает, как обозначать удалённые сообщения в чате: словом «удалено», иконкой 🗑, без метки или своим текстом/эмодзи." : "Chooses how deleted messages are marked: text, 🗑 icon, hidden, or custom text/emoji.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Метка удалённых", "Deleted mark");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбирает, как обозначать удалённые сообщения в чате: словом «удалено», иконкой 🗑, без метки или своим текстом/эмодзи.", "Chooses how deleted messages are marked: text, 🗑 icon, hidden, or custom text/emoji.");
         } else if (position == antiDeleteMarkColorRow) {
-            title = ru ? "Цвет метки удалённых" : "Deleted mark color";
-            desc = ru ? "Задаёт цвет текстовой или иконочной метки удалённого сообщения рядом со временем." : "Sets the tint color of the deleted-message mark near the timestamp.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Цвет метки удалённых", "Deleted mark color");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Задаёт цвет текстовой или иконочной метки удалённого сообщения рядом со временем.", "Sets the tint color of the deleted-message mark near the timestamp.");
         } else if (position == revisionsRow) {
-            title = ru ? "История изменений (редакции)" : "Save edit revisions";
-            desc = ru ? "Записывает предыдущие версии сообщений перед тем, как собеседник их отредактирует." : "Saves previous versions of messages before edits.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("История изменений (редакции)", "Save edit revisions");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Записывает предыдущие версии сообщений перед тем, как собеседник их отредактирует.", "Saves previous versions of messages before edits.");
         } else if (position == saveSecretChatsRow) {
-            title = ru ? "Сохранять секретные чаты" : "Anti-delete in secret chats";
-            desc = ru ? "Перехватывает команды удаления сообщений и очистки истории в секретных чатах, оставляя сообщения локально с пометкой удаления." : "Prevents deletion and history flush in secret chats locally.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сохранять секретные чаты", "Anti-delete in secret chats");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Перехватывает команды удаления сообщений и очистки истории в секретных чатах, оставляя сообщения локально с пометкой удаления.", "Prevents deletion and history flush in secret chats locally.");
         } else if (position == bypassNoForwardsRow) {
-            title = ru ? "Обход запрета пересылки" : "Bypass copy/forward limits";
-            desc = ru ? "Разрешает копировать текст, сохранять медиа и пересылать сообщения из каналов и чатов с запретом копирования." : "Allows copying, saving, and forwarding from protected chats.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Обход запрета пересылки", "Bypass copy/forward limits");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Разрешает копировать текст, сохранять медиа и пересылать сообщения из каналов и чатов с запретом копирования.", "Allows copying, saving, and forwarding from protected chats.");
         } else if (position == showPeerIdRow) {
-            title = ru ? "Показывать Peer ID" : "Show Peer ID";
-            desc = ru ? "Отображает числовой ID и дата-центр (DC) в профилях пользователей, групп и каналов." : "Displays numeric Peer ID and DC info in profiles.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Показывать Peer ID", "Show Peer ID");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Отображает числовой ID и дата-центр (DC) в профилях пользователей, групп и каналов.", "Displays numeric Peer ID and DC info in profiles.");
         } else if (position == spyExclusionsRow) {
-            title = ru ? "Исключения чатов" : "Excluded Chats";
-            desc = ru ? "Выбор чатов, в которых Шпион не будет сохранять удалённые сообщения и историю правок." : "Chats excluded from Spy Mode capture.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Исключения чатов", "Excluded Chats");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбор чатов, в которых Шпион не будет сохранять удалённые сообщения и историю правок.", "Chats excluded from Spy Mode capture.");
         } else if (position == saveSecretMediaRow) {
-            title = ru ? "Сохранять таймерные медиа" : "Capture TTL photos & videos";
-            desc = ru ? "Автоматически копирует исчезающие фото и видео с таймером в защищённый архив." : "Automatically saves self-destructing photos and videos.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сохранять таймерные медиа", "Capture TTL photos & videos");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически копирует исчезающие фото и видео с таймером в защищённый архив.", "Automatically saves self-destructing photos and videos.");
         } else if (position == keepSecretOnExpireRow) {
-            title = ru ? "Не стирать кэш по таймеру" : "Keep media after expire";
-            desc = ru ? "Не удаляет закешированный файл исчезающего медиа после истечения таймера просмотра." : "Keeps cached TTL media files after timer expires.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Не стирать кэш по таймеру", "Keep media after expire");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Не удаляет закешированный файл исчезающего медиа после истечения таймера просмотра.", "Keeps cached TTL media files after timer expires.");
         } else if (position == allowSecretScreenshotsRow) {
-            title = ru ? "Разрешить скриншоты TTL" : "Allow TTL screenshots";
-            desc = ru ? "Снимает системный запрет FLAG_SECURE и позволяет делать скриншоты при просмотре исчезающих фото и видео." : "Allows taking screenshots in Secret Media Viewer.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Разрешить скриншоты TTL", "Allow TTL screenshots");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Снимает системный запрет FLAG_SECURE и позволяет делать скриншоты при просмотре исчезающих фото и видео.", "Allows taking screenshots in Secret Media Viewer.");
         } else if (position == openSecretArchiveRow) {
-            title = ru ? "Архив исчезающих медиа" : "Secret Media Archive";
-            desc = ru ? "Открывает сохранённые исчезающие фото и видео с возможностью сохранить их в галерею." : "Opens saved self-destructing media archive.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Архив исчезающих медиа", "Secret Media Archive");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Открывает сохранённые исчезающие фото и видео с возможностью сохранить их в галерею.", "Opens saved self-destructing media archive.");
         } else if (position == saveReadTimeRow) {
-            title = ru ? "Сохранять дату чтения" : "Save message read date";
-            desc = ru ? "Запоминает время прочтения сообщений и показывает его при нажатии на сообщение." : "Saves read timestamps shown on message tap.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сохранять дату чтения", "Save message read date");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Запоминает время прочтения сообщений и показывает его при нажатии на сообщение.", "Saves read timestamps shown on message tap.");
         } else if (position == saveOnlineTimeRow) {
-            title = ru ? "История статусов контактов" : "Contact status history";
-            desc = ru ? "Запоминает обновления статуса, которые Telegram передал приложению. Если точное время скрыто настройками приватности, восстановить его нельзя." : "Stores status updates delivered by Telegram. Exact times hidden by privacy settings cannot be recovered.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("История статусов контактов", "Contact status history");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Запоминает обновления статуса, которые Telegram передал приложению. Если точное время скрыто настройками приватности, восстановить его нельзя.", "Stores status updates delivered by Telegram. Exact times hidden by privacy settings cannot be recovered.");
         } else if (position == openActivityLogsRow) {
-            title = ru ? "Журнал активности" : "Activity Logs";
-            desc = ru ? "Открывает историю зафиксированных входов в сеть и прочтений." : "Opens logged online and read activity.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Журнал активности", "Activity Logs");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Открывает историю зафиксированных входов в сеть и прочтений.", "Opens logged online and read activity.");
         } else if (position == dbAutoCleanRow) {
-            title = ru ? "Автоочистка базы" : "Database auto-clean";
-            desc = ru ? "Автоматически удаляет старые записи выбранных категорий по истечении заданного количества дней." : "Automatically deletes old spy database records after the chosen number of days.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Автоочистка базы", "Database auto-clean");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически удаляет старые записи выбранных категорий по истечении заданного количества дней.", "Automatically deletes old spy database records after the chosen number of days.");
         } else if (position == dbStatsRow || position == dbSnapshotsRow || position == dbExportRow || position == dbImportRow || position == dbClearRow) {
-            title = ru ? "База Шпиона" : "Spy Database";
-            desc = ru ? "Просмотр всех удалёнок и редакций, экспорт и импорт базы через JSON-файл и очистка." : "Browse deleted/edited DB, export/import JSON file, or clear records.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("База Шпиона", "Spy Database");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Просмотр всех удалёнок и редакций, экспорт и импорт базы через JSON-файл и очистка.", "Browse deleted/edited DB, export/import JSON file, or clear records.");
         }
         if (title == null) return;
         PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
@@ -278,17 +278,17 @@ public class PixelGramSpyActivity extends BaseFragment {
                     p.setStyle(android.graphics.Paint.Style.FILL);
                     tp.setTextSize(AndroidUtilities.dp(10.5f));
                     tp.setColor(roles.onSurfaceVariant);
-                    c.drawText(ru ? "Удалено собесед." : "Deleted by peer", midX, midY + AndroidUtilities.dp(4), tp);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Удалено собесед.", "Deleted by peer"), midX, midY + AndroidUtilities.dp(4), tp);
                 } else {
                     p.setColor(roles.primaryContainer);
                     rect.set(l, t + AndroidUtilities.dp(6), rX, b - AndroidUtilities.dp(6));
                     c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                     tp.setTextSize(AndroidUtilities.dp(10.5f));
                     tp.setColor(roles.onPrimaryContainer);
-                    c.drawText(position == saveSecretChatsRow ? (ru ? "🔒 Секрет сохр." : "🔒 Secret kept") : (ru ? "Текст сохранён" : "Text kept"), midX, midY - AndroidUtilities.dp(4), tp);
+                    c.drawText(position == saveSecretChatsRow ? (org.pixelgram.ui.PixelGramI18n.tr("🔒 Секрет сохр.", "🔒 Secret kept")) : (org.pixelgram.ui.PixelGramI18n.tr("Текст сохранён", "Text kept")), midX, midY - AndroidUtilities.dp(4), tp);
                     tp.setTextSize(AndroidUtilities.dp(9.5f));
                     tp.setColor(roles.primary);
-                    c.drawText(ru ? "🗑 удалено" : "🗑 deleted", midX, midY + AndroidUtilities.dp(14), tp);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("🗑 удалено", "🗑 deleted"), midX, midY + AndroidUtilities.dp(14), tp);
                 }
             } else if (position == antiDeleteMarkRow || position == antiDeleteMarkColorRow) {
                 p.setColor(roles.surfaceContainerLowest);
@@ -296,21 +296,21 @@ public class PixelGramSpyActivity extends BaseFragment {
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(11.5f));
                 tp.setColor(after ? (position == antiDeleteMarkColorRow ? 0xFFE91E63 : roles.primary) : roles.onSurfaceVariant);
-                c.drawText(after ? (position == antiDeleteMarkColorRow ? (ru ? "удалено (цвет)" : "deleted (color)") : "🗑 / свой текст") : (ru ? "удалено" : "deleted"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (position == antiDeleteMarkColorRow ? (org.pixelgram.ui.PixelGramI18n.tr("удалено (цвет)", "deleted (color)")) : "🗑 / свой текст") : (org.pixelgram.ui.PixelGramI18n.tr("удалено", "deleted")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == revisionsRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Версия 1 → 2 ✓" : "Rev 1 → 2 ✓") : (ru ? "Только новый" : "Latest only"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Версия 1 → 2 ✓", "Rev 1 → 2 ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Только новый", "Latest only")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == bypassNoForwardsRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(10), rX, b - AndroidUtilities.dp(10));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : 0xFFE57373);
-                c.drawText(after ? (ru ? "Копировать ✓" : "Copy / Fwd ✓") : (ru ? "⛔ Запрещено" : "⛔ Blocked"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Копировать ✓", "Copy / Fwd ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("⛔ Запрещено", "⛔ Blocked")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == showPeerIdRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(10), rX, b - AndroidUtilities.dp(10));
@@ -325,9 +325,9 @@ public class PixelGramSpyActivity extends BaseFragment {
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
                 if (position == allowSecretScreenshotsRow) {
-                    c.drawText(after ? (ru ? "📸 Скрин можно" : "📸 Shot OK") : (ru ? "⛔ Чёрный экран" : "⛔ Blocked"), midX, midY + AndroidUtilities.dp(4), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("📸 Скрин можно", "📸 Shot OK")) : (org.pixelgram.ui.PixelGramI18n.tr("⛔ Чёрный экран", "⛔ Blocked")), midX, midY + AndroidUtilities.dp(4), tp);
                 } else {
-                    c.drawText(after ? (ru ? "🖼 В архиве ✓" : "🖼 Archived ✓") : (ru ? "💣 5с сгорело" : "💣 5s expired"), midX, midY + AndroidUtilities.dp(4), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("🖼 В архиве ✓", "🖼 Archived ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("💣 5с сгорело", "💣 5s expired")), midX, midY + AndroidUtilities.dp(4), tp);
                 }
             } else if (position == saveReadTimeRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -335,35 +335,35 @@ public class PixelGramSpyActivity extends BaseFragment {
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Прочитано 15:20" : "Read 15:20") : (ru ? "Нет времени" : "No time"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Прочитано 15:20", "Read 15:20")) : (org.pixelgram.ui.PixelGramI18n.tr("Нет времени", "No time")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == saveOnlineTimeRow || position == openActivityLogsRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "14:10 → 14:25" : "14:10 → 14:25") : (ru ? "был(а) недавно" : "recently"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("14:10 → 14:25", "14:10 → 14:25")) : (org.pixelgram.ui.PixelGramI18n.tr("был(а) недавно", "recently")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == spyExclusionsRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Без выбранных ✓" : "Excluded ✓") : (ru ? "Все чаты" : "All chats"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Без выбранных ✓", "Excluded ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Все чаты", "All chats")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (position == dbAutoCleanRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Старше N дн. 🗑" : "Older N d 🗑") : (ru ? "Копится вечно" : "Grows forever"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Старше N дн. 🗑", "Older N d 🗑")) : (org.pixelgram.ui.PixelGramI18n.tr("Копится вечно", "Grows forever")), midX, midY + AndroidUtilities.dp(4), tp);
             } else {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + AndroidUtilities.dp(8), rX, b - AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "База / JSON ✓" : "DB / JSON ✓") : (ru ? "Локально" : "Local"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("База / JSON ✓", "DB / JSON ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Локально", "Local")), midX, midY + AndroidUtilities.dp(4), tp);
             }
         });
     }
@@ -388,32 +388,32 @@ public class PixelGramSpyActivity extends BaseFragment {
                     ? new String[]{"Текст (удалено)", "Значок (🗑)", "Не помечать", "Свой (текст / эмодзи)"}
                     : new String[]{"Text (deleted)", "Icon (🗑)", "No mark", "Custom (text / emoji)"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Метка удалённых" : "Deleted mark", items, PixelGramConfig.antiDeleteMark, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Метка удалённых", "Deleted mark"), items, PixelGramConfig.antiDeleteMark, idx -> {
                         if (idx == 3) {
                             android.widget.EditText et = new android.widget.EditText(getParentActivity());
                             et.setSingleLine(true);
                             et.setText(PixelGramConfig.antiDeleteCustomMark);
                             et.setSelection(et.getText().length());
                             new AlertDialog.Builder(getParentActivity())
-                                    .setTitle(ru ? "Своя метка (текст или эмодзи)" : "Custom mark (text or emoji)")
+                                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Своя метка (текст или эмодзи)", "Custom mark (text or emoji)"))
                                     .setView(et)
-                                    .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                                         String val = et.getText().toString().trim();
                                         PixelGramConfig.antiDeleteCustomMark = val.isEmpty() ? "удалено" : val;
                                         PixelGramConfig.antiDeleteMark = 3;
                                         PixelGramConfig.save();
                                         PixelGramUiHelper.updateSettingsValueAt(listView, antiDeleteMarkRow,
-                                                ru ? "Метка удалённых" : "Deleted mark",
+                                                org.pixelgram.ui.PixelGramI18n.tr("Метка удалённых", "Deleted mark"),
                                                 PixelGramConfig.antiDeleteCustomMark, true);
                                     })
-                                    .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                                    .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                                     .show();
                         } else {
                             PixelGramConfig.antiDeleteMark = idx;
                             PixelGramConfig.save();
                             String[] vals = ru ? new String[]{"удалено", "🗑", "Нет"} : new String[]{"deleted", "🗑", "None"};
                             PixelGramUiHelper.updateSettingsValueAt(listView, antiDeleteMarkRow,
-                                    ru ? "Метка удалённых" : "Deleted mark",
+                                    org.pixelgram.ui.PixelGramI18n.tr("Метка удалённых", "Deleted mark"),
                                     vals[Math.max(0, Math.min(2, idx))], true);
                         }
                     });
@@ -430,11 +430,11 @@ public class PixelGramSpyActivity extends BaseFragment {
                 }
             }
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Цвет текстовой метки" : "Text mark color", colorNames, cur, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Цвет текстовой метки", "Text mark color"), colorNames, cur, idx -> {
                         PixelGramConfig.antiDeleteMarkColor = colorVals[idx];
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, antiDeleteMarkColorRow,
-                                ru ? "Цвет метки удалённых" : "Deleted mark color",
+                                org.pixelgram.ui.PixelGramI18n.tr("Цвет метки удалённых", "Deleted mark color"),
                                 colorNames[idx], true);
                     });
         } else if (position == revisionsRow) {
@@ -460,7 +460,7 @@ public class PixelGramSpyActivity extends BaseFragment {
             select.noChatTypes = true;
             select.allowSelf = false;
             select.allowBots = true;
-            select.customTitle = ru ? "Исключения Шпиона" : "Spy Exclusions";
+            select.customTitle = org.pixelgram.ui.PixelGramI18n.tr("Исключения Шпиона", "Spy Exclusions");
             select.setDelegate((ids, flags) -> PixelGramConfig.setSpyExcludedChats(ids));
             presentFragment(select);
         } else if (position == saveSecretMediaRow) {
@@ -510,17 +510,16 @@ public class PixelGramSpyActivity extends BaseFragment {
         } else if (position == dbClearRow) {
             PixelHaptics.warning();
             new AlertDialog.Builder(getParentActivity())
-                    .setTitle(ru ? "Очистить базу Шпиона?" : "Clear Spy Database?")
-                    .setMessage(ru ? "Будут удалены все пометки удалённых сообщений, редакции и сохранённые медиа с таймером."
-                            : "This will erase deleted markers, edit history, and captured TTL media.")
-                    .setPositiveButton(ru ? "Очистить" : "Clear", (d, w) -> {
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Очистить базу Шпиона?", "Clear Spy Database?"))
+                    .setMessage(org.pixelgram.ui.PixelGramI18n.tr("Будут удалены все пометки удалённых сообщений, редакции и сохранённые медиа с таймером.", "This will erase deleted markers, edit history, and captured TTL media."))
+                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Очистить", "Clear"), (d, w) -> {
                         GhostStore.clearAll();
                         PixelHaptics.success();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_delete,
-                                ru ? "База Шпиона очищена" : "Spy DB cleared").show();
+                                org.pixelgram.ui.PixelGramI18n.tr("База Шпиона очищена", "Spy DB cleared")).show();
                         AndroidUtilities.runOnUIThread(this::refreshStats, 300);
                     })
-                    .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                    .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                     .show();
         }
     }
@@ -547,7 +546,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 dbStats = stats;
                 if (listAdapter != null) {
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbStatsRow,
-                            ru ? "База сообщений" : "Message archive",
+                            org.pixelgram.ui.PixelGramI18n.tr("База сообщений", "Message archive"),
                             formatStatsText(ru), true);
                 }
                 Activity act = getParentActivity();
@@ -563,10 +562,10 @@ public class PixelGramSpyActivity extends BaseFragment {
                         "• Deleted messages: %d\n• Edit revisions: %d\n• TTL media saved: %d\n• Read / Online logs: %d\n• Database size: %s",
                         stats[0], stats[1], stats[2], finalActivity, sizeStr);
                 new AlertDialog.Builder(act)
-                        .setTitle(ru ? "База сообщений" : "Message archive")
+                        .setTitle(org.pixelgram.ui.PixelGramI18n.tr("База сообщений", "Message archive"))
                         .setMessage(msg)
-                        .setPositiveButton(ru ? "Снимки" : "Snapshots", (d, w) -> showSnapshotsDialog())
-                        .setNeutralButton(ru ? "Журнал" : "Activity Log", (d, w) -> presentFragment(new PixelGramSpyLogsActivity()))
+                        .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Снимки", "Snapshots"), (d, w) -> showSnapshotsDialog())
+                        .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Журнал", "Activity Log"), (d, w) -> presentFragment(new PixelGramSpyLogsActivity()))
                         .setNegativeButton(LocaleController.getString(R.string.Close), null)
                         .show();
             });
@@ -582,7 +581,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 if (act == null || act.isFinishing()) return;
                 if (snaps.isEmpty()) {
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                            ru ? "Импортированных текстовых снимков пока нет" : "No imported text snapshots yet").show();
+                            org.pixelgram.ui.PixelGramI18n.tr("Импортированных текстовых снимков пока нет", "No imported text snapshots yet")).show();
                     return;
                 }
                 SimpleDateFormat fmt = new SimpleDateFormat("dd.MM HH:mm", Locale.getDefault());
@@ -596,7 +595,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                         .setTitle(ru ? "Снимки удалёнок (" + snaps.size() + ")" : "Deleted Snapshots (" + snaps.size() + ")")
                         .setMessage(sb.toString().trim())
                         .setPositiveButton("OK", null)
-                        .setNeutralButton(ru ? "Копировать" : "Copy", (d, w) -> AndroidUtilities.addToClipboard(sb.toString().trim()))
+                        .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Копировать", "Copy"), (d, w) -> AndroidUtilities.addToClipboard(sb.toString().trim()))
                         .show();
             });
         });
@@ -605,7 +604,7 @@ public class PixelGramSpyActivity extends BaseFragment {
     private void startExportDb() {
         boolean ru = PixelGramUiHelper.isRu();
         BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                ru ? "Подготовка экспорта базы..." : "Preparing Spy DB export...").show();
+                org.pixelgram.ui.PixelGramI18n.tr("Подготовка экспорта базы...", "Preparing Spy DB export...")).show();
         Utilities.globalQueue.postRunnable(() -> {
             String json = GhostStore.exportDatabaseJson(currentAccount);
             AndroidUtilities.runOnUIThread(() -> {
@@ -620,7 +619,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                 } catch (Throwable e) {
                     AndroidUtilities.addToClipboard(json);
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                            ru ? "База скопирована в буфер обмена" : "Database copied to clipboard").show();
+                            org.pixelgram.ui.PixelGramI18n.tr("База скопирована в буфер обмена", "Database copied to clipboard")).show();
                 }
             });
         });
@@ -641,14 +640,14 @@ public class PixelGramSpyActivity extends BaseFragment {
         TextView daysTitle = new TextView(act);
         daysTitle.setTextSize(14);
         daysTitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlue2));
-        daysTitle.setText(ru ? "Срок хранения (дней, 0 = выкл):" : "Retention period (days, 0 = off):");
+        daysTitle.setText(org.pixelgram.ui.PixelGramI18n.tr("Срок хранения (дней, 0 = выкл):", "Retention period (days, 0 = off):"));
         box.addView(daysTitle);
 
         EditText daysInput = new EditText(act);
         daysInput.setInputType(InputType.TYPE_CLASS_NUMBER);
         daysInput.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack));
         daysInput.setHintTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextGray3));
-        daysInput.setHint(ru ? "Например: 30" : "e.g. 30");
+        daysInput.setHint(org.pixelgram.ui.PixelGramI18n.tr("Например: 30", "e.g. 30"));
         daysInput.setText(String.valueOf(Math.max(0, PixelGramConfig.spyAutoCleanDays)));
         daysInput.setSelection(daysInput.getText().length());
         box.addView(daysInput);
@@ -662,7 +661,7 @@ public class PixelGramSpyActivity extends BaseFragment {
             chip.setTextSize(13);
             chip.setPadding(AndroidUtilities.dp(10), AndroidUtilities.dp(6), AndroidUtilities.dp(10), AndroidUtilities.dp(6));
             chip.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlue2));
-            chip.setText(p == 0 ? (ru ? "Выкл" : "Off") : (p + (ru ? "д" : "d")));
+            chip.setText(p == 0 ? (org.pixelgram.ui.PixelGramI18n.tr("Выкл", "Off")) : (p + (ru ? "д" : "d")));
             chip.setOnClickListener(v -> {
                 PixelHaptics.tick(v);
                 daysInput.setText(String.valueOf(p));
@@ -675,32 +674,32 @@ public class PixelGramSpyActivity extends BaseFragment {
         TextView whatTitle = new TextView(act);
         whatTitle.setTextSize(14);
         whatTitle.setTextColor(org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlue2));
-        whatTitle.setText(ru ? "Что очищать:" : "What to clean:");
+        whatTitle.setText(org.pixelgram.ui.PixelGramI18n.tr("Что очищать:", "What to clean:"));
         whatTitle.setPadding(0, 0, 0, AndroidUtilities.dp(4));
         box.addView(whatTitle);
 
         int textColor = org.telegram.ui.ActionBar.Theme.getColor(org.telegram.ui.ActionBar.Theme.key_dialogTextBlack);
         CheckBox cbDeleted = new CheckBox(act);
         cbDeleted.setTextColor(textColor);
-        cbDeleted.setText(ru ? "Удалённые сообщения и снимки" : "Deleted messages & snapshots");
+        cbDeleted.setText(org.pixelgram.ui.PixelGramI18n.tr("Удалённые сообщения и снимки", "Deleted messages & snapshots"));
         cbDeleted.setChecked((PixelGramConfig.spyAutoCleanMask & GhostStore.CLEAN_MASK_DELETED) != 0);
         box.addView(cbDeleted);
 
         CheckBox cbEdits = new CheckBox(act);
         cbEdits.setTextColor(textColor);
-        cbEdits.setText(ru ? "История изменений (редакции)" : "Edit revisions history");
+        cbEdits.setText(org.pixelgram.ui.PixelGramI18n.tr("История изменений (редакции)", "Edit revisions history"));
         cbEdits.setChecked((PixelGramConfig.spyAutoCleanMask & GhostStore.CLEAN_MASK_REVISIONS) != 0);
         box.addView(cbEdits);
 
         CheckBox cbTtl = new CheckBox(act);
         cbTtl.setTextColor(textColor);
-        cbTtl.setText(ru ? "Архив исчезающих медиа (TTL)" : "Secret TTL media archive");
+        cbTtl.setText(org.pixelgram.ui.PixelGramI18n.tr("Архив исчезающих медиа (TTL)", "Secret TTL media archive"));
         cbTtl.setChecked((PixelGramConfig.spyAutoCleanMask & GhostStore.CLEAN_MASK_TTL) != 0);
         box.addView(cbTtl);
 
         CheckBox cbLogs = new CheckBox(act);
         cbLogs.setTextColor(textColor);
-        cbLogs.setText(ru ? "История активности" : "Read & online activity log");
+        cbLogs.setText(org.pixelgram.ui.PixelGramI18n.tr("История активности", "Read & online activity log"));
         cbLogs.setChecked((PixelGramConfig.spyAutoCleanMask & GhostStore.CLEAN_MASK_ACTIVITY) != 0);
         box.addView(cbLogs);
 
@@ -714,9 +713,9 @@ public class PixelGramSpyActivity extends BaseFragment {
         };
 
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Автоочистка базы" : "Database auto-clean")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Автоочистка базы", "Database auto-clean"))
                 .setView(scroll)
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                     int days = 0;
                     try {
                         days = Integer.parseInt(daysInput.getText().toString().trim());
@@ -725,12 +724,12 @@ public class PixelGramSpyActivity extends BaseFragment {
                     PixelGramConfig.spyAutoCleanDays = days;
                     PixelGramConfig.spyAutoCleanMask = buildMask.getAsInt();
                     PixelGramConfig.save();
-                    String val = days > 0 ? (days + (ru ? " дн." : " d")) : (ru ? "Выкл" : "Off");
+                    String val = days > 0 ? (days + (org.pixelgram.ui.PixelGramI18n.tr(" дн.", " d"))) : (org.pixelgram.ui.PixelGramI18n.tr("Выкл", "Off"));
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbAutoCleanRow,
-                            ru ? "Автоочистка базы" : "Database auto-clean", val, true);
+                            org.pixelgram.ui.PixelGramI18n.tr("Автоочистка базы", "Database auto-clean"), val, true);
                     GhostStore.runAutoCleanAsync();
                 })
-                .setNeutralButton(ru ? "Очистить сейчас" : "Clean now", (d, w) -> {
+                .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Очистить сейчас", "Clean now"), (d, w) -> {
                     int days = 0;
                     try {
                         days = Integer.parseInt(daysInput.getText().toString().trim());
@@ -740,12 +739,12 @@ public class PixelGramSpyActivity extends BaseFragment {
                     PixelGramConfig.spyAutoCleanDays = days;
                     PixelGramConfig.spyAutoCleanMask = mask;
                     PixelGramConfig.save();
-                    String val = days > 0 ? (days + (ru ? " дн." : " d")) : (ru ? "Выкл" : "Off");
+                    String val = days > 0 ? (days + (org.pixelgram.ui.PixelGramI18n.tr(" дн.", " d"))) : (org.pixelgram.ui.PixelGramI18n.tr("Выкл", "Off"));
                     PixelGramUiHelper.updateSettingsValueAt(listView, dbAutoCleanRow,
-                            ru ? "Автоочистка базы" : "Database auto-clean", val, true);
+                            org.pixelgram.ui.PixelGramI18n.tr("Автоочистка базы", "Database auto-clean"), val, true);
                     if (days <= 0 || mask == 0) {
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                                ru ? "Укажите срок (> 0 дней) и категории" : "Specify days (> 0) and categories").show();
+                                org.pixelgram.ui.PixelGramI18n.tr("Укажите срок (> 0 дней) и категории", "Specify days (> 0) and categories")).show();
                         return;
                     }
                     final int finalDays = days;
@@ -816,8 +815,8 @@ public class PixelGramSpyActivity extends BaseFragment {
                     }
                     BulletinFactory.of(this).createSimpleBulletin(
                             finalOk ? R.raw.ic_download : R.raw.error,
-                            finalOk ? (ru ? "База Шпиона экспортирована" : "Spy DB exported")
-                                    : (ru ? "Ошибка экспорта" : "Export failed")
+                            finalOk ? (org.pixelgram.ui.PixelGramI18n.tr("База Шпиона экспортирована", "Spy DB exported"))
+                                    : (org.pixelgram.ui.PixelGramI18n.tr("Ошибка экспорта", "Export failed"))
                     ).show();
                 });
             });
@@ -853,8 +852,8 @@ public class PixelGramSpyActivity extends BaseFragment {
                     if (!ok) {
                         PixelHaptics.warning();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                                overLimit ? (ru ? "Файл слишком большой (макс. 4 МБ)" : "File too large (max 4 MB)")
-                                        : (ru ? "Не удалось прочитать файл" : "Failed to read file")).show();
+                                overLimit ? (org.pixelgram.ui.PixelGramI18n.tr("Файл слишком большой (макс. 4 МБ)", "File too large (max 4 MB)"))
+                                        : (org.pixelgram.ui.PixelGramI18n.tr("Не удалось прочитать файл", "Failed to read file"))).show();
                         return;
                     }
                     importJsonString(text);
@@ -950,36 +949,36 @@ public class PixelGramSpyActivity extends BaseFragment {
             if (type == TYPE_HEADER) {
                 HeaderCell hc = (HeaderCell) holder.itemView;
                 if (position == msgHeaderRow) {
-                    hc.setText(ru ? "Сообщения и анти-удаление" : "Messages & Anti-Delete");
+                    hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Сообщения и анти-удаление", "Messages & Anti-Delete"));
                 } else if (position == ttlHeaderRow) {
-                    hc.setText(ru ? "Исчезающие фото и видео" : "Self-Destructing Media");
+                    hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Исчезающие фото и видео", "Self-Destructing Media"));
                 } else if (position == activityHeaderRow) {
-                    hc.setText(ru ? "Даты чтения и входа в сеть" : "Read & Last-Seen Tracker");
+                    hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Даты чтения и входа в сеть", "Read & Last-Seen Tracker"));
                 } else if (position == dbHeaderRow) {
-                    hc.setText(ru ? "База удалёнок (Экспорт / Импорт)" : "Deleted DB Backup");
+                    hc.setText(org.pixelgram.ui.PixelGramI18n.tr("База удалёнок (Экспорт / Импорт)", "Deleted DB Backup"));
                 }
             } else if (type == TYPE_CHECK) {
                 TextCheckCell tc = (TextCheckCell) holder.itemView;
                 if (position == antiDeleteRow) {
-                    tc.setTextAndCheck(ru ? "Анти-удаление сообщений" : "Anti-Delete messages", PixelGramConfig.antiDelete, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Анти-удаление сообщений", "Anti-Delete messages"), PixelGramConfig.antiDelete, true);
                 } else if (position == revisionsRow) {
-                    tc.setTextAndCheck(ru ? "История изменений (редакции)" : "Save edit revisions", PixelGramConfig.saveMessageRevisions, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("История изменений (редакции)", "Save edit revisions"), PixelGramConfig.saveMessageRevisions, true);
                 } else if (position == saveSecretChatsRow) {
-                    tc.setTextAndCheck(ru ? "Сохранять секретные чаты" : "Anti-delete in secret chats", PixelGramConfig.saveSecretChats, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Сохранять секретные чаты", "Anti-delete in secret chats"), PixelGramConfig.saveSecretChats, true);
                 } else if (position == bypassNoForwardsRow) {
-                    tc.setTextAndCheck(ru ? "Обход запрета пересылки" : "Bypass copy/forward limits", PixelGramConfig.bypassForwardProtection, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Обход запрета пересылки", "Bypass copy/forward limits"), PixelGramConfig.bypassForwardProtection, true);
                 } else if (position == showPeerIdRow) {
-                    tc.setTextAndCheck(ru ? "Показывать Peer ID" : "Show Peer ID", PixelGramConfig.showPeerId, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Показывать Peer ID", "Show Peer ID"), PixelGramConfig.showPeerId, true);
                 } else if (position == saveSecretMediaRow) {
-                    tc.setTextAndCheck(ru ? "Сохранять таймерные медиа" : "Capture TTL photos & videos", PixelGramConfig.saveSecretMedia, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Сохранять таймерные медиа", "Capture TTL photos & videos"), PixelGramConfig.saveSecretMedia, true);
                 } else if (position == keepSecretOnExpireRow) {
-                    tc.setTextAndCheck(ru ? "Не стирать кэш по таймеру" : "Keep media after expire", PixelGramConfig.keepSecretMediaOnExpire, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Не стирать кэш по таймеру", "Keep media after expire"), PixelGramConfig.keepSecretMediaOnExpire, true);
                 } else if (position == allowSecretScreenshotsRow) {
-                    tc.setTextAndCheck(ru ? "Разрешить скриншоты TTL" : "Allow TTL screenshots", PixelGramConfig.allowSecretScreenshots, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Разрешить скриншоты TTL", "Allow TTL screenshots"), PixelGramConfig.allowSecretScreenshots, true);
                 } else if (position == saveReadTimeRow) {
-                    tc.setTextAndCheck(ru ? "Сохранять дату чтения" : "Save message read date", PixelGramConfig.saveReadHistoryTime, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Сохранять дату чтения", "Save message read date"), PixelGramConfig.saveReadHistoryTime, true);
                 } else if (position == saveOnlineTimeRow) {
-                    tc.setTextAndCheck(ru ? "Сохранять последний онлайн" : "Save last seen", PixelGramConfig.saveLastSeenHistory, true);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Сохранять последний онлайн", "Save last seen"), PixelGramConfig.saveLastSeenHistory, true);
                 }
             } else if (type == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
@@ -991,7 +990,7 @@ public class PixelGramSpyActivity extends BaseFragment {
                         String[] marks = ru ? new String[]{"удалено", "🗑", "Нет"} : new String[]{"deleted", "🗑", "None"};
                         markVal = marks[Math.max(0, Math.min(2, PixelGramConfig.antiDeleteMark))];
                     }
-                    sc.setTextAndValue(ru ? "Метка удалённых" : "Deleted mark", markVal, true);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Метка удалённых", "Deleted mark"), markVal, true);
                 } else if (position == antiDeleteMarkColorRow) {
                     String[] colorNames = ru
                             ? new String[]{"По умолчанию", "Красный", "Оранжевый", "Зелёный", "Синий", "Фиолетовый", "Розовый"}
@@ -1004,36 +1003,34 @@ public class PixelGramSpyActivity extends BaseFragment {
                             break;
                         }
                     }
-                    sc.setTextAndValue(ru ? "Цвет метки удалённых" : "Deleted mark color", colLabel, true);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Цвет метки удалённых", "Deleted mark color"), colLabel, true);
                 } else if (position == spyExclusionsRow) {
-                    sc.setTextAndValue(ru ? "Исключения чатов" : "Excluded Chats",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Исключения чатов", "Excluded Chats"),
                             String.valueOf(PixelGramConfig.spyExcludedChats.size()), false);
                 } else if (position == openSecretArchiveRow) {
-                    sc.setTextAndValue(ru ? "Архив исчезающих медиа" : "Secret Media Archive",
-                            dbStats[2] + (ru ? " сохр." : " saved"), false);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Архив исчезающих медиа", "Secret Media Archive"),
+                            dbStats[2] + (org.pixelgram.ui.PixelGramI18n.tr(" сохр.", " saved")), false);
                 } else if (position == openActivityLogsRow) {
-                    sc.setTextAndValue(ru ? "История активности" : "Activity History",
-                            ru ? "Открыть" : "Open", false);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("История активности", "Activity History"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Открыть", "Open"), false);
                 } else if (position == dbStatsRow) {
-                    sc.setTextAndValue(ru ? "База сообщений" : "Message archive", formatStatsText(ru), true);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("База сообщений", "Message archive"), formatStatsText(ru), true);
                 } else if (position == dbSnapshotsRow) {
-                    sc.setText(ru ? "Снимки удалённых сообщений" : "Deleted text snapshots", true);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Снимки удалённых сообщений", "Deleted text snapshots"), true);
                 } else if (position == dbAutoCleanRow) {
                     String val = PixelGramConfig.spyAutoCleanDays > 0
-                            ? (PixelGramConfig.spyAutoCleanDays + (ru ? " дн." : " d"))
-                            : (ru ? "Выкл" : "Off");
-                    sc.setTextAndValue(ru ? "Автоочистка базы" : "Database auto-clean", val, true);
+                            ? (PixelGramConfig.spyAutoCleanDays + (org.pixelgram.ui.PixelGramI18n.tr(" дн.", " d")))
+                            : (org.pixelgram.ui.PixelGramI18n.tr("Выкл", "Off"));
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Автоочистка базы", "Database auto-clean"), val, true);
                 } else if (position == dbExportRow) {
-                    sc.setTextAndValue(ru ? "Экспорт базы (.json)" : "Export DB (.json)", "JSON", true);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Экспорт базы (.json)", "Export DB (.json)"), "JSON", true);
                 } else if (position == dbImportRow) {
-                    sc.setText(ru ? "Импорт базы из файла" : "Import DB from file", true);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Импорт базы из файла", "Import DB from file"), true);
                 } else if (position == dbClearRow) {
-                    sc.setText(ru ? "Очистить базу Шпиона" : "Clear Spy Database", false);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Очистить базу Шпиона", "Clear Spy Database"), false);
                 }
             } else if (type == TYPE_INFO) {
-                ((TextInfoPrivacyCell) holder.itemView).setText(ru
-                        ? "Исчезающие фото и видео автоматически расшифровываются в Архив при открытии или перед срабатыванием таймера. Базу удалённых сообщений можно переносить между устройствами в JSON."
-                        : "Disappearing photos and videos are automatically decrypted to Archive on view or before expiration. Anti-Delete history can be exported/imported as JSON.");
+                ((TextInfoPrivacyCell) holder.itemView).setText(org.pixelgram.ui.PixelGramI18n.tr("Исчезающие фото и видео автоматически расшифровываются в Архив при открытии или перед срабатыванием таймера. Базу удалённых сообщений можно переносить между устройствами в JSON.", "Disappearing photos and videos are automatically decrypted to Archive on view or before expiration. Anti-Delete history can be exported/imported as JSON."));
             }
         }
     }

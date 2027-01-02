@@ -1180,9 +1180,7 @@ public final class PixelGramProfileManager {
                     raw = baos.toByteArray();
                 }
                 if (tooHuge || raw.length == 0) {
-                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
-                            ? "Файл слишком большой (> 24 МБ) — выберите поменьше"
-                            : "File is too large (> 24 MB) — pick a smaller one", Toast.LENGTH_LONG).show());
+                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, org.pixelgram.ui.PixelGramI18n.tr("Файл слишком большой (> 24 МБ) — выберите поменьше", "File is too large (> 24 MB) — pick a smaller one"), Toast.LENGTH_LONG).show());
                     return;
                 }
                 if (raw.length >= 6 && raw[0] == 'G' && raw[1] == 'I' && raw[2] == 'F') {
@@ -1193,14 +1191,10 @@ public final class PixelGramProfileManager {
                 String statusMsg = null;
                 if (isGif) {
                     if (raw.length > MAX_BANNER_BYTES) {
-                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
-                                ? "Гифка слишком тяжёлая — сжимаю и обрезаю под 650 КБ…"
-                                : "GIF is too large — compressing and trimming under 650 KB…", Toast.LENGTH_SHORT).show());
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, org.pixelgram.ui.PixelGramI18n.tr("Гифка слишком тяжёлая — сжимаю и обрезаю под 650 КБ…", "GIF is too large — compressing and trimming under 650 KB…"), Toast.LENGTH_SHORT).show());
                         PixelGramGifEncoder.GifTrimResult trimRes = PixelGramGifEncoder.compressOrTrimGif(raw, MAX_BANNER_BYTES);
                         if (trimRes == null || trimRes.data == null || trimRes.data.length == 0 || trimRes.data.length > MAX_BANNER_BYTES) {
-                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
-                                    ? "Не удалось ужать GIF под лимит 650 КБ"
-                                    : "Could not fit GIF under 650 KB", Toast.LENGTH_LONG).show());
+                            AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, org.pixelgram.ui.PixelGramI18n.tr("Не удалось ужать GIF под лимит 650 КБ", "Could not fit GIF under 650 KB"), Toast.LENGTH_LONG).show());
                             return;
                         }
                         String ext = trimRes.isGif ? ".gif" : ".jpg";
@@ -1216,7 +1210,7 @@ public final class PixelGramProfileManager {
                             fos.write(raw);
                         }
                         type = "gif";
-                        statusMsg = ru ? "GIF-баннер установлен!" : "GIF banner applied!";
+                        statusMsg = org.pixelgram.ui.PixelGramI18n.tr("GIF-баннер установлен!", "GIF banner applied!");
                     }
                 } else {
                     Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
@@ -1238,9 +1232,7 @@ public final class PixelGramProfileManager {
                     }
                     bmp.recycle();
                     if (encoded == null || encoded.length > MAX_BANNER_BYTES) {
-                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
-                                ? "Не удалось сжать изображение до 650 КБ"
-                                : "Could not compress image under 650 KB", Toast.LENGTH_SHORT).show());
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, org.pixelgram.ui.PixelGramI18n.tr("Не удалось сжать изображение до 650 КБ", "Could not compress image under 650 KB"), Toast.LENGTH_SHORT).show());
                         return;
                     }
                     dst = new File(appCtx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
@@ -1265,9 +1257,7 @@ public final class PixelGramProfileManager {
                     }
                 });
             } catch (Throwable t) {
-                AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, ru
-                        ? "Ошибка обработки файла баннера"
-                        : "Failed to process banner file", Toast.LENGTH_SHORT).show());
+                AndroidUtilities.runOnUIThread(() -> Toast.makeText(appCtx, org.pixelgram.ui.PixelGramI18n.tr("Ошибка обработки файла баннера", "Failed to process banner file"), Toast.LENGTH_SHORT).show());
             }
         });
         return true;
@@ -1275,9 +1265,7 @@ public final class PixelGramProfileManager {
 
     private static String formatPartialGifMessage(boolean isAnimated, boolean trimmed, long usedDurMs, long origDurMs, boolean ru) {
         if (!isAnimated) {
-            return ru
-                    ? "Гифка слишком тяжёлая — загружен только первый кадр (частично)"
-                    : "GIF is too large — loaded first frame only (partially)";
+            return org.pixelgram.ui.PixelGramI18n.tr("Гифка слишком тяжёлая — загружен только первый кадр (частично)", "GIF is too large — loaded first frame only (partially)");
         }
         if (trimmed && usedDurMs > 0L && origDurMs > 0L) {
             String usedStr = String.format(Locale.US, "%.1f", usedDurMs / 1000.0);
@@ -1287,13 +1275,9 @@ public final class PixelGramProfileManager {
                     : ("GIF is too large — loaded partially (first " + usedStr + "s of " + origStr + "s)");
         }
         if (trimmed) {
-            return ru
-                    ? "Гифка слишком тяжёлая — загружена частично"
-                    : "GIF is too large — loaded partially";
+            return org.pixelgram.ui.PixelGramI18n.tr("Гифка слишком тяжёлая — загружена частично", "GIF is too large — loaded partially");
         }
-        return ru
-                ? "Гифка сжата под 650 КБ и установлена"
-                : "GIF compressed under 650 KB and applied";
+        return org.pixelgram.ui.PixelGramI18n.tr("Гифка сжата под 650 КБ и установлена", "GIF compressed under 650 KB and applied");
     }
 
     private static final long BANNER_APPEAR_MS = 220L;
@@ -2758,7 +2742,7 @@ public final class PixelGramProfileManager {
         msg.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         if (showAsAura) {
             msg.setText("ебать у него ауры.." + platformSuffix
-                    + (ru ? "\n\nЭксклюзивный именной значок PixelGram." : "\n\nExclusive custom PixelGram badge."));
+                    + (org.pixelgram.ui.PixelGramI18n.tr("\n\nЭксклюзивный именной значок PixelGram.", "\n\nExclusive custom PixelGram badge.")));
         } else if (showAsDonor) {
             msg.setText(ru
                     ? ("Поддержал(а) разработку PixelGram" + platformSuffix + "\n\nСпасибо за вклад в развитие открытого проекта!"
@@ -2778,24 +2762,24 @@ public final class PixelGramProfileManager {
 
         AlertDialog.Builder b = new AlertDialog.Builder(ctx);
         b.setTitle(showAsAura
-                ? (ru ? "✦ Аура PixelGram" : "✦ PixelGram Aura")
+                ? (org.pixelgram.ui.PixelGramI18n.tr("✦ Аура PixelGram", "✦ PixelGram Aura"))
                 : (showAsDonor
-                ? (ru ? "Саппортер PixelGram" : "PixelGram Supporter")
+                ? (org.pixelgram.ui.PixelGramI18n.tr("Саппортер PixelGram", "PixelGram Supporter"))
                 : (showAsDev
-                ? (ru ? "Разработчик PixelGram" : "PixelGram Developer")
-                : (ru ? "Значок PixelGram" : "PixelGram Badge"))));
+                ? (org.pixelgram.ui.PixelGramI18n.tr("Разработчик PixelGram", "PixelGram Developer"))
+                : (org.pixelgram.ui.PixelGramI18n.tr("Значок PixelGram", "PixelGram Badge")))));
         b.setView(root);
-        b.setPositiveButton(ru ? "Канал @pixelgram4a" : "Channel @pixelgram4a", (d, w) -> {
+        b.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Канал @pixelgram4a", "Channel @pixelgram4a"), (d, w) -> {
             PixelHaptics.click(root);
             Browser.openUrl(ctx, "https://t.me/pixelgram4a");
         });
         if (user != null && user.self) {
-            b.setNeutralButton(ru ? "Баннер" : "Banner", (d, w) -> {
+            b.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Баннер", "Banner"), (d, w) -> {
                 PixelHaptics.click(root);
                 showBannerStudioDialog(fragment, null);
             });
         }
-        b.setNegativeButton(ru ? "Закрыть" : "Close", (d, w) -> PixelHaptics.tick(root));
+        b.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), (d, w) -> PixelHaptics.tick(root));
         fragment.showDialog(b.create());
     }
 
@@ -2854,11 +2838,11 @@ public final class PixelGramProfileManager {
         pp.bottomMargin = AndroidUtilities.dp(12);
         root.addView(preview, pp);
 
-        TextView typeBtn = makeRowButton(ctx, (ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
+        TextView typeBtn = makeRowButton(ctx, (org.pixelgram.ui.PixelGramI18n.tr("Тип баннера: ", "Banner type: ")) + bannerTypeLabel(draftType[0], ru));
         root.addView(typeBtn);
         final Runnable onMediaReady = () -> {
             draftType[0] = PixelGramConfig.profileBannerType;
-            typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
+            typeBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Тип баннера: ", "Banner type: ")) + bannerTypeLabel(draftType[0], ru));
             preview.invalidate();
             if (onSaved != null) onSaved.run();
         };
@@ -2866,15 +2850,15 @@ public final class PixelGramProfileManager {
             PixelHaptics.click(v);
             String[] keys = {"none", "solid", "pattern", "image", "gif_tg", "gif_file"};
             String[] labels = {
-                    ru ? "Нет (стандартный)" : "None (default)",
-                    ru ? "Однотонный цвет" : "Solid color",
-                    ru ? "Узор / Градиент" : "Pattern / Gradient",
-                    ru ? "Картинка (PNG/JPG/WebP)" : "Image (PNG/JPG/WebP)",
-                    ru ? "GIF из сохранённых в Telegram" : "Saved GIF from Telegram",
-                    ru ? "GIF из файла (автосжатие)" : "GIF from file (auto-compress)"
+                    org.pixelgram.ui.PixelGramI18n.tr("Нет (стандартный)", "None (default)"),
+                    org.pixelgram.ui.PixelGramI18n.tr("Однотонный цвет", "Solid color"),
+                    org.pixelgram.ui.PixelGramI18n.tr("Узор / Градиент", "Pattern / Gradient"),
+                    org.pixelgram.ui.PixelGramI18n.tr("Картинка (PNG/JPG/WebP)", "Image (PNG/JPG/WebP)"),
+                    org.pixelgram.ui.PixelGramI18n.tr("GIF из сохранённых в Telegram", "Saved GIF from Telegram"),
+                    org.pixelgram.ui.PixelGramI18n.tr("GIF из файла (автосжатие)", "GIF from file (auto-compress)")
             };
             new AlertDialog.Builder(ctx)
-                    .setTitle(ru ? "Тип баннера" : "Banner type")
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Тип баннера", "Banner type"))
                     .setItems(labels, (d, idx) -> {
                         PixelHaptics.click(v);
                         if ("gif_tg".equals(keys[idx])) {
@@ -2883,13 +2867,13 @@ public final class PixelGramProfileManager {
                             launchBannerFilePicker(fragment, "gif_file".equals(keys[idx]), onMediaReady);
                         } else {
                             draftType[0] = keys[idx];
-                            typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
+                            typeBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Тип баннера: ", "Banner type: ")) + bannerTypeLabel(draftType[0], ru));
                             preview.invalidate();
                         }
                     }).show();
         });
 
-        TextView patBtn = makeRowButton(ctx, (ru ? "Узор: " : "Pattern: ") + patternLabel(draftPat[0], ru));
+        TextView patBtn = makeRowButton(ctx, (org.pixelgram.ui.PixelGramI18n.tr("Узор: ", "Pattern: ")) + patternLabel(draftPat[0], ru));
         root.addView(patBtn);
         patBtn.setOnClickListener(v -> {
             PixelHaptics.click(v);
@@ -2907,8 +2891,8 @@ public final class PixelGramProfileManager {
             showPatternPickerDialog(ctx, keys, draftPat[0], draftC1[0], draftC2[0], isDev, isDonorOrDev, ru, chosen -> {
                 draftPat[0] = chosen;
                 draftType[0] = "pattern";
-                patBtn.setText((ru ? "Узор: " : "Pattern: ") + patternLabel(draftPat[0], ru));
-                typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
+                patBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Узор: ", "Pattern: ")) + patternLabel(draftPat[0], ru));
+                typeBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Тип баннера: ", "Banner type: ")) + bannerTypeLabel(draftType[0], ru));
                 preview.invalidate();
             });
         });
@@ -2946,7 +2930,7 @@ public final class PixelGramProfileManager {
                 draftC2[0] = pal[1];
                 if ("none".equals(draftType[0]) || "image".equals(draftType[0]) || "gif".equals(draftType[0]) || "mp4".equals(draftType[0])) {
                     draftType[0] = "pattern";
-                    typeBtn.setText((ru ? "Тип баннера: " : "Banner type: ") + bannerTypeLabel(draftType[0], ru));
+                    typeBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Тип баннера: ", "Banner type: ")) + bannerTypeLabel(draftType[0], ru));
                 }
                 preview.invalidate();
             });
@@ -2954,7 +2938,7 @@ public final class PixelGramProfileManager {
         }
         root.addView(swatches, sp);
 
-        TextView badgeStyleBtn = makeRowButton(ctx, (ru ? "Стиль значка: " : "Badge style: ") + badgeStyleLabel(draftStyle[0], ru));
+        TextView badgeStyleBtn = makeRowButton(ctx, (org.pixelgram.ui.PixelGramI18n.tr("Стиль значка: ", "Badge style: ")) + badgeStyleLabel(draftStyle[0], ru));
         root.addView(badgeStyleBtn);
         badgeStyleBtn.setOnClickListener(v -> {
             PixelHaptics.click(v);
@@ -2965,13 +2949,13 @@ public final class PixelGramProfileManager {
                     : new String[]{"cherry", "accent", "mono"});
             showBadgeStylePickerDialog(ctx, keys, draftStyle[0], ru, chosen -> {
                 draftStyle[0] = chosen;
-                badgeStyleBtn.setText((ru ? "Стиль значка: " : "Badge style: ") + badgeStyleLabel(draftStyle[0], ru));
+                badgeStyleBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Стиль значка: ", "Badge style: ")) + badgeStyleLabel(draftStyle[0], ru));
             });
         });
 
         CheckBox badgeCb = new CheckBox(ctx);
         badgeCb.setChecked(draftBadge[0]);
-        badgeCb.setText(ru ? "Показывать значок PixelGram у ника" : "Show PixelGram badge next to name");
+        badgeCb.setText(org.pixelgram.ui.PixelGramI18n.tr("Показывать значок PixelGram у ника", "Show PixelGram badge next to name"));
         badgeCb.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
         badgeCb.setOnCheckedChangeListener((btn, checked) -> {
             PixelHaptics.toggle(btn, checked);
@@ -2981,7 +2965,7 @@ public final class PixelGramProfileManager {
 
         if (!isDev && !isDonorOrDev) {
             TextView perkHint = new TextView(ctx);
-            perkHint.setText(ru ? "Значок саппортера и доп. баннеры (по желанию) →" : "Supporter badge & extra banners (optional) →");
+            perkHint.setText(org.pixelgram.ui.PixelGramI18n.tr("Значок саппортера и доп. баннеры (по желанию) →", "Supporter badge & extra banners (optional) →"));
             perkHint.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
             perkHint.setTextColor(PixelGramUiHelper.getRoles().primary);
             perkHint.setPadding(AndroidUtilities.dp(8), AndroidUtilities.dp(10), AndroidUtilities.dp(8), AndroidUtilities.dp(4));
@@ -2993,9 +2977,9 @@ public final class PixelGramProfileManager {
         }
 
         AlertDialog.Builder dlg = new AlertDialog.Builder(ctx);
-        dlg.setTitle(ru ? "Баннер профиля PixelGram" : "PixelGram Profile Banner");
+        dlg.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Баннер профиля PixelGram", "PixelGram Profile Banner"));
         dlg.setView(scroll);
-        dlg.setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+        dlg.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
             PixelHaptics.success();
             PixelGramConfig.profileBannerType = draftType[0];
             PixelGramConfig.profileBannerColor = draftC1[0];
@@ -3005,10 +2989,10 @@ public final class PixelGramProfileManager {
             PixelGramConfig.pixelgramBadgeEnabled = draftBadge[0];
             PixelGramConfig.save();
             syncSelfProfileAsync(UserConfig.selectedAccount);
-            Toast.makeText(ctx, ru ? "Баннер профиля сохранён" : "Profile banner saved", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, org.pixelgram.ui.PixelGramI18n.tr("Баннер профиля сохранён", "Profile banner saved"), Toast.LENGTH_SHORT).show();
             if (onSaved != null) onSaved.run();
         });
-        dlg.setNegativeButton(ru ? "Отмена" : "Cancel", (d, w) -> PixelHaptics.tick(root));
+        dlg.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), (d, w) -> PixelHaptics.tick(root));
         fragment.showDialog(dlg.create());
     }
 
@@ -3035,9 +3019,9 @@ public final class PixelGramProfileManager {
         sv.addView(list);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
-                .setTitle(ru ? "Узор баннера" : "Banner pattern")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Узор баннера", "Banner pattern"))
                 .setView(sv)
-                .setNegativeButton(ru ? "Закрыть" : "Close", (d, w) -> PixelHaptics.tick(sv))
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), (d, w) -> PixelHaptics.tick(sv))
                 .create();
 
         final int bg = Theme.getColor(Theme.key_windowBackgroundGray);
@@ -3111,9 +3095,9 @@ public final class PixelGramProfileManager {
         sv.addView(list);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
-                .setTitle(ru ? "Стиль значка PixelGram" : "PixelGram badge style")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Стиль значка PixelGram", "PixelGram badge style"))
                 .setView(sv)
-                .setNegativeButton(ru ? "Закрыть" : "Close", (d, w) -> PixelHaptics.tick(sv))
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), (d, w) -> PixelHaptics.tick(sv))
                 .create();
 
         for (String key : keys) {
@@ -3165,12 +3149,12 @@ public final class PixelGramProfileManager {
     }
 
     public static String bannerTypeLabel(String type, boolean ru) {
-        if ("solid".equals(type)) return ru ? "Однотонный" : "Solid";
-        if ("pattern".equals(type)) return ru ? "Узор / Градиент" : "Pattern";
-        if ("image".equals(type)) return ru ? "Картинка" : "Image";
+        if ("solid".equals(type)) return org.pixelgram.ui.PixelGramI18n.tr("Однотонный", "Solid");
+        if ("pattern".equals(type)) return org.pixelgram.ui.PixelGramI18n.tr("Узор / Градиент", "Pattern");
+        if ("image".equals(type)) return org.pixelgram.ui.PixelGramI18n.tr("Картинка", "Image");
         if ("gif".equals(type)) return "GIF";
-        if ("mp4".equals(type)) return ru ? "Живая GIF (MP4)" : "Animated GIF (MP4)";
-        return ru ? "Не задан" : "None";
+        if ("mp4".equals(type)) return org.pixelgram.ui.PixelGramI18n.tr("Живая GIF (MP4)", "Animated GIF (MP4)");
+        return org.pixelgram.ui.PixelGramI18n.tr("Не задан", "None");
     }
 
     public static void showSupportDialog(BaseFragment fragment) {
@@ -3211,12 +3195,12 @@ public final class PixelGramProfileManager {
         root.addView(msg);
 
         AlertDialog.Builder b = new AlertDialog.Builder(ctx);
-        b.setTitle(ru ? "Поддержать PixelGram" : "Support PixelGram");
+        b.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Поддержать PixelGram", "Support PixelGram"));
         b.setView(root);
-        b.setPositiveButton(ru ? "Скопировать USDT" : "Copy USDT", (d, w) -> {
+        b.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Скопировать USDT", "Copy USDT"), (d, w) -> {
             PixelHaptics.success();
             AndroidUtilities.addToClipboard(DONATE_USDT_TRC20);
-            Toast.makeText(ctx, ru ? "Адрес USDT TRC-20 скопирован" : "USDT TRC-20 address copied", Toast.LENGTH_SHORT).show();
+            Toast.makeText(ctx, org.pixelgram.ui.PixelGramI18n.tr("Адрес USDT TRC-20 скопирован", "USDT TRC-20 address copied"), Toast.LENGTH_SHORT).show();
         });
         b.setNeutralButton(ru ? ("Написать " + SUPPORT_CONTACT_HANDLE) : ("Message " + SUPPORT_CONTACT_HANDLE), (d, w) -> {
             PixelHaptics.click(root);
@@ -3225,7 +3209,7 @@ public final class PixelGramProfileManager {
                     : ("ID " + selfId + " copied — send it to " + SUPPORT_CONTACT_HANDLE), Toast.LENGTH_SHORT).show();
             Browser.openUrl(ctx, SUPPORT_CONTACT_URL);
         });
-        b.setNegativeButton(ru ? "Закрыть" : "Close", (d, w) -> PixelHaptics.tick(root));
+        b.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), (d, w) -> PixelHaptics.tick(root));
         fragment.showDialog(b.create());
     }
 
@@ -3251,7 +3235,7 @@ public final class PixelGramProfileManager {
             java.util.ArrayList<TLRPC.Document> gifs = mdc.getRecentGifs();
             if (gifs == null || gifs.isEmpty()) {
                 TextView loading = new TextView(ctx);
-                loading.setText(ru ? "Загружаю сохранённые GIF из Telegram…" : "Loading saved GIFs from Telegram…");
+                loading.setText(org.pixelgram.ui.PixelGramI18n.tr("Загружаю сохранённые GIF из Telegram…", "Loading saved GIFs from Telegram…"));
                 loading.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
                 loading.setGravity(Gravity.CENTER);
                 loading.setTextColor(Theme.getColor(Theme.key_dialogTextGray2));
@@ -3338,13 +3322,13 @@ public final class PixelGramProfileManager {
         }
 
         AlertDialog dlg = new AlertDialog.Builder(ctx)
-                .setTitle(ru ? "Сохранённые GIF из Telegram" : "Saved Telegram GIFs")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Сохранённые GIF из Telegram", "Saved Telegram GIFs"))
                 .setView(scroll)
-                .setNeutralButton(ru ? "Из файла" : "From file", (d, w) -> {
+                .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Из файла", "From file"), (d, w) -> {
                     PixelHaptics.click(scroll);
                     launchBannerFilePicker(fragment, true, onPicked);
                 })
-                .setNegativeButton(ru ? "Отмена" : "Cancel", (d, w) -> PixelHaptics.tick(scroll))
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), (d, w) -> PixelHaptics.tick(scroll))
                 .create();
         dlg.setOnDismissListener(d -> {
             dismissed[0] = true;
@@ -3356,7 +3340,7 @@ public final class PixelGramProfileManager {
 
     private static void applyTelegramGifDoc(Context ctx, int account, TLRPC.Document doc, boolean ru, @Nullable Runnable onPicked) {
         if (doc == null) return;
-        Toast.makeText(ctx, ru ? "Подготовка баннера…" : "Preparing banner…", Toast.LENGTH_SHORT).show();
+        Toast.makeText(ctx, org.pixelgram.ui.PixelGramI18n.tr("Подготовка баннера…", "Preparing banner…"), Toast.LENGTH_SHORT).show();
         IO_EXEC.execute(() -> {
             try {
                 FileLoader fl = FileLoader.getInstance(account);
@@ -3393,7 +3377,7 @@ public final class PixelGramProfileManager {
                     src = fl.getPathToAttach(doc, true);
                 }
                 if (src == null || !src.isFile() || src.length() == 0) {
-                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Не удалось скачать GIF" : "Failed to download GIF", Toast.LENGTH_SHORT).show());
+                    AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, org.pixelgram.ui.PixelGramI18n.tr("Не удалось скачать GIF", "Failed to download GIF"), Toast.LENGTH_SHORT).show());
                     return;
                 }
                 boolean isRealGif = doc.mime_type != null && doc.mime_type.toLowerCase(Locale.US).contains("gif");
@@ -3404,8 +3388,7 @@ public final class PixelGramProfileManager {
                 if (isRealGif) {
                     if (src.length() > MAX_BANNER_BYTES) {
                         AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                ru ? "Гифка слишком тяжёлая — сжимаю и обрезаю под 650 КБ…"
-                                   : "GIF is too large — compressing and trimming under 650 KB…",
+                                org.pixelgram.ui.PixelGramI18n.tr("Гифка слишком тяжёлая — сжимаю и обрезаю под 650 КБ…", "GIF is too large — compressing and trimming under 650 KB…"),
                                 Toast.LENGTH_SHORT).show());
                         ByteArrayOutputStream baos = new ByteArrayOutputStream();
                         try (FileInputStream fis = new FileInputStream(src)) {
@@ -3421,8 +3404,7 @@ public final class PixelGramProfileManager {
                         PixelGramGifEncoder.GifTrimResult trimRes = PixelGramGifEncoder.compressOrTrimGif(baos.toByteArray(), MAX_BANNER_BYTES);
                         if (trimRes == null || trimRes.data == null || trimRes.data.length == 0 || trimRes.data.length > MAX_BANNER_BYTES) {
                             AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                    ru ? "Не удалось ужать GIF под лимит 650 КБ"
-                                       : "Could not fit GIF under 650 KB", Toast.LENGTH_LONG).show());
+                                    org.pixelgram.ui.PixelGramI18n.tr("Не удалось ужать GIF под лимит 650 КБ", "Could not fit GIF under 650 KB"), Toast.LENGTH_LONG).show());
                             return;
                         }
                         String ext = trimRes.isGif ? ".gif" : ".jpg";
@@ -3443,7 +3425,7 @@ public final class PixelGramProfileManager {
                         }
                         MOVIE_CACHE.remove(outFile.getAbsolutePath());
                         newType = "gif";
-                        resultMsg = ru ? "GIF-баннер установлен!" : "GIF banner applied!";
+                        resultMsg = org.pixelgram.ui.PixelGramI18n.tr("GIF-баннер установлен!", "GIF banner applied!");
                     }
                 } else {
                     // Native Telegram-smooth H.264 MP4 banner (30 fps, full length, zero GIF banding!)
@@ -3456,11 +3438,10 @@ public final class PixelGramProfileManager {
                         }
                         evictMediaCache(outFile.getAbsolutePath());
                         newType = "mp4";
-                        resultMsg = ru ? "Живая MP4-GIF установлена в полном качестве!" : "Smooth MP4 GIF banner applied!";
+                        resultMsg = org.pixelgram.ui.PixelGramI18n.tr("Живая MP4-GIF установлена в полном качестве!", "Smooth MP4 GIF banner applied!");
                     } else {
                         AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                ru ? "Гифка слишком тяжёлая — сжимаю и при необходимости обрежу до 650 КБ…"
-                                   : "GIF is too large — compressing/trimming under 650 KB…",
+                                org.pixelgram.ui.PixelGramI18n.tr("Гифка слишком тяжёлая — сжимаю и при необходимости обрежу до 650 КБ…", "GIF is too large — compressing/trimming under 650 KB…"),
                                 Toast.LENGTH_SHORT).show());
                         outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".mp4");
                         PixelGramMp4Compressor.CompressResult compRes = PixelGramMp4Compressor.compressToBannerMp4WithInfo(src, outFile);
@@ -3470,7 +3451,7 @@ public final class PixelGramProfileManager {
                             partialResult = compRes.trimmed;
                             resultMsg = compRes.trimmed
                                     ? formatPartialGifMessage(true, true, compRes.usedDurMs, compRes.origDurMs, ru)
-                                    : (ru ? "Живая MP4-GIF сжата под 650 КБ и установлена!" : "Smooth MP4 GIF compressed under 650 KB!");
+                                    : (org.pixelgram.ui.PixelGramI18n.tr("Живая MP4-GIF сжата под 650 КБ и установлена!", "Smooth MP4 GIF compressed under 650 KB!"));
                         } else {
                             if (outFile.exists()) {
                                 //noinspection ResultOfMethodCallIgnored
@@ -3485,9 +3466,7 @@ public final class PixelGramProfileManager {
                                 evictMediaCache(outFile.getAbsolutePath());
                                 newType = "gif";
                                 partialResult = true;
-                                resultMsg = ru
-                                        ? "Гифка слишком тяжёлая — загружена частично (фрагмент GIF)"
-                                        : "GIF is too large — loaded partially (GIF fragment)";
+                                resultMsg = org.pixelgram.ui.PixelGramI18n.tr("Гифка слишком тяжёлая — загружена частично (фрагмент GIF)", "GIF is too large — loaded partially (GIF fragment)");
                             } else {
                                 // Last-resort single frame so user isn't blocked completely
                                 android.media.MediaMetadataRetriever mmr = new android.media.MediaMetadataRetriever();
@@ -3501,8 +3480,7 @@ public final class PixelGramProfileManager {
                                 }
                                 if (firstBmp == null) {
                                     AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                            ru ? "Не удалось сжать гифку под 650 КБ"
-                                               : "Could not compress GIF under 650 KB", Toast.LENGTH_LONG).show());
+                                            org.pixelgram.ui.PixelGramI18n.tr("Не удалось сжать гифку под 650 КБ", "Could not compress GIF under 650 KB"), Toast.LENGTH_LONG).show());
                                     return;
                                 }
                                 int fw = firstBmp.getWidth(), fh = firstBmp.getHeight();
@@ -3522,8 +3500,7 @@ public final class PixelGramProfileManager {
                                 firstBmp.recycle();
                                 if (jpg == null) {
                                     AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx,
-                                            ru ? "Не удалось сжать гифку под 650 КБ"
-                                               : "Could not compress GIF under 650 KB", Toast.LENGTH_LONG).show());
+                                            org.pixelgram.ui.PixelGramI18n.tr("Не удалось сжать гифку под 650 КБ", "Could not compress GIF under 650 KB"), Toast.LENGTH_LONG).show());
                                     return;
                                 }
                                 outFile = new File(ctx.getFilesDir(), "pixelgram_banner_" + System.currentTimeMillis() + ".jpg");
@@ -3550,39 +3527,39 @@ public final class PixelGramProfileManager {
                     if (onPicked != null) onPicked.run();
                 });
             } catch (Throwable t) {
-                AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, ru ? "Ошибка выбора GIF" : "Failed to pick GIF", Toast.LENGTH_SHORT).show());
+                AndroidUtilities.runOnUIThread(() -> Toast.makeText(ctx, org.pixelgram.ui.PixelGramI18n.tr("Ошибка выбора GIF", "Failed to pick GIF"), Toast.LENGTH_SHORT).show());
             }
         });
     }
 
     private static String patternLabel(String pat, boolean ru) {
-        if ("grid".equals(pat)) return ru ? "Сетка" : "Grid";
-        if ("dots".equals(pat)) return ru ? "Точки" : "Dots";
-        if ("diagonal".equals(pat)) return ru ? "Диагональ" : "Diagonal";
-        if ("waves".equals(pat)) return ru ? "Волны" : "Waves";
-        if ("circles".equals(pat)) return ru ? "Круги" : "Circles";
-        if ("gradient".equals(pat)) return ru ? "Градиент" : "Gradient";
-        if ("free_sunset".equals(pat)) return ru ? "Закат" : "Sunset Drift";
-        if ("free_ocean".equals(pat)) return ru ? "Ночное море" : "Midnight Wave";
-        if ("donor_gold".equals(pat)) return ru ? "✦ Донатер: Жидкое золото" : "✦ Supporter: Liquid Gold";
-        if ("donor_velvet".equals(pat)) return ru ? "✦ Донатер: Королевский бархат" : "✦ Supporter: Royal Velvet";
-        if ("donor_emerald".equals(pat)) return ru ? "✦ Донатер: Изумруд" : "✦ Supporter: Emerald Silk";
-        if ("donor_pearl".equals(pat)) return ru ? "✦ Донатер: Перламутр" : "✦ Supporter: Rose Pearl";
-        if ("dev_aurora".equals(pat)) return ru ? "★ Dev: Северная призма" : "★ Dev: Aurora Prism";
-        if ("dev_blueprint".equals(pat)) return ru ? "★ Dev: Кибер-сетка" : "★ Dev: Cyber Grid";
-        if ("dev_prism".equals(pat)) return ru ? "★ Dev: Голограмма" : "★ Dev: Holo Prism";
-        if ("dev_matrix".equals(pat)) return ru ? "★ Dev: Неон-пульс" : "★ Dev: Neon Pulse";
-        if ("dev_galaxy".equals(pat)) return ru ? "★ Dev: Квазар" : "★ Dev: Quasar";
-        if ("dev_ember".equals(pat)) return ru ? "★ Dev: Плазма-разряд" : "★ Dev: Plasma Arc";
-        if ("dev_blackhole".equals(pat)) return ru ? "★ Dev: Чёрная дыра" : "★ Dev: Black Hole";
-        return ru ? "Нет" : "None";
+        if ("grid".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Сетка", "Grid");
+        if ("dots".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Точки", "Dots");
+        if ("diagonal".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Диагональ", "Diagonal");
+        if ("waves".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Волны", "Waves");
+        if ("circles".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Круги", "Circles");
+        if ("gradient".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Градиент", "Gradient");
+        if ("free_sunset".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Закат", "Sunset Drift");
+        if ("free_ocean".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("Ночное море", "Midnight Wave");
+        if ("donor_gold".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("✦ Донатер: Жидкое золото", "✦ Supporter: Liquid Gold");
+        if ("donor_velvet".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("✦ Донатер: Королевский бархат", "✦ Supporter: Royal Velvet");
+        if ("donor_emerald".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("✦ Донатер: Изумруд", "✦ Supporter: Emerald Silk");
+        if ("donor_pearl".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("✦ Донатер: Перламутр", "✦ Supporter: Rose Pearl");
+        if ("dev_aurora".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Северная призма", "★ Dev: Aurora Prism");
+        if ("dev_blueprint".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Кибер-сетка", "★ Dev: Cyber Grid");
+        if ("dev_prism".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Голограмма", "★ Dev: Holo Prism");
+        if ("dev_matrix".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Неон-пульс", "★ Dev: Neon Pulse");
+        if ("dev_galaxy".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Квазар", "★ Dev: Quasar");
+        if ("dev_ember".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Плазма-разряд", "★ Dev: Plasma Arc");
+        if ("dev_blackhole".equals(pat)) return org.pixelgram.ui.PixelGramI18n.tr("★ Dev: Чёрная дыра", "★ Dev: Black Hole");
+        return org.pixelgram.ui.PixelGramI18n.tr("Нет", "None");
     }
 
     private static String badgeStyleLabel(String s, boolean ru) {
-        if ("accent".equals(s)) return ru ? "Акцент темы" : "Theme accent";
-        if ("mono".equals(s)) return ru ? "Монохром" : "Monochrome";
-        if ("donor".equals(s)) return ru ? "✦ Саппортер (изумруд ♥)" : "✦ Supporter (Emerald ♥)";
-        if ("dev".equals(s)) return ru ? "★ Разработчик (гранат-золото)" : "★ Developer (Crimson Gold)";
-        return ru ? "Вишнёвый" : "Cherry";
+        if ("accent".equals(s)) return org.pixelgram.ui.PixelGramI18n.tr("Акцент темы", "Theme accent");
+        if ("mono".equals(s)) return org.pixelgram.ui.PixelGramI18n.tr("Монохром", "Monochrome");
+        if ("donor".equals(s)) return org.pixelgram.ui.PixelGramI18n.tr("✦ Саппортер (изумруд ♥)", "✦ Supporter (Emerald ♥)");
+        if ("dev".equals(s)) return org.pixelgram.ui.PixelGramI18n.tr("★ Разработчик (гранат-золото)", "★ Developer (Crimson Gold)");
+        return org.pixelgram.ui.PixelGramI18n.tr("Вишнёвый", "Cherry");
     }
 }

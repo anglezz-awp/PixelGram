@@ -86,7 +86,7 @@ public class PixelGramGhostActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Режим призрака" : "Ghost Mode");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Режим призрака", "Ghost Mode"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -123,39 +123,38 @@ public class PixelGramGhostActivity extends BaseFragment {
         String title = null;
         String desc = null;
         if (position == masterRow) {
-            title = ru ? "Включить режим призрака" : "Enable Ghost Mode";
-            desc = ru ? "Одним нажатием включает или выключает все параметры невидимки ниже." : "Toggles all Ghost Mode stealth options at once.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Включить режим призрака", "Enable Ghost Mode");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Одним нажатием включает или выключает все параметры невидимки ниже.", "Toggles all Ghost Mode stealth options at once.");
         } else if (position == dontReadMsgRow) {
-            title = ru ? "Не читать сообщения" : "Don't mark messages read";
-            desc = ru ? "Вы можете открывать и читать чаты, но у собеседника сообщения останутся с одной галочкой." : "Lets you read chats without sending read receipts.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Не читать сообщения", "Don't mark messages read");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Вы можете открывать и читать чаты, но у собеседника сообщения останутся с одной галочкой.", "Lets you read chats without sending read receipts.");
         } else if (position == dontReadStoriesRow) {
-            title = ru ? "Не читать истории" : "Don't mark stories read";
-            desc = ru ? "Скрывает ваш просмотр чужих историй — вы не появитесь в списке зрителей." : "Hides your views on stories.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Не читать истории", "Don't mark stories read");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает ваш просмотр чужих историй — вы не появитесь в списке зрителей.", "Hides your views on stories.");
         } else if (position == dontOnlineRow) {
-            title = ru ? "Скрывать статус «в сети»" : "Don't send online status";
-            desc = ru ? "Не отправляет сигнал «в сети» на сервер Telegram, пока вы пользуетесь приложением." : "Prevents sending online presence updates.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрывать статус «в сети»", "Don't send online status");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Не отправляет сигнал «в сети» на сервер Telegram, пока вы пользуетесь приложением.", "Prevents sending online presence updates.");
         } else if (position == dontTypingRow) {
-            title = ru ? "Скрывать статус набора и ГС" : "Hide typing & voice action";
-            desc = ru ? "Собеседник не увидит «печатает...» или «записывает голосовое/видеосообщение»." : "Hides typing and recording indicators.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрывать статус набора и ГС", "Hide typing & voice action");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Собеседник не увидит «печатает...» или «записывает голосовое/видеосообщение».", "Hides typing and recording indicators.");
         } else if (position == markAfterActionRow) {
-            title = ru ? "Читать после ответа" : "Mark read after reply";
-            desc = ru ? "Автоматически отмечает чат прочитанным только после того, как вы отправите в него сообщение." : "Marks chat read only after you send a reply.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Читать после ответа", "Mark read after reply");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически отмечает чат прочитанным только после того, как вы отправите в него сообщение.", "Marks chat read only after you send a reply.");
         } else if (position == askStoryGhostRow) {
-            title = ru ? "Спрашивать скрытие в историях" : "Prompt stealth on stories";
-            desc = ru ? "Если скрытие историй выключено, предлагает включить его перед открытием истории." : "Prompts to enable story stealth when opening a story.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Спрашивать скрытие в историях", "Prompt stealth on stories");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Если скрытие историй выключено, предлагает включить его перед открытием истории.", "Prompts to enable story stealth when opening a story.");
         } else if (position == ghostHeaderIconRow) {
-            title = ru ? "Иконка Призрака в шапке" : "Ghost icon in chat list header";
-            desc = ru ? "Добавляет кнопку быстрого включения/выключения Призрака на верхнюю панель списка чатов." : "Adds a quick Ghost Mode toggle icon to the chat list ActionBar.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Иконка Призрака в шапке", "Ghost icon in chat list header");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Добавляет кнопку быстрого включения/выключения Призрака на верхнюю панель списка чатов.", "Adds a quick Ghost Mode toggle icon to the chat list ActionBar.");
         } else if (position == ghostListModeRow) {
-            title = ru ? "Режим списка чатов" : "Chat list mode";
-            desc = ru ? "«Исключения» — Призрак работает везде, кроме выбранных чатов. «Только для» — Призрак работает исключительно в выбранных чатах."
-                    : "\"Exclusions\" disables Ghost in picked chats. \"Only for\" enables Ghost exclusively in picked chats.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Режим списка чатов", "Chat list mode");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("«Исключения» — Призрак работает везде, кроме выбранных чатов. «Только для» — Призрак работает исключительно в выбранных чатах.", "\"Exclusions\" disables Ghost in picked chats. \"Only for\" enables Ghost exclusively in picked chats.");
         } else if (position == exclusionsRow) {
             boolean onlyMode = PixelGramConfig.ghostListMode == 1;
-            title = onlyMode ? (ru ? "Призрак только для чатов" : "Ghost only for chats") : (ru ? "Исключения чатов" : "Excluded Chats");
+            title = onlyMode ? (org.pixelgram.ui.PixelGramI18n.tr("Призрак только для чатов", "Ghost only for chats")) : (org.pixelgram.ui.PixelGramI18n.tr("Исключения чатов", "Excluded Chats"));
             desc = onlyMode
-                    ? (ru ? "Призрак будет активен только в выбранных чатах; во всех остальных чатах прочтение и онлайн работают как обычно." : "Ghost Mode is active only in the picked chats.")
-                    : (ru ? "Выбор чатов, в которых Призрак отключается: прочтение и набор текста в них работают как обычно." : "Chats where Ghost Mode is disabled.");
+                    ? (org.pixelgram.ui.PixelGramI18n.tr("Призрак будет активен только в выбранных чатах; во всех остальных чатах прочтение и онлайн работают как обычно.", "Ghost Mode is active only in the picked chats."))
+                    : (org.pixelgram.ui.PixelGramI18n.tr("Выбор чатов, в которых Призрак отключается: прочтение и набор текста в них работают как обычно.", "Chats where Ghost Mode is disabled."));
         }
         if (title == null) return;
         PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
@@ -167,14 +166,14 @@ public class PixelGramGhostActivity extends BaseFragment {
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(11.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "👻 Всё скрыто" : "👻 All hidden") : (ru ? "👁 Обычный режим" : "👁 Normal mode"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("👻 Всё скрыто", "👻 All hidden")) : (org.pixelgram.ui.PixelGramI18n.tr("👁 Обычный режим", "👁 Normal mode")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             } else if (position == dontReadMsgRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + org.telegram.messenger.AndroidUtilities.dp(10), rX, b - org.telegram.messenger.AndroidUtilities.dp(10));
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(12));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "✓ Не прочит." : "✓ Unread") : (ru ? "✓✓ Прочитано" : "✓✓ Read"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("✓ Не прочит.", "✓ Unread")) : (org.pixelgram.ui.PixelGramI18n.tr("✓✓ Прочитано", "✓✓ Read")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             } else if (position == dontReadStoriesRow) {
                 float rad = org.telegram.messenger.AndroidUtilities.dp(20);
                 p.setStyle(android.graphics.Paint.Style.STROKE);
@@ -186,35 +185,35 @@ public class PixelGramGhostActivity extends BaseFragment {
                 c.drawCircle(midX, midY, rad - org.telegram.messenger.AndroidUtilities.dp(4), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(10));
                 tp.setColor(after ? roles.primary : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Скрыто" : "Hidden") : (ru ? "Просм." : "Seen"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(3.5f), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Скрыто", "Hidden")) : (org.pixelgram.ui.PixelGramI18n.tr("Просм.", "Seen")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(3.5f), tp);
             } else if (position == dontOnlineRow) {
                 p.setColor(roles.surfaceContainerLowest);
                 rect.set(l, t + org.telegram.messenger.AndroidUtilities.dp(14), rX, b - org.telegram.messenger.AndroidUtilities.dp(14));
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(11));
                 tp.setColor(after ? roles.onSurfaceVariant : 0xFF4CAF50);
-                c.drawText(after ? (ru ? "был(а) недавно" : "last seen recently") : (ru ? "● в сети" : "● online"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("был(а) недавно", "last seen recently")) : (org.pixelgram.ui.PixelGramI18n.tr("● в сети", "● online")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             } else if (position == dontTypingRow) {
                 p.setColor(roles.surfaceContainerLowest);
                 rect.set(l, t + org.telegram.messenger.AndroidUtilities.dp(14), rX, b - org.telegram.messenger.AndroidUtilities.dp(14));
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(11));
                 tp.setColor(after ? roles.primary : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Тишина (скрыто)" : "Silent (hidden)") : (ru ? "✎ печатает..." : "✎ typing..."), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Тишина (скрыто)", "Silent (hidden)")) : (org.pixelgram.ui.PixelGramI18n.tr("✎ печатает...", "✎ typing...")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             } else if (position == markAfterActionRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + org.telegram.messenger.AndroidUtilities.dp(8), rX, b - org.telegram.messenger.AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Ответ → ✓✓" : "Reply → ✓✓") : (ru ? "Открыл → ✓✓" : "Open → ✓✓"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Ответ → ✓✓", "Reply → ✓✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Открыл → ✓✓", "Open → ✓✓")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             } else if (position == askStoryGhostRow) {
                 p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
                 rect.set(l, t + org.telegram.messenger.AndroidUtilities.dp(8), rX, b - org.telegram.messenger.AndroidUtilities.dp(8));
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Спросить 👻?" : "Ask 👻?") : (ru ? "Сразу открыть" : "Open directly"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Спросить 👻?", "Ask 👻?")) : (org.pixelgram.ui.PixelGramI18n.tr("Сразу открыть", "Open directly")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             } else if (position == ghostHeaderIconRow) {
                 p.setColor(roles.surfaceContainerLowest);
                 rect.set(l, t + org.telegram.messenger.AndroidUtilities.dp(10), rX, t + org.telegram.messenger.AndroidUtilities.dp(40));
@@ -228,7 +227,7 @@ public class PixelGramGhostActivity extends BaseFragment {
                 c.drawRoundRect(rect, org.telegram.messenger.AndroidUtilities.dp(10), org.telegram.messenger.AndroidUtilities.dp(10), p);
                 tp.setTextSize(org.telegram.messenger.AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Выбранные чаты ✓" : "Selected chats ✓") : (ru ? "Все чаты" : "All chats"), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Выбранные чаты ✓", "Selected chats ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Все чаты", "All chats")), midX, midY + org.telegram.messenger.AndroidUtilities.dp(4), tp);
             }
         });
     }
@@ -272,7 +271,7 @@ public class PixelGramGhostActivity extends BaseFragment {
                     ? new String[]{"Исключать выбранные чаты", "Призрак только для выбранных"}
                     : new String[]{"Exclude selected chats", "Ghost only for selected chats"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Режим списка чатов" : "Chat List Mode",
+                    org.pixelgram.ui.PixelGramI18n.tr("Режим списка чатов", "Chat List Mode"),
                     modes, PixelGramConfig.ghostListMode, idx -> {
                         PixelGramConfig.ghostListMode = idx;
                         PixelGramConfig.save();
@@ -287,8 +286,8 @@ public class PixelGramGhostActivity extends BaseFragment {
             select.allowSelf = false;
             select.allowBots = true;
             select.customTitle = PixelGramConfig.ghostListMode == 1
-                    ? (ru ? "Призрак только для" : "Ghost Only For")
-                    : (ru ? "Исключения Призрака" : "Ghost Exclusions");
+                    ? (org.pixelgram.ui.PixelGramI18n.tr("Призрак только для", "Ghost Only For"))
+                    : (org.pixelgram.ui.PixelGramI18n.tr("Исключения Призрака", "Ghost Exclusions"));
             select.setDelegate((ids, flags) -> {
                 PixelGramConfig.setGhostExcludedChats(ids);
                 if (listAdapter != null) {
@@ -408,60 +407,56 @@ public class PixelGramGhostActivity extends BaseFragment {
 
             if (type == TYPE_HEADER) {
                 HeaderCell cell = (HeaderCell) holder.itemView;
-                if (position == masterHeaderRow) cell.setText(ru ? "Быстрое управление" : "Quick Control");
-                else if (position == optionsHeaderRow) cell.setText(ru ? "Что скрывать" : "Stealth Options");
-                else if (position == behaviorHeaderRow) cell.setText(ru ? "Умные исключения" : "Smart Exceptions");
+                if (position == masterHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Быстрое управление", "Quick Control"));
+                else if (position == optionsHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Что скрывать", "Stealth Options"));
+                else if (position == behaviorHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Умные исключения", "Smart Exceptions"));
             } else if (type == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
                 if (position == masterRow) {
-                    cell.setTextAndCheck(ru ? "Включить режим призрака" : "Enable Ghost Mode",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Включить режим призрака", "Enable Ghost Mode"),
                             PixelGramConfig.activeGhostCount() > 0, div);
                 } else if (position == dontReadMsgRow) {
-                    cell.setTextAndCheck(ru ? "Не читать сообщения" : "Don't mark messages read",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Не читать сообщения", "Don't mark messages read"),
                             PixelGramConfig.dontReadMessages, div);
                 } else if (position == dontReadStoriesRow) {
-                    cell.setTextAndCheck(ru ? "Не читать истории" : "Don't mark stories read",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Не читать истории", "Don't mark stories read"),
                             PixelGramConfig.dontReadStories, div);
                 } else if (position == dontOnlineRow) {
-                    cell.setTextAndCheck(ru ? "Скрывать статус «в сети»" : "Don't send online status",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрывать статус «в сети»", "Don't send online status"),
                             PixelGramConfig.dontSendOnline, div);
                 } else if (position == dontTypingRow) {
-                    cell.setTextAndCheck(ru ? "Скрывать статус набора и ГС" : "Hide typing & voice action",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрывать статус набора и ГС", "Hide typing & voice action"),
                             PixelGramConfig.dontSendTyping, div);
                 } else if (position == markAfterActionRow) {
-                    cell.setTextAndCheck(ru ? "Читать после ответа" : "Mark read after reply",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Читать после ответа", "Mark read after reply"),
                             PixelGramConfig.markReadAfterAction, div);
                 } else if (position == askStoryGhostRow) {
-                    cell.setTextAndCheck(ru ? "Спрашивать скрытие в историях" : "Prompt stealth on stories",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Спрашивать скрытие в историях", "Prompt stealth on stories"),
                             PixelGramConfig.askGhostOnStoryView, div);
                 } else if (position == ghostHeaderIconRow) {
-                    cell.setTextAndCheck(ru ? "Иконка Призрака в шапке" : "Ghost icon in header",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Иконка Призрака в шапке", "Ghost icon in header"),
                             PixelGramConfig.ghostHeaderIcon, div);
                 }
             } else if (type == TYPE_SETTINGS) {
                 org.telegram.ui.Cells.TextSettingsCell sc = (org.telegram.ui.Cells.TextSettingsCell) holder.itemView;
                 if (position == ghostListModeRow) {
                     String modeVal = PixelGramConfig.ghostListMode == 1
-                            ? (ru ? "Только для" : "Only for")
-                            : (ru ? "Исключения" : "Exclude");
-                    sc.setTextAndValue(ru ? "Режим списка чатов" : "Chat list mode", modeVal, div);
+                            ? (org.pixelgram.ui.PixelGramI18n.tr("Только для", "Only for"))
+                            : (org.pixelgram.ui.PixelGramI18n.tr("Исключения", "Exclude"));
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Режим списка чатов", "Chat list mode"), modeVal, div);
                 } else {
                     int cnt = PixelGramConfig.ghostExcludedChats.size();
                     String lbl = PixelGramConfig.ghostListMode == 1
-                            ? (ru ? "Призрак только для чатов" : "Ghost only for chats")
-                            : (ru ? "Исключения чатов" : "Excluded Chats");
+                            ? (org.pixelgram.ui.PixelGramI18n.tr("Призрак только для чатов", "Ghost only for chats"))
+                            : (org.pixelgram.ui.PixelGramI18n.tr("Исключения чатов", "Excluded Chats"));
                     sc.setTextAndValue(lbl, String.valueOf(cnt), div);
                 }
             } else if (type == TYPE_INFO) {
                 TextInfoPrivacyCell cell = (TextInfoPrivacyCell) holder.itemView;
                 if (position == masterInfoRow) {
-                    cell.setText(ru
-                            ? "Одним переключателем включает или отключает все пункты ниже."
-                            : "Toggles all stealth options below at once.");
+                    cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Одним переключателем включает или отключает все пункты ниже.", "Toggles all stealth options below at once."));
                 } else if (position == bottomInfoRow) {
-                    cell.setText(ru
-                            ? "«Читать после ответа» отметит чат прочитанным только после отправки сообщения. Если «Не читать истории» выключено, PixelGram предложит включить скрытый просмотр при открытии истории."
-                            : "Reads chat only after you send a reply. When story stealth is off, PixelGram offers stealth mode when opening a story.");
+                    cell.setText(org.pixelgram.ui.PixelGramI18n.tr("«Читать после ответа» отметит чат прочитанным только после отправки сообщения. Если «Не читать истории» выключено, PixelGram предложит включить скрытый просмотр при открытии истории.", "Reads chat only after you send a reply. When story stealth is off, PixelGram offers stealth mode when opening a story."));
                 }
             }
         }

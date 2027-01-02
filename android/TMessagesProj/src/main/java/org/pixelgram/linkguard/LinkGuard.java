@@ -1175,7 +1175,7 @@ public final class LinkGuard {
 
         if (unresolvedShortener) {
             score += 20;
-            reasons.add(ru ? "Сокращённая ссылка — конечный адрес скрыт" : "Shortened URL hides final destination");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Сокращённая ссылка — конечный адрес скрыт", "Shortened URL hides final destination"));
         }
 
         // 1. Dangerous scheme
@@ -1194,14 +1194,14 @@ public final class LinkGuard {
         String regDomain = extractRegistrableDomain(host);
         if (!TextUtils.isEmpty(host) && (db.hasMalicious(host) || db.hasMalicious(regDomain))) {
             score += 95;
-            reasons.add(ru ? "Домен найден в базе мошеннических сайтов (LGDB)" : "Domain listed in LGDB malicious feeds");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Домен найден в базе мошеннических сайтов (LGDB)", "Domain listed in LGDB malicious feeds"));
         }
 
         // 4. Whitelist fast check (only if not malicious)
         if (score == 0 && !TextUtils.isEmpty(host) && (db.hasWhitelist(host) || db.hasWhitelist(regDomain))) {
             if (hasDangerousExtension(path)) {
                 score += 45;
-                reasons.add(ru ? "Ссылка ведёт на скачивание исполняемого файла (.apk / .exe)" : "Link points to an executable/installer file");
+                reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Ссылка ведёт на скачивание исполняемого файла (.apk / .exe)", "Link points to an executable/installer file"));
             }
             return new AnalysisResult(rawUrl, host, score, score >= 60 ? RiskLevel.DANGEROUS : score > 0 ? RiskLevel.CAUTION : RiskLevel.SAFE, reasons);
         }
@@ -1210,10 +1210,10 @@ public final class LinkGuard {
         if (!TextUtils.isEmpty(host)) {
             if (db.hasFresh10(host) || db.hasFresh10(regDomain)) {
                 score += 40;
-                reasons.add(ru ? "Домен зарегистрирован менее 10 дней назад" : "Freshly registered domain (< 10 days)");
+                reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Домен зарегистрирован менее 10 дней назад", "Freshly registered domain (< 10 days)"));
             } else if (db.hasFresh30(host) || db.hasFresh30(regDomain)) {
                 score += 25;
-                reasons.add(ru ? "Свежий домен (менее 30 дней)" : "Recently registered domain (< 30 days)");
+                reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Свежий домен (менее 30 дней)", "Recently registered domain (< 30 days)"));
             }
             if (rdapDays >= 0 && rdapDays <= 30) {
                 score += 35;
@@ -1231,16 +1231,16 @@ public final class LinkGuard {
         // 7. HTTP without TLS
         if ("http".equals(scheme) && !isLocalHost(host)) {
             score += 18;
-            reasons.add(ru ? "Небезопасное соединение HTTP без шифрования (TLS)" : "Unencrypted HTTP connection (no HTTPS)");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Небезопасное соединение HTTP без шифрования (TLS)", "Unencrypted HTTP connection (no HTTPS)"));
         }
 
         // 8. IP address / loopback host
         if (isLocalHost(host)) {
             score += 40;
-            reasons.add(ru ? "Ссылка ведёт на локальный адрес устройства (localhost)" : "Link points to a local/loopback address");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Ссылка ведёт на локальный адрес устройства (localhost)", "Link points to a local/loopback address"));
         } else if (isIpAddress(host)) {
             score += 40;
-            reasons.add(ru ? "Адрес ведёт на прямой IP вместо домена" : "Direct IP host instead of domain name");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Адрес ведёт на прямой IP вместо домена", "Direct IP host instead of domain name"));
         }
 
         // 9. Punycode / Homoglyph check
@@ -1286,7 +1286,7 @@ public final class LinkGuard {
         }
         if (baitHits >= 2 || (baitHits >= 1 && score > 0)) {
             score += 20;
-            reasons.add(ru ? "Подозрительные слова-приманки в адресе" : "Phishing bait keywords in URL");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Подозрительные слова-приманки в адресе", "Phishing bait keywords in URL"));
         }
 
         if (removedTrackers > 0 && reasons.isEmpty()) {
@@ -1324,17 +1324,17 @@ public final class LinkGuard {
         StringBuilder sb = new StringBuilder();
         String shownDomain = extractRegistrableDomain(normalizeHost(resolvedUri.getHost()));
         if (!TextUtils.isEmpty(shownDomain)) {
-            sb.append(ru ? "Домен: " : "Domain: ").append(shownDomain).append("\n");
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Домен: ", "Domain: ")).append(shownDomain).append("\n");
         }
         boolean expanded = !originalUri.toString().equals(resolvedUri.toString());
         if (expanded) {
-            sb.append(ru ? "Конечный адрес: " : "Leads to: ").append(resolvedUri.toString()).append("\n");
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Конечный адрес: ", "Leads to: ")).append(resolvedUri.toString()).append("\n");
         }
         sb.append(trustedSource
-                ? (ru ? "Источник: ваш контакт\n" : "Source: trusted contact\n")
-                : (ru ? "Источник: чужой чат / канал\n" : "Source: stranger / channel\n"));
+                ? (org.pixelgram.ui.PixelGramI18n.tr("Источник: ваш контакт\n", "Source: trusted contact\n"))
+                : (org.pixelgram.ui.PixelGramI18n.tr("Источник: чужой чат / канал\n", "Source: stranger / channel\n")));
         if (result.score > 0) {
-            sb.append(ru ? "Оценка риска: " : "Risk score: ").append(result.score).append("/100\n");
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Оценка риска: ", "Risk score: ")).append(result.score).append("/100\n");
         }
         if (!result.reasons.isEmpty()) {
             sb.append("\n");
@@ -1346,26 +1346,26 @@ public final class LinkGuard {
 
         String title;
         if (result.level == RiskLevel.DANGEROUS) {
-            title = ru ? "⛔ Опасная ссылка" : "⛔ Dangerous Link";
+            title = org.pixelgram.ui.PixelGramI18n.tr("⛔ Опасная ссылка", "⛔ Dangerous Link");
         } else if (result.score > 0) {
-            title = ru ? "⚠️ Подозрительная ссылка" : "⚠️ Suspicious Link";
+            title = org.pixelgram.ui.PixelGramI18n.tr("⚠️ Подозрительная ссылка", "⚠️ Suspicious Link");
         } else {
-            title = ru ? "🔗 Разбор ссылки" : "🔗 Link Breakdown";
+            title = org.pixelgram.ui.PixelGramI18n.tr("🔗 Разбор ссылки", "🔗 Link Breakdown");
         }
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
         builder.setTitle(title);
         builder.setMessage(sb.toString().trim());
         if (result.level == RiskLevel.DANGEROUS) {
-            builder.setPositiveButton(ru ? "Отмена" : "Cancel", null);
-            builder.setNegativeButton(ru ? "Открыть всё равно" : "Open anyway", (d, w) ->
+            builder.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null);
+            builder.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Открыть всё равно", "Open anyway"), (d, w) ->
                     proceedWithBypass(resolvedUri, proceedCallback));
         } else {
-            builder.setPositiveButton(ru ? "Открыть" : "Open", (d, w) ->
+            builder.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Открыть", "Open"), (d, w) ->
                     proceedWithBypass(resolvedUri, proceedCallback));
-            builder.setNegativeButton(ru ? "Отмена" : "Cancel", null);
+            builder.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null);
             if (!TextUtils.isEmpty(shownDomain)) {
-                builder.setNeutralButton(ru ? "Доверять" : "Trust", (d, w) -> {
+                builder.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Доверять", "Trust"), (d, w) -> {
                     PixelGramConfig.linkGuardWhitelist.add(shownDomain);
                     PixelGramConfig.save();
                     android.widget.Toast.makeText(

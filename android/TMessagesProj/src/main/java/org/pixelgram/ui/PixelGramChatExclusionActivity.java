@@ -83,10 +83,10 @@ public class PixelGramChatExclusionActivity extends BaseFragment {
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle(mode == MODE_SPY
-                ? (ru ? "Исключения Шпиона" : "Spy Exclusions")
+                ? (org.pixelgram.ui.PixelGramI18n.tr("Исключения Шпиона", "Spy Exclusions"))
                 : (PixelGramConfig.ghostListMode == 1
-                        ? (ru ? "Призрак: только для выбранных" : "Ghost: only selected")
-                        : (ru ? "Исключения Призрака" : "Ghost Exclusions")));
+                        ? (org.pixelgram.ui.PixelGramI18n.tr("Призрак: только для выбранных", "Ghost: only selected"))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Исключения Призрака", "Ghost Exclusions"))));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {

@@ -260,13 +260,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         String label;
         if ("deleted".equals(currentFilter)) {
-            label = ru ? "Удалённые" : "Deleted";
+            label = org.pixelgram.ui.PixelGramI18n.tr("Удалённые", "Deleted");
         } else if ("edited".equals(currentFilter)) {
-            label = ru ? "Изменённые" : "Edited";
+            label = org.pixelgram.ui.PixelGramI18n.tr("Изменённые", "Edited");
         } else if ("ttl".equals(currentFilter)) {
-            label = ru ? "Таймер (TTL)" : "TTL Media";
+            label = org.pixelgram.ui.PixelGramI18n.tr("Таймер (TTL)", "TTL Media");
         } else {
-            label = ru ? "Все записи" : "All records";
+            label = org.pixelgram.ui.PixelGramI18n.tr("Все записи", "All records");
         }
         if (!excludedChatIds.isEmpty()) {
             label += ru ? (" • искл. " + excludedChatIds.size()) : (" • excl. " + excludedChatIds.size());
@@ -343,7 +343,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             headerParams.height = ActionBar.getCurrentActionBarHeight();
             actionBar.addView(headerBox, headerParams);
         } else {
-            actionBar.setTitle(ru ? "База Шпиона" : "Spy Database");
+            actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("База Шпиона", "Spy Database"));
         }
         updateSubtitle();
 
@@ -482,9 +482,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         });
 
         emptyView = new TextView(context);
-        emptyView.setText(ru
-                ? "Записей пока нет.\nЗдесь появятся все удалённые сообщения, истории редактирования и медиа с таймером."
-                : "No records yet.\nDeleted messages, edit histories, and TTL media will appear here.");
+        emptyView.setText(org.pixelgram.ui.PixelGramI18n.tr("Записей пока нет.\nЗдесь появятся все удалённые сообщения, истории редактирования и медиа с таймером.", "No records yet.\nDeleted messages, edit histories, and TTL media will appear here."));
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setTextSize(15);
         emptyView.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
@@ -604,7 +602,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         && localAudioPaths.isEmpty() && fallbackText.isEmpty()) {
                     boolean ru = PixelGramUiHelper.isRu();
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                            ru ? "Нет данных для пересылки" : "No message data to forward").show();
+                            org.pixelgram.ui.PixelGramI18n.tr("Нет данных для пересылки", "No message data to forward")).show();
                     return;
                 }
                 Bundle args = new Bundle();
@@ -664,15 +662,15 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         if (paths.isEmpty()) {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                    ru ? "В выбранных нет сохранённых медиафайлов" : "No cached media files in selection").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("В выбранных нет сохранённых медиафайлов", "No cached media files in selection")).show();
             return;
         }
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Сохранить в Загрузки?" : "Save to Downloads?")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Сохранить в Загрузки?", "Save to Downloads?"))
                 .setMessage(ru
                         ? "Медиафайлы (" + paths.size() + ") будут скопированы в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к ним доступ."
                         : "Media files (" + paths.size() + ") will be copied unencrypted to the public Downloads/PixelGram folder, making them visible to other apps and the gallery.")
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> Utilities.globalQueue.postRunnable(() -> {
                     int saved = 0;
                     for (String p : paths) {
                         if (saveFileToDownloads(act, p)) saved++;
@@ -687,7 +685,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                                 ru ? ("Сохранено в публичные Загрузки/PixelGram: " + count) : ("Saved to public Downloads/PixelGram: " + count)).show();
                     });
                 }))
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
     }
 
@@ -766,9 +764,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         if (act == null || act.isFinishing() || toDelete.isEmpty()) return;
         boolean ru = PixelGramUiHelper.isRu();
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Удалить выбранные?" : "Delete selected?")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Удалить выбранные?", "Delete selected?"))
                 .setMessage(ru ? ("Будет удалено записей: " + toDelete.size()) : ("Records to delete: " + toDelete.size()))
-                .setPositiveButton(ru ? "Удалить" : "Delete", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Удалить", "Delete"), (d, w) -> {
                     PixelHaptics.warning();
                     Utilities.globalQueue.postRunnable(() -> {
                         for (GhostStore.SpyDbItem it : toDelete) {
@@ -781,7 +779,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                         });
                     });
                 })
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
     }
 
@@ -948,27 +946,27 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         ItemOptions options = ItemOptions.makeOptions(this, bubble);
         boolean hasSource = item.dialogId != 0 && item.msgId > 0;
-        options.addIf(hasSource, R.drawable.menu_reply, ru ? "Ответить" : "Reply", () -> openSource(item, true));
-        options.add(R.drawable.msg_forward, ru ? "Переслать" : "Forward", () ->
+        options.addIf(hasSource, R.drawable.menu_reply, org.pixelgram.ui.PixelGramI18n.tr("Ответить", "Reply"), () -> openSource(item, true));
+        options.add(R.drawable.msg_forward, org.pixelgram.ui.PixelGramI18n.tr("Переслать", "Forward"), () ->
                 forwardSpyItems(java.util.Collections.singletonList(item)));
-        options.addIf(!TextUtils.isEmpty(item.text), R.drawable.msg_copy, ru ? "Копировать" : "Copy", () -> copyText(item.text));
-        options.add(R.drawable.msg_select, ru ? "Выбрать" : "Select", () -> {
+        options.addIf(!TextUtils.isEmpty(item.text), R.drawable.msg_copy, org.pixelgram.ui.PixelGramI18n.tr("Копировать", "Copy"), () -> copyText(item.text));
+        options.add(R.drawable.msg_select, org.pixelgram.ui.PixelGramI18n.tr("Выбрать", "Select"), () -> {
             selectionMode = true;
             toggleItemSelection(item);
         });
-        options.add(R.drawable.msg_recent, ru ? "История" : "History", () -> showHistory(item));
-        options.addIf(hasSource, R.drawable.msg_message, ru ? "Показать в чате" : "Show in chat", () -> openSource(item, false));
-        options.addIf(media, R.drawable.msg_gallery, ru ? "Открыть медиа" : "Open media", () -> openSpyMediaViewer(item, item.savedPath));
-        options.add(R.drawable.msg_info, ru ? "Сведения" : "Details", () -> {
+        options.add(R.drawable.msg_recent, org.pixelgram.ui.PixelGramI18n.tr("История", "History"), () -> showHistory(item));
+        options.addIf(hasSource, R.drawable.msg_message, org.pixelgram.ui.PixelGramI18n.tr("Показать в чате", "Show in chat"), () -> openSource(item, false));
+        options.addIf(media, R.drawable.msg_gallery, org.pixelgram.ui.PixelGramI18n.tr("Открыть медиа", "Open media"), () -> openSpyMediaViewer(item, item.savedPath));
+        options.add(R.drawable.msg_info, org.pixelgram.ui.PixelGramI18n.tr("Сведения", "Details"), () -> {
             Activity act = getParentActivity();
             if (act == null || act.isFinishing()) return;
             String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(item.timestampSec * 1000L));
             new AlertDialog.Builder(act)
-                    .setTitle(ru ? "Сведения о сообщении" : "Message details")
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Сведения о сообщении", "Message details"))
                     .setMessage("ID " + item.msgId + "\n" + dt + "\n" + item.peerName + "\n\n" + item.text)
                     .setPositiveButton("OK", null).show();
         });
-        options.add(R.drawable.msg_delete, ru ? "Удалить из базы" : "Delete from database", true, () ->
+        options.add(R.drawable.msg_delete, org.pixelgram.ui.PixelGramI18n.tr("Удалить из базы", "Delete from database"), true, () ->
                 confirmDelete(java.util.Collections.singletonList(item)));
         options.show();
     }
@@ -1024,8 +1022,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     body.append(format.format(new Date(revision.editDate * 1000L))).append("\n").append(revision.text);
                 }
                 new AlertDialog.Builder(getParentActivity())
-                        .setTitle(ru ? "История изменений" : "Edit history")
-                        .setMessage(body.length() > 0 ? body : (ru ? "Нет сохранённых правок" : "No saved edits"))
+                        .setTitle(org.pixelgram.ui.PixelGramI18n.tr("История изменений", "Edit history"))
+                        .setMessage(body.length() > 0 ? body : (org.pixelgram.ui.PixelGramI18n.tr("Нет сохранённых правок", "No saved edits")))
                         .setPositiveButton("OK", null).show();
             });
         });
@@ -1072,7 +1070,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 if (!f.isFile() || f.length() <= 0 || !GhostStore.isAllowedMediaFile(f)) {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (!act.isFinishing()) {
-                            android.widget.Toast.makeText(act, ru ? "Файл недоступен" : "File unavailable", android.widget.Toast.LENGTH_SHORT).show();
+                            android.widget.Toast.makeText(act, org.pixelgram.ui.PixelGramI18n.tr("Файл недоступен", "File unavailable"), android.widget.Toast.LENGTH_SHORT).show();
                         }
                     });
                     return;
@@ -1121,7 +1119,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             AndroidUtilities.runOnUIThread(() -> {
                 if (act.isFinishing()) return;
                 if (shareFile == null || !shareFile.isFile()) {
-                    android.widget.Toast.makeText(act, ru ? "Файл недоступен" : "File unavailable", android.widget.Toast.LENGTH_SHORT).show();
+                    android.widget.Toast.makeText(act, org.pixelgram.ui.PixelGramI18n.tr("Файл недоступен", "File unavailable"), android.widget.Toast.LENGTH_SHORT).show();
                     return;
                 }
                 try {
@@ -1132,7 +1130,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     act.startActivity(intent);
                 } catch (Throwable e) {
-                    android.widget.Toast.makeText(act, ru ? "Нет приложения для воспроизведения" : "No app to play media", android.widget.Toast.LENGTH_SHORT).show();
+                    android.widget.Toast.makeText(act, org.pixelgram.ui.PixelGramI18n.tr("Нет приложения для воспроизведения", "No app to play media"), android.widget.Toast.LENGTH_SHORT).show();
                 }
             });
         });
@@ -1165,7 +1163,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             root.addView(fullImg, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
             TextView saveBtn = new TextView(act);
-            saveBtn.setText(ru ? "Сохранить" : "Save");
+            saveBtn.setText(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"));
             saveBtn.setTextColor(0xFFFFFFFF);
             saveBtn.setTextSize(14);
             saveBtn.setPadding(AndroidUtilities.dp(18), AndroidUtilities.dp(10), AndroidUtilities.dp(18), AndroidUtilities.dp(10));
@@ -1184,11 +1182,9 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             saveBtn.setOnClickListener(v -> {
                 PixelHaptics.tick(v);
                 new AlertDialog.Builder(act)
-                        .setTitle(ru ? "Сохранить в Загрузки?" : "Save to Downloads?")
-                        .setMessage(ru
-                                ? "Файл будет скопирован в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к нему доступ."
-                                : "This file will be copied unencrypted to the public Downloads/PixelGram folder, making it visible to other apps and the gallery.")
-                        .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> Utilities.globalQueue.postRunnable(() -> {
+                        .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Сохранить в Загрузки?", "Save to Downloads?"))
+                        .setMessage(org.pixelgram.ui.PixelGramI18n.tr("Файл будет скопирован в общедоступную папку Downloads/PixelGram без шифрования. Другие приложения и галерея получат к нему доступ.", "This file will be copied unencrypted to the public Downloads/PixelGram folder, making it visible to other apps and the gallery."))
+                        .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> Utilities.globalQueue.postRunnable(() -> {
                             boolean ok = saveFileToDownloads(act, path);
                             AndroidUtilities.runOnUIThread(() -> {
                                 if (act.isFinishing()) return;
@@ -1196,17 +1192,17 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                                     PixelHaptics.success();
                                     PixelSoundEngine.playSuccess();
                                     android.widget.Toast.makeText(act,
-                                            ru ? "Сохранено в публичные Загрузки/PixelGram" : "Saved to public Downloads/PixelGram",
+                                            org.pixelgram.ui.PixelGramI18n.tr("Сохранено в публичные Загрузки/PixelGram", "Saved to public Downloads/PixelGram"),
                                             android.widget.Toast.LENGTH_SHORT).show();
                                 } else {
                                     PixelHaptics.warning();
                                     android.widget.Toast.makeText(act,
-                                            ru ? "Не удалось сохранить файл" : "Failed to save file",
+                                            org.pixelgram.ui.PixelGramI18n.tr("Не удалось сохранить файл", "Failed to save file"),
                                             android.widget.Toast.LENGTH_SHORT).show();
                                 }
                             });
                         }))
-                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                         .show();
             });
             fullImg.setOnClickListener(v -> dlg.dismiss());
@@ -1221,7 +1217,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         if (onlyChatId != null) {
             String[] filters = {"all", "deleted", "edited", "ttl"};
-            PixelGramUiHelper.showChoiceDialog(act, ru ? "Сообщения" : "Messages",
+            PixelGramUiHelper.showChoiceDialog(act, org.pixelgram.ui.PixelGramI18n.tr("Сообщения", "Messages"),
                     ru ? new String[]{"Все", "Удалённые", "Изменённые", "С таймером"}
                             : new String[]{"All", "Deleted", "Edited", "Timed"},
                     java.util.Arrays.asList(filters).indexOf(currentFilter), index -> {
@@ -1239,7 +1235,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 ? new String[]{"All records", "Deleted only", "Edited only", "TTL media only", "Select specific chat...", "Exclude chat...", "Reset chat filter"}
                 : new String[]{"All records", "Deleted only", "Edited only", "TTL media only", "Select specific chat...", "Exclude chat..."});
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Фильтр базы Шпиона" : "Filter Spy Database")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Фильтр базы Шпиона", "Filter Spy Database"))
                 .setItems(opts, (d, which) -> {
                     PixelHaptics.tick(listView);
                     if (which == 0) {
@@ -1284,7 +1280,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         if (chatNames.isEmpty()) {
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                    ru ? "В текущей выборке нет чатов" : "No chats in current list").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("В текущей выборке нет чатов", "No chats in current list")).show();
             return;
         }
         final List<Long> ids = new ArrayList<>(chatNames.keySet());
@@ -1295,7 +1291,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             int cnt = chatCounts.get(id);
             String mark = "";
             if (excludeMode && excludedChatIds.contains(id)) {
-                mark = ru ? " [исключён]" : " [excluded]";
+                mark = org.pixelgram.ui.PixelGramI18n.tr(" [исключён]", " [excluded]");
             } else if (!excludeMode && onlyChatId != null && onlyChatId == id) {
                 mark = " ✓";
             }
@@ -1303,8 +1299,8 @@ public class PixelGramSpyDbActivity extends BaseFragment {
         }
         new AlertDialog.Builder(act)
                 .setTitle(excludeMode
-                        ? (ru ? "Исключить / вернуть чат" : "Exclude / Restore Chat")
-                        : (ru ? "Выбрать конкретный чат" : "Select Specific Chat"))
+                        ? (org.pixelgram.ui.PixelGramI18n.tr("Исключить / вернуть чат", "Exclude / Restore Chat"))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Выбрать конкретный чат", "Select Specific Chat")))
                 .setItems(labels, (d, which) -> {
                     PixelHaptics.tick(listView);
                     long id = ids.get(which);
@@ -1324,7 +1320,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                     }
                     applyChatFilters();
                 })
-                .setNegativeButton(ru ? "Назад" : "Back", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Назад", "Back"), null)
                 .show();
     }
 
@@ -1642,7 +1638,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 String tag;
                 int tagColor;
                 if ("edited".equals(e.kind)) {
-                    markToken = ru ? "изм." : "edit";
+                    markToken = org.pixelgram.ui.PixelGramI18n.tr("изм.", "edit");
                     tag = "✏️ " + markToken + " ";
                     tagColor = r.tertiary;
                 } else if ("ttl".equals(e.kind)) {
@@ -1656,7 +1652,7 @@ public class PixelGramSpyDbActivity extends BaseFragment {
                 } else {
                     markToken = org.pixelgram.PixelGramConfig.antiDeleteMark == 3
                             ? (TextUtils.isEmpty(org.pixelgram.PixelGramConfig.antiDeleteCustomMark) ? "🗑" : org.pixelgram.PixelGramConfig.antiDeleteCustomMark.trim())
-                            : (org.pixelgram.PixelGramConfig.antiDeleteMark == 0 ? (ru ? "удалено" : "deleted") : "🗑");
+                            : (org.pixelgram.PixelGramConfig.antiDeleteMark == 0 ? (org.pixelgram.ui.PixelGramI18n.tr("удалено", "deleted")) : "🗑");
                     tag = markToken + " ";
                     tagColor = org.pixelgram.PixelGramConfig.antiDeleteMarkColor;
                 }
@@ -1687,13 +1683,13 @@ public class PixelGramSpyDbActivity extends BaseFragment {
             String prefix;
             int badgeColor;
             if ("edited".equals(e.kind)) {
-                prefix = ru ? "✏️ Изменено • " : "✏️ Edited • ";
+                prefix = org.pixelgram.ui.PixelGramI18n.tr("✏️ Изменено • ", "✏️ Edited • ");
                 badgeColor = r.tertiary;
             } else if ("ttl".equals(e.kind)) {
-                prefix = ru ? "⏱ Таймер • " : "⏱ TTL • ";
+                prefix = org.pixelgram.ui.PixelGramI18n.tr("⏱ Таймер • ", "⏱ TTL • ");
                 badgeColor = r.secondary;
             } else {
-                prefix = ru ? "🗑 Удалено • " : "🗑 Deleted • ";
+                prefix = org.pixelgram.ui.PixelGramI18n.tr("🗑 Удалено • ", "🗑 Deleted • ");
                 badgeColor = r.primary;
             }
             badge.setText((isSelected ? "✓ " : "") + prefix + e.peerName);

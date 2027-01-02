@@ -257,9 +257,9 @@ public final class PixelGramAutoReplyManager {
 
     public static String formatDays(int daysMask, boolean ru) {
         int mask = (daysMask & 127) == 0 ? 127 : (daysMask & 127);
-        if (mask == 127) return ru ? "Каждый день" : "Every day";
-        if (mask == 31) return ru ? "Будни (Пн–Пт)" : "Weekdays (Mon–Fri)";
-        if (mask == 96) return ru ? "Выходные (Сб–Вс)" : "Weekends (Sat–Sun)";
+        if (mask == 127) return org.pixelgram.ui.PixelGramI18n.tr("Каждый день", "Every day");
+        if (mask == 31) return org.pixelgram.ui.PixelGramI18n.tr("Будни (Пн–Пт)", "Weekdays (Mon–Fri)");
+        if (mask == 96) return org.pixelgram.ui.PixelGramI18n.tr("Выходные (Сб–Вс)", "Weekends (Sat–Sun)");
         String[] names = ru
                 ? new String[]{"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"}
                 : new String[]{"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
@@ -281,27 +281,27 @@ public final class PixelGramAutoReplyManager {
                 sb.append(" (").append(formatDays(rule.daysMask, ru)).append(")");
             }
         } else {
-            sb.append(ru ? "Всегда" : "Always");
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Всегда", "Always"));
         }
         sb.append(" • ");
         if (rule.userMode == USER_MODE_ONLY) {
-            sb.append(ru ? "Только: " : "Only: ").append(splitTokens(rule.users).size());
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Только: ", "Only: ")).append(splitTokens(rule.users).size());
         } else if (rule.userMode == USER_MODE_EXCEPT) {
-            sb.append(ru ? "Кроме: " : "Except: ").append(splitTokens(rule.users).size());
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Кроме: ", "Except: ")).append(splitTokens(rule.users).size());
         } else {
-            sb.append(ru ? "Все ЛС" : "All DMs");
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Все ЛС", "All DMs"));
         }
         sb.append(" • ");
         if (rule.matchMode == MATCH_MODE_CONTAINS) {
             String kw = rule.keywords != null ? rule.keywords.trim() : "";
             if (kw.length() > 22) kw = kw.substring(0, 22) + "…";
-            sb.append(ru ? "Слова: " : "Contains: ").append(kw);
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Слова: ", "Contains: ")).append(kw);
         } else if (rule.matchMode == MATCH_MODE_EXACT) {
             String kw = rule.keywords != null ? rule.keywords.trim() : "";
             if (kw.length() > 22) kw = kw.substring(0, 22) + "…";
-            sb.append(ru ? "Точно: " : "Exact: ").append(kw);
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Точно: ", "Exact: ")).append(kw);
         } else {
-            sb.append(ru ? "Любой текст" : "Any text");
+            sb.append(org.pixelgram.ui.PixelGramI18n.tr("Любой текст", "Any text"));
         }
         return sb.toString();
     }

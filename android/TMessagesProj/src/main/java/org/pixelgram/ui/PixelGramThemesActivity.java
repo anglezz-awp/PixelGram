@@ -287,7 +287,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Кастом" : "Custom");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Кастом", "Custom"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -324,191 +324,179 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         String title = null;
         String desc = null;
         if (position == customPresetRow) {
-            title = ru ? "Пресет кастома" : "Custom preset";
-            desc = ru ? "Независимые профили оформления (по умолчанию «Свой»). В каждом пресете можно свободно менять любые цвета, формы, фон, снежинки и панели — при переключении все ваши правки автоматически сохраняются."
-                    : "Independent customization profiles (defaults to Custom). Every preset remembers its own colors, shapes, background, snowfall, and bar tweaks when you switch.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Пресет кастома", "Custom preset");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Независимые профили оформления (по умолчанию «Свой»). В каждом пресете можно свободно менять любые цвета, формы, фон, снежинки и панели — при переключении все ваши правки автоматически сохраняются.", "Independent customization profiles (defaults to Custom). Every preset remembers its own colors, shapes, background, snowfall, and bar tweaks when you switch.");
         } else if (position == darkModeRow) {
-            title = ru ? "Тёмный режим" : "Dark Mode";
-            desc = ru ? "Переключает светлую и тёмную тему оформления приложения (отключая системное авто-переключение)." : "Toggles light and dark theme.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Тёмный режим", "Dark Mode");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Переключает светлую и тёмную тему оформления приложения (отключая системное авто-переключение).", "Toggles light and dark theme.");
         } else if (position == settingsLayoutRow) {
-            title = ru ? "Вид настроек" : "Settings layout";
-            desc = ru ? "Меняет главную вкладку настроек Telegram. Выберите обычный список или карточки PixelGram." : "Choose the standard list or PixelGram cards for the main Telegram Settings tab.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Вид настроек", "Settings layout");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Меняет главную вкладку настроек Telegram. Выберите обычный список или карточки PixelGram.", "Choose the standard list or PixelGram cards for the main Telegram Settings tab.");
         } else if (position == designRow) {
-            title = ru ? "Дизайн" : "Design";
-            desc = ru ? "Обычный дизайн сохраняет эффекты Telegram. Полный Material Design использует однотонный фон, скруглённые сообщения и непрозрачные панели без стекла. При возврате восстановятся прежние настройки."
-                    : "Regular design keeps Telegram effects. Full Material Design uses solid surfaces, rounded bubbles and opaque panels. Switching back restores your layout.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Дизайн", "Design");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Обычный дизайн сохраняет эффекты Telegram. Полный Material Design использует однотонный фон, скруглённые сообщения и непрозрачные панели без стекла. При возврате восстановятся прежние настройки.", "Regular design keeps Telegram effects. Full Material Design uses solid surfaces, rounded bubbles and opaque panels. Switching back restores your layout.");
         } else if (position == materialComponentsToggleRow) {
-            title = ru ? "Настроить компоненты отдельно" : "Customize components separately";
-            desc = ru ? "Раскрывает 7 независимых переключателей Material Design: можно включить стиль только для нужных разделов (настройки, список чатов, чаты, профиль, папки, элементы или медиаплеер), не трогая остальные."
-                    : "Expands 7 independent Material Design switches so you can style individual areas (settings, chat list, chats, profile, folders, controls, or media viewer).";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Настроить компоненты отдельно", "Customize components separately");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Раскрывает 7 независимых переключателей Material Design: можно включить стиль только для нужных разделов (настройки, список чатов, чаты, профиль, папки, элементы или медиаплеер), не трогая остальные.", "Expands 7 independent Material Design switches so you can style individual areas (settings, chat list, chats, profile, folders, controls, or media viewer).");
         } else if (position == matSettingsRow) {
-            title = ru ? "Настройки (карточки Material)" : "Settings (Material cards)";
-            desc = ru ? "Включает скруглённые непрозрачные карточки Material Design на экранах настроек Telegram и PixelGram (вместо стекла и прозрачности)."
-                    : "Enables solid rounded Material Design cards in Telegram and PixelGram settings screens.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Настройки (карточки Material)", "Settings (Material cards)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Включает скруглённые непрозрачные карточки Material Design на экранах настроек Telegram и PixelGram (вместо стекла и прозрачности).", "Enables solid rounded Material Design cards in Telegram and PixelGram settings screens.");
         } else if (position == matChatListRow) {
-            title = ru ? "Список чатов (карточки Material)" : "Chat list (Material cards)";
-            desc = ru ? "Оформляет диалоги на главном экране отдельными скруглёнными карточками Material 3 с тональным контрастом и аккуратными пилюлями времени."
-                    : "Renders chat list rows as elevated rounded Material 3 cards with subtle time pills.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Список чатов (карточки Material)", "Chat list (Material cards)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Оформляет диалоги на главном экране отдельными скруглёнными карточками Material 3 с тональным контрастом и аккуратными пилюлями времени.", "Renders chat list rows as elevated rounded Material 3 cards with subtle time pills.");
         } else if (position == matChatsRow) {
-            title = ru ? "Чаты и поле ввода (Material)" : "Chats & input bar (Material)";
-            desc = ru ? "Применяет Material Design к пузырям сообщений, шапке и панели ввода внутри переписок (скрывает ползунок скругления и хвостик пузыря)."
-                    : "Applies Material Design styling to message bubbles, chat header, and input bar.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Чаты и поле ввода (Material)", "Chats & input bar (Material)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Применяет Material Design к пузырям сообщений, шапке и панели ввода внутри переписок (скрывает ползунок скругления и хвостик пузыря).", "Applies Material Design styling to message bubbles, chat header, and input bar.");
         } else if (position == matProfileRow) {
-            title = ru ? "Профиль и диалоги (Material)" : "Profile & dialogs (Material)";
-            desc = ru ? "Оформляет экран профиля, всплывающие окна и диалоги в едином стиле карточек Material 3."
-                    : "Applies Material 3 card styling to profiles and pop-up dialogs.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Профиль и диалоги (Material)", "Profile & dialogs (Material)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Оформляет экран профиля, всплывающие окна и диалоги в едином стиле карточек Material 3.", "Applies Material 3 card styling to profiles and pop-up dialogs.");
         } else if (position == matFoldersRow) {
-            title = ru ? "Папки и нижняя панель (Material)" : "Folders & bottom bar (Material)";
-            desc = ru ? "Переключает вкладки папок и нижнюю панель навигации на капсулы и поверхности Material 3."
-                    : "Switches folder tabs and bottom navigation bar to Material 3 pill indicators and surfaces.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Папки и нижняя панель (Material)", "Folders & bottom bar (Material)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Переключает вкладки папок и нижнюю панель навигации на капсулы и поверхности Material 3.", "Switches folder tabs and bottom navigation bar to Material 3 pill indicators and surfaces.");
         } else if (position == matControlsRow) {
-            title = ru ? "Переключатели и элементы (Material)" : "Switches & controls (Material)";
-            desc = ru ? "Перекрашивает тумблеры, ползунки, чекбоксы и кнопки в форму и оттенки Material 3 Expressive."
-                    : "Restyles switches, sliders, checkboxes, and buttons with Material 3 Expressive shapes.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Переключатели и элементы (Material)", "Switches & controls (Material)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Перекрашивает тумблеры, ползунки, чекбоксы и кнопки в форму и оттенки Material 3 Expressive.", "Restyles switches, sliders, checkboxes, and buttons with Material 3 Expressive shapes.");
         } else if (position == matMediaRow) {
-            title = ru ? "Медиаплеер и просмотр (Material)" : "Media viewer & player (Material)";
-            desc = ru ? "Оформляет элементы управления фото/видео просмотрщика и аудиоплеера в стиле Material 3."
-                    : "Applies Material 3 styling to media viewer and audio player controls.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Медиаплеер и просмотр (Material)", "Media viewer & player (Material)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Оформляет элементы управления фото/видео просмотрщика и аудиоплеера в стиле Material 3.", "Applies Material 3 styling to media viewer and audio player controls.");
         } else if (position == systemColorRow) {
-            title = ru ? "Системный цвет" : "System color";
-            desc = ru ? "Берёт акцент из настроек цвета Android. Выключите, чтобы вернуть сохранённый HEX. Выбор нового цвета вручную отключает синхронизацию."
-                    : "Uses the Android accent. Turn off to restore your saved HEX. Choosing a new color manually turns off sync.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Системный цвет", "System color");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Берёт акцент из настроек цвета Android. Выключите, чтобы вернуть сохранённый HEX. Выбор нового цвета вручную отключает синхронизацию.", "Uses the Android accent. Turn off to restore your saved HEX. Choosing a new color manually turns off sync.");
         } else if (position == m3EnableRow) {
-            title = ru ? "Палитра Material You" : "Material You Palette";
-            desc = ru ? "Включает адаптивную генерацию цветов интерфейса и пузырей сообщений на основе выбранного акцента." : "Enables Material You dynamic palette.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Палитра Material You", "Material You Palette");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Включает адаптивную генерацию цветов интерфейса и пузырей сообщений на основе выбранного акцента.", "Enables Material You dynamic palette.");
         } else if (position == m3VariantRow) {
-            title = ru ? "Темы" : "Themes";
-            desc = ru ? "Стиль расчёта цветовых ролей: TonalSpot, Expressive, Vibrant, Monochrome, OLED (чистый чёрный) и другие." : "Selects M3 tonal palette style.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Темы", "Themes");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Стиль расчёта цветовых ролей: TonalSpot, Expressive, Vibrant, Monochrome, OLED (чистый чёрный) и другие.", "Selects M3 tonal palette style.");
         } else if (position == m3ContrastRow) {
-            title = ru ? "Контрастность M3" : "M3 Contrast";
-            desc = ru ? "Регулирует контраст между фоном, карточками и текстом." : "Adjusts contrast level.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Контрастность M3", "M3 Contrast");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Регулирует контраст между фоном, карточками и текстом.", "Adjusts contrast level.");
         } else if (position == m3SeedRow) {
-            title = ru ? "Цветовая палитра" : "Color Palette";
-            desc = ru ? "Выбор базовой палитры Pixel / PixelGram или своего HEX-цвета, от которого автоматически строятся кнопки, иконки и пузыри." : "Pick a Pixel palette or custom HEX color used to build buttons, icons, and bubbles.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Цветовая палитра", "Color Palette");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбор базовой палитры Pixel / PixelGram или своего HEX-цвета, от которого автоматически строятся кнопки, иконки и пузыри.", "Pick a Pixel palette or custom HEX color used to build buttons, icons, and bubbles.");
         } else if (position == transparencyRow) {
-            title = ru ? "Прозрачность стекла" : "Glass Transparency";
-            desc = ru ? "Настраивает полупрозрачность карточек и элементов интерфейса (доступно при выключенном Material для настроек)." : "Adjusts card translucency.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Прозрачность стекла", "Glass Transparency");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Настраивает полупрозрачность карточек и элементов интерфейса (доступно при выключенном Material для настроек).", "Adjusts card translucency.");
         } else if (position == elementColorsRow) {
-            title = ru ? "Цвета кнопок и элементов" : "Button & Element Colors";
-            desc = ru ? "Ручная настройка цветов шапки, карточек, входящих/исходящих пузырей и текста." : "Customize individual element colors.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Цвета кнопок и элементов", "Button & Element Colors");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Ручная настройка цветов шапки, карточек, входящих/исходящих пузырей и текста.", "Customize individual element colors.");
         } else if (position == profileBannerRow) {
-            title = ru ? "Баннер профиля" : "Profile Banner";
-            desc = ru ? "Задайте однотон, узор, картинку или GIF для шапки вашего профиля (видно пользователям PixelGram)." : "Set a solid color, pattern, image, or GIF for your profile header (visible to PixelGram users).";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Баннер профиля", "Profile Banner");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Задайте однотон, узор, картинку или GIF для шапки вашего профиля (видно пользователям PixelGram).", "Set a solid color, pattern, image, or GIF for your profile header (visible to PixelGram users).");
         } else if (position == profileBadgeRow) {
-            title = ru ? "Значок PixelGram у ника" : "PixelGram badge next to name";
-            desc = ru ? "Показывает фирменный значок пользователя PixelGram рядом с вашим именем." : "Displays the exclusive PixelGram user badge next to your name.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Значок PixelGram у ника", "PixelGram badge next to name");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Показывает фирменный значок пользователя PixelGram рядом с вашим именем.", "Displays the exclusive PixelGram user badge next to your name.");
         } else if (position == monochromeIconsRow) {
-            title = ru ? "Однотон интерфейса" : "Monochrome UI Icons";
-            desc = ru ? "Окрашивает все значки разделов в Настройках Telegram в единый тон текущей темы вместо разноцветных иконок." : "Tints all settings icons in a single theme tone.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Однотон интерфейса", "Monochrome UI Icons");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Окрашивает все значки разделов в Настройках Telegram в единый тон текущей темы вместо разноцветных иконок.", "Tints all settings icons in a single theme tone.");
         } else if (position == themedIconRow) {
-            title = ru ? "Иконка под тему" : "Themed app icon";
-            desc = ru ? "Подстраивает цвет иконки PixelGram на рабочем столе под выбранный цвет акцента и тему." : "Adapts launcher icon colors to the current theme.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Иконка под тему", "Themed app icon");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Подстраивает цвет иконки PixelGram на рабочем столе под выбранный цвет акцента и тему.", "Adapts launcher icon colors to the current theme.");
         } else if (position == yougramGridRow) {
-            title = ru ? "Фон чата" : "Chat Background";
-            desc = ru ? "Выбор фона переписки: стандартный, сетка, градиент темы, однотон, точки, диагональ, волны, своя картинка или узор из окружностей. Снежинки можно включить поверх любого фона." : "Choose a background and optionally add falling snow behind messages.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Фон чата", "Chat Background");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбор фона переписки: стандартный, сетка, градиент темы, однотон, точки, диагональ, волны, своя картинка или узор из окружностей. Снежинки можно включить поверх любого фона.", "Choose a background and optionally add falling snow behind messages.");
         } else if (position == yougramSnowRow) {
-            title = ru ? "Снежинки в шапке и историях" : "Snowfall in headers & stories";
-            desc = ru ? "Рисует анимированные снежинки в шапке списка чатов и настроек." : "Shows animated snowflakes in headers.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Снежинки в шапке и историях", "Snowfall in headers & stories");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Рисует анимированные снежинки в шапке списка чатов и настроек.", "Shows animated snowflakes in headers.");
         } else if (position == snowEverywhereRow) {
-            title = ru ? "Снежинки везде" : "Snowfall everywhere";
-            desc = ru ? "Включает падающий снег поверх всех экранов приложения." : "Shows falling snow over the entire app.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Снежинки везде", "Snowfall everywhere");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Включает падающий снег поверх всех экранов приложения.", "Shows falling snow over the entire app.");
         } else if (position == avatarShapeRow) {
-            title = ru ? "Форма аватаров" : "Avatar Shape";
-            desc = ru ? "Меняет форму аватарок: круг, квадрат, печенье, подсолнух, клевер, шестиугольник или свой радиус." : "Changes avatar shape across the app.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Форма аватаров", "Avatar Shape");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Меняет форму аватарок: круг, квадрат, печенье, подсолнух, клевер, шестиугольник или свой радиус.", "Changes avatar shape across the app.");
         } else if (position == avatarRadiusRow) {
-            title = ru ? "Радиус аватара" : "Avatar Radius";
-            desc = ru ? "Задаёт радиус скругления углов аватарок в режиме «Свой радиус»." : "Custom corner radius for avatars.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Радиус аватара", "Avatar Radius");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Задаёт радиус скругления углов аватарок в режиме «Свой радиус».", "Custom corner radius for avatars.");
         } else if (position == bubbleRadiusRow) {
-            title = ru ? "Скругление пузырей" : "Bubble Radius";
-            desc = ru ? "Регулирует скругление углов пузырей сообщений в чатах." : "Corner radius for message bubbles.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скругление пузырей", "Bubble Radius");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Регулирует скругление углов пузырей сообщений в чатах.", "Corner radius for message bubbles.");
         } else if (position == cardRadiusRow) {
-            title = ru ? "Скругление карточек" : "Card Radius";
-            desc = ru ? "Регулирует скругление углов карточек в настройках PixelGram." : "Corner radius for settings cards.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скругление карточек", "Card Radius");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Регулирует скругление углов карточек в настройках PixelGram.", "Corner radius for settings cards.");
         } else if (position == cardMarginRow) {
-            title = ru ? "Отступы карточек" : "Card Margins";
-            desc = ru ? "Регулирует боковые отступы карточек от краёв экрана." : "Horizontal margins for settings cards.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Отступы карточек", "Card Margins");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Регулирует боковые отступы карточек от краёв экрана.", "Horizontal margins for settings cards.");
         } else if (position == pixelHapticRow || position == pixelHapticTestRow) {
-            title = ru ? "Вибрация" : "Vibration";
-            desc = ru ? "Настраивает силу тактильного отклика при нажатиях и позволяет протестировать вибрацию." : "Configures and tests haptic feedback.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Вибрация", "Vibration");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Настраивает силу тактильного отклика при нажатиях и позволяет протестировать вибрацию.", "Configures and tests haptic feedback.");
         } else if (position == pixelSoundsRow || position == pixelSoundVolRow) {
-            title = ru ? "Звуки интерфейса" : "UI Sounds";
-            desc = ru ? "Включает мягкие звуки нажатий в PixelGram и регулирует их громкость." : "Controls UI sound effects and volume.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Звуки интерфейса", "UI Sounds");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Включает мягкие звуки нажатий в PixelGram и регулирует их громкость.", "Controls UI sound effects and volume.");
         } else if (position == pixelMotionRow || position == pixelMotionSpeedRow) {
-            title = ru ? "Пружинные анимации" : "Spring Motion";
-            desc = ru ? "Добавляет плавные пружинные анимации нажатий и регулирует их скорость." : "Configures spring animations and speed.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Пружинные анимации", "Spring Motion");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Добавляет плавные пружинные анимации нажатий и регулирует их скорость.", "Configures spring animations and speed.");
         } else if (position == scrollMotionBlurRow || position == scrollMotionBlurStrengthRow) {
-            title = ru ? "Моушен-блюр при скролле" : "Scroll motion blur";
-            desc = ru ? "Добавляет мягкое вертикальное размытие при быстром инерционном пролистывании списков (Android 12+) и регулирует его силу (2–16 px)."
-                    : "Adds vertical motion blur during fast inertial list flings (Android 12+) and adjusts peak blur strength (2–16 px).";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Моушен-блюр при скролле", "Scroll motion blur");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Добавляет мягкое вертикальное размытие при быстром инерционном пролистывании списков (Android 12+) и регулирует его силу (2–16 px).", "Adds vertical motion blur during fast inertial list flings (Android 12+) and adjusts peak blur strength (2–16 px).");
         } else if (position == animSlidingPillRow) {
-            title = ru ? "Плавный переезд вкладок и папок" : "Sliding M3 tab & folder pill";
-            desc = ru ? "Капсула активной вкладки и папки плавно переезжает с лёгким эластичным растяжением." : "Active tab and folder pill slides smoothly with elastic stretch.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Плавный переезд вкладок и папок", "Sliding M3 tab & folder pill");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Капсула активной вкладки и папки плавно переезжает с лёгким эластичным растяжением.", "Active tab and folder pill slides smoothly with elastic stretch.");
         } else if (position == animSpringMessagesRow) {
-            title = ru ? "Пружинное появление сообщений" : "Spring message pop-in";
-            desc = ru ? "Новые сообщения мягко выпрыгивают с пружинным масштабированием." : "Incoming and sent messages pop in with a soft spring bounce.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Пружинное появление сообщений", "Spring message pop-in");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Новые сообщения мягко выпрыгивают с пружинным масштабированием.", "Incoming and sent messages pop in with a soft spring bounce.");
         } else if (position == animReactionBounceRow) {
-            title = ru ? "Живые реакции (micro-bounce)" : "Bouncy reaction micro-motion";
-            desc = ru ? "Пилюли реакций подпрыгивают с мягким overshoot-откликом при появлении и обновлении." : "Reaction pills bounce with subtle spring overshoot when added or updated.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Живые реакции (micro-bounce)", "Bouncy reaction micro-motion");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Пилюли реакций подпрыгивают с мягким overshoot-откликом при появлении и обновлении.", "Reaction pills bounce with subtle spring overshoot when added or updated.");
         } else if (position == animSoftRevealRow) {
-            title = ru ? "Плавное проявление медиа" : "Soft media reveal";
-            desc = ru ? "Фото, стикеры и аватары проявляются мягким fade-in вместо резкого щелчка." : "Photos, stickers, and avatars fade in softly when loaded.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Плавное проявление медиа", "Soft media reveal");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Фото, стикеры и аватары проявляются мягким fade-in вместо резкого щелчка.", "Photos, stickers, and avatars fade in softly when loaded.");
         } else if (position == animSpringPageDownRow) {
-            title = ru ? "Пружинная кнопка «Вниз»" : "Spring scroll-down button";
-            desc = ru ? "Кнопка прокрутки вниз и кнопки упоминаний появляются с пружинным отскоком и нажатием." : "Scroll-down and jump buttons appear with spring overshoot and tactile press.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Пружинная кнопка «Вниз»", "Spring scroll-down button");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Кнопка прокрутки вниз и кнопки упоминаний появляются с пружинным отскоком и нажатием.", "Scroll-down and jump buttons appear with spring overshoot and tactile press.");
         } else if (position == hideBubbleTailRow) {
-            title = ru ? "Убрать хвостик пузыря сообщения" : "Hide message bubble tail";
-            desc = ru ? "Убирает нижний треугольный хвостик у пузырей сообщений, делая углы симметричными." : "Removes the corner tail from message bubbles.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Убрать хвостик пузыря сообщения", "Hide message bubble tail");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Убирает нижний треугольный хвостик у пузырей сообщений, делая углы симметричными.", "Removes the corner tail from message bubbles.");
         } else if (position == timeWithSecondsRow) {
-            title = ru ? "Время с секундами" : "Show time with seconds";
-            desc = ru ? "Добавляет секунды ко времени сообщений в чатах." : "Appends seconds to message timestamps.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Время с секундами", "Show time with seconds");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Добавляет секунды ко времени сообщений в чатах.", "Appends seconds to message timestamps.");
         } else if (position == centerTitleRow) {
-            title = ru ? "Заголовок по центру" : "Center header title";
-            desc = ru ? "Выравнивает заголовок верхней панели по центру экрана." : "Centers the ActionBar title horizontally.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Заголовок по центру", "Center header title");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выравнивает заголовок верхней панели по центру экрана.", "Centers the ActionBar title horizontally.");
         } else if (position == headerTitleRow) {
             title = PixelGramI18n.t("header_title_row");
             desc = PixelGramI18n.t("header_title_desc");
         } else if (position == hideFabRow) {
-            title = ru ? "Скрыть плавающую кнопку" : "Hide floating button";
-            desc = ru ? "Скрывает круглую кнопку нового сообщения/истории на экране чатов." : "Hides the floating action button in chat list.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрыть плавающую кнопку", "Hide floating button");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает круглую кнопку нового сообщения/истории на экране чатов.", "Hides the floating action button in chat list.");
         } else if (position == hideSearchRow) {
-            title = ru ? "Скрыть панель поиска" : "Hide search bar";
-            desc = ru ? "Скрывает верхнюю строку поиска в списке чатов." : "Hides the top search bar in chat list.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрыть панель поиска", "Hide search bar");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает верхнюю строку поиска в списке чатов.", "Hides the top search bar in chat list.");
         } else if (position == downloadBadgeRow) {
-            title = ru ? "Показывать значок загрузки" : "Show download badge";
-            desc = ru ? "Всегда показывает значок загрузок на верхней панели списка чатов." : "Always shows the downloads button in chat list.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Показывать значок загрузки", "Show download badge");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Всегда показывает значок загрузок на верхней панели списка чатов.", "Always shows the downloads button in chat list.");
         } else if (position == folderViewModeRow) {
-            title = ru ? "Показывать на папках" : "Folder tabs display";
-            desc = ru ? "Переключает отображение вкладок папок: значки и названия, только значки или только названия." : "Switches folder tabs between icons+labels, icons only, or labels only.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Показывать на папках", "Folder tabs display");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Переключает отображение вкладок папок: значки и названия, только значки или только названия.", "Switches folder tabs between icons+labels, icons only, or labels only.");
         } else if (position == folderStrokeRow) {
-            title = ru ? "Обводка индикатора папок" : "Folder indicator outline";
-            desc = ru ? "Добавляет контурную обводку вокруг активной вкладки папки." : "Adds an outline around the active folder tab.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Обводка индикатора папок", "Folder indicator outline");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Добавляет контурную обводку вокруг активной вкладки папки.", "Adds an outline around the active folder tab.");
         } else if (position == folderHideUnreadRow) {
-            title = ru ? "Скрыть непрочитанные в папках" : "Hide unread count on folders";
-            desc = ru ? "Скрывает счётчики непрочитанных сообщений только на вкладках папок." : "Hides unread badges on folder tabs only.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрыть непрочитанные в папках", "Hide unread count on folders");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает счётчики непрочитанных сообщений только на вкладках папок.", "Hides unread badges on folder tabs only.");
         } else if (position == hideAllChatsRow) {
-            title = ru ? "Скрыть вкладку «Все чаты»" : "Hide \"All Chats\" tab";
-            desc = ru ? "Убирает вкладку «Все» из панели папок (при наличии хотя бы одной другой папки)." : "Hides the All Chats folder tab.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрыть вкладку «Все чаты»", "Hide \"All Chats\" tab");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Убирает вкладку «Все» из панели папок (при наличии хотя бы одной другой папки).", "Hides the All Chats folder tab.");
         } else if (position == tabViewModeRow) {
-            title = ru ? "Вид вкладок" : "Tab style";
-            desc = ru ? "Переключает отображение нижней панели навигации: значки и названия, только значки или только названия." : "Switches bottom navigation tabs between icons+labels, icons only, or labels only.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Вид вкладок", "Tab style");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Переключает отображение нижней панели навигации: значки и названия, только значки или только названия.", "Switches bottom navigation tabs between icons+labels, icons only, or labels only.");
         } else if (position == tabStrokeRow) {
-            title = ru ? "Обводка индикатора вкладок" : "Tab indicator outline";
-            desc = ru ? "Добавляет контурную обводку вокруг активной вкладки нижней панели." : "Adds an outline around the active bottom tab.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Обводка индикатора вкладок", "Tab indicator outline");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Добавляет контурную обводку вокруг активной вкладки нижней панели.", "Adds an outline around the active bottom tab.");
         } else if (position == hideUnreadRow) {
-            title = ru ? "Скрыть количество непрочитанных" : "Hide unread count";
-            desc = ru ? "Скрывает счётчики непрочитанных сообщений на чатах и вкладках." : "Hides unread message counters.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Скрыть количество непрочитанных", "Hide unread count");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает счётчики непрочитанных сообщений на чатах и вкладках.", "Hides unread message counters.");
         } else if (position == foldersBottomRow) {
-            title = ru ? "Переместить папки вниз" : "Move folders to bottom";
-            desc = ru ? "Переносит панель папок чатов в нижнюю часть экрана." : "Moves chat folders bar to the bottom.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Переместить папки вниз", "Move folders to bottom");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Переносит панель папок чатов в нижнюю часть экрана.", "Moves chat folders bar to the bottom.");
         } else if (position == onlineStatusRow) {
-            title = ru ? "Онлайн-статус в чатах" : "Show online dot in chat list";
-            desc = ru ? "Показывает зелёный индикатор «в сети» на аватарках в списке чатов." : "Shows green online dot on avatars in chat list.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Онлайн-статус в чатах", "Show online dot in chat list");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Показывает зелёный индикатор «в сети» на аватарках в списке чатов.", "Shows green online dot on avatars in chat list.");
         } else if (position == dontRoundNumbersRow) {
-            title = ru ? "Не округлять числа" : "Do not round numbers";
-            desc = ru ? "Показывает точные числа просмотров и подписчиков вместо сокращений 1.2K / 3.4M." : "Shows exact numbers instead of 1.2K / 3.4M.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Не округлять числа", "Do not round numbers");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Показывает точные числа просмотров и подписчиков вместо сокращений 1.2K / 3.4M.", "Shows exact numbers instead of 1.2K / 3.4M.");
         } else if (position == bottomBarRow) {
-            title = ru ? "Настройки нижней панели" : "Bottom bar settings";
-            desc = ru ? "Позволяет скрыть лишние вкладки («Новости / Лента», «Контакты», «Звонки», «Настройки», «Профиль») в нижней панели." : "Choose which tabs (Feed, Contacts, Calls, Settings, Profile) to show in the bottom bar.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Настройки нижней панели", "Bottom bar settings");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Позволяет скрыть лишние вкладки («Новости / Лента», «Контакты», «Звонки», «Настройки», «Профиль») в нижней панели.", "Choose which tabs (Feed, Contacts, Calls, Settings, Profile) to show in the bottom bar.");
         } else if (position == threeDotsMenuRow) {
             title = PixelGramI18n.t("menu_list_title");
             desc = PixelGramI18n.t("menu_list_desc");
@@ -516,13 +504,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             title = PixelGramI18n.t("menu_chat_title");
             desc = PixelGramI18n.t("menu_chat_desc");
         } else if (position == resetPresetRow) {
-            title = ru ? "Сбросить текущий пресет" : "Reset current preset";
-            desc = ru ? "Возвращает только активный пресет оформления к исходным настройкам. Остальные пресеты не затрагиваются."
-                    : "Restores only the active customization preset to defaults without touching others.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сбросить текущий пресет", "Reset current preset");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Возвращает только активный пресет оформления к исходным настройкам. Остальные пресеты не затрагиваются.", "Restores only the active customization preset to defaults without touching others.");
         } else if (position == resetThemeColorsRow) {
-            title = ru ? "Сбросить цвета темы" : "Reset theme colors";
-            desc = ru ? "Сбрасывает базовый акцент, вариант палитры, контрастность и все ручные цвета элементов к значениям по умолчанию."
-                    : "Resets accent seed, palette variant, contrast, and all per-element color overrides to defaults.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сбросить цвета темы", "Reset theme colors");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сбрасывает базовый акцент, вариант палитры, контрастность и все ручные цвета элементов к значениям по умолчанию.", "Resets accent seed, palette variant, contrast, and all per-element color overrides to defaults.");
         }
         if (title == null) return;
         PixelHaptics.tick(listView);
@@ -736,7 +722,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(r.onSurface);
                 textPaint.setTextSize(AndroidUtilities.dp(7.5f));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? "Material" : (ru ? "Стекло" : "Glass"), midX, bodyTop + AndroidUtilities.dp(19), textPaint);
+                c.drawText(after ? "Material" : (org.pixelgram.ui.PixelGramI18n.tr("Стекло", "Glass")), midX, bodyTop + AndroidUtilities.dp(19), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
                 // Bubbles
                 paint.setColor(after ? r.secondaryContainer : androidx.core.graphics.ColorUtils.setAlphaComponent(r.secondaryContainer, 180));
@@ -822,7 +808,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     textPaint.setColor(r.onSurface);
                     textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                     textPaint.setTypeface(AndroidUtilities.bold());
-                    c.drawText(ru ? "Настройки" : "Settings", bodyL + AndroidUtilities.dp(7), bodyTop + AndroidUtilities.dp(11), textPaint);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Настройки", "Settings"), bodyL + AndroidUtilities.dp(7), bodyTop + AndroidUtilities.dp(11), textPaint);
                     textPaint.setTypeface(Typeface.DEFAULT);
                     paint.setStyle(Paint.Style.STROKE);
                     paint.setStrokeWidth(AndroidUtilities.dp(1));
@@ -878,7 +864,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     textPaint.setTextSize(AndroidUtilities.dp(5.5f));
                     textPaint.setTypeface(AndroidUtilities.bold());
                     textPaint.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Аккаунты (1)" : "Accounts (1)", accPill.centerX(), accPill.centerY() + AndroidUtilities.dp(2f), textPaint);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Аккаунты (1)", "Accounts (1)"), accPill.centerX(), accPill.centerY() + AndroidUtilities.dp(2f), textPaint);
                     textPaint.setTypeface(Typeface.DEFAULT);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                     // Right Edit button (tight left, rounded right)
@@ -906,7 +892,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     textPaint.setColor(r.primary);
                     textPaint.setTextSize(AndroidUtilities.dp(5.6f));
                     textPaint.setTextAlign(Paint.Align.RIGHT);
-                    c.drawText(ru ? "Открыть" : "Open", pgCard.right - AndroidUtilities.dp(6), pgCard.centerY() + AndroidUtilities.dp(2f), textPaint);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Открыть", "Open"), pgCard.right - AndroidUtilities.dp(6), pgCard.centerY() + AndroidUtilities.dp(2f), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
 
                     // 4) EXACT 2 side-by-side tall cards (getYougramQuickGridView: "Темы и вид" & "Плагины" w/ scalloped badges!)
@@ -925,7 +911,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                         textPaint.setColor(r.onSurface);
                         textPaint.setTextSize(AndroidUtilities.dp(6.1f));
                         textPaint.setTypeface(AndroidUtilities.bold());
-                        c.drawText(col == 0 ? (ru ? "Темы и вид" : "Themes") : (ru ? "Плагины" : "Plugins"), tl + AndroidUtilities.dp(5.5f), gTop + AndroidUtilities.dp(25), textPaint);
+                        c.drawText(col == 0 ? (org.pixelgram.ui.PixelGramI18n.tr("Темы и вид", "Themes")) : (org.pixelgram.ui.PixelGramI18n.tr("Плагины", "Plugins")), tl + AndroidUtilities.dp(5.5f), gTop + AndroidUtilities.dp(25), textPaint);
                         textPaint.setTypeface(Typeface.DEFAULT);
                         drawMiniBubbleLines(c, tl + AndroidUtilities.dp(5.5f), gTop + AndroidUtilities.dp(28.5f), tl + gW - AndroidUtilities.dp(7), androidx.core.graphics.ColorUtils.setAlphaComponent(r.onSurfaceVariant, 110));
                     }
@@ -942,7 +928,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                         textPaint.setColor(r.onSurface);
                         textPaint.setTextSize(AndroidUtilities.dp(6.4f));
                         textPaint.setTypeface(AndroidUtilities.bold());
-                        c.drawText(ru ? "Шпион" : "Spy", spy.left + AndroidUtilities.dp(17), spy.centerY() + AndroidUtilities.dp(2.3f), textPaint);
+                        c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Шпион", "Spy"), spy.left + AndroidUtilities.dp(17), spy.centerY() + AndroidUtilities.dp(2.3f), textPaint);
                         textPaint.setTypeface(Typeface.DEFAULT);
                     }
                     textPaint.setColor(r.primary);
@@ -991,7 +977,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(0xFFFFFFFF);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? "Android" : (ru ? "Свой HEX" : "Manual"), (bodyL + AndroidUtilities.dp(22) + bodyR - AndroidUtilities.dp(10)) / 2f, bodyBtm - AndroidUtilities.dp(17), textPaint);
+                c.drawText(after ? "Android" : (org.pixelgram.ui.PixelGramI18n.tr("Свой HEX", "Manual")), (bodyL + AndroidUtilities.dp(22) + bodyR - AndroidUtilities.dp(10)) / 2f, bodyBtm - AndroidUtilities.dp(17), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             } else if (pos == themedIconRow) {
                 float sz = AndroidUtilities.dp(26);
@@ -1010,7 +996,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(after ? r.primary : r.onSurfaceVariant);
                 textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (ru ? "Под тему" : "Themed") : (ru ? "Сток" : "Stock"), midX, btm - AndroidUtilities.dp(10), textPaint);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Под тему", "Themed")) : (org.pixelgram.ui.PixelGramI18n.tr("Сток", "Stock")), midX, btm - AndroidUtilities.dp(10), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             } else if (pos == threeDotsMenuRow || pos == chatThreeDotsMenuRow) {
                 // Authentic background screen mockup (Chat List with rows+bottom tabs vs Open Chat with bubbles+input bar)
@@ -1108,7 +1094,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(r.onPrimaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(10));
                 textPaint.setTypeface(AndroidUtilities.bold());
-                c.drawText(ru ? "Чаты" : "Chats", hdr.left + AndroidUtilities.dp(10), hdr.centerY() + AndroidUtilities.dp(3.5f), textPaint);
+                c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Чаты", "Chats"), hdr.left + AndroidUtilities.dp(10), hdr.centerY() + AndroidUtilities.dp(3.5f), textPaint);
                 textPaint.setTypeface(Typeface.DEFAULT);
                 if (after) {
                     float dx = hdr.right - AndroidUtilities.dp(28), dy = hdr.centerY();
@@ -1148,7 +1134,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     paint.setStyle(Paint.Style.FILL);
                     textPaint.setColor(r.onSurfaceVariant);
                     textPaint.setTextSize(AndroidUtilities.dp(9f));
-                    c.drawText(ru ? "Поиск чатов" : "Search", sb.left + AndroidUtilities.dp(20), sb.centerY() + AndroidUtilities.dp(3f), textPaint);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Поиск чатов", "Search"), sb.left + AndroidUtilities.dp(20), sb.centerY() + AndroidUtilities.dp(3f), textPaint);
                     yStart += AndroidUtilities.dp(30);
                 }
                 int count = after ? 4 : 3;
@@ -1200,7 +1186,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                         textPaint.setColor(col);
                         textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                         textPaint.setTextAlign(Paint.Align.CENTER);
-                        String lbl = i == 0 ? (ru ? "Все" : "All") : (i == 1 ? (ru ? "Личн" : "Priv") : (ru ? "Кан" : "Ch"));
+                        String lbl = i == 0 ? (org.pixelgram.ui.PixelGramI18n.tr("Все", "All")) : (i == 1 ? (org.pixelgram.ui.PixelGramI18n.tr("Личн", "Priv")) : (org.pixelgram.ui.PixelGramI18n.tr("Кан", "Ch")));
                         c.drawText(lbl, pill.centerX(), pill.centerY() + AndroidUtilities.dp(3f), textPaint);
                         textPaint.setTextAlign(Paint.Align.LEFT);
                     } else if (pos == tabViewModeRow && !after) {
@@ -1208,7 +1194,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                         textPaint.setColor(col);
                         textPaint.setTextSize(AndroidUtilities.dp(6.5f));
                         textPaint.setTextAlign(Paint.Align.CENTER);
-                        String lbl = i == 0 ? (ru ? "Чаты" : "Chats") : (i == 1 ? (ru ? "Конт" : "Cont") : (ru ? "Наст" : "Set"));
+                        String lbl = i == 0 ? (org.pixelgram.ui.PixelGramI18n.tr("Чаты", "Chats")) : (i == 1 ? (org.pixelgram.ui.PixelGramI18n.tr("Конт", "Cont")) : (org.pixelgram.ui.PixelGramI18n.tr("Наст", "Set")));
                         c.drawText(lbl, pill.centerX(), pill.bottom - AndroidUtilities.dp(2.5f), textPaint);
                         textPaint.setTextAlign(Paint.Align.LEFT);
                     } else {
@@ -1266,7 +1252,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(r.onSurface);
                 textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (ru ? "Стекло 60%" : "Glass 60%") : (ru ? "Плотно 0%" : "Solid 0%"), midX, midY + AndroidUtilities.dp(3), textPaint);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Стекло 60%", "Glass 60%")) : (org.pixelgram.ui.PixelGramI18n.tr("Плотно 0%", "Solid 0%")), midX, midY + AndroidUtilities.dp(3), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             } else if (pos == m3ContrastRow) {
                 paint.setColor(after ? 0xFF000000 : r.surfaceContainerLowest);
@@ -1424,7 +1410,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 }
                 textPaint.setColor(r.onPrimary);
                 textPaint.setTextSize(AndroidUtilities.dp(11));
-                c.drawText(ru ? "Привет!" : "Hello!", rect.left + AndroidUtilities.dp(12), midY + AndroidUtilities.dp(4), textPaint);
+                c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Привет!", "Hello!"), rect.left + AndroidUtilities.dp(12), midY + AndroidUtilities.dp(4), textPaint);
             } else if (pos == avatarShapeRow || pos == avatarRadiusRow) {
                 paint.setColor(r.surfaceContainerLowest);
                 c.drawRoundRect(new RectF(bodyL, bodyTop, bodyR, bodyBtm), AndroidUtilities.dp(11), AndroidUtilities.dp(11), paint);
@@ -1444,7 +1430,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setTypeface(Typeface.DEFAULT);
                 textPaint.setTextSize(AndroidUtilities.dp(9f));
                 textPaint.setColor(after ? r.primary : r.onSurfaceVariant);
-                c.drawText(after ? (ru ? "Квадрат" : "Rounded") : (ru ? "Круг" : "Circle"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Квадрат", "Rounded")) : (org.pixelgram.ui.PixelGramI18n.tr("Круг", "Circle")), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             } else if (pos == yougramGridRow || pos == yougramSnowRow || pos == snowEverywhereRow) {
                 paint.setColor(r.surfaceContainerLowest);
@@ -1502,17 +1488,17 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     if (after) {
                         drawMiniIcon(c, 0, fBar.left + AndroidUtilities.dp(18), fBar.centerY(), AndroidUtilities.dp(4.5f), r.primary);
                         textPaint.setTextAlign(Paint.Align.LEFT);
-                        c.drawText(ru ? "Чаты" : "Chat", fBar.left + AndroidUtilities.dp(27), fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
+                        c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Чаты", "Chat"), fBar.left + AndroidUtilities.dp(27), fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
                         drawMiniIcon(c, 1, fBar.right - AndroidUtilities.dp(22), fBar.centerY(), AndroidUtilities.dp(4.5f), r.onSurfaceVariant);
                     } else {
-                        c.drawText(ru ? "Все  Личные" : "All  Private", midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
+                        c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Все  Личные", "All  Private"), midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
                     }
                 } else if (pos == folderHideUnreadRow) {
-                    c.drawText(after ? (ru ? "Все   Личные" : "All   Private") : (ru ? "Все 5  Личн 2" : "All 5  Priv 2"), midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Все   Личные", "All   Private")) : (org.pixelgram.ui.PixelGramI18n.tr("Все 5  Личн 2", "All 5  Priv 2")), midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
                 } else if (pos == hideAllChatsRow) {
-                    c.drawText(after ? (ru ? "Личн  Каналы" : "Priv  Chan") : (ru ? "Все  Личные" : "All  Private"), midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Личн  Каналы", "Priv  Chan")) : (org.pixelgram.ui.PixelGramI18n.tr("Все  Личные", "All  Private")), midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
                 } else {
-                    c.drawText(ru ? "Все   Личные" : "All   Private", midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Все   Личные", "All   Private"), midX, fBar.centerY() + AndroidUtilities.dp(3.2f), textPaint);
                 }
                 textPaint.setTextAlign(Paint.Align.LEFT);
                 drawMiniChatRow(c, bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(68), bodyR - AndroidUtilities.dp(8), r.primaryContainer, r, false, 0);
@@ -1566,7 +1552,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 c.drawRoundRect(bbl, AndroidUtilities.dp(13), AndroidUtilities.dp(13), paint);
                 textPaint.setColor(r.onPrimary);
                 textPaint.setTextSize(AndroidUtilities.dp(11));
-                c.drawText(ru ? "Ок!" : "Ok!", bbl.left + AndroidUtilities.dp(12), bbl.centerY() - AndroidUtilities.dp(1), textPaint);
+                c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Ок!", "Ok!"), bbl.left + AndroidUtilities.dp(12), bbl.centerY() - AndroidUtilities.dp(1), textPaint);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                 textPaint.setTextAlign(Paint.Align.RIGHT);
                 textPaint.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(r.onPrimary, 210));
@@ -1596,7 +1582,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     textPaint.setColor(r.onPrimaryContainer);
                     textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                     textPaint.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Всё разом ▼" : "All at once ▼", midX, midY + AndroidUtilities.dp(3.5f), textPaint);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Всё разом ▼", "All at once ▼"), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                 } else {
                     String[] chips = ru ? new String[]{"Чаты", "Папки", "Профиль", "Медиа"} : new String[]{"Chats", "Tabs", "Profile", "Media"};
@@ -1635,7 +1621,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     textPaint.setColor(after ? r.onPrimaryContainer : r.onSurfaceVariant);
                     textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                     textPaint.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(after ? "Material 3" : (ru ? "Обычный" : "Classic"), midX, bodyTop + AndroidUtilities.dp(32), textPaint);
+                    c.drawText(after ? "Material 3" : (org.pixelgram.ui.PixelGramI18n.tr("Обычный", "Classic")), midX, bodyTop + AndroidUtilities.dp(32), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == profileBannerRow || pos == profileBadgeRow) {
@@ -1705,7 +1691,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     textPaint.setColor(r.onPrimaryContainer);
                     textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                     textPaint.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(after ? (ru ? "Плавно" : "Smooth") : (ru ? "Резко" : "Instant"), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Плавно", "Smooth")) : (org.pixelgram.ui.PixelGramI18n.tr("Резко", "Instant")), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
                     textPaint.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == resetPresetRow || pos == resetThemeColorsRow) {
@@ -1714,7 +1700,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(after ? r.onSurface : r.onPrimaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(10));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (ru ? "По умолчанию" : "Defaults") : (ru ? "Свои правки" : "Customized"), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("По умолчанию", "Defaults")) : (org.pixelgram.ui.PixelGramI18n.tr("Свои правки", "Customized")), midX, midY + AndroidUtilities.dp(3.5f), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             } else {
                 paint.setColor(after ? r.primaryContainer : r.surfaceContainerLowest);
@@ -1723,7 +1709,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 textPaint.setColor(after ? r.onPrimaryContainer : r.onSurfaceVariant);
                 textPaint.setTextSize(AndroidUtilities.dp(11));
                 textPaint.setTextAlign(Paint.Align.CENTER);
-                c.drawText(after ? (ru ? "Вкл ✓" : "On ✓") : (ru ? "Выкл" : "Off"), midX, midY + AndroidUtilities.dp(4), textPaint);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Вкл ✓", "On ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Выкл", "Off")), midX, midY + AndroidUtilities.dp(4), textPaint);
                 textPaint.setTextAlign(Paint.Align.LEFT);
             }
         }
@@ -1760,15 +1746,15 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         boolean ru = PixelGramUiHelper.isRu();
         String v = VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))];
         PixelGramUiHelper.updateSettingsValueAt(listView, m3VariantRow,
-                ru ? "Темы" : "Themes", v, true);
+                org.pixelgram.ui.PixelGramI18n.tr("Темы", "Themes"), v, true);
 
         String c = String.format(Locale.US, "%.1f", PixelGramConfig.m3ContrastLevel);
         PixelGramUiHelper.updateSettingsValueAt(listView, m3ContrastRow,
-                ru ? "Контрастность M3" : "M3 Contrast", c, true);
+                org.pixelgram.ui.PixelGramI18n.tr("Контрастность M3", "M3 Contrast"), c, true);
 
         String hex = String.format("#%06X", M3SchemeGenerator.resolveEffectiveSeed() & 0xFFFFFF);
         PixelGramUiHelper.updateSettingsValueAt(listView, m3SeedRow,
-                ru ? "Акцент" : "Accent", hex, true);
+                org.pixelgram.ui.PixelGramI18n.tr("Акцент", "Accent"), hex, true);
     }
 
     private void onRowClick(View view, int position) {
@@ -1784,7 +1770,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 M3SchemeGenerator.Roles r = M3SchemeGenerator.generateBaseRoles(s, dark, v, c);
                 swatches[i] = new int[]{r.primary, r.primaryContainer, r.tertiary, r.surface};
             }
-            showToneChoiceDialog(ru ? "Пресет кастома" : "Custom preset", presetLabels, PixelGramConfig.customPresetIndex, swatches, idx -> {
+            showToneChoiceDialog(org.pixelgram.ui.PixelGramI18n.tr("Пресет кастома", "Custom preset"), presetLabels, PixelGramConfig.customPresetIndex, swatches, idx -> {
                 if (idx == PixelGramConfig.customPresetIndex) return;
                 PixelGramConfig.setCustomPreset(idx);
                 org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
@@ -1825,7 +1811,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             PixelGramUiHelper.animateSwitch(view, targetDark);
             AndroidUtilities.runOnUIThread(this::syncThemeUi, 120);
         } else if (position == settingsLayoutRow) {
-            PixelGramUiHelper.showChoiceDialog(getParentActivity(), ru ? "Вид настроек" : "Settings layout",
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(), org.pixelgram.ui.PixelGramI18n.tr("Вид настроек", "Settings layout"),
                     new String[]{"Telegram", "PixelGram"}, PixelGramConfig.classicTelegramSettings ? 0 : 1, index -> {
                         if (PixelGramConfig.classicTelegramSettings == (index == 0)) return;
                         PixelGramConfig.classicTelegramSettings = index == 0;
@@ -1836,7 +1822,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         } else if (position == designRow) {
             String[] options = ru ? new String[]{"Обычный дизайн", "Полный Material Design"}
                     : new String[]{"Regular design", "Full Material Design"};
-            PixelGramUiHelper.showChoiceDialog(getParentActivity(), ru ? "Дизайн" : "Design", options,
+            PixelGramUiHelper.showChoiceDialog(getParentActivity(), org.pixelgram.ui.PixelGramI18n.tr("Дизайн", "Design"), options,
                     PixelGramConfig.hasAllMaterialComponents() ? 1 : 0, index -> {
                         boolean target = (index == 1);
                         if (PixelGramConfig.fullMaterialDesign == target
@@ -1913,7 +1899,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 M3SchemeGenerator.Roles r = M3SchemeGenerator.generateBaseRoles(seed, dark, i, PixelGramConfig.m3ContrastLevel);
                 swatches[i] = new int[]{r.primary, r.primaryContainer, r.tertiary, r.surface};
             }
-            showToneChoiceDialog(ru ? "Темы" : "Themes", VARIANT_NAMES, PixelGramConfig.m3Variant, swatches, idx -> {
+            showToneChoiceDialog(org.pixelgram.ui.PixelGramI18n.tr("Темы", "Themes"), VARIANT_NAMES, PixelGramConfig.m3Variant, swatches, idx -> {
                 PixelGramConfig.m3Variant = idx;
                 PixelGramConfig.m3Enabled = true;
                 PixelGramConfig.save();
@@ -1938,7 +1924,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 M3SchemeGenerator.Roles r = M3SchemeGenerator.generateBaseRoles(seed, dark, PixelGramConfig.m3Variant, vals[i]);
                 swatches[i] = new int[]{r.primary, r.onSurface, r.secondaryContainer, r.surface};
             }
-            showToneChoiceDialog(ru ? "Контрастность M3" : "M3 Contrast Level", items, sel, swatches, idx -> {
+            showToneChoiceDialog(org.pixelgram.ui.PixelGramI18n.tr("Контрастность M3", "M3 Contrast Level"), items, sel, swatches, idx -> {
                 PixelGramConfig.m3ContrastLevel = vals[idx];
                 PixelGramConfig.m3Enabled = true;
                 PixelGramConfig.save();
@@ -1977,7 +1963,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     ? new String[]{"Стандартный (тема)", "Сетка", "Градиент темы", "Однотонный", "Узор: Точки", "Узор: Диагональ", "Узор: Волны", "Своя картинка...", "Узор: Круги"}
                     : new String[]{"Default (Theme)", "Grid", "Theme Gradient", "Solid", "Pattern: Dots", "Pattern: Diagonal", "Pattern: Waves", "Custom Image...", "Pattern: Circles"};
             TextCheckCell snow = new TextCheckCell(getParentActivity());
-            snow.setTextAndCheck(ru ? "Снежинки на фоне" : "Snow on background", PixelGramConfig.chatSnowfall, false);
+            snow.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Снежинки на фоне", "Snow on background"), PixelGramConfig.chatSnowfall, false);
             snow.setBackground(Theme.getSelectorDrawable(false));
             snow.setOnClickListener(v -> {
                 PixelGramConfig.chatSnowfall = !PixelGramConfig.chatSnowfall;
@@ -1986,7 +1972,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 if (listView != null && listView.getAdapter() != null) listView.getAdapter().notifyItemChanged(yougramGridRow);
             });
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Фон чата" : "Chat Background", bgNames, PixelGramConfig.chatBgMode, snow, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Фон чата", "Chat Background"), bgNames, PixelGramConfig.chatBgMode, snow, idx -> {
                         if (idx == 7) {
                             android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
                             intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
@@ -2004,7 +1990,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                                     : new String[]{"Default", "Grid", "Gradient", "Solid", "Dots", "Diagonal", "Waves", "Image", "Circles"};
                             int m = Math.max(0, Math.min(bgLabels.length - 1, PixelGramConfig.chatBgMode));
                             PixelGramUiHelper.updateSettingsValueAt(listView, yougramGridRow,
-                                    ru ? "Фон чата" : "Chat Background", bgLabels[m], true);
+                                    org.pixelgram.ui.PixelGramI18n.tr("Фон чата", "Chat Background"), bgLabels[m], true);
                             refreshColorsAndPreview();
                         }
                     });
@@ -2018,7 +2004,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     ? new String[]{"Свой радиус", "Круг", "Квадрат", "Печенье", "Подсолнух", "Клевер", "Шестиугольник"}
                     : new String[]{"Custom Radius", "Circle", "Square", "Cookie", "Sunflower", "Clover", "Hexagon"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Форма аватаров" : "Avatar Shape", items, PixelGramConfig.avatarShape, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Форма аватаров", "Avatar Shape"), items, PixelGramConfig.avatarShape, idx -> {
                         PixelGramConfig.avatarShape = idx;
                         if (idx == 0 && PixelGramConfig.avatarCornerRadius >= 48) {
                             PixelGramConfig.avatarCornerRadius = 24;
@@ -2035,7 +2021,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             int[] modeMap = new int[]{1, 0, 3, 2};
             int curIdx = PixelGramConfig.pixelHapticMode == 1 ? 0 : (PixelGramConfig.pixelHapticMode == 3 ? 2 : (PixelGramConfig.pixelHapticMode == 2 ? 3 : 1));
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Сила вибрации" : "Vibration Strength", items, curIdx, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Сила вибрации", "Vibration Strength"), items, curIdx, idx -> {
                         int mapped = modeMap[idx];
                         PixelGramConfig.pixelHapticMode = mapped;
                         PixelGramConfig.save();
@@ -2044,7 +2030,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                                 ? new String[]{"Чёткая", "Мягкая", "Выкл", "Сильная"}
                                 : new String[]{"Crisp", "Soft", "Off", "Strong"};
                         PixelGramUiHelper.updateSettingsValueAt(listView, pixelHapticRow,
-                                ru ? "Сила вибрации" : "Vibration Strength",
+                                org.pixelgram.ui.PixelGramI18n.tr("Сила вибрации", "Vibration Strength"),
                                 shortNames[mapped], true);
                     });
         } else if (position == pixelHapticTestRow) {
@@ -2062,14 +2048,14 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             int sel = 1;
             for (int i = 0; i < vals.length; i++) if (PixelGramConfig.pixelSoundVolume == vals[i]) { sel = i; break; }
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Громкость звуков" : "Sound Volume", items, sel, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Громкость звуков", "Sound Volume"), items, sel, idx -> {
                         PixelGramConfig.pixelSoundVolume = vals[idx];
                         PixelGramConfig.pixelSoundsEnabled = true;
                         PixelGramConfig.save();
                         PixelSoundEngine.playSuccess();
                         PixelGramUiHelper.animateSwitchAt(listView, pixelSoundsRow, true);
                         PixelGramUiHelper.updateSettingsValueAt(listView, pixelSoundVolRow,
-                                ru ? "Громкость звуков" : "Sound Volume", vals[idx] + "%", true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Громкость звуков", "Sound Volume"), vals[idx] + "%", true);
                     });
         } else if (position == pixelMotionRow) {
             PixelGramConfig.pixelMotionEnabled = !PixelGramConfig.pixelMotionEnabled;
@@ -2083,11 +2069,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             int sel = 1;
             for (int i = 0; i < vals.length; i++) if (PixelGramConfig.pixelMotionSpeed == vals[i]) { sel = i; break; }
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Скорость анимаций" : "Animation Speed", items, sel, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Скорость анимаций", "Animation Speed"), items, sel, idx -> {
                         PixelGramConfig.pixelMotionSpeed = vals[idx];
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, pixelMotionSpeedRow,
-                                ru ? "Скорость анимаций" : "Animation Speed", vals[idx] + "%", !isLastInCard(pixelMotionSpeedRow));
+                                org.pixelgram.ui.PixelGramI18n.tr("Скорость анимаций", "Animation Speed"), vals[idx] + "%", !isLastInCard(pixelMotionSpeedRow));
                         if (previewView != null) PixelMotion.popView(previewView);
                     });
         } else if (position == scrollMotionBlurRow) {
@@ -2156,11 +2142,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     ? new String[]{"Значки и названия", "Только значки", "Только названия"}
                     : new String[]{"Icons & Labels", "Icons only", "Labels only"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Показывать на папках" : "Folder tabs display", opts, PixelGramConfig.folderViewMode, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Показывать на папках", "Folder tabs display"), opts, PixelGramConfig.folderViewMode, idx -> {
                         PixelGramConfig.folderViewMode = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, folderViewModeRow,
-                                ru ? "Показывать на папках" : "Folder tabs display",
+                                org.pixelgram.ui.PixelGramI18n.tr("Показывать на папках", "Folder tabs display"),
                                 opts[Math.max(0, Math.min(opts.length - 1, idx))], true);
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.dialogFiltersUpdated);
                         applyUiRefresh();
@@ -2187,11 +2173,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     ? new String[]{"Названия и значки", "Только значки", "Только названия"}
                     : new String[]{"Labels & Icons", "Icons only", "Labels only"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Вид вкладок" : "Tab View Style", opts, PixelGramConfig.tabViewMode, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Вид вкладок", "Tab View Style"), opts, PixelGramConfig.tabViewMode, idx -> {
                         PixelGramConfig.tabViewMode = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, tabViewModeRow,
-                                ru ? "Вид вкладок" : "Tab style",
+                                org.pixelgram.ui.PixelGramI18n.tr("Вид вкладок", "Tab style"),
                                 opts[Math.max(0, Math.min(opts.length - 1, idx))], true);
                         applyUiRefresh();
                     });
@@ -2239,9 +2225,8 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             PixelHaptics.warning();
             new AlertDialog.Builder(getParentActivity())
                     .setTitle(ru ? ("Сбросить пресет «" + activeName + "»?") : ("Reset preset \"" + activeName + "\"?"))
-                    .setMessage(ru ? "К исходным настройкам вернётся только выбранный пресет. Остальные пресеты сохранятся."
-                            : "Only the active preset will be restored to defaults. All other presets stay untouched.")
-                    .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
+                    .setMessage(org.pixelgram.ui.PixelGramI18n.tr("К исходным настройкам вернётся только выбранный пресет. Остальные пресеты сохранятся.", "Only the active preset will be restored to defaults. All other presets stay untouched."))
+                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сбросить", "Reset"), (d, w) -> {
                         PixelGramConfig.resetCurrentCustomPreset();
                         ScrollMotionBlurController.clearAllAttached();
                         org.telegram.utils.glass.GlassEngine.getCurrentGlassSettings();
@@ -2265,10 +2250,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             if (getParentActivity() == null) return;
             PixelHaptics.warning();
             new AlertDialog.Builder(getParentActivity())
-                    .setTitle(ru ? "Сбросить цвета темы?" : "Reset theme colors?")
-                    .setMessage(ru ? "Будут восстановлены стандартные цвета Material You, контраст, акцент и все ручные цвета элементов."
-                            : "This will reset Material You seed, variant, contrast, and all custom element colors to defaults.")
-                    .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Сбросить цвета темы?", "Reset theme colors?"))
+                    .setMessage(org.pixelgram.ui.PixelGramI18n.tr("Будут восстановлены стандартные цвета Material You, контраст, акцент и все ручные цвета элементов.", "This will reset Material You seed, variant, contrast, and all custom element colors to defaults."))
+                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сбросить", "Reset"), (d, w) -> {
                         PixelGramConfig.m3SeedColor = 0xFF917BBD;
                         PixelGramConfig.m3Variant = 0;
                         PixelGramConfig.m3ContrastLevel = 0.0f;
@@ -2334,7 +2318,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         new AlertDialog.Builder(act)
                 .setTitle(PixelGramI18n.t("menu_list_title"))
                 .setView(box)
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                     PixelGramConfig.menuShowDayNight = checked[0];
                     PixelGramConfig.drawerShowContacts = checked[1];
                     PixelGramConfig.drawerShowCalls = checked[2];
@@ -2395,7 +2379,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         new AlertDialog.Builder(act)
                 .setTitle(PixelGramI18n.t("menu_chat_title"))
                 .setView(scroll)
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                     PixelGramConfig.chatMenuShowMute = checked[0];
                     PixelGramConfig.chatMenuShowCall = checked[1];
                     PixelGramConfig.chatMenuShowSearch = checked[2];
@@ -2448,9 +2432,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             box.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Нижняя панель" : "Bottom Navigation Bar")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Нижняя панель", "Bottom Navigation Bar"))
                 .setView(box)
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                     PixelGramConfig.hideNewsTab = checked[0];
                     PixelGramConfig.hideContactsTab = checked[1];
                     PixelGramConfig.hideCallsTab = checked[2];
@@ -2664,7 +2648,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
         final AlertDialog[] dlgRef = new AlertDialog[1];
         TextView paletteBtn = new TextView(act);
-        paletteBtn.setText(ru ? "🎨  Своя палитра (HEX / HSV)" : "🎨  Custom palette (HEX / HSV)");
+        paletteBtn.setText(org.pixelgram.ui.PixelGramI18n.tr("🎨  Своя палитра (HEX / HSV)", "🎨  Custom palette (HEX / HSV)"));
         paletteBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
         paletteBtn.setTypeface(AndroidUtilities.bold());
         paletteBtn.setGravity(Gravity.CENTER);
@@ -2683,9 +2667,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         root.addView(paletteBtn, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 12, 0, 2));
 
         dlgRef[0] = new AlertDialog.Builder(act)
-                .setTitle(ru ? "Цветовая палитра" : "Color Palette")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Цветовая палитра", "Color Palette"))
                 .setView(root)
-                .setPositiveButton(ru ? "Применить" : "Apply", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Применить", "Apply"), (d, w) -> {
                     PixelGramConfig.customColorPrimary = 0;
                     PixelGramConfig.m3UseSystemAccent = false;
                     PixelGramConfig.m3Enabled = true;
@@ -2698,7 +2682,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     PixelSoundEngine.playSuccess();
                     refreshColorsAndPreview();
                 })
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
     }
 
@@ -2719,23 +2703,23 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                         android.widget.EditText et = new android.widget.EditText(act);
                         et.setSingleLine(true);
                         et.setText(PixelGramConfig.dialogsHeaderCustomTitle != null ? PixelGramConfig.dialogsHeaderCustomTitle : "");
-                        et.setHint(ru ? "Например: Мой Telegram" : "e.g. My Telegram");
+                        et.setHint(org.pixelgram.ui.PixelGramI18n.tr("Например: Мой Telegram", "e.g. My Telegram"));
                         et.setTextColor(Theme.getColor(Theme.key_dialogTextBlack));
                         et.setHintTextColor(Theme.getColor(Theme.key_dialogTextGray3));
                         android.widget.LinearLayout wrap = new android.widget.LinearLayout(act);
                         wrap.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), 0);
                         wrap.addView(et, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
                         new AlertDialog.Builder(act)
-                                .setTitle(ru ? "Свой заголовок" : "Custom title")
+                                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Свой заголовок", "Custom title"))
                                 .setView(wrap)
-                                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                                     PixelGramConfig.dialogsHeaderTitleMode = 4;
                                     PixelGramConfig.dialogsHeaderCustomTitle = et.getText().toString().trim();
                                     PixelGramConfig.save();
                                     if (listAdapter != null) listAdapter.notifyItemChanged(headerTitleRow);
                                     applyUiRefresh();
                                 })
-                                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                                 .show();
                     } else {
                         PixelGramConfig.dialogsHeaderTitleMode = idx;
@@ -2895,9 +2879,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         root.addView(hexRow);
 
         AlertDialog picker = new AlertDialog.Builder(getParentActivity())
-                .setTitle(ru ? "Палитра цвета акцента" : "Accent Color Palette")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Палитра цвета акцента", "Accent Color Palette"))
                 .setView(root)
-                .setPositiveButton(ru ? "Применить" : "Apply", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Применить", "Apply"), (d, w) -> {
                     // A manual accent replaces the previous primary override only.
                     PixelGramConfig.customColorPrimary = 0;
                     PixelGramConfig.m3UseSystemAccent = false;
@@ -2908,7 +2892,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                     PixelSoundEngine.playSuccess();
                     refreshColorsAndPreview();
                 })
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
         View apply = picker.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
         hexEdit.addTextChangedListener(new android.text.TextWatcher() {
@@ -2921,7 +2905,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 boolean valid = raw.matches("[0-9a-fA-F]{6}");
                 apply.setEnabled(valid);
                 apply.setAlpha(valid ? 1f : 0.38f);
-                hexEdit.setError(valid ? null : (ru ? "Нужно 6 символов HEX" : "Enter six hex digits"));
+                hexEdit.setError(valid ? null : (org.pixelgram.ui.PixelGramI18n.tr("Нужно 6 символов HEX", "Enter six hex digits")));
                 if (!valid) return;
                 int color = Color.parseColor("#" + raw);
                 if (picked[0] == color) return; // Slider already updated HSV, including hue at zero saturation.
@@ -3001,7 +2985,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         scroll.addView(root);
 
         android.widget.TextView modeHdr = new android.widget.TextView(act);
-        modeHdr.setText(ru ? "Выберите режим вибрации:" : "Select vibration mode:");
+        modeHdr.setText(org.pixelgram.ui.PixelGramI18n.tr("Выберите режим вибрации:", "Select vibration mode:"));
         modeHdr.setTextSize(13.5f);
         modeHdr.setTypeface(AndroidUtilities.bold());
         modeHdr.setTextColor(r.primary);
@@ -3022,7 +3006,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         warnHint.setGravity(Gravity.CENTER);
         warnHint.setTextColor(r.error);
         warnHint.setVisibility(View.GONE);
-        warnHint.setText(ru ? "Сначала выберите режим вибрации выше" : "Select a vibration mode above first");
+        warnHint.setText(org.pixelgram.ui.PixelGramI18n.tr("Сначала выберите режим вибрации выше", "Select a vibration mode above first"));
 
         final Runnable refreshModesUi = () -> {
             if (PixelGramConfig.pixelHapticMode != 2) {
@@ -3038,7 +3022,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 bg.setCornerRadius(AndroidUtilities.dp(12));
                 modeViews[i].setBackground(bg);
             }
-            holdBtn.setText(ru ? "Нажмите и удерживайте для теста" : "Press and hold to test vibration");
+            holdBtn.setText(org.pixelgram.ui.PixelGramI18n.tr("Нажмите и удерживайте для теста", "Press and hold to test vibration"));
             android.graphics.drawable.GradientDrawable cbg = new android.graphics.drawable.GradientDrawable();
             cbg.setColor(r.secondaryContainer);
             cbg.setCornerRadius(AndroidUtilities.dp(14));
@@ -3056,7 +3040,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 PixelGramConfig.pixelHapticMode = m;
                 PixelGramConfig.save();
                 PixelGramUiHelper.updateSettingsValueAt(listView, pixelHapticRow,
-                        ru ? "Сила вибрации" : "Vibration Strength",
+                        org.pixelgram.ui.PixelGramI18n.tr("Сила вибрации", "Vibration Strength"),
                         shortNames[m], true);
                 PixelHaptics.testStrength(m);
                 refreshModesUi.run();
@@ -3105,7 +3089,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         refreshModesUi.run();
 
         AlertDialog dlg = new AlertDialog.Builder(act)
-                .setTitle(ru ? "Тест вибрации" : "Vibration Test")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Тест вибрации", "Vibration Test"))
                 .setView(scroll)
                 .setPositiveButton("OK", null)
                 .create();
@@ -3201,7 +3185,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             boolean ru = PixelGramUiHelper.isRu();
             String vName = VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))];
             String tag = vName + (PixelGramConfig.fullMaterialDesign ? " · MD3" : " · " + PixelGramConfig.uiTransparency + "%");
-            canvas.drawText((ru ? "в сети · " : "online · ") + tag,
+            canvas.drawText((org.pixelgram.ui.PixelGramI18n.tr("в сети · ", "online · ")) + tag,
                     avLeft + avSize + AndroidUtilities.dp(10), avTop + AndroidUtilities.dp(31), textPaint);
 
             float bubbleR = AndroidUtilities.dp(PixelGramConfig.fullMaterialDesign ? 20 : Math.max(6, Math.min(24, SharedConfig.bubbleRadius)));
@@ -3215,7 +3199,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
             textPaint.setTextSize(AndroidUtilities.dp(13));
             textPaint.setColor(roles.onInBubble);
-            canvas.drawText(ru ? "Предпросмотр темы" : "Theme preview",
+            canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("Предпросмотр темы", "Theme preview"),
                     avLeft + AndroidUtilities.dp(14), inTop + AndroidUtilities.dp(22.5f), textPaint);
 
             float outTop = AndroidUtilities.dp(108);
@@ -3227,7 +3211,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             canvas.drawRoundRect(rect, bubbleR, bubbleR, paint);
 
             textPaint.setColor(roles.onOutBubble);
-            canvas.drawText(ru ? "Плавно, ярко, по-твоему ✓✓" : "Smooth, clean & yours ✓✓",
+            canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("Плавно, ярко, по-твоему ✓✓", "Smooth, clean & yours ✓✓"),
                     outLeft + AndroidUtilities.dp(14), outTop + AndroidUtilities.dp(22.5f), textPaint);
 
             int[] swatches = new int[]{
@@ -3326,7 +3310,7 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         void bind() {
             M3SchemeGenerator.Roles roles = PixelGramUiHelper.getRoles();
             boolean ru = PixelGramUiHelper.isRu();
-            titleView.setText(ru ? "Прозрачность стекла" : "Glass Transparency");
+            titleView.setText(org.pixelgram.ui.PixelGramI18n.tr("Прозрачность стекла", "Glass Transparency"));
             titleView.setTextColor(roles.onSurface);
             valueView.setTextColor(roles.primary);
             ColorStateList tint = ColorStateList.valueOf(roles.primary);
@@ -3342,11 +3326,11 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
         private void updateTextLabel(int val) {
             boolean ru = PixelGramUiHelper.isRu();
             if (val <= 2) {
-                valueView.setText(ru ? "Непрозрачно (0%)" : "Opaque (0%)");
+                valueView.setText(org.pixelgram.ui.PixelGramI18n.tr("Непрозрачно (0%)", "Opaque (0%)"));
             } else if (val >= 70) {
-                valueView.setText((ru ? "Жидкое стекло (" : "Liquid Glass (") + val + "%)");
+                valueView.setText((org.pixelgram.ui.PixelGramI18n.tr("Жидкое стекло (", "Liquid Glass (")) + val + "%)");
             } else {
-                valueView.setText((ru ? "Стекло (" : "Frosted (") + val + "%)");
+                valueView.setText((org.pixelgram.ui.PixelGramI18n.tr("Стекло (", "Frosted (")) + val + "%)");
             }
         }
     }
@@ -3452,9 +3436,9 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
         private void updateShapeLabel() {
             boolean ru = PixelGramUiHelper.isRu();
-            String customName = ru ? "Свой радиус" : "Custom Radius";
+            String customName = org.pixelgram.ui.PixelGramI18n.tr("Свой радиус", "Custom Radius");
             PixelGramUiHelper.updateSettingsValueAt(listView, avatarShapeRow,
-                    ru ? "Форма аватаров" : "Avatar Shape", customName, true);
+                    org.pixelgram.ui.PixelGramI18n.tr("Форма аватаров", "Avatar Shape"), customName, true);
         }
 
         void bind(int position) {
@@ -3469,31 +3453,31 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             seekBar.setProgressBackgroundTintList(ColorStateList.valueOf((roles.outline & 0x00FFFFFF) | 0x55000000));
             updating = true;
             if (position == avatarRadiusRow) {
-                titleView.setText(ru ? "Радиус аватара" : "Avatar Radius");
+                titleView.setText(org.pixelgram.ui.PixelGramI18n.tr("Радиус аватара", "Avatar Radius"));
                 seekBar.setMax(50);
                 int v = Math.max(0, Math.min(50, PixelGramConfig.avatarCornerRadius));
                 seekBar.setProgress(v);
                 valueView.setText(v + "%");
             } else if (position == bubbleRadiusRow) {
-                titleView.setText(ru ? "Скругление пузырей" : "Bubble Radius");
+                titleView.setText(org.pixelgram.ui.PixelGramI18n.tr("Скругление пузырей", "Bubble Radius"));
                 seekBar.setMax(18);
                 int r = Math.max(6, Math.min(24, SharedConfig.bubbleRadius));
                 seekBar.setProgress(r - 6);
                 valueView.setText(r + " dp");
             } else if (position == cardRadiusRow) {
-                titleView.setText(ru ? "Скругление карточек" : "Card Radius");
+                titleView.setText(org.pixelgram.ui.PixelGramI18n.tr("Скругление карточек", "Card Radius"));
                 seekBar.setMax(28);
                 int cr = Math.max(4, Math.min(32, PixelGramConfig.uiCardRadiusDp));
                 seekBar.setProgress(cr - 4);
                 valueView.setText(cr + " dp");
             } else if (position == cardMarginRow) {
-                titleView.setText(ru ? "Отступы карточек" : "Card Margins");
+                titleView.setText(org.pixelgram.ui.PixelGramI18n.tr("Отступы карточек", "Card Margins"));
                 seekBar.setMax(20);
                 int cm = Math.max(0, Math.min(20, PixelGramConfig.uiCardMarginDp));
                 seekBar.setProgress(cm);
                 valueView.setText(cm + " dp");
             } else if (position == scrollMotionBlurStrengthRow) {
-                titleView.setText(ru ? "Сила моушен-блюра" : "Motion blur intensity");
+                titleView.setText(org.pixelgram.ui.PixelGramI18n.tr("Сила моушен-блюра", "Motion blur intensity"));
                 seekBar.setMax(14);
                 int px = Math.max(2, Math.min(16, PixelGramConfig.scrollMotionBlurRadiusPx));
                 seekBar.setProgress(px - 2);
@@ -3614,12 +3598,12 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
 
             if (type == TYPE_HEADER) {
                 HeaderCell cell = (HeaderCell) holder.itemView;
-                if (position == m3HeaderRow) cell.setText(ru ? "Темы и внешний вид" : "Themes & Appearance");
-                else if (position == shapeHeaderRow) cell.setText(ru ? "Интерфейс и формы" : "Interface & Shapes");
-                else if (position == pixelHeaderRow) cell.setText(ru ? "Вибрация, звуки и анимации" : "Vibration, Sounds & Motion");
-                else if (position == foldersHeaderRow) cell.setText(ru ? "Папки" : "Folders");
-                else if (position == chatsHeaderRow) cell.setText(ru ? "Чаты и сообщения" : "Chats & Messages");
-                else if (position == uiTweaksHeaderRow) cell.setText(ru ? "Нижняя панель и остальное" : "Bottom Bar & Other");
+                if (position == m3HeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Темы и внешний вид", "Themes & Appearance"));
+                else if (position == shapeHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Интерфейс и формы", "Interface & Shapes"));
+                else if (position == pixelHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Вибрация, звуки и анимации", "Vibration, Sounds & Motion"));
+                else if (position == foldersHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Папки", "Folders"));
+                else if (position == chatsHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Чаты и сообщения", "Chats & Messages"));
+                else if (position == uiTweaksHeaderRow) cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Нижняя панель и остальное", "Bottom Bar & Other"));
             } else if (type == TYPE_TRANSPARENCY) {
                 ((TransparencySliderCell) holder.itemView).bind();
             } else if (type == TYPE_SLIDER) {
@@ -3627,113 +3611,113 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
             } else if (type == TYPE_CHECK) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
                 if (position == darkModeRow) {
-                    cell.setTextAndCheck(ru ? "Тёмный режим" : "Dark Mode", Theme.isCurrentThemeDark(), div);
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Тёмный режим", "Dark Mode"), Theme.isCurrentThemeDark(), div);
                 } else if (position == systemColorRow) {
-                    cell.setTextAndCheck(ru ? "Системный цвет" : "System color", PixelGramConfig.useSystemColor(), div);
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Системный цвет", "System color"), PixelGramConfig.useSystemColor(), div);
                 } else if (position == m3EnableRow) {
-                    cell.setTextAndCheck(ru ? "Палитра Material You" : "Material You Palette",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Палитра Material You", "Material You Palette"),
                             PixelGramConfig.m3Enabled, div);
                 } else if (position == matSettingsRow) {
-                    cell.setTextAndCheck(ru ? "Настройки (карточки Material)" : "Settings (Material cards)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Настройки (карточки Material)", "Settings (Material cards)"),
                             PixelGramConfig.materialSettings, div);
                 } else if (position == matChatListRow) {
-                    cell.setTextAndCheck(ru ? "Список чатов (карточки Material)" : "Chat list (Material cards)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Список чатов (карточки Material)", "Chat list (Material cards)"),
                             PixelGramConfig.materialChatList, div);
                 } else if (position == matChatsRow) {
-                    cell.setTextAndCheck(ru ? "Чаты и поле ввода (Material)" : "Chats & input bar (Material)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Чаты и поле ввода (Material)", "Chats & input bar (Material)"),
                             PixelGramConfig.materialChats, div);
                 } else if (position == matProfileRow) {
-                    cell.setTextAndCheck(ru ? "Профиль и диалоги (Material)" : "Profile & dialogs (Material)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Профиль и диалоги (Material)", "Profile & dialogs (Material)"),
                             PixelGramConfig.materialProfile, div);
                 } else if (position == matFoldersRow) {
-                    cell.setTextAndCheck(ru ? "Папки и нижняя панель (Material)" : "Folders & bottom bar (Material)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Папки и нижняя панель (Material)", "Folders & bottom bar (Material)"),
                             PixelGramConfig.materialFolders, div);
                 } else if (position == matControlsRow) {
-                    cell.setTextAndCheck(ru ? "Переключатели и элементы (Material)" : "Switches & controls (Material)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Переключатели и элементы (Material)", "Switches & controls (Material)"),
                             PixelGramConfig.materialControls, div);
                 } else if (position == matMediaRow) {
-                    cell.setTextAndCheck(ru ? "Медиаплеер и просмотр (Material)" : "Media viewer & player (Material)",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Медиаплеер и просмотр (Material)", "Media viewer & player (Material)"),
                             PixelGramConfig.materialMedia, div);
                 } else if (position == monochromeIconsRow) {
-                    cell.setTextAndCheck(ru ? "Однотон интерфейса" : "Monochrome UI icons",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Однотон интерфейса", "Monochrome UI icons"),
                             PixelGramConfig.monochromeUiIcons, div);
                 } else if (position == themedIconRow) {
-                    cell.setTextAndCheck(ru ? "Иконка под тему" : "Themed app icon",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Иконка под тему", "Themed app icon"),
                             PixelGramConfig.uiThemedIcon, div);
                 } else if (position == yougramSnowRow) {
-                    cell.setTextAndCheck(ru ? "Снежинки в шапке и историях" : "Snowfall in headers & stories",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Снежинки в шапке и историях", "Snowfall in headers & stories"),
                             PixelGramConfig.yougramSnowfall, div);
                 } else if (position == profileBadgeRow) {
-                    cell.setTextAndCheck(ru ? "Значок PixelGram у ника" : "PixelGram badge next to name",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Значок PixelGram у ника", "PixelGram badge next to name"),
                             PixelGramConfig.pixelgramBadgeEnabled, div);
                 } else if (position == snowEverywhereRow) {
-                    cell.setTextAndCheck(ru ? "Снежинки везде" : "Snowfall everywhere",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Снежинки везде", "Snowfall everywhere"),
                             PixelGramConfig.snowEverywhere, div);
                 } else if (position == pixelSoundsRow) {
-                    cell.setTextAndCheck(ru ? "Звуки интерфейса" : "UI Sounds",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Звуки интерфейса", "UI Sounds"),
                             PixelGramConfig.pixelSoundsEnabled, div);
                 } else if (position == pixelMotionRow) {
-                    cell.setTextAndCheck(ru ? "Пружинные анимации" : "Spring Motion",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Пружинные анимации", "Spring Motion"),
                             PixelGramConfig.pixelMotionEnabled, div);
                 } else if (position == scrollMotionBlurRow) {
-                    cell.setTextAndCheck(ru ? "Моушен-блюр при скролле" : "Scroll motion blur",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Моушен-блюр при скролле", "Scroll motion blur"),
                             PixelGramConfig.scrollMotionBlurEnabled, div);
                 } else if (position == animSlidingPillRow) {
-                    cell.setTextAndCheck(ru ? "Плавный переезд вкладок и папок" : "Sliding M3 tab & folder pill",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Плавный переезд вкладок и папок", "Sliding M3 tab & folder pill"),
                             PixelGramConfig.animSlidingPill, div);
                 } else if (position == animSpringMessagesRow) {
-                    cell.setTextAndCheck(ru ? "Пружинное появление сообщений" : "Spring message pop-in",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Пружинное появление сообщений", "Spring message pop-in"),
                             PixelGramConfig.animSpringMessages, div);
                 } else if (position == animReactionBounceRow) {
-                    cell.setTextAndCheck(ru ? "Живые реакции (micro-bounce)" : "Bouncy reaction micro-motion",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Живые реакции (micro-bounce)", "Bouncy reaction micro-motion"),
                             PixelGramConfig.animReactionBounce, div);
                 } else if (position == animSoftRevealRow) {
-                    cell.setTextAndCheck(ru ? "Плавное проявление медиа" : "Soft media reveal",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Плавное проявление медиа", "Soft media reveal"),
                             PixelGramConfig.animSoftReveal, div);
                 } else if (position == animSpringPageDownRow) {
-                    cell.setTextAndCheck(ru ? "Пружинная кнопка «Вниз»" : "Spring scroll-down button",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Пружинная кнопка «Вниз»", "Spring scroll-down button"),
                             PixelGramConfig.animSpringPageDown, div);
                 } else if (position == folderStrokeRow) {
-                    cell.setTextAndCheck(ru ? "Обводка индикатора папок" : "Folder indicator outline",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Обводка индикатора папок", "Folder indicator outline"),
                             PixelGramConfig.folderIndicatorStroke, div);
                 } else if (position == folderHideUnreadRow) {
-                    cell.setTextAndCheck(ru ? "Скрыть непрочитанные в папках" : "Hide unread count on folders",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрыть непрочитанные в папках", "Hide unread count on folders"),
                             PixelGramConfig.folderHideUnread, div);
                 } else if (position == hideAllChatsRow) {
-                    cell.setTextAndCheck(ru ? "Скрыть вкладку «Все чаты»" : "Hide \"All Chats\" tab",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрыть вкладку «Все чаты»", "Hide \"All Chats\" tab"),
                             PixelGramConfig.hideAllChatsTab, div);
                 } else if (position == hideBubbleTailRow) {
-                    cell.setTextAndCheck(ru ? "Убрать хвостик пузырей" : "Hide bubble tail",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Убрать хвостик пузырей", "Hide bubble tail"),
                             PixelGramConfig.hideBubbleTail, div);
                 } else if (position == timeWithSecondsRow) {
-                    cell.setTextAndCheck(ru ? "Время с секундами" : "Show time with seconds",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Время с секундами", "Show time with seconds"),
                             PixelGramConfig.timeWithSeconds, div);
                 } else if (position == centerTitleRow) {
-                    cell.setTextAndCheck(ru ? "Заголовок по центру" : "Center header title",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Заголовок по центру", "Center header title"),
                             PixelGramConfig.centerActionBarTitle, div);
                 } else if (position == hideFabRow) {
-                    cell.setTextAndCheck(ru ? "Скрыть плавающую кнопку" : "Hide floating button",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрыть плавающую кнопку", "Hide floating button"),
                             PixelGramConfig.hideFloatingButton, div);
                 } else if (position == hideSearchRow) {
-                    cell.setTextAndCheck(ru ? "Скрыть панель поиска" : "Hide search bar",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрыть панель поиска", "Hide search bar"),
                             PixelGramConfig.hideSearchBar, div);
                 } else if (position == downloadBadgeRow) {
-                    cell.setTextAndCheck(ru ? "Показывать значок загрузки" : "Show download badge",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Показывать значок загрузки", "Show download badge"),
                             PixelGramConfig.showDownloadBadge, div);
                 } else if (position == tabStrokeRow) {
-                    cell.setTextAndCheck(ru ? "Обводка активной вкладки" : "Bottom bar indicator outline",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Обводка активной вкладки", "Bottom bar indicator outline"),
                             PixelGramConfig.tabIndicatorStroke, div);
                 } else if (position == hideUnreadRow) {
-                    cell.setTextAndCheck(ru ? "Скрыть число непрочитанных" : "Hide unread count",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Скрыть число непрочитанных", "Hide unread count"),
                             PixelGramConfig.hideUnreadCount, div);
                 } else if (position == foldersBottomRow) {
-                    cell.setTextAndCheck(ru ? "Переместить папки вниз" : "Move folders to bottom",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Переместить папки вниз", "Move folders to bottom"),
                             PixelGramConfig.foldersAtBottom, div);
                 } else if (position == onlineStatusRow) {
-                    cell.setTextAndCheck(ru ? "Онлайн-статус в чатах" : "Show online dot in chat list",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Онлайн-статус в чатах", "Show online dot in chat list"),
                             PixelGramConfig.showOnlineStatusInDialogs, div);
                 } else if (position == dontRoundNumbersRow) {
-                    cell.setTextAndCheck(ru ? "Не округлять числа" : "Do not round numbers",
+                    cell.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Не округлять числа", "Do not round numbers"),
                             PixelGramConfig.dontRoundNumbers, div);
                 }
             } else if (type == TYPE_SETTINGS) {
@@ -3742,72 +3726,72 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 if (position == customPresetRow) {
                     String[] presetLabels = ru ? CUSTOM_PRESET_LABELS_RU : CUSTOM_PRESET_LABELS_EN;
                     String activeName = presetLabels[Math.max(0, Math.min(presetLabels.length - 1, PixelGramConfig.customPresetIndex))];
-                    cell.setTextAndValue(ru ? "Пресет кастома" : "Custom preset", activeName, div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Пресет кастома", "Custom preset"), activeName, div);
                 } else if (position == m3VariantRow) {
                     String v = VARIANT_NAMES[Math.max(0, Math.min(VARIANT_NAMES.length - 1, PixelGramConfig.m3Variant))];
-                    cell.setTextAndValue(ru ? "Темы" : "Themes", v, div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Темы", "Themes"), v, div);
                 } else if (position == m3ContrastRow) {
                     String c = String.format(Locale.US, "%.1f", PixelGramConfig.m3ContrastLevel);
-                    cell.setTextAndValue(ru ? "Контрастность M3" : "M3 Contrast", c, div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Контрастность M3", "M3 Contrast"), c, div);
                 } else if (position == settingsLayoutRow) {
-                    cell.setTextAndValue(ru ? "Вид настроек" : "Settings layout",
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Вид настроек", "Settings layout"),
                             PixelGramConfig.classicTelegramSettings ? "Telegram" : "PixelGram", div);
                 } else if (position == designRow) {
                     String designVal;
                     if (PixelGramConfig.hasAllMaterialComponents()) {
-                        designVal = ru ? "Полный Material Design" : "Full Material Design";
+                        designVal = org.pixelgram.ui.PixelGramI18n.tr("Полный Material Design", "Full Material Design");
                     } else if (PixelGramConfig.hasAnyMaterialComponent()) {
-                        designVal = ru ? "Свой (Material)" : "Custom (Material)";
+                        designVal = org.pixelgram.ui.PixelGramI18n.tr("Свой (Material)", "Custom (Material)");
                     } else {
-                        designVal = ru ? "Обычный дизайн" : "Regular design";
+                        designVal = org.pixelgram.ui.PixelGramI18n.tr("Обычный дизайн", "Regular design");
                     }
-                    cell.setTextAndValue(ru ? "Дизайн" : "Design", designVal, div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Дизайн", "Design"), designVal, div);
                 } else if (position == materialComponentsToggleRow) {
                     cell.setTextAndValue(
-                            ru ? "Настроить компоненты отдельно" : "Customize components separately",
+                            org.pixelgram.ui.PixelGramI18n.tr("Настроить компоненты отдельно", "Customize components separately"),
                             materialComponentsExpanded
-                                    ? (ru ? "Свернуть ▲" : "Collapse ▲")
-                                    : (ru ? "Развернуть ▼" : "Expand ▼"),
+                                    ? (org.pixelgram.ui.PixelGramI18n.tr("Свернуть ▲", "Collapse ▲"))
+                                    : (org.pixelgram.ui.PixelGramI18n.tr("Развернуть ▼", "Expand ▼")),
                             div);
                 } else if (position == m3SeedRow) {
                     String hex = String.format("#%06X", M3SchemeGenerator.resolveEffectiveSeed() & 0xFFFFFF);
-                    cell.setTextAndValue(ru ? "Цветовая палитра" : "Color Palette", hex, div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Цветовая палитра", "Color Palette"), hex, div);
                 } else if (position == elementColorsRow) {
-                    cell.setTextAndValue(ru ? "Цвета кнопок и элементов" : "Button & Element Colors",
-                            ru ? "Настроить" : "Edit", div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Цвета кнопок и элементов", "Button & Element Colors"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Настроить", "Edit"), div);
                 } else if (position == profileBannerRow) {
-                    cell.setTextAndValue(ru ? "Баннер профиля" : "Profile Banner",
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Баннер профиля", "Profile Banner"),
                             org.pixelgram.PixelGramProfileManager.bannerTypeLabel(PixelGramConfig.profileBannerType, ru), div);
                 } else if (position == avatarShapeRow) {
                     String[] shapes = ru
                             ? new String[]{"Свой радиус", "Круг", "Квадрат", "Печенье", "Подсолнух", "Клевер", "Шестиугольник"}
                             : new String[]{"Custom Radius", "Circle", "Square", "Cookie", "Sunflower", "Clover", "Hexagon"};
                     String v = shapes[Math.max(0, Math.min(shapes.length - 1, PixelGramConfig.avatarShape))];
-                    cell.setTextAndValue(ru ? "Форма аватаров" : "Avatar Shape", v, div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Форма аватаров", "Avatar Shape"), v, div);
                 } else if (position == pixelHapticRow) {
                     String[] haptics = ru
                             ? new String[]{"Чёткая", "Мягкая", "Выкл", "Сильная"}
                             : new String[]{"Crisp", "Soft", "Off", "Strong"};
                     int hi = Math.max(0, Math.min(3, PixelGramConfig.pixelHapticMode));
-                    cell.setTextAndValue(ru ? "Сила вибрации" : "Vibration Strength", haptics[hi], div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Сила вибрации", "Vibration Strength"), haptics[hi], div);
                 } else if (position == pixelHapticTestRow) {
-                    cell.setTextAndValue(ru ? "Тест вибрации" : "Vibration Test",
-                            ru ? "Открыть" : "Open", div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Тест вибрации", "Vibration Test"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Открыть", "Open"), div);
                 } else if (position == pixelSoundVolRow) {
-                    cell.setTextAndValue(ru ? "Громкость звуков" : "Sound Volume", PixelGramConfig.pixelSoundVolume + "%", div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Громкость звуков", "Sound Volume"), PixelGramConfig.pixelSoundVolume + "%", div);
                 } else if (position == pixelMotionSpeedRow) {
-                    cell.setTextAndValue(ru ? "Скорость анимаций" : "Animation Speed", PixelGramConfig.pixelMotionSpeed + "%", div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Скорость анимаций", "Animation Speed"), PixelGramConfig.pixelMotionSpeed + "%", div);
                 } else if (position == folderViewModeRow) {
                     String[] opts = ru ? new String[]{"Значки и названия", "Только значки", "Только названия"}
                             : new String[]{"Icons & Labels", "Icons only", "Labels only"};
-                    cell.setTextAndValue(ru ? "Показывать на папках" : "Folder tabs display",
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Показывать на папках", "Folder tabs display"),
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.folderViewMode))], div);
                 } else if (position == yougramGridRow) {
                     String[] bgNames = ru
                             ? new String[]{"Стандарт", "Сетка", "Градиент", "Однотон", "Точки", "Диагональ", "Волны", "Картинка", "Узор круги"}
                             : new String[]{"Default", "Grid", "Gradient", "Solid", "Dots", "Diagonal", "Waves", "Image", "Circles"};
                     int m = Math.max(0, Math.min(bgNames.length - 1, PixelGramConfig.chatBgMode));
-                    cell.setTextAndValue(ru ? "Фон чата" : "Chat Background", bgNames[m] + (PixelGramConfig.chatSnowfall ? "  ❄" : ""), div);
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Фон чата", "Chat Background"), bgNames[m] + (PixelGramConfig.chatSnowfall ? "  ❄" : ""), div);
                 } else if (position == headerTitleRow) {
                     String[] titleOpts = ru
                             ? new String[]{"Telegram", "PixelGram", "Имя", "@username", "Свой текст"}
@@ -3820,20 +3804,20 @@ public class PixelGramThemesActivity extends BaseFragment implements Notificatio
                 } else if (position == tabViewModeRow) {
                     String[] opts = ru ? new String[]{"Названия и значки", "Только значки", "Только названия"}
                             : new String[]{"Labels & Icons", "Icons only", "Labels only"};
-                    cell.setTextAndValue(ru ? "Вид вкладок" : "Bottom bar style",
+                    cell.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Вид вкладок", "Bottom bar style"),
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.tabViewMode))], div);
                 } else if (position == bottomBarRow) {
-                    cell.setText(ru ? "Настройки нижней панели" : "Bottom bar settings", div);
+                    cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Настройки нижней панели", "Bottom bar settings"), div);
                 } else if (position == threeDotsMenuRow) {
                     cell.setText(PixelGramI18n.t("menu_list_title"), div);
                 } else if (position == chatThreeDotsMenuRow) {
                     cell.setText(PixelGramI18n.t("menu_chat_title"), div);
                 } else if (position == resetPresetRow) {
                     cell.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-                    cell.setText(ru ? "Сбросить текущий пресет" : "Reset current preset", div);
+                    cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Сбросить текущий пресет", "Reset current preset"), div);
                 } else if (position == resetThemeColorsRow) {
                     cell.setTextColor(Theme.getColor(Theme.key_text_RedBold));
-                    cell.setText(ru ? "Сбросить цвета темы" : "Reset theme colors", div);
+                    cell.setText(org.pixelgram.ui.PixelGramI18n.tr("Сбросить цвета темы", "Reset theme colors"), div);
                 }
             }
         }

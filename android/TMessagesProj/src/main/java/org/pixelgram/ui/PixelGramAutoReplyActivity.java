@@ -117,7 +117,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Автоответчик" : "Auto-Reply");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Автоответчик", "Auto-Reply"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -170,7 +170,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 if (mins[i] == cur) sel = i;
             }
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Пауза между ответами (на чат)" : "Cooldown per chat",
+                    org.pixelgram.ui.PixelGramI18n.tr("Пауза между ответами (на чат)", "Cooldown per chat"),
                     labels, sel, idx -> {
                         PixelGramAutoReplyManager.setCooldownMinutes(mins[idx]);
                         refreshList();
@@ -185,7 +185,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 if (secs[i] == cur) sel = i;
             }
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Задержка перед отправкой" : "Reply delay",
+                    org.pixelgram.ui.PixelGramI18n.tr("Задержка перед отправкой", "Reply delay"),
                     labels, sel, idx -> {
                         PixelGramAutoReplyManager.setDelaySeconds(secs[idx]);
                         refreshList();
@@ -213,13 +213,13 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
     }
 
     private String formatCooldown(int mins, boolean ru) {
-        if (mins <= 0) return ru ? "Без паузы" : "No cooldown";
+        if (mins <= 0) return org.pixelgram.ui.PixelGramI18n.tr("Без паузы", "No cooldown");
         if (mins < 60) return ru ? (mins + " мин") : (mins + " min");
         return ru ? ((mins / 60) + " ч") : ((mins / 60) + " h");
     }
 
     private String formatDelay(int sec, boolean ru) {
-        if (sec <= 0) return ru ? "Мгновенно" : "Instant";
+        if (sec <= 0) return org.pixelgram.ui.PixelGramI18n.tr("Мгновенно", "Instant");
         return ru ? (sec + " сек") : (sec + " sec");
     }
 
@@ -283,25 +283,25 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
         rowLp.bottomMargin = AndroidUtilities.dp(10);
 
         final CheckBox enabledCb = new CheckBox(act);
-        enabledCb.setText(ru ? "Правило активно" : "Rule enabled");
+        enabledCb.setText(org.pixelgram.ui.PixelGramI18n.tr("Правило активно", "Rule enabled"));
         enabledCb.setTextColor(roles.onSurface);
         enabledCb.setChecked(draft.enabled);
         enabledCb.setOnCheckedChangeListener((b, v) -> draft.enabled = v);
         root.addView(enabledCb, rowLp);
 
         final EditText nameEt = makeStyledInput(act, roles,
-                ru ? "Название правила (необязательно)" : "Rule name (optional)",
+                org.pixelgram.ui.PixelGramI18n.tr("Название правила (необязательно)", "Rule name (optional)"),
                 draft.name, false);
         root.addView(nameEt, rowLp);
 
         final EditText replyEt = makeStyledInput(act, roles,
-                ru ? "Текст ответа (можно {name}, {time})" : "Reply text (supports {name}, {time})",
+                org.pixelgram.ui.PixelGramI18n.tr("Текст ответа (можно {name}, {time})", "Reply text (supports {name}, {time})"),
                 draft.replyText, true);
         root.addView(replyEt, rowLp);
 
         // --- Schedule ---
         final CheckBox schedCb = new CheckBox(act);
-        schedCb.setText(ru ? "По времени (расписание)" : "By time schedule");
+        schedCb.setText(org.pixelgram.ui.PixelGramI18n.tr("По времени (расписание)", "By time schedule"));
         schedCb.setTextColor(roles.onSurface);
         schedCb.setChecked(draft.scheduleEnabled);
         root.addView(schedCb, rowLp);
@@ -318,25 +318,25 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
         halfLp2.leftMargin = AndroidUtilities.dp(6);
 
         final TextView startBtn = makePillButton(act, roles,
-                (ru ? "С: " : "From: ") + PixelGramAutoReplyManager.formatTime(draft.startMinute), false);
+                (org.pixelgram.ui.PixelGramI18n.tr("С: ", "From: ")) + PixelGramAutoReplyManager.formatTime(draft.startMinute), false);
         final TextView endBtn = makePillButton(act, roles,
-                (ru ? "До: " : "To: ") + PixelGramAutoReplyManager.formatTime(draft.endMinute), false);
+                (org.pixelgram.ui.PixelGramI18n.tr("До: ", "To: ")) + PixelGramAutoReplyManager.formatTime(draft.endMinute), false);
         startBtn.setOnClickListener(v -> new TimePickerDialog(act, (tp, h, m) -> {
             draft.startMinute = h * 60 + m;
-            startBtn.setText((ru ? "С: " : "From: ") + PixelGramAutoReplyManager.formatTime(draft.startMinute));
+            startBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("С: ", "From: ")) + PixelGramAutoReplyManager.formatTime(draft.startMinute));
         }, draft.startMinute / 60, draft.startMinute % 60, true).show());
         endBtn.setOnClickListener(v -> new TimePickerDialog(act, (tp, h, m) -> {
             draft.endMinute = h * 60 + m;
-            endBtn.setText((ru ? "До: " : "To: ") + PixelGramAutoReplyManager.formatTime(draft.endMinute));
+            endBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("До: ", "To: ")) + PixelGramAutoReplyManager.formatTime(draft.endMinute));
         }, draft.endMinute / 60, draft.endMinute % 60, true).show());
         timeRow.addView(startBtn, halfLp);
         timeRow.addView(endBtn, halfLp2);
         schedBox.addView(timeRow, rowLp);
 
         final TextView daysBtn = makePillButton(act, roles,
-                (ru ? "Дни: " : "Days: ") + PixelGramAutoReplyManager.formatDays(draft.daysMask, ru), false);
+                (org.pixelgram.ui.PixelGramI18n.tr("Дни: ", "Days: ")) + PixelGramAutoReplyManager.formatDays(draft.daysMask, ru), false);
         daysBtn.setOnClickListener(v -> showDaysPickerDialog(act, draft, ru, () ->
-                daysBtn.setText((ru ? "Дни: " : "Days: ") + PixelGramAutoReplyManager.formatDays(draft.daysMask, ru))));
+                daysBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Дни: ", "Days: ")) + PixelGramAutoReplyManager.formatDays(draft.daysMask, ru))));
         schedBox.addView(daysBtn, rowLp);
         root.addView(schedBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -350,7 +350,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 ? new String[]{"Все личные чаты", "Только указанные", "Кроме указанных"}
                 : new String[]{"All private chats", "Only listed users", "Except listed users"};
         final TextView userModeBtn = makePillButton(act, roles,
-                (ru ? "Пользователи: " : "Users: ") + userModeLabels[draft.userMode], false);
+                (org.pixelgram.ui.PixelGramI18n.tr("Пользователи: ", "Users: ")) + userModeLabels[draft.userMode], false);
         root.addView(userModeBtn, rowLp);
 
         final LinearLayout usersBox = new LinearLayout(act);
@@ -358,19 +358,19 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
         usersBox.setVisibility(draft.userMode != PixelGramAutoReplyManager.USER_MODE_ALL ? View.VISIBLE : View.GONE);
 
         final EditText usersEt = makeStyledInput(act, roles,
-                ru ? "@username или ID через запятую" : "@username or ID, comma-separated",
+                org.pixelgram.ui.PixelGramI18n.tr("@username или ID через запятую", "@username or ID, comma-separated"),
                 draft.users, true);
         usersBox.addView(usersEt, rowLp);
 
         final TextView pickUsersBtn = makePillButton(act, roles,
-                ru ? "+ Выбрать пользователей из чатов" : "+ Pick users from chats", true);
+                org.pixelgram.ui.PixelGramI18n.tr("+ Выбрать пользователей из чатов", "+ Pick users from chats"), true);
         usersBox.addView(pickUsersBtn, rowLp);
         root.addView(usersBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         userModeBtn.setOnClickListener(v -> PixelGramUiHelper.showChoiceDialog(act,
-                ru ? "Кому отвечать" : "Target users", userModeLabels, draft.userMode, idx -> {
+                org.pixelgram.ui.PixelGramI18n.tr("Кому отвечать", "Target users"), userModeLabels, draft.userMode, idx -> {
                     draft.userMode = idx;
-                    userModeBtn.setText((ru ? "Пользователи: " : "Users: ") + userModeLabels[idx]);
+                    userModeBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Пользователи: ", "Users: ")) + userModeLabels[idx]);
                     usersBox.setVisibility(idx != PixelGramAutoReplyManager.USER_MODE_ALL ? View.VISIBLE : View.GONE);
                 }));
 
@@ -379,31 +379,31 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 ? new String[]{"Любое сообщение", "Содержит слова", "Точное совпадение"}
                 : new String[]{"Any message", "Contains keywords", "Exact match"};
         final TextView matchModeBtn = makePillButton(act, roles,
-                (ru ? "Содержание: " : "Content: ") + matchModeLabels[draft.matchMode], false);
+                (org.pixelgram.ui.PixelGramI18n.tr("Содержание: ", "Content: ")) + matchModeLabels[draft.matchMode], false);
         root.addView(matchModeBtn, rowLp);
 
         final EditText keywordsEt = makeStyledInput(act, roles,
-                ru ? "Ключевые слова через запятую (напр. привет, прайс)" : "Keywords, comma-separated (e.g. hi, price)",
+                org.pixelgram.ui.PixelGramI18n.tr("Ключевые слова через запятую (напр. привет, прайс)", "Keywords, comma-separated (e.g. hi, price)"),
                 draft.keywords, true);
         keywordsEt.setVisibility(draft.matchMode != PixelGramAutoReplyManager.MATCH_MODE_ANY ? View.VISIBLE : View.GONE);
         root.addView(keywordsEt, rowLp);
 
         matchModeBtn.setOnClickListener(v -> PixelGramUiHelper.showChoiceDialog(act,
-                ru ? "Фильтр по содержанию" : "Content filter", matchModeLabels, draft.matchMode, idx -> {
+                org.pixelgram.ui.PixelGramI18n.tr("Фильтр по содержанию", "Content filter"), matchModeLabels, draft.matchMode, idx -> {
                     draft.matchMode = idx;
-                    matchModeBtn.setText((ru ? "Содержание: " : "Content: ") + matchModeLabels[idx]);
+                    matchModeBtn.setText((org.pixelgram.ui.PixelGramI18n.tr("Содержание: ", "Content: ")) + matchModeLabels[idx]);
                     keywordsEt.setVisibility(idx != PixelGramAutoReplyManager.MATCH_MODE_ANY ? View.VISIBLE : View.GONE);
                 }));
 
         AlertDialog.Builder builder = new AlertDialog.Builder(act);
         builder.setTitle(isNew
-                ? (ru ? "Новое правило" : "New Rule")
-                : (ru ? "Редактировать правило" : "Edit Rule"));
+                ? (org.pixelgram.ui.PixelGramI18n.tr("Новое правило", "New Rule"))
+                : (org.pixelgram.ui.PixelGramI18n.tr("Редактировать правило", "Edit Rule")));
         builder.setView(scroll);
-        builder.setPositiveButton(ru ? "Сохранить" : "Save", null);
-        builder.setNegativeButton(ru ? "Отмена" : "Cancel", null);
+        builder.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), null);
+        builder.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null);
         if (!isNew) {
-            builder.setNeutralButton(ru ? "Удалить" : "Delete", (d, w) -> {
+            builder.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Удалить", "Delete"), (d, w) -> {
                 PixelGramAutoReplyManager.deleteRule(editIndex);
                 refreshList();
             });
@@ -415,7 +415,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 pos.setOnClickListener(v -> {
                     String replyText = replyEt.getText() != null ? replyEt.getText().toString().trim() : "";
                     if (replyText.isEmpty()) {
-                        Toast.makeText(act, ru ? "Введите текст автоответа" : "Enter auto-reply text", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(act, org.pixelgram.ui.PixelGramI18n.tr("Введите текст автоответа", "Enter auto-reply text"), Toast.LENGTH_SHORT).show();
                         return;
                     }
                     draft.name = nameEt.getText() != null ? nameEt.getText().toString().trim() : "";
@@ -448,7 +448,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
             select.noChatTypes = true;
             select.allowSelf = false;
             select.allowBots = false;
-            select.customTitle = ru ? "Выбрать пользователей" : "Pick Users";
+            select.customTitle = org.pixelgram.ui.PixelGramI18n.tr("Выбрать пользователей", "Pick Users");
             select.setDelegate((ids, flags) -> {
                 StringBuilder merged = new StringBuilder();
                 // Keep any manual @usernames
@@ -502,9 +502,9 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
             box.addView(cb);
         }
         AlertDialog.Builder b = new AlertDialog.Builder(act);
-        b.setTitle(ru ? "Дни недели" : "Days of week");
+        b.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Дни недели", "Days of week"));
         b.setView(box);
-        b.setPositiveButton(ru ? "Готово" : "Done", (d, w) -> {
+        b.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Готово", "Done"), (d, w) -> {
             int mask = 0;
             for (int i = 0; i < 7; i++) {
                 if (checked[i]) mask |= (1 << i);
@@ -512,11 +512,11 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
             draft.daysMask = (mask == 0) ? 127 : mask;
             if (onUpdated != null) onUpdated.run();
         });
-        b.setNeutralButton(ru ? "Каждый день" : "Every day", (d, w) -> {
+        b.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Каждый день", "Every day"), (d, w) -> {
             draft.daysMask = 127;
             if (onUpdated != null) onUpdated.run();
         });
-        b.setNegativeButton(ru ? "Отмена" : "Cancel", null);
+        b.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null);
         showDialog(b.create());
     }
 
@@ -615,33 +615,33 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
             if (type == TYPE_HEADER) {
                 HeaderCell hc = (HeaderCell) holder.itemView;
                 hc.setText(position == generalHeaderRow
-                        ? (ru ? "Основные настройки" : "General")
-                        : (ru ? "Правила автоответа" : "Auto-Reply Rules"));
+                        ? (org.pixelgram.ui.PixelGramI18n.tr("Основные настройки", "General"))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Правила автоответа", "Auto-Reply Rules")));
             } else if (type == TYPE_CHECK) {
                 TextCheckCell cc = (TextCheckCell) holder.itemView;
                 if (position == masterRow) {
-                    cc.setTextAndCheck(ru ? "Включить автоответчик" : "Enable Auto-Reply",
+                    cc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Включить автоответчик", "Enable Auto-Reply"),
                             PixelGramAutoReplyManager.isEnabled(), div);
                 } else if (position == quoteRow) {
-                    cc.setTextAndCheck(ru ? "Отвечать цитатой на сообщение" : "Quote triggering message",
+                    cc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Отвечать цитатой на сообщение", "Quote triggering message"),
                             PixelGramAutoReplyManager.isQuoteMessage(), div);
                 } else if (position == ignoreBotsRow) {
-                    cc.setTextAndCheck(ru ? "Игнорировать ботов" : "Ignore bots",
+                    cc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Игнорировать ботов", "Ignore bots"),
                             PixelGramAutoReplyManager.isIgnoreBots(), div);
                 } else if (position == ignoreMutedRow) {
-                    cc.setTextAndCheck(ru ? "Игнорировать чаты без звука" : "Ignore muted chats",
+                    cc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Игнорировать чаты без звука", "Ignore muted chats"),
                             PixelGramAutoReplyManager.isIgnoreMuted(), div);
                 }
             } else if (type == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
                 if (position == cooldownRow) {
-                    sc.setTextAndValue(ru ? "Пауза между ответами" : "Cooldown per chat",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Пауза между ответами", "Cooldown per chat"),
                             formatCooldown(PixelGramAutoReplyManager.getCooldownMinutes(), ru), div);
                 } else if (position == delayRow) {
-                    sc.setTextAndValue(ru ? "Задержка отправки" : "Reply delay",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Задержка отправки", "Reply delay"),
                             formatDelay(PixelGramAutoReplyManager.getDelaySeconds(), ru), div);
                 } else if (position == addRuleRow) {
-                    sc.setTextAndValue(ru ? "+ Добавить правило" : "+ Add rule",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("+ Добавить правило", "+ Add rule"),
                             String.valueOf(rulesCache.size()), div);
                 }
             } else if (type == TYPE_RULE) {
@@ -657,9 +657,7 @@ public class PixelGramAutoReplyActivity extends BaseFragment {
                 dc.setTextAndValue(prefix + title, detail, div);
             } else if (type == TYPE_INFO) {
                 TextInfoPrivacyCell ic = (TextInfoPrivacyCell) holder.itemView;
-                ic.setText(ru
-                        ? "Автоответчик работает в личных чатах (ЛС). Правила проверяются сверху вниз — срабатывает первое подходящее. Удерживайте правило для быстрого вкл/выкл. Поддерживаются переменные {name} и {time}."
-                        : "Auto-Reply works in private chats. Rules are checked top-to-bottom and the first match replies. Long-press a rule to quickly toggle it. Supports {name} and {time} placeholders.");
+                ic.setText(org.pixelgram.ui.PixelGramI18n.tr("Автоответчик работает в личных чатах (ЛС). Правила проверяются сверху вниз — срабатывает первое подходящее. Удерживайте правило для быстрого вкл/выкл. Поддерживаются переменные {name} и {time}.", "Auto-Reply works in private chats. Rules are checked top-to-bottom and the first match replies. Long-press a rule to quickly toggle it. Supports {name} and {time} placeholders."));
             }
         }
     }

@@ -142,10 +142,8 @@ public final class AntiScamBanner {
         // Always flag Telegram's native scam/fake or open scam-registry matches even for contacts
         if (user.scam || user.fake) {
             critical = true;
-            headline = ru ? "аккаунт помечен Telegram (SCAM/FAKE)" : "account flagged by Telegram (SCAM/FAKE)";
-            reasons.add(ru
-                    ? "Официальный флаг Telegram: этот аккаунт помечен как мошеннический или поддельный."
-                    : "Official Telegram flag marks this account as scam or fake.");
+            headline = org.pixelgram.ui.PixelGramI18n.tr("аккаунт помечен Telegram (SCAM/FAKE)", "account flagged by Telegram (SCAM/FAKE)");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Официальный флаг Telegram: этот аккаунт помечен как мошеннический или поддельный.", "Official Telegram flag marks this account as scam or fake."));
         }
         String regMatch = ScamBaseController.getMatchSummary(user.id);
         if (regMatch != null) {
@@ -168,18 +166,14 @@ public final class AntiScamBanner {
             if (claimsSupport && (!user.bot || mixedHomoglyph)) {
                 critical = true;
                 if (headline == null) {
-                    headline = ru ? "возможная подмена поддержки/Telegram" : "possible Telegram/support impersonation";
+                    headline = org.pixelgram.ui.PixelGramI18n.tr("возможная подмена поддержки/Telegram", "possible Telegram/support impersonation");
                 }
-                reasons.add(ru
-                        ? "Имя похоже на службу поддержки или официальный Telegram, но синей галочки верификации нет."
-                        : "Display name mimics official Telegram/support without verification badge.");
+                reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Имя похоже на службу поддержки или официальный Telegram, но синей галочки верификации нет.", "Display name mimics official Telegram/support without verification badge."));
             } else if (mixedHomoglyph) {
                 if (headline == null) {
-                    headline = ru ? "подмена букв в имени" : "mixed-script lookalike name";
+                    headline = org.pixelgram.ui.PixelGramI18n.tr("подмена букв в имени", "mixed-script lookalike name");
                 }
-                reasons.add(ru
-                        ? "В одном слове имени смешаны кириллица и латиница — так маскируются под чужой аккаунт."
-                        : "Name mixes Cyrillic and Latin characters in a single word (impersonation trick).");
+                reasons.add(org.pixelgram.ui.PixelGramI18n.tr("В одном слове имени смешаны кириллица и латиница — так маскируются под чужой аккаунт.", "Name mixes Cyrillic and Latin characters in a single word (impersonation trick)."));
             }
 
             if (messages != null && !messages.isEmpty()) {
@@ -197,25 +191,19 @@ public final class AntiScamBanner {
                     if (!hitCode && containsAny(text, CODE_PHRASES)) {
                         hitCode = true;
                         critical = true;
-                        if (headline == null) headline = ru ? "похоже на запрос кода входа" : "login/2FA code phishing";
-                        reasons.add(ru
-                                ? "В сообщениях упоминается код из SMS/Telegram, 2FA или подтверждение входа. Никому не передавайте коды!"
-                                : "Incoming messages ask for login/SMS/2FA codes. Never share codes!");
+                        if (headline == null) headline = org.pixelgram.ui.PixelGramI18n.tr("похоже на запрос кода входа", "login/2FA code phishing");
+                        reasons.add(org.pixelgram.ui.PixelGramI18n.tr("В сообщениях упоминается код из SMS/Telegram, 2FA или подтверждение входа. Никому не передавайте коды!", "Incoming messages ask for login/SMS/2FA codes. Never share codes!"));
                     }
                     if (!hitAuthority && containsAny(text, AUTHORITY_PHRASES)) {
                         hitAuthority = true;
                         critical = true;
-                        if (headline == null) headline = ru ? "признаки схемы «поддержка / безопасный счёт»" : "impersonation / threat scam";
-                        reasons.add(ru
-                                ? "В сообщениях есть угрозы блокировки аккаунта, просьба перевода или ссылки на «службу безопасности»."
-                                : "Messages contain account-ban threats or security-service pressure.");
+                        if (headline == null) headline = org.pixelgram.ui.PixelGramI18n.tr("признаки схемы «поддержка / безопасный счёт»", "impersonation / threat scam");
+                        reasons.add(org.pixelgram.ui.PixelGramI18n.tr("В сообщениях есть угрозы блокировки аккаунта, просьба перевода или ссылки на «службу безопасности».", "Messages contain account-ban threats or security-service pressure."));
                     }
                     if (!hitGiveaway && containsAny(text, GIVEAWAY_PHRASES)) {
                         hitGiveaway = true;
-                        if (headline == null) headline = ru ? "похоже на фейковое голосование / подарок" : "possible phishing vote / giveaway";
-                        reasons.add(ru
-                                ? "Встречается призыв проголосовать, забрать подарок или получить бесплатный Premium/Stars — частая схема фишинга."
-                                : "Messages match common vote/giveaway phishing lures.");
+                        if (headline == null) headline = org.pixelgram.ui.PixelGramI18n.tr("похоже на фейковое голосование / подарок", "possible phishing vote / giveaway");
+                        reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Встречается призыв проголосовать, забрать подарок или получить бесплатный Premium/Stars — частая схема фишинга.", "Messages match common vote/giveaway phishing lures."));
                     }
                     if (!hitFakeMediaApk && m.getDocument() != null) {
                         String dn = m.getDocumentName() != null ? m.getDocumentName().toLowerCase(Locale.US) : "";
@@ -229,7 +217,7 @@ public final class AntiScamBanner {
                         if (riskyDoc && (containsAny(text, DECOY_MEDIA_WORDS) || containsAny(normalize(dn), DECOY_MEDIA_WORDS))) {
                             hitFakeMediaApk = true;
                             critical = true;
-                            if (headline == null) headline = ru ? "опасный файл под видом фото/видео" : "risky file disguised as media";
+                            if (headline == null) headline = org.pixelgram.ui.PixelGramI18n.tr("опасный файл под видом фото/видео", "risky file disguised as media");
                             reasons.add(ru
                                     ? ("Прислан исполняемый файл («" + dn + "») под видом фото, видео или чека — так распространяют трояны.")
                                     : ("Executable file (" + dn + ") disguised as photo/video/receipt."));
@@ -257,23 +245,21 @@ public final class AntiScamBanner {
         for (String r : warning.reasons) {
             sb.append("• ").append(r).append("\n");
         }
-        sb.append("\n").append(ru
-                ? "Анализ выполнен полностью локально на вашем устройстве — переписка никуда не отправляется.\n\n💡 Эту проверку можно отключить в Настройки PixelGram → Браузер и защита."
-                : "Analysis runs completely offline on your device — no messages leave your phone.\n\n💡 You can disable this check in PixelGram Settings → Browser & Security.");
+        sb.append("\n").append(org.pixelgram.ui.PixelGramI18n.tr("Анализ выполнен полностью локально на вашем устройстве — переписка никуда не отправляется.\n\n💡 Эту проверку можно отключить в Настройки PixelGram → Браузер и защита.", "Analysis runs completely offline on your device — no messages leave your phone.\n\n💡 You can disable this check in PixelGram Settings → Browser & Security."));
 
         new AlertDialog.Builder(activity)
                 .setTitle(warning.critical
-                        ? (ru ? "🚨 Осторожно: признаки мошенничества" : "🚨 High scam risk")
-                        : (ru ? "⚠ Подозрительная активность" : "⚠ Suspicious activity"))
+                        ? (org.pixelgram.ui.PixelGramI18n.tr("🚨 Осторожно: признаки мошенничества", "🚨 High scam risk"))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("⚠ Подозрительная активность", "⚠ Suspicious activity")))
                 .setMessage(sb.toString().trim())
-                .setPositiveButton(ru ? "Понятно" : "Got it", null)
-                .setNegativeButton(ru ? "Скрыть здесь" : "Hide for chat", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Понятно", "Got it"), null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Скрыть здесь", "Hide for chat"), (d, w) -> {
                     dismissForUser(userId);
                     if (fragment instanceof org.telegram.ui.ChatActivity) {
                         ((org.telegram.ui.ChatActivity) fragment).updateTopPanel(true);
                     }
                 })
-                .setNeutralButton(ru ? "Настройки" : "Settings", (d, w) ->
+                .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Настройки", "Settings"), (d, w) ->
                         fragment.presentFragment(new PixelGramSecurityActivity()))
                 .show();
     }

@@ -640,7 +640,7 @@ public final class PixelGramUiHelper {
                     tp.setTextAlign(Paint.Align.CENTER);
                     tp.setTextSize(AndroidUtilities.dp(11.5f));
                     tp.setColor(after ? roles.primary : roles.onSurfaceVariant);
-                    c.drawText(after ? (ru ? "После" : "After") : (ru ? "До" : "Before"), midX, AndroidUtilities.dp(18), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("После", "After")) : (org.pixelgram.ui.PixelGramI18n.tr("До", "Before")), midX, AndroidUtilities.dp(18), tp);
 
                     drawer.drawCard(c, after,
                             left + AndroidUtilities.dp(10), AndroidUtilities.dp(26),
@@ -714,7 +714,7 @@ public final class PixelGramUiHelper {
                     tp.setTextAlign(Paint.Align.CENTER);
                     tp.setTextSize(AndroidUtilities.dp(11.5f));
                     tp.setColor(after ? roles.primary : roles.onSurfaceVariant);
-                    c.drawText(after ? (ru ? "После" : "After") : (ru ? "До" : "Before"), midX, AndroidUtilities.dp(18), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("После", "After")) : (org.pixelgram.ui.PixelGramI18n.tr("До", "Before")), midX, AndroidUtilities.dp(18), tp);
 
                     float bodyL = left + AndroidUtilities.dp(12);
                     float bodyR = right - AndroidUtilities.dp(12);
@@ -728,7 +728,7 @@ public final class PixelGramUiHelper {
                         c.drawRoundRect(r, AndroidUtilities.dp(8), AndroidUtilities.dp(8), p);
                         tp.setTextSize(AndroidUtilities.dp(10.5f));
                         tp.setColor(after ? roles.primary : 0xFF4CAF50);
-                        c.drawText(after ? (ru ? "👻 Призрак" : "👻 Stealth") : (ru ? "● в сети" : "● online"),
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("👻 Призрак", "👻 Stealth")) : (org.pixelgram.ui.PixelGramI18n.tr("● в сети", "● online")),
                                 midX, bodyTop + AndroidUtilities.dp(14.5f), tp);
 
                         p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -736,7 +736,7 @@ public final class PixelGramUiHelper {
                         c.drawRoundRect(r, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                         tp.setTextSize(AndroidUtilities.dp(11.5f));
                         tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                        c.drawText(after ? (ru ? "✓ Не прочит." : "✓ Unread") : (ru ? "✓✓ Прочит." : "✓✓ Read"),
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("✓ Не прочит.", "✓ Unread")) : (org.pixelgram.ui.PixelGramI18n.tr("✓✓ Прочит.", "✓✓ Read")),
                                 (bodyL + AndroidUtilities.dp(10) + bodyR) / 2f, bodyTop + AndroidUtilities.dp(50), tp);
                     } else if (mode == EXPLAIN_SPY) {
                         // Empty deleted message vs saved bubble with trash mark
@@ -749,17 +749,17 @@ public final class PixelGramUiHelper {
                             p.setStyle(Paint.Style.FILL);
                             tp.setTextSize(AndroidUtilities.dp(11));
                             tp.setColor(roles.onSurfaceVariant);
-                            c.drawText(ru ? "Пусто (удалено)" : "Gone (deleted)", midX, midY + AndroidUtilities.dp(4), tp);
+                            c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Пусто (удалено)", "Gone (deleted)"), midX, midY + AndroidUtilities.dp(4), tp);
                         } else {
                             p.setColor(roles.primaryContainer);
                             r.set(bodyL, bodyTop + AndroidUtilities.dp(4), bodyR, bodyBtm - AndroidUtilities.dp(4));
                             c.drawRoundRect(r, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                             tp.setTextSize(AndroidUtilities.dp(11));
                             tp.setColor(roles.onPrimaryContainer);
-                            c.drawText(ru ? "Текст сохранён" : "Saved text", midX, bodyTop + AndroidUtilities.dp(26), tp);
+                            c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Текст сохранён", "Saved text"), midX, bodyTop + AndroidUtilities.dp(26), tp);
                             tp.setTextSize(AndroidUtilities.dp(10));
                             tp.setColor(roles.primary);
-                            c.drawText(ru ? "🗑 удалено • 14:20" : "🗑 deleted • 14:20", midX, bodyTop + AndroidUtilities.dp(44), tp);
+                            c.drawText(org.pixelgram.ui.PixelGramI18n.tr("🗑 удалено • 14:20", "🗑 deleted • 14:20"), midX, bodyTop + AndroidUtilities.dp(44), tp);
                         }
                     } else if (mode == EXPLAIN_SHIELD) {
                         p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -767,11 +767,11 @@ public final class PixelGramUiHelper {
                         c.drawRoundRect(r, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                         tp.setTextSize(AndroidUtilities.dp(10.5f));
                         tp.setColor(after ? roles.onPrimaryContainer : 0xFFE57373);
-                        c.drawText(after ? (ru ? "🛡 Проверено" : "🛡 Protected") : "scam.link/?utm=",
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("🛡 Проверено", "🛡 Protected")) : "scam.link/?utm=",
                                 midX, midY - AndroidUtilities.dp(4), tp);
                         tp.setTextSize(AndroidUtilities.dp(9.5f));
                         tp.setColor(roles.onSurfaceVariant);
-                        c.drawText(after ? (ru ? "Трекеры убраны" : "Trackers stripped") : (ru ? "Без защиты" : "Unchecked"),
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Трекеры убраны", "Trackers stripped")) : (org.pixelgram.ui.PixelGramI18n.tr("Без защиты", "Unchecked")),
                                 midX, midY + AndroidUtilities.dp(14), tp);
                     } else if (mode == EXPLAIN_PROXY) {
                         p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -781,7 +781,7 @@ public final class PixelGramUiHelper {
                         c.drawCircle(bodyL + AndroidUtilities.dp(14), midY, AndroidUtilities.dp(5), p);
                         tp.setTextSize(AndroidUtilities.dp(11));
                         tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                        c.drawText(after ? "MTProto • 38ms" : (ru ? "Нет сети..." : "Connecting..."),
+                        c.drawText(after ? "MTProto • 38ms" : (org.pixelgram.ui.PixelGramI18n.tr("Нет сети...", "Connecting...")),
                                 midX + AndroidUtilities.dp(6), midY + AndroidUtilities.dp(4), tp);
                     } else if (mode == EXPLAIN_JSON) {
                         p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -789,11 +789,11 @@ public final class PixelGramUiHelper {
                         c.drawRoundRect(r, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                         tp.setTextSize(AndroidUtilities.dp(11));
                         tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                        c.drawText(after ? "config.json" : (ru ? "Ручная настр." : "Manual setup"),
+                        c.drawText(after ? "config.json" : (org.pixelgram.ui.PixelGramI18n.tr("Ручная настр.", "Manual setup")),
                                 midX, midY - AndroidUtilities.dp(3), tp);
                         tp.setTextSize(AndroidUtilities.dp(9.5f));
                         tp.setColor(roles.primary);
-                        c.drawText(after ? (ru ? "Экспорт / Импорт ✓" : "Export / Import ✓") : (ru ? "По одному" : "One by one"),
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Экспорт / Импорт ✓", "Export / Import ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("По одному", "One by one")),
                                 midX, midY + AndroidUtilities.dp(14), tp);
                     } else if (mode == EXPLAIN_NOTIFY) {
                         // Notification shade mock: persistent notification vs clean shade
@@ -808,11 +808,11 @@ public final class PixelGramUiHelper {
                             tp.setColor(roles.onPrimaryContainer);
                             c.drawText("PixelGram", midX, bodyTop + AndroidUtilities.dp(22), tp);
                             tp.setTextSize(AndroidUtilities.dp(9));
-                            c.drawText(ru ? "Ожидание..." : "Waiting...", midX, bodyTop + AndroidUtilities.dp(35), tp);
+                            c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Ожидание...", "Waiting..."), midX, bodyTop + AndroidUtilities.dp(35), tp);
                         } else {
                             tp.setTextSize(AndroidUtilities.dp(10.5f));
                             tp.setColor(roles.onSurfaceVariant);
-                            c.drawText(ru ? "Шторка чистая ✓" : "Clean shade ✓", midX, midY + AndroidUtilities.dp(4), tp);
+                            c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Шторка чистая ✓", "Clean shade ✓"), midX, midY + AndroidUtilities.dp(4), tp);
                         }
                     } else if (mode == EXPLAIN_TIMER) {
                         p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -820,11 +820,11 @@ public final class PixelGramUiHelper {
                         c.drawRoundRect(r, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                         tp.setTextSize(AndroidUtilities.dp(11));
                         tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                        c.drawText(after ? (ru ? "Авто-очистка" : "Auto-clean") : (ru ? "Хранить всё" : "Keep all"),
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Авто-очистка", "Auto-clean")) : (org.pixelgram.ui.PixelGramI18n.tr("Хранить всё", "Keep all")),
                                 midX, midY - AndroidUtilities.dp(3), tp);
                         tp.setTextSize(AndroidUtilities.dp(10));
                         tp.setColor(roles.primary);
-                        c.drawText(after ? (ru ? "Старше N дн. 🗑" : "Older than N d 🗑") : "120 MB+",
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Старше N дн. 🗑", "Older than N d 🗑")) : "120 MB+",
                                 midX, midY + AndroidUtilities.dp(14), tp);
                     } else if (mode == EXPLAIN_VOICE) {
                         p.setColor(roles.primaryContainer);
@@ -839,7 +839,7 @@ public final class PixelGramUiHelper {
                             c.drawRoundRect(r, AndroidUtilities.dp(8), AndroidUtilities.dp(8), p);
                             tp.setTextSize(AndroidUtilities.dp(10));
                             tp.setColor(roles.onSurface);
-                            c.drawText(ru ? "«Привет, всё ок!»" : "\"Hi, all good!\"", midX, bodyTop + AndroidUtilities.dp(50), tp);
+                            c.drawText(org.pixelgram.ui.PixelGramI18n.tr("«Привет, всё ок!»", "\"Hi, all good!\""), midX, bodyTop + AndroidUtilities.dp(50), tp);
                         }
                     } else if (mode == EXPLAIN_OTHER) {
                         p.setColor(after ? roles.primaryContainer : roles.surfaceContainerLowest);
@@ -847,7 +847,7 @@ public final class PixelGramUiHelper {
                         c.drawRoundRect(r, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                         tp.setTextSize(AndroidUtilities.dp(11));
                         tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
-                        c.drawText(after ? (ru ? "Настроено ✓" : "Customized ✓") : (ru ? "Стандарт" : "Default"),
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Настроено ✓", "Customized ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Стандарт", "Default")),
                                 midX, midY + AndroidUtilities.dp(4), tp);
                     } else {
                         // Material 3 Switch toggle off vs on
@@ -923,20 +923,18 @@ public final class PixelGramUiHelper {
         boolean ru = isRu();
         boolean ignored = isIgnoringBatteryOptimizations(act);
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Быстрые уведомления в фоне" : "Instant Background Notifications")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Быстрые уведомления в фоне", "Instant Background Notifications"))
                 .setMessage(ignored
-                        ? (ru ? "Оптимизация батареи для PixelGram уже отключена — фоновое соединение работает без ограничений."
-                              : "Battery optimization is already disabled for PixelGram.")
-                        : (ru ? "Чтобы уведомления о сообщениях и звонках приходили мгновенно напрямую от серверов Telegram (без задержек 10–20 сек), отключите оптимизацию батареи для PixelGram."
-                              : "To receive message and call notifications instantly via direct background connection without 10–20s delays, disable battery optimization for PixelGram."))
+                        ? (org.pixelgram.ui.PixelGramI18n.tr("Оптимизация батареи для PixelGram уже отключена — фоновое соединение работает без ограничений.", "Battery optimization is already disabled for PixelGram."))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Чтобы уведомления о сообщениях и звонках приходили мгновенно напрямую от серверов Telegram (без задержек 10–20 сек), отключите оптимизацию батареи для PixelGram.", "To receive message and call notifications instantly via direct background connection without 10–20s delays, disable battery optimization for PixelGram.")))
                 .setPositiveButton(ignored
                         ? LocaleController.getString(R.string.OK)
-                        : (ru ? "Отключить оптимизацию" : "Disable optimization"), (d, w) -> {
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Отключить оптимизацию", "Disable optimization")), (d, w) -> {
                     if (!ignored) {
                         requestIgnoreBatteryOptimizations(act);
                     }
                 })
-                .setNegativeButton(ignored ? null : (ru ? "Позже" : "Later"), null)
+                .setNegativeButton(ignored ? null : (org.pixelgram.ui.PixelGramI18n.tr("Позже", "Later")), null)
                 .show();
     }
 

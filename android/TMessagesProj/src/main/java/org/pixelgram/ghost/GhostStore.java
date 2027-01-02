@@ -505,8 +505,8 @@ public final class GhostStore extends SQLiteOpenHelper {
                 boolean ru = isRu();
                 if (revs.isEmpty()) {
                     AlertDialog.Builder b = new AlertDialog.Builder(activity);
-                    b.setTitle(ru ? "История изменений" : "Message Revisions");
-                    b.setMessage(ru ? "Сохранённых предыдущих версий не найдено." : "No saved revisions found.");
+                    b.setTitle(org.pixelgram.ui.PixelGramI18n.tr("История изменений", "Message Revisions"));
+                    b.setMessage(org.pixelgram.ui.PixelGramI18n.tr("Сохранённых предыдущих версий не найдено.", "No saved revisions found."));
                     b.setPositiveButton("OK", null);
                     b.show();
                     return;
@@ -517,18 +517,18 @@ public final class GhostStore extends SQLiteOpenHelper {
                 for (int i = 0; i < revs.size(); i++) {
                     Revision rev = revs.get(i);
                     String dt = rev.editDate > 0 ? fmt.format(new Date(rev.editDate * 1000L)) : "—";
-                    sb.append(ru ? "Версия " : "Version ").append(i + 1).append(" (").append(dt).append("):\n");
+                    sb.append(org.pixelgram.ui.PixelGramI18n.tr("Версия ", "Version ")).append(i + 1).append(" (").append(dt).append("):\n");
                     sb.append(rev.text).append("\n\n");
                 }
                 if (!TextUtils.isEmpty(currentText)) {
-                    sb.append(ru ? "Текущая версия:\n" : "Current version:\n").append(currentText);
+                    sb.append(org.pixelgram.ui.PixelGramI18n.tr("Текущая версия:\n", "Current version:\n")).append(currentText);
                 }
 
                 AlertDialog.Builder b = new AlertDialog.Builder(activity);
                 b.setTitle(ru ? "История изменений (" + revs.size() + ")" : "Message Revisions (" + revs.size() + ")");
                 b.setMessage(sb.toString().trim());
-                b.setPositiveButton(ru ? "Закрыть" : "Close", null);
-                b.setNeutralButton(ru ? "Копировать всё" : "Copy All", (d, w) -> AndroidUtilities.addToClipboard(sb.toString().trim()));
+                b.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), null);
+                b.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Копировать всё", "Copy All"), (d, w) -> AndroidUtilities.addToClipboard(sb.toString().trim()));
                 b.show();
             });
         });

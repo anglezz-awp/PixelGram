@@ -152,43 +152,41 @@ public class PixelGramSettingsActivity extends BaseFragment {
         String title = null;
         String desc = null;
         if (position == notificationsRow) {
-            title = ru ? "Уведомления и Push-служба" : "Notifications & Push Service";
-            desc = ru ? "Управляет доставкой уведомлений: при работающем Firebase Push постоянное уведомление в шторке не требуется, а фоновая Foreground-служба включается только как резерв (например, без Google Play Services или при жёстком энергосбережении)."
-                    : "Manages notifications delivery: with Firebase Push active no persistent notification is needed; the foreground service serves only as a fallback when Play Services are unavailable.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Уведомления и Push-служба", "Notifications & Push Service");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Управляет доставкой уведомлений: при работающем Firebase Push постоянное уведомление в шторке не требуется, а фоновая Foreground-служба включается только как резерв (например, без Google Play Services или при жёстком энергосбережении).", "Manages notifications delivery: with Firebase Push active no persistent notification is needed; the foreground service serves only as a fallback when Play Services are unavailable.");
         } else if (position == visualRow) {
-            title = ru ? "Кастом" : "Custom";
-            desc = ru ? "Темы Material You, цвета акцента, формы аватаров, фон чата, скругления, снежинки и настройки интерфейса." : "Themes, colors, shapes, backgrounds, and UI tweaks.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Кастом", "Custom");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Темы Material You, цвета акцента, формы аватаров, фон чата, скругления, снежинки и настройки интерфейса.", "Themes, colors, shapes, backgrounds, and UI tweaks.");
         } else if (position == proxyRow) {
-            title = ru ? "WS-Прокси" : "WS-Proxy";
-            desc = ru ? "Встроенный WebSocket-прокси для обхода блокировок без стороннего VPN." : "Built-in WebSocket proxy.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("WS-Прокси", "WS-Proxy");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Встроенный WebSocket-прокси для обхода блокировок без стороннего VPN.", "Built-in WebSocket proxy.");
         } else if (position == ghostRow) {
-            title = ru ? "Режим призрака" : "Ghost Mode";
-            desc = ru ? "Скрывает чтение сообщений, историй, статус «в сети» и набор текста." : "Hides read receipts, online status, and typing.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Режим призрака", "Ghost Mode");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает чтение сообщений, историй, статус «в сети» и набор текста.", "Hides read receipts, online status, and typing.");
         } else if (position == spyRow) {
-            title = ru ? "Шпион" : "Spy";
-            desc = ru ? "Сохраняет удалённые сообщения, историю редактирования и таймерные медиа." : "Saves deleted messages, edit history, and TTL media.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Шпион", "Spy");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сохраняет удалённые сообщения, историю редактирования и таймерные медиа.", "Saves deleted messages, edit history, and TTL media.");
         } else if (position == autoReplyRow) {
-            title = ru ? "Автоответчик" : "Auto-Reply";
-            desc = ru ? "Автоматические ответы в личных чатах по расписанию, выбранным пользователям и ключевым словам." : "Automatic replies in private chats by time schedule, target users, and message keywords.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Автоответчик", "Auto-Reply");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматические ответы в личных чатах по расписанию, выбранным пользователям и ключевым словам.", "Automatic replies in private chats by time schedule, target users, and message keywords.");
         } else if (position == pluginsRow) {
-            title = ru ? "Плагины" : "Plugins";
-            desc = ru ? "Движок Python-плагинов (совместим с exteraGram): установка и управление .plugin файлами, настройки плагинов и безопасный режим с анализом сбоев (кнопка «i» в шапке)."
-                    : "Python plugin engine (exteraGram-compatible): install and manage .plugin files, configure plugin settings, and open safe mode / crash analyzer from the header info button.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Плагины", "Plugins");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Движок Python-плагинов (совместим с exteraGram): установка и управление .plugin файлами, настройки плагинов и безопасный режим с анализом сбоев (кнопка «i» в шапке).", "Python plugin engine (exteraGram-compatible): install and manage .plugin files, configure plugin settings, and open safe mode / crash analyzer from the header info button.");
         } else if (position == securityBrowserRow) {
-            title = ru ? "Безопасность и браузер" : "Security & Browser";
-            desc = ru ? "Настройки встроенного браузера, приватности и защиты данных." : "In-app browser and security options.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Безопасность и браузер", "Security & Browser");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Настройки встроенного браузера, приватности и защиты данных.", "In-app browser and security options.");
         } else if (position == speechTranscribeRow) {
-            title = ru ? "Расшифровка речи" : "Speech Transcription";
-            desc = ru ? "Локальная расшифровка голосовых и видеосообщений в текст." : "Local voice-to-text transcription.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Расшифровка речи", "Speech Transcription");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Локальная расшифровка голосовых и видеосообщений в текст.", "Local voice-to-text transcription.");
         } else if (position == otherSettingsRow) {
-            title = ru ? "Прочие настройки" : "Other Settings";
-            desc = ru ? "Двойное нажатие, камера, загрузка файлов, карты и ускорение сети." : "Double tap, camera, downloads, maps, and speed boost.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Прочие настройки", "Other Settings");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие, камера, загрузка файлов, карты и ускорение сети.", "Double tap, camera, downloads, maps, and speed boost.");
         } else if (position == configsRow) {
-            title = ru ? "Конфиги и сброс" : "Configs & Reset";
-            desc = ru ? "Экспорт и импорт всех настроек PixelGram в файл." : "Export and import PixelGram settings.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Конфиги и сброс", "Configs & Reset");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Экспорт и импорт всех настроек PixelGram в файл.", "Export and import PixelGram settings.");
         } else if (position == supportRow) {
-            title = ru ? "Поддержать проект" : "Support PixelGram";
-            desc = ru ? "Ненавязчивый добровольный донат: все функции бесплатны, а в знак благодарности выдаётся отдельный изумрудный значок саппортера и 4 эксклюзивных баннера." : "Completely optional donation: all features stay free; thank-you perks include a distinct emerald supporter badge and 4 exclusive banners.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Поддержать проект", "Support PixelGram");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Ненавязчивый добровольный донат: все функции бесплатны, а в знак благодарности выдаётся отдельный изумрудный значок саппортера и 4 эксклюзивных баннера.", "Completely optional donation: all features stay free; thank-you perks include a distinct emerald supporter badge and 4 exclusive banners.");
         }
         if (title == null) return;
         if (position == pluginsRow) {
@@ -200,7 +198,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 c.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), p);
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? r2.onPrimaryContainer : r2.onSurfaceVariant);
-                c.drawText(after ? "🐍 .plugin (Python)" : (ru ? "Стандарт" : "Default"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? "🐍 .plugin (Python)" : (org.pixelgram.ui.PixelGramI18n.tr("Стандарт", "Default")), midX, midY + AndroidUtilities.dp(4), tp);
             });
             return;
         }
@@ -295,51 +293,45 @@ public class PixelGramSettingsActivity extends BaseFragment {
     private String notificationStatus(boolean ru) {
         android.app.Activity activity = getParentActivity();
         if (activity != null && !androidx.core.app.NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
-            return ru ? "Отключены в Android" : "Disabled in Android";
+            return org.pixelgram.ui.PixelGramI18n.tr("Отключены в Android", "Disabled in Android");
         }
         String status = org.telegram.messenger.SharedConfig.pushStringStatus;
         if ("__NO_GOOGLE_PLAY_SERVICES__".equals(status)) {
-            return ru ? "Нет Google Play Services" : "No Google Play services";
+            return org.pixelgram.ui.PixelGramI18n.tr("Нет Google Play Services", "No Google Play services");
         }
         if ("__FIREBASE_FAILED__".equals(status)) {
-            return ru ? "Ошибка Firebase" : "Firebase error";
+            return org.pixelgram.ui.PixelGramI18n.tr("Ошибка Firebase", "Firebase error");
         }
         if (getMessagesController().pushRegistrationFailed) {
             switch (getMessagesController().pushAppCheck) {
-                case CHECKING: return ru ? "Проверка сеанса…" : "Checking session…";
-                case DIFFERENT: return ru ? "Другой API ID сеанса" : "Different session API ID";
-                case MATCH: return ru ? "Telegram не видит ключ FCM" : "FCM key unavailable to Telegram";
-                default: return ru ? "Ошибка регистрации в Telegram" : "Telegram registration failed";
+                case CHECKING: return org.pixelgram.ui.PixelGramI18n.tr("Проверка сеанса…", "Checking session…");
+                case DIFFERENT: return org.pixelgram.ui.PixelGramI18n.tr("Другой API ID сеанса", "Different session API ID");
+                case MATCH: return org.pixelgram.ui.PixelGramI18n.tr("Telegram не видит ключ FCM", "FCM key unavailable to Telegram");
+                default: return org.pixelgram.ui.PixelGramI18n.tr("Ошибка регистрации в Telegram", "Telegram registration failed");
             }
         }
         if (getUserConfig().registeredForPush && !getMessagesController().registeringForPush
                 && android.text.TextUtils.isEmpty(status)
                 && !android.text.TextUtils.isEmpty(org.telegram.messenger.SharedConfig.pushString)) {
-            return ru ? "Push зарегистрирован" : "Push registered";
+            return org.pixelgram.ui.PixelGramI18n.tr("Push зарегистрирован", "Push registered");
         }
-        return ru ? "Регистрация push…" : "Registering push…";
+        return org.pixelgram.ui.PixelGramI18n.tr("Регистрация push…", "Registering push…");
     }
 
     private String notificationDetails(boolean ru) {
         String status = notificationStatus(ru);
         String error = getMessagesController().pushRegistrationError;
         if (error == null) {
-            return status + "\n\n" + (ru
-                    ? "Для push через Firebase постоянное уведомление не требуется. Если push не работает, можно включить резервную службу."
-                    : "Firebase push works without a persistent notification. Enable the backup service if push is unavailable.");
+            return status + "\n\n" + (org.pixelgram.ui.PixelGramI18n.tr("Для push через Firebase постоянное уведомление не требуется. Если push не работает, можно включить резервную службу.", "Firebase push works without a persistent notification. Enable the backup service if push is unavailable."));
         }
         String details = status + "\n" + error;
         switch (getMessagesController().pushAppCheck) {
             case DIFFERENT:
-                return details + "\n\n" + (ru
-                        ? "Telegram связывает этот сеанс с прежним приложением. Для проверки добавьте другой аккаунт в обновлённую версию. Выходить из текущего аккаунта не нужно."
-                        : "Telegram links this session to a different app. Try adding another account in the updated version without signing out.");
+                return details + "\n\n" + (org.pixelgram.ui.PixelGramI18n.tr("Telegram связывает этот сеанс с прежним приложением. Для проверки добавьте другой аккаунт в обновлённую версию. Выходить из текущего аккаунта не нужно.", "Telegram links this session to a different app. Try adding another account in the updated version without signing out."));
             case MATCH:
-                return details + "\n\n" + (ru
-                        ? "API ID сеанса совпадает. Сервер Telegram пока не видит ключ FCM приложения. Повторите регистрацию позже."
-                        : "The session API ID matches. Telegram cannot find the app’s FCM key yet. Retry later.");
+                return details + "\n\n" + (org.pixelgram.ui.PixelGramI18n.tr("API ID сеанса совпадает. Сервер Telegram пока не видит ключ FCM приложения. Повторите регистрацию позже.", "The session API ID matches. Telegram cannot find the app’s FCM key yet. Retry later."));
             case UNKNOWN:
-                return details + "\n\n" + (ru ? "Не удалось сверить API ID сеанса." : "Could not verify the session API ID.");
+                return details + "\n\n" + (org.pixelgram.ui.PixelGramI18n.tr("Не удалось сверить API ID сеанса.", "Could not verify the session API ID."));
             default:
                 return details;
         }
@@ -399,17 +391,13 @@ public class PixelGramSettingsActivity extends BaseFragment {
                 String eTitle = opts[which];
                 String eDesc;
                 if (which == 0) {
-                    eDesc = ru ? "Резервная служба оставляет постоянное уведомление и помогает поддерживать фоновое соединение."
-                               : "The backup service shows a persistent notification to help maintain a background connection.";
+                    eDesc = org.pixelgram.ui.PixelGramI18n.tr("Резервная служба оставляет постоянное уведомление и помогает поддерживать фоновое соединение.", "The backup service shows a persistent notification to help maintain a background connection.");
                 } else if (which == 1) {
-                    eDesc = ru ? "Открывает стандартные настройки уведомлений для личных чатов, групп, каналов и фонового соединения."
-                               : "Opens standard Telegram notification settings.";
+                    eDesc = org.pixelgram.ui.PixelGramI18n.tr("Открывает стандартные настройки уведомлений для личных чатов, групп, каналов и фонового соединения.", "Opens standard Telegram notification settings.");
                 } else if (which == 2) {
-                    eDesc = ru ? "Открывает системные каналы уведомлений Android — там можно свернуть канал или настроить звук."
-                               : "Opens Android system notification channels.";
+                    eDesc = org.pixelgram.ui.PixelGramI18n.tr("Открывает системные каналы уведомлений Android — там можно свернуть канал или настроить звук.", "Opens Android system notification channels.");
                 } else {
-                    eDesc = ru ? "Запрашивает токен Firebase и повторно регистрирует его в Telegram."
-                               : "Requests a Firebase token and registers it with Telegram again.";
+                    eDesc = org.pixelgram.ui.PixelGramI18n.tr("Запрашивает токен Firebase и повторно регистрирует его в Telegram.", "Requests a Firebase token and registers it with Telegram again.");
                 }
                 PixelGramUiHelper.showCustomExplainDialog(act, eTitle, eDesc, (c, after, l, t, rX, b, r2, p, tp, rect) -> {
                     float midX = (l + rX) / 2f;
@@ -420,11 +408,11 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     tp.setTextSize(AndroidUtilities.dp(10.5f));
                     tp.setColor(after ? r2.onPrimaryContainer : r2.onSurfaceVariant);
                     if (which == 0) {
-                        c.drawText(after ? (ru ? "Резервная служба" : "Backup service") : "Push", midX, midY + AndroidUtilities.dp(4), tp);
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Резервная служба", "Backup service")) : "Push", midX, midY + AndroidUtilities.dp(4), tp);
                     } else if (which == 3) {
-                        c.drawText(after ? (ru ? "⚡ 0–1 сек ✓" : "⚡ Instant ✓") : (ru ? "⏱ Сон 10–20с" : "⏱ Doze 10–20s"), midX, midY + AndroidUtilities.dp(4), tp);
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("⚡ 0–1 сек ✓", "⚡ Instant ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("⏱ Сон 10–20с", "⏱ Doze 10–20s")), midX, midY + AndroidUtilities.dp(4), tp);
                     } else {
-                        c.drawText(after ? (ru ? "Настроено ✓" : "Configured ✓") : (ru ? "Стандарт" : "Default"), midX, midY + AndroidUtilities.dp(4), tp);
+                        c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Настроено ✓", "Configured ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Стандарт", "Default")), midX, midY + AndroidUtilities.dp(4), tp);
                     }
                 });
                 return true;
@@ -437,7 +425,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     prefs.edit().putBoolean("pushService", next).apply();
                     org.telegram.messenger.ApplicationLoader.startPushService();
                     PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
-                            ru ? "Уведомления / Push" : "Notifications & Push",
+                            org.pixelgram.ui.PixelGramI18n.tr("Уведомления / Push", "Notifications & Push"),
                             notificationStatus(ru), true);
                 } else if (which == 1) {
                     presentFragment(new org.telegram.ui.NotificationsSettingsActivity());
@@ -460,7 +448,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                             org.telegram.messenger.ApplicationLoader.getPushProvider();
                     if (provider.hasServices()) {
                         provider.onRequestPushToken();
-                        android.widget.Toast.makeText(act, ru ? "Запрошена регистрация push" : "Push registration requested",
+                        android.widget.Toast.makeText(act, org.pixelgram.ui.PixelGramI18n.tr("Запрошена регистрация push", "Push registration requested"),
                                 android.widget.Toast.LENGTH_SHORT).show();
                     } else {
                         android.widget.Toast.makeText(act, notificationStatus(ru), android.widget.Toast.LENGTH_SHORT).show();
@@ -468,7 +456,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     AndroidUtilities.runOnUIThread(() -> {
                         if (getParentActivity() != null && listView != null) {
                             PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
-                                    ru ? "Уведомления / Push" : "Notifications & Push",
+                                    org.pixelgram.ui.PixelGramI18n.tr("Уведомления / Push", "Notifications & Push"),
                                     notificationStatus(ru), !isLastInCard(notificationsRow));
                         }
                     }, 2500);
@@ -480,7 +468,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
         }
 
         dlgRef[0] = new org.telegram.ui.ActionBar.AlertDialog.Builder(act)
-                .setTitle(ru ? "Управление уведомлениями" : "Notifications Control")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Управление уведомлениями", "Notifications Control"))
                 .setView(box)
                 .setNegativeButton(org.telegram.messenger.LocaleController.getString(R.string.Cancel), null)
                 .show();
@@ -493,7 +481,7 @@ public class PixelGramSettingsActivity extends BaseFragment {
                     infoTv.setText(details);
                     if (listView != null) {
                         PixelGramUiHelper.updateSettingsValueAt(listView, notificationsRow,
-                                ru ? "Уведомления / Push" : "Notifications & Push",
+                                org.pixelgram.ui.PixelGramI18n.tr("Уведомления / Push", "Notifications & Push"),
                                 notificationStatus(ru), !isLastInCard(notificationsRow));
                     }
                 }
@@ -605,9 +593,9 @@ public class PixelGramSettingsActivity extends BaseFragment {
 
             String[] pills = new String[]{
                     WsProxyServer.isRunning()
-                            ? (ru ? "Прокси Вкл" : "Proxy On")
-                            : (WsProxyServer.isPausedByVpn() ? (ru ? "Пауза VPN" : "VPN Pause") : (ru ? "Прокси Выкл" : "Proxy Off")),
-                    PixelGramConfig.saveSecretMedia ? (ru ? "TTL Архив" : "TTL Archive") : (ru ? "TTL Выкл" : "TTL Off"),
+                            ? (org.pixelgram.ui.PixelGramI18n.tr("Прокси Вкл", "Proxy On"))
+                            : (WsProxyServer.isPausedByVpn() ? (org.pixelgram.ui.PixelGramI18n.tr("Пауза VPN", "VPN Pause")) : (org.pixelgram.ui.PixelGramI18n.tr("Прокси Выкл", "Proxy Off"))),
+                    PixelGramConfig.saveSecretMedia ? (org.pixelgram.ui.PixelGramI18n.tr("TTL Архив", "TTL Archive")) : (org.pixelgram.ui.PixelGramI18n.tr("TTL Выкл", "TTL Off")),
                     PixelGramConfig.useMaterialSettings() ? "Material 3" : PixelGramConfig.usesMaterialColors() ? "Material You" : "Classic UI"
             };
             float px = margin + AndroidUtilities.dp(18);

@@ -126,7 +126,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Браузер и защита" : "Browser & Security");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Браузер и защита", "Browser & Security"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -164,56 +164,56 @@ public class PixelGramSecurityActivity extends BaseFragment {
             title = PixelGramI18n.t("chat_lock_title");
             desc = PixelGramI18n.t("chat_lock_desc");
         } else if (position == forceInAppRow) {
-            title = ru ? "Открывать ссылки во встроенном браузере" : "Open links in in-app browser";
-            desc = ru ? "Перехватывает внешние ссылки и открывает их внутри защищённого встроенного браузера Telegram/PixelGram." : "Opens external links inside the built-in browser.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Открывать ссылки во встроенном браузере", "Open links in in-app browser");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Перехватывает внешние ссылки и открывает их внутри защищённого встроенного браузера Telegram/PixelGram.", "Opens external links inside the built-in browser.");
         } else if (position == blockDangerRedirectsRow) {
-            title = ru ? "Блокировать опасные редиректы" : "Block dangerous redirects";
-            desc = ru ? "Предотвращает скрытые перенаправления на фишинговые, вредоносные и небезопасные домены." : "Blocks suspicious redirects to phishing or malicious domains.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Блокировать опасные редиректы", "Block dangerous redirects");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Предотвращает скрытые перенаправления на фишинговые, вредоносные и небезопасные домены.", "Blocks suspicious redirects to phishing or malicious domains.");
         } else if (position == tgBrowserSettingsRow) {
-            title = ru ? "Настройки браузера Telegram" : "Telegram Browser Settings";
-            desc = ru ? "Открывает встроенные настройки браузера Telegram (история, кэш, движок)." : "Opens native Telegram browser settings.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Настройки браузера Telegram", "Telegram Browser Settings");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Открывает встроенные настройки браузера Telegram (история, кэш, движок).", "Opens native Telegram browser settings.");
         } else if (position == lgEnableRow) {
-            title = ru ? "Включить LinkGuard" : "Enable LinkGuard";
-            desc = ru ? "Антифишинговый модуль: проверяет каждую ссылку перед открытием, предупреждает о подмене доменов и трекерах." : "Anti-phishing guard that inspects links before opening.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Включить LinkGuard", "Enable LinkGuard");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Антифишинговый модуль: проверяет каждую ссылку перед открытием, предупреждает о подмене доменов и трекерах.", "Anti-phishing guard that inspects links before opening.");
         } else if (position == lgShowModeRow) {
-            title = ru ? "Когда показывать карточку" : "When to show card";
-            desc = ru ? "Определяет, показывать ли окно проверки LinkGuard для всех ссылок или только для подозрительных." : "Controls whether LinkGuard dialog appears for all links or only suspicious ones.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Когда показывать карточку", "When to show card");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Определяет, показывать ли окно проверки LinkGuard для всех ссылок или только для подозрительных.", "Controls whether LinkGuard dialog appears for all links or only suspicious ones.");
         } else if (position == lgExpandShortRow) {
-            title = ru ? "Раскрывать короткие ссылки" : "Expand short URLs";
-            desc = ru ? "Автоматически разворачивает сокращённые ссылки (bit.ly, clck.ru, t.co и т.д.) до конечного адреса." : "Resolves shortened URLs to their final destination before opening.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Раскрывать короткие ссылки", "Expand short URLs");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически разворачивает сокращённые ссылки (bit.ly, clck.ru, t.co и т.д.) до конечного адреса.", "Resolves shortened URLs to their final destination before opening.");
         } else if (position == lgRdapRow) {
-            title = ru ? "Проверять возраст домена (RDAP)" : "Check domain age (RDAP)";
-            desc = ru ? "Запрашивает дату регистрации домена и предупреждает, если сайт создан совсем недавно (частый признак фишинга)." : "Checks domain registration age via RDAP.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Проверять возраст домена (RDAP)", "Check domain age (RDAP)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Запрашивает дату регистрации домена и предупреждает, если сайт создан совсем недавно (частый признак фишинга).", "Checks domain registration age via RDAP.");
         } else if (position == lgCleanTrackersRow) {
-            title = ru ? "Очищать трекеры при открытии" : "Strip trackers on open";
-            desc = ru ? "Удаляет UTM-метки и рекламные трекеры (utm_*, fbclid, gclid и т.д.) из ссылок перед открытием." : "Strips tracking parameters from URLs before opening.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Очищать трекеры при открытии", "Strip trackers on open");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Удаляет UTM-метки и рекламные трекеры (utm_*, fbclid, gclid и т.д.) из ссылок перед открытием.", "Strips tracking parameters from URLs before opening.");
         } else if (position == lgCleanOutgoingRow) {
-            title = ru ? "Очищать трекеры при отправке" : "Strip trackers on send";
-            desc = ru ? "Автоматически удаляет трекинг-параметры из ссылок, которые вы отправляете в чаты." : "Automatically strips tracking parameters from outgoing links.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Очищать трекеры при отправке", "Strip trackers on send");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически удаляет трекинг-параметры из ссылок, которые вы отправляете в чаты.", "Automatically strips tracking parameters from outgoing links.");
         } else if (position == lgAggressiveCleanRow) {
-            title = ru ? "Агрессивная очистка параметров" : "Aggressive parameter stripping";
-            desc = ru ? "Удаляет дополнительные реферальные и аналитические параметры, оставляя только чистый адрес." : "Removes additional tracking/referral query parameters.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Агрессивная очистка параметров", "Aggressive parameter stripping");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Удаляет дополнительные реферальные и аналитические параметры, оставляя только чистый адрес.", "Removes additional tracking/referral query parameters.");
         } else if (position == lgWhitelistRow) {
-            title = ru ? "Белый список доменов" : "Domain Whitelist";
-            desc = ru ? "Список доверенных сайтов, для которых LinkGuard не будет показывать предупреждения." : "Trusted domains skipped by LinkGuard alerts.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Белый список доменов", "Domain Whitelist");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Список доверенных сайтов, для которых LinkGuard не будет показывать предупреждения.", "Trusted domains skipped by LinkGuard alerts.");
         } else if (position == lgUpdateDbRow) {
-            title = ru ? "Обновить базу фишинга" : "Update Phishing Database";
-            desc = ru ? "Загружает свежие списки опасных и фишинговых доменов." : "Downloads latest phishing domain blocklists.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Обновить базу фишинга", "Update Phishing Database");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Загружает свежие списки опасных и фишинговых доменов.", "Downloads latest phishing domain blocklists.");
         } else if (position == fileShieldRow) {
-            title = ru ? "Антивирус и защита файлов" : "File Safety & Antivirus";
-            desc = ru ? "Перед скачиванием и открытием проверяет расширение, скрытые RTL-символы, двойные расширения (фото.jpg.apk), подмену заголовка файла, опасные файлы внутри ZIP/APK, опасные разрешения APK (SMS, спец. возможности) и считает SHA-256 с опцией проверки хэша в VirusTotal. Можно отключить в любой момент." : "Scans risky/spoofed files before downloading or opening.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Антивирус и защита файлов", "File Safety & Antivirus");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Перед скачиванием и открытием проверяет расширение, скрытые RTL-символы, двойные расширения (фото.jpg.apk), подмену заголовка файла, опасные файлы внутри ZIP/APK, опасные разрешения APK (SMS, спец. возможности) и считает SHA-256 с опцией проверки хэша в VirusTotal. Можно отключить в любой момент.", "Scans risky/spoofed files before downloading or opening.");
         } else if (position == antiScamBannerRow) {
-            title = ru ? "Антискам-баннер в ЛС" : "DM Anti-Scam Banner";
-            desc = ru ? "Локальный офлайн-фильтр по словам прямо в памяти телефона (без интернета, переписка никуда не отправляется, код открыт). Проверяет чаты с не-контактами на флаги SCAM/FAKE, скам-базы, подмену поддержки, запросы кодов входа, фейковые голосования и APK под видом фото. Можно отключить здесь." : "Offline in-memory keyword check for DMs from non-contacts (open source, nothing leaves device).";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Антискам-баннер в ЛС", "DM Anti-Scam Banner");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Локальный офлайн-фильтр по словам прямо в памяти телефона (без интернета, переписка никуда не отправляется, код открыт). Проверяет чаты с не-контактами на флаги SCAM/FAKE, скам-базы, подмену поддержки, запросы кодов входа, фейковые голосования и APK под видом фото. Можно отключить здесь.", "Offline in-memory keyword check for DMs from non-contacts (open source, nothing leaves device).");
         } else if (position == gidScamBaseRow) {
-            title = ru ? "Основная скам-база GiD" : "Primary GiD Scam Base";
-            desc = ru ? "Кэширует открытый канал @GID_ScamBase на устройстве и помечает найденных мошенников красной строкой в профиле. В профиле любого пользователя также доступна кнопка «Проверить ID в @GID_ScamBase» (в меню ⋮)." : "Caches public @GID_ScamBase channel locally and marks matches in profiles. You can also check any user ID via the profile ⋮ menu.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Основная скам-база GiD", "Primary GiD Scam Base");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Кэширует открытый канал @GID_ScamBase на устройстве и помечает найденных мошенников красной строкой в профиле. В профиле любого пользователя также доступна кнопка «Проверить ID в @GID_ScamBase» (в меню ⋮).", "Caches public @GID_ScamBase channel locally and marks matches in profiles. You can also check any user ID via the profile ⋮ menu.");
         } else if (position == extraScamBasesRow) {
-            title = ru ? "Доп. открытые скам-базы" : "Extra Public Scam Bases";
-            desc = ru ? "Подключает открытые каналы @baza_scamoeda и @baza_GSNS вместе с основной базой GiD. Все 3 скам-базы теперь управляются здесь, а не в разделе «Плагины»." : "Adds @baza_scamoeda and @baza_GSNS registries alongside GiD. All 3 bases are managed here.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Доп. открытые скам-базы", "Extra Public Scam Bases");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Подключает открытые каналы @baza_scamoeda и @baza_GSNS вместе с основной базой GiD. Все 3 скам-базы теперь управляются здесь, а не в разделе «Плагины».", "Adds @baza_scamoeda and @baza_GSNS registries alongside GiD. All 3 bases are managed here.");
         } else if (position == scamBasesRefreshRow) {
-            title = ru ? "Обновить скам-базы" : "Refresh Scam Bases";
-            desc = ru ? "Загружает свежие ID мошенников из активных открытых каналов прямо через Telegram API." : "Downloads latest scammer IDs from open registries.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Обновить скам-базы", "Refresh Scam Bases");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Загружает свежие ID мошенников из активных открытых каналов прямо через Telegram API.", "Downloads latest scammer IDs from open registries.");
         }
         if (title == null) return;
         LinearLayout wrap = new LinearLayout(act);
@@ -398,26 +398,26 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 tp.setTypeface(Typeface.DEFAULT);
                 tp.setColor(after ? red : r.onSurfaceVariant);
                 tp.setTextSize(AndroidUtilities.dp(7));
-                c.drawText(after ? (ru ? "Двойное расширение" : "Double extension") : "4.2 MB", bl + AndroidUtilities.dp(42), bt + AndroidUtilities.dp(39), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Двойное расширение", "Double extension")) : "4.2 MB", bl + AndroidUtilities.dp(42), bt + AndroidUtilities.dp(39), tp);
 
                 if (!after) {
                     drawShield(c, mx, bt + AndroidUtilities.dp(82), AndroidUtilities.dp(15), ColorUtils.setAlphaComponent(red, 80));
                     tp.setColor(r.onSurfaceVariant);
                     tp.setTextSize(AndroidUtilities.dp(8));
                     tp.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Открывается сразу" : "Opens directly", mx, bt + AndroidUtilities.dp(116), tp);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Открывается сразу", "Opens directly"), mx, bt + AndroidUtilities.dp(116), tp);
                     tp.setTextAlign(Paint.Align.LEFT);
                     drawChip(c, bl + AndroidUtilities.dp(18), bb - AndroidUtilities.dp(28), br - AndroidUtilities.dp(18), bb - AndroidUtilities.dp(10),
-                            ColorUtils.setAlphaComponent(red, 42), red, ru ? "Без проверки" : "Unchecked", 7.5f);
+                            ColorUtils.setAlphaComponent(red, 42), red, org.pixelgram.ui.PixelGramI18n.tr("Без проверки", "Unchecked"), 7.5f);
                 } else {
                     drawChip(c, bl + AndroidUtilities.dp(7), bt + AndroidUtilities.dp(58), mx - AndroidUtilities.dp(2), bt + AndroidUtilities.dp(74),
                             ColorUtils.setAlphaComponent(red, 36), red, "SMS", 7f);
                     drawChip(c, mx + AndroidUtilities.dp(2), bt + AndroidUtilities.dp(58), br - AndroidUtilities.dp(7), bt + AndroidUtilities.dp(74),
-                            ColorUtils.setAlphaComponent(red, 36), red, ru ? "Экран" : "Screen", 7f);
+                            ColorUtils.setAlphaComponent(red, 36), red, org.pixelgram.ui.PixelGramI18n.tr("Экран", "Screen"), 7f);
                     drawChip(c, bl + AndroidUtilities.dp(7), bt + AndroidUtilities.dp(80), br - AndroidUtilities.dp(7), bt + AndroidUtilities.dp(97),
                             ColorUtils.setAlphaComponent(r.primary, 36), r.primary, "SHA-256 · VirusTotal", 6.8f);
                     drawChip(c, bl + AndroidUtilities.dp(7), bb - AndroidUtilities.dp(27), mx + AndroidUtilities.dp(8), bb - AndroidUtilities.dp(9),
-                            ColorUtils.setAlphaComponent(green, 40), green, ru ? "Отмена" : "Cancel", 7.2f);
+                            ColorUtils.setAlphaComponent(green, 40), green, org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), 7.2f);
                     drawShield(c, br - AndroidUtilities.dp(20), bb - AndroidUtilities.dp(18), AndroidUtilities.dp(9), green);
                 }
             } else if (pos == antiScamBannerRow) {
@@ -430,14 +430,14 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 tp.setColor(r.onSurface);
                 tp.setTextSize(AndroidUtilities.dp(7.5f));
                 tp.setTypeface(AndroidUtilities.bold());
-                c.drawText(ru ? "Незнакомец" : "Unknown", bl + AndroidUtilities.dp(26), bt + AndroidUtilities.dp(17), tp);
+                c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Незнакомец", "Unknown"), bl + AndroidUtilities.dp(26), bt + AndroidUtilities.dp(17), tp);
                 tp.setTypeface(Typeface.DEFAULT);
 
                 float bubbleTop = bt + AndroidUtilities.dp(after ? 54 : 38);
                 if (after) {
                     // Warning top banner
                     drawChip(c, bl + AndroidUtilities.dp(6), bt + AndroidUtilities.dp(29), br - AndroidUtilities.dp(6), bt + AndroidUtilities.dp(48),
-                            ColorUtils.setAlphaComponent(red, 42), red, ru ? "⚠ Код входа · Офлайн" : "⚠ Login code · Offline", 6.8f);
+                            ColorUtils.setAlphaComponent(red, 42), red, org.pixelgram.ui.PixelGramI18n.tr("⚠ Код входа · Офлайн", "⚠ Login code · Offline"), 6.8f);
                 }
                 // Incoming scam bubble
                 p.setColor(r.surfaceContainerHigh);
@@ -445,18 +445,18 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 c.drawRoundRect(rect, AndroidUtilities.dp(9), AndroidUtilities.dp(9), p);
                 tp.setColor(r.onSurface);
                 tp.setTextSize(AndroidUtilities.dp(7.5f));
-                c.drawText(ru ? "Привет! Скинь код" : "Send me the code", bl + AndroidUtilities.dp(13), bubbleTop + AndroidUtilities.dp(14), tp);
-                c.drawText(ru ? "из SMS для входа" : "from Telegram SMS", bl + AndroidUtilities.dp(13), bubbleTop + AndroidUtilities.dp(26), tp);
+                c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Привет! Скинь код", "Send me the code"), bl + AndroidUtilities.dp(13), bubbleTop + AndroidUtilities.dp(14), tp);
+                c.drawText(org.pixelgram.ui.PixelGramI18n.tr("из SMS для входа", "from Telegram SMS"), bl + AndroidUtilities.dp(13), bubbleTop + AndroidUtilities.dp(26), tp);
 
                 // Bottom badge
                 if (after) {
                     drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(27), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(9),
-                            ColorUtils.setAlphaComponent(r.primary, 32), r.primary, ru ? "Локально · без сети" : "Local · no network", 6.8f);
+                            ColorUtils.setAlphaComponent(r.primary, 32), r.primary, org.pixelgram.ui.PixelGramI18n.tr("Локально · без сети", "Local · no network"), 6.8f);
                 } else {
                     tp.setColor(r.onSurfaceVariant);
                     tp.setTextSize(AndroidUtilities.dp(7.5f));
                     tp.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(ru ? "Нет предупреждений" : "No warning shown", mx, bb - AndroidUtilities.dp(16), tp);
+                    c.drawText(org.pixelgram.ui.PixelGramI18n.tr("Нет предупреждений", "No warning shown"), mx, bb - AndroidUtilities.dp(16), tp);
                     tp.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == gidScamBaseRow || pos == extraScamBasesRow || pos == scamBasesRefreshRow) {
@@ -476,22 +476,22 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 if (after) {
                     if (pos == gidScamBaseRow) {
                         drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(74), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(92),
-                                ColorUtils.setAlphaComponent(amber, 42), amber, ru ? "Проверка ID в ⋮" : "Check ID in ⋮", 7.0f);
+                                ColorUtils.setAlphaComponent(amber, 42), amber, org.pixelgram.ui.PixelGramI18n.tr("Проверка ID в ⋮", "Check ID in ⋮"), 7.0f);
                         drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(7),
-                                ColorUtils.setAlphaComponent(green, 34), green, ru ? "Красная строка ✓" : "Profile warning ✓", 6.8f);
+                                ColorUtils.setAlphaComponent(green, 34), green, org.pixelgram.ui.PixelGramI18n.tr("Красная строка ✓", "Profile warning ✓"), 6.8f);
                     } else {
                         drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(72), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(90),
-                                ColorUtils.setAlphaComponent(amber, 42), amber, ru ? "Скамоед" : "Scamoed", 7.5f);
+                                ColorUtils.setAlphaComponent(amber, 42), amber, org.pixelgram.ui.PixelGramI18n.tr("Скамоед", "Scamoed"), 7.5f);
                         drawChip(c, bl + AndroidUtilities.dp(14), bt + AndroidUtilities.dp(96), br - AndroidUtilities.dp(14), bt + AndroidUtilities.dp(114),
                                 ColorUtils.setAlphaComponent(r.primary, 42), r.primary, "GSNS", 7.5f);
                         drawChip(c, bl + AndroidUtilities.dp(10), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(10), bb - AndroidUtilities.dp(7),
-                                ColorUtils.setAlphaComponent(green, 34), green, ru ? "3 открытые базы ✓" : "3 open bases ✓", 6.8f);
+                                ColorUtils.setAlphaComponent(green, 34), green, org.pixelgram.ui.PixelGramI18n.tr("3 открытые базы ✓", "3 open bases ✓"), 6.8f);
                     }
                 } else {
                     tp.setColor(r.onSurfaceVariant);
                     tp.setTextSize(AndroidUtilities.dp(7.5f));
                     tp.setTextAlign(Paint.Align.CENTER);
-                    c.drawText(pos == gidScamBaseRow ? (ru ? "Нет метки" : "No warning") : (ru ? "Только 1 реестр" : "Only 1 registry"), mx, bt + AndroidUtilities.dp(98), tp);
+                    c.drawText(pos == gidScamBaseRow ? (org.pixelgram.ui.PixelGramI18n.tr("Нет метки", "No warning")) : (org.pixelgram.ui.PixelGramI18n.tr("Только 1 реестр", "Only 1 registry")), mx, bt + AndroidUtilities.dp(98), tp);
                     tp.setTextAlign(Paint.Align.LEFT);
                 }
             } else if (pos == forceInAppRow) {
@@ -525,7 +525,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                         ColorUtils.setAlphaComponent(red, after ? 22 : 45), red, "evil.apk", 7.5f);
                 if (after) {
                     drawChip(c, bl + AndroidUtilities.dp(12), bb - AndroidUtilities.dp(24), br - AndroidUtilities.dp(12), bb - AndroidUtilities.dp(7),
-                            ColorUtils.setAlphaComponent(green, 38), green, ru ? "Остановлено" : "Blocked", 7f);
+                            ColorUtils.setAlphaComponent(green, 38), green, org.pixelgram.ui.PixelGramI18n.tr("Остановлено", "Blocked"), 7f);
                 }
             } else if (pos == lgExpandShortRow) {
                 drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(28), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(48),
@@ -579,22 +579,22 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 } else {
                     drawShield(c, mx, bt + AndroidUtilities.dp(76), AndroidUtilities.dp(14), green);
                     drawChip(c, bl + AndroidUtilities.dp(12), bb - AndroidUtilities.dp(28), br - AndroidUtilities.dp(12), bb - AndroidUtilities.dp(10),
-                            ColorUtils.setAlphaComponent(green, 38), green, ru ? "Без трекеров ✓" : "Trackers removed", 6.8f);
+                            ColorUtils.setAlphaComponent(green, 38), green, org.pixelgram.ui.PixelGramI18n.tr("Без трекеров ✓", "Trackers removed"), 6.8f);
                 }
             } else {
                 // LinkGuard / Whitelist / Update DB / Browser Settings visual card
                 drawShield(c, mx, bt + AndroidUtilities.dp(40), AndroidUtilities.dp(16), after ? r.primary : ColorUtils.setAlphaComponent(r.onSurfaceVariant, 100));
                 String chipTxt;
                 if (pos == lgWhitelistRow) {
-                    chipTxt = after ? (ru ? "Доверенный ✓" : "Trusted ✓") : (ru ? "Без исключений" : "No exceptions");
+                    chipTxt = after ? (org.pixelgram.ui.PixelGramI18n.tr("Доверенный ✓", "Trusted ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Без исключений", "No exceptions"));
                 } else if (pos == lgUpdateDbRow) {
-                    chipTxt = after ? (ru ? "LGDB свежая ✓" : "LGDB fresh ✓") : (ru ? "Старая база" : "Outdated DB");
+                    chipTxt = after ? (org.pixelgram.ui.PixelGramI18n.tr("LGDB свежая ✓", "LGDB fresh ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Старая база", "Outdated DB"));
                 } else if (pos == lgShowModeRow) {
-                    chipTxt = after ? (ru ? "Домен + риск" : "Domain + risk") : (ru ? "Сразу открыть" : "Direct open");
+                    chipTxt = after ? (org.pixelgram.ui.PixelGramI18n.tr("Домен + риск", "Domain + risk")) : (org.pixelgram.ui.PixelGramI18n.tr("Сразу открыть", "Direct open"));
                 } else if (pos == tgBrowserSettingsRow) {
-                    chipTxt = ru ? "Кэш · история" : "Cache · history";
+                    chipTxt = org.pixelgram.ui.PixelGramI18n.tr("Кэш · история", "Cache · history");
                 } else {
-                    chipTxt = after ? (ru ? "Проверка ON" : "Guard ON") : (ru ? "Без защиты" : "Off");
+                    chipTxt = after ? (org.pixelgram.ui.PixelGramI18n.tr("Проверка ON", "Guard ON")) : (org.pixelgram.ui.PixelGramI18n.tr("Без защиты", "Off"));
                 }
                 drawChip(c, bl + AndroidUtilities.dp(8), bt + AndroidUtilities.dp(76), br - AndroidUtilities.dp(8), bt + AndroidUtilities.dp(96),
                         after ? ColorUtils.setAlphaComponent(r.primary, 36) : r.surfaceContainerHigh,
@@ -602,7 +602,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 drawChip(c, bl + AndroidUtilities.dp(12), bb - AndroidUtilities.dp(26), br - AndroidUtilities.dp(12), bb - AndroidUtilities.dp(9),
                         after ? ColorUtils.setAlphaComponent(green, 34) : ColorUtils.setAlphaComponent(r.onSurface, 16),
                         after ? green : r.onSurfaceVariant,
-                        after ? (ru ? "Локально" : "Local") : "—", 6.8f);
+                        after ? (org.pixelgram.ui.PixelGramI18n.tr("Локально", "Local")) : "—", 6.8f);
             }
         }
     }
@@ -651,13 +651,13 @@ public class PixelGramSecurityActivity extends BaseFragment {
             }
             if (!ScamBaseController.hasAnyEnabled()) {
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                        ru ? "Включите хотя бы одну скам-базу выше" : "Enable at least one scam registry above").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Включите хотя бы одну скам-базу выше", "Enable at least one scam registry above")).show();
                 return;
             }
             scamUpdateInFlight = true;
             PixelGramUiHelper.tapFeedback(view);
             BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                    ru ? "Обновление открытых скам-баз..." : "Refreshing public scam bases...").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Обновление открытых скам-баз...", "Refreshing public scam bases...")).show();
             ScamBaseController.refreshAllAsync(currentAccount, PixelGramConfig.extraScamBasesEnabled, () -> {
                 scamUpdateInFlight = false;
                 if (fragmentView != null && listAdapter != null) {
@@ -680,12 +680,12 @@ public class PixelGramSecurityActivity extends BaseFragment {
                     ? new String[]{"При подозрении", "Всегда (разбор каждой ссылки)"}
                     : new String[]{"If suspicious", "Always (inspect every link)"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Показывать предупреждение" : "Show Breakdown",
+                    org.pixelgram.ui.PixelGramI18n.tr("Показывать предупреждение", "Show Breakdown"),
                     items, PixelGramConfig.linkGuardShowMode, idx -> {
                         PixelGramConfig.linkGuardShowMode = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, lgShowModeRow,
-                                ru ? "Показывать предупреждение" : "Show warning", items[idx], true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Показывать предупреждение", "Show warning"), items[idx], true);
                     });
         } else if (position == lgCleanTrackersRow) {
             PixelGramConfig.linkGuardCleanOnOpen = !PixelGramConfig.linkGuardCleanOnOpen;
@@ -716,7 +716,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
             lgUpdateInFlight = true;
             PixelGramUiHelper.tapFeedback(view);
             BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                    ru ? "Обновление базы LinkGuard..." : "Updating LinkGuard DB...").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Обновление базы LinkGuard...", "Updating LinkGuard DB...")).show();
             LinkGuard.updateDatabase(true, () -> {
                 lgUpdateInFlight = false;
                 if (fragmentView != null && listAdapter != null) {
@@ -733,16 +733,16 @@ public class PixelGramSecurityActivity extends BaseFragment {
         java.util.List<String> list = new java.util.ArrayList<>(PixelGramConfig.linkGuardWhitelist);
         java.util.Collections.sort(list);
         String[] choices = new String[list.size() + 1];
-        choices[0] = ru ? "+ Добавить домен" : "+ Add domain";
+        choices[0] = org.pixelgram.ui.PixelGramI18n.tr("+ Добавить домен", "+ Add domain");
         for (int i = 0; i < list.size(); i++) {
-            choices[i + 1] = (ru ? "Удалить: " : "Remove: ") + list.get(i);
+            choices[i + 1] = (org.pixelgram.ui.PixelGramI18n.tr("Удалить: ", "Remove: ")) + list.get(i);
         }
         new AlertDialog.Builder(getParentActivity())
-                .setTitle(ru ? "Исключения LinkGuard" : "LinkGuard Exceptions")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Исключения LinkGuard", "LinkGuard Exceptions"))
                 .setItems(choices, (d, which) -> {
                     if (which == 0) {
                         PixelGramUiHelper.showInputDialog(getParentActivity(),
-                                ru ? "Добавить домен" : "Add domain",
+                                org.pixelgram.ui.PixelGramI18n.tr("Добавить домен", "Add domain"),
                                 "example.com", "",
                                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
                                 raw -> {
@@ -753,7 +753,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                                         if (listAdapter != null) listAdapter.notifyItemChanged(lgWhitelistRow);
                                     } else {
                                         BulletinFactory.of(this).createErrorBulletin(
-                                                ru ? "Некорректный домен" : "Invalid domain").show();
+                                                org.pixelgram.ui.PixelGramI18n.tr("Некорректный домен", "Invalid domain")).show();
                                     }
                                 });
                     } else {
@@ -763,7 +763,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                         if (listAdapter != null) listAdapter.notifyItemChanged(lgWhitelistRow);
                     }
                 })
-                .setNegativeButton(ru ? "Закрыть" : "Close", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), null)
                 .show();
     }
 
@@ -845,60 +845,60 @@ public class PixelGramSecurityActivity extends BaseFragment {
             if (t == TYPE_HEADER) {
                 String hdr;
                 if (position == chatLockHeaderRow) {
-                    hdr = ru ? "Блокировка отдельных чатов" : "Per-chat Lock";
+                    hdr = org.pixelgram.ui.PixelGramI18n.tr("Блокировка отдельных чатов", "Per-chat Lock");
                 } else if (position == browserHeaderRow) {
-                    hdr = ru ? "Встроенный браузер Telegram" : "Built-in Telegram Browser";
+                    hdr = org.pixelgram.ui.PixelGramI18n.tr("Встроенный браузер Telegram", "Built-in Telegram Browser");
                 } else if (position == scamHeaderRow) {
-                    hdr = ru ? "Антискам и проверка файлов" : "Anti-Scam & File Guard";
+                    hdr = org.pixelgram.ui.PixelGramI18n.tr("Антискам и проверка файлов", "Anti-Scam & File Guard");
                 } else {
-                    hdr = ru ? "Защита ссылок (LinkGuard)" : "LinkGuard Protection";
+                    hdr = org.pixelgram.ui.PixelGramI18n.tr("Защита ссылок (LinkGuard)", "LinkGuard Protection");
                 }
                 ((HeaderCell) holder.itemView).setText(hdr);
             } else if (t == TYPE_CHECK) {
                 TextCheckCell tc = (TextCheckCell) holder.itemView;
                 if (position == forceInAppRow) {
-                    tc.setTextAndCheck(ru ? "Открывать ссылки внутри PixelGram" : "Open links inside PixelGram",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Открывать ссылки внутри PixelGram", "Open links inside PixelGram"),
                             PixelGramConfig.forceInAppBrowser, div);
                 } else if (position == blockDangerRedirectsRow) {
-                    tc.setTextAndCheck(ru ? "Блокировать опасные и APK" : "Block dangerous redirects in browser",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Блокировать опасные и APK", "Block dangerous redirects in browser"),
                             PixelGramConfig.browserBlockDangerousRedirects, div);
                 } else if (position == fileShieldRow) {
                     tc.setTextAndValueAndCheck(
-                            ru ? "Антивирус и защита файлов" : "File safety & antivirus guard",
-                            ru ? "Проверяет опасные APK/EXE/скрипты, подмену формата, содержимое ZIP/APK, разрешения и SHA-256 перед скачиванием и открытием" : "Checks risky APK/EXE/scripts, spoofing, ZIP/APK contents, permissions and SHA-256 before download and open",
+                            org.pixelgram.ui.PixelGramI18n.tr("Антивирус и защита файлов", "File safety & antivirus guard"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Проверяет опасные APK/EXE/скрипты, подмену формата, содержимое ZIP/APK, разрешения и SHA-256 перед скачиванием и открытием", "Checks risky APK/EXE/scripts, spoofing, ZIP/APK contents, permissions and SHA-256 before download and open"),
                             PixelGramConfig.fileShieldEnabled, true, div);
                 } else if (position == antiScamBannerRow) {
                     tc.setTextAndValueAndCheck(
-                            ru ? "Антискам-баннер в ЛС от незнакомцев" : "DM anti-scam banner (non-contacts)",
-                            ru ? "Локальный офлайн-фильтр по словам в памяти (без интернета, код открыт). Предупреждает о кодах входа, фейковых голосованиях, подмене поддержки и APK под видом фото" : "Offline in-memory keyword filter (no internet, open source) for phishing codes, fake votes and decoy APKs",
+                            org.pixelgram.ui.PixelGramI18n.tr("Антискам-баннер в ЛС от незнакомцев", "DM anti-scam banner (non-contacts)"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Локальный офлайн-фильтр по словам в памяти (без интернета, код открыт). Предупреждает о кодах входа, фейковых голосованиях, подмене поддержки и APK под видом фото", "Offline in-memory keyword filter (no internet, open source) for phishing codes, fake votes and decoy APKs"),
                             PixelGramConfig.antiScamBannerEnabled, true, div);
                 } else if (position == gidScamBaseRow) {
                     tc.setTextAndValueAndCheck(
-                            ru ? "Основная скам-база GiD" : "Primary GiD scam registry",
-                            ru ? "Открытый канал @GID_ScamBase — помечает мошенников в профиле" : "Public @GID_ScamBase channel — flags matches in profiles",
+                            org.pixelgram.ui.PixelGramI18n.tr("Основная скам-база GiD", "Primary GiD scam registry"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Открытый канал @GID_ScamBase — помечает мошенников в профиле", "Public @GID_ScamBase channel — flags matches in profiles"),
                             PixelGramConfig.gidScamBaseEnabled, true, div);
                 } else if (position == extraScamBasesRow) {
                     tc.setTextAndValueAndCheck(
-                            ru ? "Доп. открытые скам-базы" : "Extra public scam registries",
-                            ru ? "Подключает @baza_scamoeda и @baza_GSNS вместе с GiD" : "Adds @baza_scamoeda and @baza_GSNS alongside GiD",
+                            org.pixelgram.ui.PixelGramI18n.tr("Доп. открытые скам-базы", "Extra public scam registries"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Подключает @baza_scamoeda и @baza_GSNS вместе с GiD", "Adds @baza_scamoeda and @baza_GSNS alongside GiD"),
                             PixelGramConfig.extraScamBasesEnabled, true, div);
                 } else if (position == lgEnableRow) {
-                    tc.setTextAndCheck(ru ? "Проверять ссылки перед открытием" : "Check links before opening",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Проверять ссылки перед открытием", "Check links before opening"),
                             PixelGramConfig.linkGuardEnabled, div);
                 } else if (position == lgExpandShortRow) {
-                    tc.setTextAndCheck(ru ? "Раскрывать короткие ссылки" : "Expand short links",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Раскрывать короткие ссылки", "Expand short links"),
                             PixelGramConfig.linkGuardExpandShort, div);
                 } else if (position == lgRdapRow) {
-                    tc.setTextAndCheck(ru ? "Проверка возраста домена (RDAP)" : "Check domain age (RDAP)",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Проверка возраста домена (RDAP)", "Check domain age (RDAP)"),
                             PixelGramConfig.linkGuardCheckAge, div);
                 } else if (position == lgCleanTrackersRow) {
-                    tc.setTextAndCheck(ru ? "Чистить метки при переходе" : "Strip tracking params on open",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Чистить метки при переходе", "Strip tracking params on open"),
                             PixelGramConfig.linkGuardCleanOnOpen, div);
                 } else if (position == lgCleanOutgoingRow) {
-                    tc.setTextAndCheck(ru ? "Чистить метки в моих сообщениях" : "Strip trackers in outgoing messages",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Чистить метки в моих сообщениях", "Strip trackers in outgoing messages"),
                             PixelGramConfig.linkGuardCleanOutgoing, div);
                 } else if (position == lgAggressiveCleanRow) {
-                    tc.setTextAndCheck(ru ? "Агрессивная чистка меток (ref, si, spm)" : "Aggressive tracker stripping",
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Агрессивная чистка меток (ref, si, spm)", "Aggressive tracker stripping"),
                             PixelGramConfig.linkGuardAggressive, div);
                 }
             } else if (t == TYPE_SETTINGS) {
@@ -906,26 +906,26 @@ public class PixelGramSecurityActivity extends BaseFragment {
                 if (position == chatLockRow) {
                     int n = org.pixelgram.security.ChatLockManager.lockedCount();
                     boolean hasPin = org.pixelgram.security.ChatLockManager.hasPin();
-                    String val = !hasPin ? (ru ? "Выкл" : "Off")
+                    String val = !hasPin ? (org.pixelgram.ui.PixelGramI18n.tr("Выкл", "Off"))
                             : (n > 0 ? String.valueOf(n) : "ON");
                     sc.setTextAndValue(PixelGramI18n.t("chat_lock_title"), val, div);
                 } else if (position == tgBrowserSettingsRow) {
-                    sc.setText(ru ? "Параметры браузера" : "Telegram Browser Settings", div);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Параметры браузера", "Telegram Browser Settings"), div);
                 } else if (position == scamBasesRefreshRow) {
                     int total = ScamBaseController.getIdsCount();
-                    sc.setTextAndValue(ru ? "Обновить скам-базы" : "Refresh scam bases",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Обновить скам-базы", "Refresh scam bases"),
                             total > 0 ? (total + " ID") : "", div);
                 } else if (position == lgShowModeRow) {
                     String m = PixelGramConfig.linkGuardShowMode >= 1
-                            ? (ru ? "Всегда" : "Always")
-                            : (ru ? "При подозрении" : "Suspicious");
-                    sc.setTextAndValue(ru ? "Показывать разбор" : "Show Breakdown", m, div);
+                            ? (org.pixelgram.ui.PixelGramI18n.tr("Всегда", "Always"))
+                            : (org.pixelgram.ui.PixelGramI18n.tr("При подозрении", "Suspicious"));
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Показывать разбор", "Show Breakdown"), m, div);
                 } else if (position == lgWhitelistRow) {
                     int n = PixelGramConfig.linkGuardWhitelist.size();
-                    sc.setTextAndValue(ru ? "Исключения (Домены)" : "Exceptions (Whitelist)",
-                            n > 0 ? String.valueOf(n) : (ru ? "Пусто" : "Empty"), div);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Исключения (Домены)", "Exceptions (Whitelist)"),
+                            n > 0 ? String.valueOf(n) : (org.pixelgram.ui.PixelGramI18n.tr("Пусто", "Empty")), div);
                 } else if (position == lgUpdateDbRow) {
-                    sc.setTextAndValue(ru ? "Обновить базу угроз LGDB" : "Update LGDB Threat Feed",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Обновить базу угроз LGDB", "Update LGDB Threat Feed"),
                             PixelGramConfig.linkGuardDbEntries > 0 ? String.valueOf(PixelGramConfig.linkGuardDbEntries) : "", div);
                 }
             } else if (t == TYPE_INFO) {
@@ -933,7 +933,7 @@ public class PixelGramSecurityActivity extends BaseFragment {
                     long lastMs = ScamBaseController.getLastUpdateMs();
                     String lastStr = lastMs > 0
                             ? new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(lastMs))
-                            : (ru ? "ещё не обновлялись" : "not loaded yet");
+                            : (org.pixelgram.ui.PixelGramI18n.tr("ещё не обновлялись", "not loaded yet"));
                     String msg = ru
                             ? ("Все проверки и скам-базы теперь собраны здесь (без дублирования в «Плагинах») и работают локально без отправки переписки в сеть. Любой пункт можно отключить. Удерживайте пункт, чтобы открыть карточку «До / После».\n"
                                     + "Скам-базы: " + ScamBaseController.getSourceCountsSummary() + "\n"

@@ -137,7 +137,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Плагины и Защита" : "Plugins & Protection");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Плагины и Защита", "Plugins & Protection"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -169,23 +169,23 @@ public class PixelGramPluginsActivity extends BaseFragment {
             String title = null;
             String desc = null;
             if (position == lgEnableRow || position == lgOpenSecurityRow) {
-                title = ru ? "LinkGuard — защита ссылок" : "LinkGuard Protection";
-                desc = ru ? "Проверяет внешние ссылки перед открытием, раскрывает сокращатели и убирает трекеры." : "Inspects external links, expands short URLs and strips trackers.";
+                title = org.pixelgram.ui.PixelGramI18n.tr("LinkGuard — защита ссылок", "LinkGuard Protection");
+                desc = org.pixelgram.ui.PixelGramI18n.tr("Проверяет внешние ссылки перед открытием, раскрывает сокращатели и убирает трекеры.", "Inspects external links, expands short URLs and strips trackers.");
             } else if (position == exteraChannelRow) {
-                title = ru ? "Канал плагинов ExteraGram" : "ExteraGram Plugins Channel";
-                desc = ru ? "Открывает Telegram-канал с готовыми .plugin файлами сообщества." : "Opens Telegram channel with community .plugin files.";
+                title = org.pixelgram.ui.PixelGramI18n.tr("Канал плагинов ExteraGram", "ExteraGram Plugins Channel");
+                desc = org.pixelgram.ui.PixelGramI18n.tr("Открывает Telegram-канал с готовыми .plugin файлами сообщества.", "Opens Telegram channel with community .plugin files.");
             } else if (position == crashGuardRow) {
-                title = ru ? "Безопасный режим плагинов" : "Plugin Safe Mode";
-                desc = ru ? "Автоматически отключает проблемный плагин, если он вызвал сбой при запуске." : "Automatically disables a plugin if it causes a startup crash.";
+                title = org.pixelgram.ui.PixelGramI18n.tr("Безопасный режим плагинов", "Plugin Safe Mode");
+                desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически отключает проблемный плагин, если он вызвал сбой при запуске.", "Automatically disables a plugin if it causes a startup crash.");
             } else if (position == installFileRow || position == installTextRow) {
-                title = ru ? "Установка плагина" : "Install Plugin";
-                desc = ru ? "Позволяет установить .plugin из файла на телефоне или из кода в буфере обмена." : "Installs a .plugin from file or clipboard.";
+                title = org.pixelgram.ui.PixelGramI18n.tr("Установка плагина", "Install Plugin");
+                desc = org.pixelgram.ui.PixelGramI18n.tr("Позволяет установить .plugin из файла на телефоне или из кода в буфере обмена.", "Installs a .plugin from file or clipboard.");
             } else if (position == createPluginRow || position == testSandboxRow) {
-                title = ru ? "Конструктор и песочница" : "Builder & Sandbox";
-                desc = ru ? "Создание своего мини-плагина и безопасная проверка его команд." : "Create and test custom plugins safely.";
+                title = org.pixelgram.ui.PixelGramI18n.tr("Конструктор и песочница", "Builder & Sandbox");
+                desc = org.pixelgram.ui.PixelGramI18n.tr("Создание своего мини-плагина и безопасная проверка его команд.", "Create and test custom plugins safely.");
             } else if (position == exportPluginsRow || position == restoreDefaultsRow) {
-                title = ru ? "Бэкап и сброс плагинов" : "Export & Restore Plugins";
-                desc = ru ? "Сохраняет список плагинов или восстанавливает встроенные плагины." : "Exports plugins list or restores built-in plugins.";
+                title = org.pixelgram.ui.PixelGramI18n.tr("Бэкап и сброс плагинов", "Export & Restore Plugins");
+                desc = org.pixelgram.ui.PixelGramI18n.tr("Сохраняет список плагинов или восстанавливает встроенные плагины.", "Exports plugins list or restores built-in plugins.");
             }
             if (title == null) return false;
             PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
@@ -197,11 +197,11 @@ public class PixelGramPluginsActivity extends BaseFragment {
                 tp.setTextSize(AndroidUtilities.dp(10.5f));
                 tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
                 if (position == crashGuardRow) {
-                    c.drawText(after ? (ru ? "🛡 Сбой пойман ✓" : "🛡 Safe Mode ✓") : (ru ? "Краш цикл" : "Crash loop"), midX, midY + AndroidUtilities.dp(4), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("🛡 Сбой пойман ✓", "🛡 Safe Mode ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Краш цикл", "Crash loop")), midX, midY + AndroidUtilities.dp(4), tp);
                 } else if (position == lgEnableRow || position == lgOpenSecurityRow) {
-                    c.drawText(after ? (ru ? "🛡 Ссылка чиста ✓" : "🛡 Link safe ✓") : "scam.link/?utm=", midX, midY + AndroidUtilities.dp(4), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("🛡 Ссылка чиста ✓", "🛡 Link safe ✓")) : "scam.link/?utm=", midX, midY + AndroidUtilities.dp(4), tp);
                 } else {
-                    c.drawText(after ? (ru ? "🧩 Плагин активен" : "🧩 Plugin active") : (ru ? "Стандарт" : "Default"), midX, midY + AndroidUtilities.dp(4), tp);
+                    c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("🧩 Плагин активен", "🧩 Plugin active")) : (org.pixelgram.ui.PixelGramI18n.tr("Стандарт", "Default")), midX, midY + AndroidUtilities.dp(4), tp);
                 }
             });
             return true;
@@ -217,7 +217,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
         if (PixelGramPluginEngine.consumeSafeModeTriggered()) {
             boolean ru = PixelGramUiHelper.isRu();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.info,
-                    ru ? "Безопасный режим: плагины отключены после сбоя" : "Safe Mode: plugins disabled after crash").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Безопасный режим: плагины отключены после сбоя", "Safe Mode: plugins disabled after crash")).show();
         }
     }
 
@@ -232,7 +232,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
                 lgStatus += " • " + (PixelGramConfig.linkGuardDbEntries / 1000) + "k";
             }
             PixelGramUiHelper.updateSettingsValueAt(listView, lgOpenSecurityRow,
-                    ru ? "Браузер и защита (LinkGuard)" : "Browser & Protection (LinkGuard)",
+                    org.pixelgram.ui.PixelGramI18n.tr("Браузер и защита (LinkGuard)", "Browser & Protection (LinkGuard)"),
                     lgStatus, false);
         } else if (position == lgOpenSecurityRow) {
             PixelGramUiHelper.tapFeedback(view);
@@ -256,12 +256,12 @@ public class PixelGramPluginsActivity extends BaseFragment {
             } catch (Throwable e) {
                 FileLog.e(e);
                 BulletinFactory.of(this).createErrorBulletin(
-                        ru ? "Не удалось открыть выбор файла" : "Cannot open file picker").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Не удалось открыть выбор файла", "Cannot open file picker")).show();
             }
         } else if (position == installTextRow) {
             String sample = "// @name Pixel Tag\n// @command .tag\n// @description Подпись Pixel\n$text + \" ✨ [Pixel]\"";
             PixelGramUiHelper.showInputDialog(getParentActivity(),
-                    ru ? "Установить плагин (JSON / JS)" : "Install Plugin (JSON / JS)",
+                    org.pixelgram.ui.PixelGramI18n.tr("Установить плагин (JSON / JS)", "Install Plugin (JSON / JS)"),
                     sample, "",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
                     raw -> {
@@ -275,7 +275,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
                         } else {
                             PixelHaptics.warning();
                             BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                                    ru ? "Не удалось распознать плагин" : "Could not parse plugin").show();
+                                    org.pixelgram.ui.PixelGramI18n.tr("Не удалось распознать плагин", "Could not parse plugin")).show();
                         }
                     });
         } else if (position == createPluginRow) {
@@ -294,7 +294,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
             } catch (Throwable e) {
                 AndroidUtilities.addToClipboard(PixelGramPluginEngine.exportAllJson());
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                        ru ? "Плагины скопированы в буфер" : "Plugins copied to clipboard").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Плагины скопированы в буфер", "Plugins copied to clipboard")).show();
             }
         } else if (position == restoreDefaultsRow) {
             PixelGramPluginEngine.installDefaults(true);
@@ -302,7 +302,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
             PixelSoundEngine.playSuccess();
             reloadPlugins();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
-                    ru ? "Пример плагина добавлен" : "Sample plugin added").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Пример плагина добавлен", "Sample plugin added")).show();
         } else if (position >= pluginStartRow && position < pluginEndRow) {
             PixelGramPluginEngine.PluginEntry entry = plugins.get(position - pluginStartRow);
             entry.enabled = !entry.enabled;
@@ -316,11 +316,11 @@ public class PixelGramPluginsActivity extends BaseFragment {
         if (act == null || act.isFinishing()) return;
         boolean ru = PixelGramUiHelper.isRu();
         StringBuilder msg = new StringBuilder();
-        msg.append(ru ? "Автор: " : "Author: ").append(entry.author)
+        msg.append(org.pixelgram.ui.PixelGramI18n.tr("Автор: ", "Author: ")).append(entry.author)
                 .append("  •  v").append(entry.version).append("\n")
-                .append(ru ? "Тип: " : "Type: ").append(entry.type).append("\n");
+                .append(org.pixelgram.ui.PixelGramI18n.tr("Тип: ", "Type: ")).append(entry.type).append("\n");
         if (!TextUtils.isEmpty(entry.match)) {
-            msg.append(ru ? "Триггер: " : "Trigger: ").append(entry.match).append("\n");
+            msg.append(org.pixelgram.ui.PixelGramI18n.tr("Триггер: ", "Trigger: ")).append(entry.match).append("\n");
         }
         if (!TextUtils.isEmpty(entry.description)) {
             msg.append("\n").append(entry.description).append("\n");
@@ -334,9 +334,9 @@ public class PixelGramPluginsActivity extends BaseFragment {
             long lastMs = org.pixelgram.plugins.ScamBaseController.getLastUpdateMs();
             String lastStr = lastMs > 0
                     ? new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(new java.util.Date(lastMs))
-                    : (ru ? "ещё не обновлялась" : "never");
-            msg.append("\n\n").append(ru ? "ID в базе: " : "IDs in DB: ").append(cnt)
-                    .append("\n").append(ru ? "Обновлено: " : "Updated: ").append(lastStr);
+                    : (org.pixelgram.ui.PixelGramI18n.tr("ещё не обновлялась", "never"));
+            msg.append("\n\n").append(org.pixelgram.ui.PixelGramI18n.tr("ID в базе: ", "IDs in DB: ")).append(cnt)
+                    .append("\n").append(org.pixelgram.ui.PixelGramI18n.tr("Обновлено: ", "Updated: ")).append(lastStr);
         }
 
         AlertDialog.Builder b = new AlertDialog.Builder(act)
@@ -344,15 +344,15 @@ public class PixelGramPluginsActivity extends BaseFragment {
                 .setMessage(msg.toString().trim());
 
         if ("scam_base_writer".equals(entry.id)) {
-            b.setPositiveButton(ru ? "Экспорт JSON" : "Export JSON", (d, w) -> {
+            b.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Экспорт JSON", "Export JSON"), (d, w) -> {
                 AndroidUtilities.addToClipboard(entry.toJson().toString());
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                        ru ? "JSON плагина скопирован" : "Plugin JSON copied").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("JSON плагина скопирован", "Plugin JSON copied")).show();
             });
-            b.setNeutralButton(ru ? "Обновить базу GiD" : "Refresh GiD DB", (d, w) -> {
+            b.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Обновить базу GiD", "Refresh GiD DB"), (d, w) -> {
                 PixelHaptics.tick(listView);
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                        ru ? "Обновление @GID_ScamBase..." : "Refreshing @GID_ScamBase...").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Обновление @GID_ScamBase...", "Refreshing @GID_ScamBase...")).show();
                 org.pixelgram.plugins.ScamBaseController.refreshAsync(currentAccount, () -> {
                     if (fragmentView == null || getParentActivity() == null) return;
                     int cnt = org.pixelgram.plugins.ScamBaseController.getIdsCount();
@@ -360,16 +360,16 @@ public class PixelGramPluginsActivity extends BaseFragment {
                             ru ? ("База GiD обновлена: " + cnt + " ID") : ("GiD DB updated: " + cnt + " IDs")).show();
                 });
             });
-            b.setNegativeButton(ru ? "Закрыть" : "Close", null);
+            b.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), null);
         } else {
-            b.setPositiveButton(ru ? "Закрыть" : "Close", null);
-            b.setNeutralButton(ru ? "Экспорт JSON" : "Copy JSON", (d, w) -> {
+            b.setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), null);
+            b.setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Экспорт JSON", "Copy JSON"), (d, w) -> {
                 AndroidUtilities.addToClipboard(entry.toJson().toString());
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                        ru ? "JSON плагина скопирован" : "Plugin JSON copied").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("JSON плагина скопирован", "Plugin JSON copied")).show();
             });
             if (!entry.builtIn) {
-                b.setNegativeButton(ru ? "Удалить" : "Delete", (d, w) -> {
+                b.setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Удалить", "Delete"), (d, w) -> {
                     PixelHaptics.warning();
                     PixelGramPluginEngine.removePlugin(entry.id);
                     reloadPlugins();
@@ -390,18 +390,17 @@ public class PixelGramPluginsActivity extends BaseFragment {
         box.setPadding(AndroidUtilities.dp(20), AndroidUtilities.dp(8), AndroidUtilities.dp(20), AndroidUtilities.dp(4));
 
         EditText nameEt = new EditText(act);
-        nameEt.setHint(ru ? "Название (напр. Моя команда)" : "Plugin Name");
+        nameEt.setHint(org.pixelgram.ui.PixelGramI18n.tr("Название (напр. Моя команда)", "Plugin Name"));
         nameEt.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         box.addView(nameEt);
 
         EditText triggerEt = new EditText(act);
-        triggerEt.setHint(ru ? "Команда или RegEx (напр. .hi)" : "Command or RegEx (e.g. .hi)");
+        triggerEt.setHint(org.pixelgram.ui.PixelGramI18n.tr("Команда или RegEx (напр. .hi)", "Command or RegEx (e.g. .hi)"));
         triggerEt.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         box.addView(triggerEt);
 
         EditText scriptEt = new EditText(act);
-        scriptEt.setHint(ru ? "Шаблон / JS (напр. $text + \" 🔥\" или text.toUpperCase())"
-                : "Template / JS (e.g. $text + \" 🔥\" or text.toUpperCase())");
+        scriptEt.setHint(org.pixelgram.ui.PixelGramI18n.tr("Шаблон / JS (напр. $text + \" 🔥\" или text.toUpperCase())", "Template / JS (e.g. $text + \" 🔥\" or text.toUpperCase())"));
         scriptEt.setSingleLine(false);
         scriptEt.setMaxLines(5);
         scriptEt.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
@@ -414,9 +413,9 @@ public class PixelGramPluginsActivity extends BaseFragment {
         }
 
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Создать свой плагин" : "Create Custom Plugin")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Создать свой плагин", "Create Custom Plugin"))
                 .setView(box)
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> {
                     String name = nameEt.getText().toString().trim();
                     String trig = triggerEt.getText().toString().trim();
                     String scr = scriptEt.getText().toString().trim();
@@ -443,14 +442,14 @@ public class PixelGramPluginsActivity extends BaseFragment {
                     PixelSoundEngine.playSuccess();
                     reloadPlugins();
                 })
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
     }
 
     private void showSandboxTestDialog() {
         boolean ru = PixelGramUiHelper.isRu();
         PixelGramUiHelper.showInputDialog(getParentActivity(),
-                ru ? "Тест плагинов (песочница)" : "Test Plugins Sandbox",
+                org.pixelgram.ui.PixelGramI18n.tr("Тест плагинов (песочница)", "Test Plugins Sandbox"),
                 ".shrug Привет", ".calc 256*4",
                 InputType.TYPE_CLASS_TEXT,
                 input -> {
@@ -458,10 +457,10 @@ public class PixelGramPluginsActivity extends BaseFragment {
                     if (act == null || act.isFinishing()) return;
                     String output = PixelGramPluginEngine.processOutgoingText(input);
                     new AlertDialog.Builder(act)
-                            .setTitle(ru ? "Результат" : "Result")
-                            .setMessage((ru ? "Вход: " : "Input: ") + input + "\n\n" + (ru ? "Выход: " : "Output: ") + output)
+                            .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Результат", "Result"))
+                            .setMessage((org.pixelgram.ui.PixelGramI18n.tr("Вход: ", "Input: ")) + input + "\n\n" + (org.pixelgram.ui.PixelGramI18n.tr("Выход: ", "Output: ")) + output)
                             .setPositiveButton("OK", null)
-                            .setNeutralButton(ru ? "Копировать" : "Copy", (d, w) -> AndroidUtilities.addToClipboard(output))
+                            .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Копировать", "Copy"), (d, w) -> AndroidUtilities.addToClipboard(output))
                             .show();
                 });
     }
@@ -511,8 +510,8 @@ public class PixelGramPluginsActivity extends BaseFragment {
                     } else {
                         PixelHaptics.warning();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                                overLimit ? (ru ? "Файл слишком большой (макс. 2 МБ)" : "File too large (max 2 MB)")
-                                        : (ru ? "Неверный формат файла плагина" : "Invalid plugin file format")).show();
+                                overLimit ? (org.pixelgram.ui.PixelGramI18n.tr("Файл слишком большой (макс. 2 МБ)", "File too large (max 2 MB)"))
+                                        : (org.pixelgram.ui.PixelGramI18n.tr("Неверный формат файла плагина", "Invalid plugin file format"))).show();
                     }
                 });
             });
@@ -539,8 +538,8 @@ public class PixelGramPluginsActivity extends BaseFragment {
                     }
                     BulletinFactory.of(this).createSimpleBulletin(
                             finalOk ? R.raw.ic_download : R.raw.error,
-                            finalOk ? (ru ? "Плагины экспортированы" : "Plugins exported")
-                                    : (ru ? "Ошибка экспорта плагинов" : "Plugin export failed")).show();
+                            finalOk ? (org.pixelgram.ui.PixelGramI18n.tr("Плагины экспортированы", "Plugins exported"))
+                                    : (org.pixelgram.ui.PixelGramI18n.tr("Ошибка экспорта плагинов", "Plugin export failed"))).show();
                 });
             });
         }
@@ -622,10 +621,10 @@ public class PixelGramPluginsActivity extends BaseFragment {
             if (t == TYPE_HEADER) {
                 HeaderCell hc = (HeaderCell) holder.itemView;
                 if (position == lgHeaderRow) {
-                    hc.setText(ru ? "LinkGuard и защита" : "LinkGuard & Security");
+                    hc.setText(org.pixelgram.ui.PixelGramI18n.tr("LinkGuard и защита", "LinkGuard & Security"));
                 } else {
                     hc.setText(position == actionsHeaderRow
-                            ? (ru ? "Установка и создание" : "Install & Author")
+                            ? (org.pixelgram.ui.PixelGramI18n.tr("Установка и создание", "Install & Author"))
                             : (ru ? "Установленные плагины (" + plugins.size() + ")" : "Installed Plugins (" + plugins.size() + ")"));
                 }
             } else if (t == TYPE_SETTINGS) {
@@ -635,33 +634,33 @@ public class PixelGramPluginsActivity extends BaseFragment {
                     if (PixelGramConfig.linkGuardDbEntries > 0) {
                         status += " • " + (PixelGramConfig.linkGuardDbEntries / 1000) + "k";
                     }
-                    sc.setTextAndValue(ru ? "Браузер и защита (LinkGuard)" : "Browser & Protection (LinkGuard)", status, false);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Браузер и защита (LinkGuard)", "Browser & Protection (LinkGuard)"), status, false);
                 } else if (position == exteraChannelRow) {
-                    sc.setTextAndValue(ru ? "Канал плагинов exteraGram" : "exteraGram Plugins Channel", "@exteraPlugins", true);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Канал плагинов exteraGram", "exteraGram Plugins Channel"), "@exteraPlugins", true);
                 } else if (position == installFileRow) {
-                    sc.setTextAndValue(ru ? "Установить плагин из файла" : "Install plugin from file", ".json / .js", true);
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Установить плагин из файла", "Install plugin from file"), ".json / .js", true);
                 } else if (position == installTextRow) {
-                    sc.setText(ru ? "Вставить код плагина (JSON / JS)" : "Paste plugin code (JSON / JS)", true);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Вставить код плагина (JSON / JS)", "Paste plugin code (JSON / JS)"), true);
                 } else if (position == createPluginRow) {
-                    sc.setText(ru ? "Создать свой плагин-команду" : "Create custom command plugin", true);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Создать свой плагин-команду", "Create custom command plugin"), true);
                 } else if (position == testSandboxRow) {
-                    sc.setText(ru ? "Протестировать плагины" : "Test plugins sandbox", true);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Протестировать плагины", "Test plugins sandbox"), true);
                 } else if (position == exportPluginsRow) {
-                    sc.setText(ru ? "Экспортировать все плагины (.json)" : "Export all plugins (.json)", true);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Экспортировать все плагины (.json)", "Export all plugins (.json)"), true);
                 } else if (position == restoreDefaultsRow) {
-                    sc.setText(ru ? "Добавить пример плагина (.shrug)" : "Add sample plugin (.shrug)", false);
+                    sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Добавить пример плагина (.shrug)", "Add sample plugin (.shrug)"), false);
                 }
             } else if (t == TYPE_PLUGIN_CHECK) {
                 TextCheckCell tc = (TextCheckCell) holder.itemView;
                 if (position == lgEnableRow) {
                     tc.setTextAndValueAndCheck(
-                            ru ? "LinkGuard: защита ссылок" : "LinkGuard: Link Protection",
-                            ru ? "Проверка фишинга, трекеров и редиректов" : "Checks phishing, trackers and redirects",
+                            org.pixelgram.ui.PixelGramI18n.tr("LinkGuard: защита ссылок", "LinkGuard: Link Protection"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Проверка фишинга, трекеров и редиректов", "Checks phishing, trackers and redirects"),
                             PixelGramConfig.linkGuardEnabled, true, true);
                 } else if (position == crashGuardRow) {
                     tc.setTextAndValueAndCheck(
-                            ru ? "Безопасный режим (анти-краш)" : "Safe Mode (Crash Guard)",
-                            ru ? "Отключает плагины при повторных сбоях" : "Auto-disables plugins on crash loop",
+                            org.pixelgram.ui.PixelGramI18n.tr("Безопасный режим (анти-краш)", "Safe Mode (Crash Guard)"),
+                            org.pixelgram.ui.PixelGramI18n.tr("Отключает плагины при повторных сбоях", "Auto-disables plugins on crash loop"),
                             PixelGramPluginEngine.isCrashGuardEnabled(), true, true);
                 } else {
                     PixelGramPluginEngine.PluginEntry e = plugins.get(position - pluginStartRow);
@@ -669,9 +668,7 @@ public class PixelGramPluginsActivity extends BaseFragment {
                     tc.setTextAndValueAndCheck(e.name, sub, e.enabled, true, position < pluginEndRow - 1);
                 }
             } else if (t == TYPE_INFO) {
-                ((TextInfoPrivacyCell) holder.itemView).setText(ru
-                        ? "Примечание: не все плагины из сторонних каналов (@exteraPlugins) могут работать корректно. Долгое нажатие на плагин открывает детали, экспорт JSON и удаление."
-                        : "Note: not all plugins from external channels (@exteraPlugins) may work properly. Long-press a plugin to inspect, copy JSON, or delete.");
+                ((TextInfoPrivacyCell) holder.itemView).setText(org.pixelgram.ui.PixelGramI18n.tr("Примечание: не все плагины из сторонних каналов (@exteraPlugins) могут работать корректно. Долгое нажатие на плагин открывает детали, экспорт JSON и удаление.", "Note: not all plugins from external channels (@exteraPlugins) may work properly. Long-press a plugin to inspect, copy JSON, or delete."));
             }
         }
     }

@@ -94,9 +94,7 @@ public final class PixelGramChatExporter {
         TextView desc = new TextView(act);
         desc.setTextSize(13.5f);
         desc.setTextColor(PixelGramUiHelper.getRoles().onSurfaceVariant);
-        desc.setText(ru
-                ? "Создаст автономный HTML-чат с фото, голосовыми, видео, ссылками, ответами, поиском и темой. Работает без интернета в любом браузере."
-                : "Creates a self-contained HTML chat with photos, voice notes, videos, links, replies, search and theme toggle.");
+        desc.setText(org.pixelgram.ui.PixelGramI18n.tr("Создаст автономный HTML-чат с фото, голосовыми, видео, ссылками, ответами, поиском и темой. Работает без интернета в любом браузере.", "Creates a self-contained HTML chat with photos, voice notes, videos, links, replies, search and theme toggle."));
         box.addView(desc, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 10));
 
         final int[] limits = {200, 500, 1000, 5000, 0};
@@ -142,8 +140,8 @@ public final class PixelGramChatExporter {
         final boolean[] downloadMissing = {true};
         box.addView(makeSwitchRow(
                 act,
-                ru ? "Скачивать фото и ГС" : "Download missing media",
-                ru ? "Докачать отсутствующие в кэше" : "Fetch photos & voice not in cache",
+                org.pixelgram.ui.PixelGramI18n.tr("Скачивать фото и ГС", "Download missing media"),
+                org.pixelgram.ui.PixelGramI18n.tr("Докачать отсутствующие в кэше", "Fetch photos & voice not in cache"),
                 true,
                 checked -> downloadMissing[0] = checked
         ), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 4));
@@ -151,18 +149,18 @@ public final class PixelGramChatExporter {
         final boolean[] includeVideo = {true};
         box.addView(makeSwitchRow(
                 act,
-                ru ? "Видео и кружки" : "Videos & round messages",
-                ru ? "Включать файлы до 25 МБ" : "Include files up to 25 MB",
+                org.pixelgram.ui.PixelGramI18n.tr("Видео и кружки", "Videos & round messages"),
+                org.pixelgram.ui.PixelGramI18n.tr("Включать файлы до 25 МБ", "Include files up to 25 MB"),
                 true,
                 checked -> includeVideo[0] = checked
         ), LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 4));
 
         new AlertDialog.Builder(act)
-                .setTitle(ru ? "Экспорт чата (HTML + ZIP)" : "Export Chat (HTML + ZIP)")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Экспорт чата (HTML + ZIP)", "Export Chat (HTML + ZIP)"))
                 .setView(box)
-                .setPositiveButton(ru ? "Экспортировать" : "Export", (d, w) ->
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Экспортировать", "Export"), (d, w) ->
                         startExport(fragment, account, dialogId, chatTitle, limits[selectedIdx[0]], downloadMissing[0], includeVideo[0]))
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
     }
 
@@ -231,16 +229,16 @@ public final class PixelGramChatExporter {
         TextView statusTv = new TextView(act);
         statusTv.setTextSize(14);
         statusTv.setTextColor(PixelGramUiHelper.getRoles().onSurface);
-        statusTv.setText(ru ? "Подготовка истории..." : "Preparing history...");
+        statusTv.setText(org.pixelgram.ui.PixelGramI18n.tr("Подготовка истории...", "Preparing history..."));
         pBox.addView(statusTv, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 12));
         ProgressBar pb = new ProgressBar(act, null, android.R.attr.progressBarStyleHorizontal);
         pb.setIndeterminate(true);
         pBox.addView(pb, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
         AlertDialog progressDialog = new AlertDialog.Builder(act)
-                .setTitle(ru ? "Экспорт чата..." : "Exporting chat...")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Экспорт чата...", "Exporting chat..."))
                 .setView(pBox)
-                .setNegativeButton(ru ? "Отмена" : "Cancel", (d, w) -> cancelled.set(true))
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), (d, w) -> cancelled.set(true))
                 .create();
         progressDialog.setCanceledOnTouchOutside(false);
         progressDialog.show();
@@ -248,7 +246,7 @@ public final class PixelGramChatExporter {
         org.telegram.tlgen.TLGen_InputPeer inputPeer = MessagesController.getInstance(account).getInputPeer(dialogId);
         if (inputPeer == null || inputPeer instanceof org.telegram.tlgen.TLGen_InputPeer_inputPeerEmpty) {
             progressDialog.dismiss();
-            BulletinFactory.of(fragment).createErrorBulletin(ru ? "Чат недоступен для экспорта" : "Chat unavailable").show();
+            BulletinFactory.of(fragment).createErrorBulletin(org.pixelgram.ui.PixelGramI18n.tr("Чат недоступен для экспорта", "Chat unavailable")).show();
             return;
         }
 
@@ -517,7 +515,7 @@ public final class PixelGramChatExporter {
                         rowBuf.append("<div class=\"sender\">").append(esc(sender)).append("</div>");
                     }
                     if (m.fwd_from != null) {
-                        String fwd = !TextUtils.isEmpty(m.fwd_from.from_name) ? m.fwd_from.from_name : (ru ? "Переслано" : "Forwarded");
+                        String fwd = !TextUtils.isEmpty(m.fwd_from.from_name) ? m.fwd_from.from_name : (org.pixelgram.ui.PixelGramI18n.tr("Переслано", "Forwarded"));
                         rowBuf.append("<div class=\"fwd\">&#8618; ").append(esc(fwd)).append("</div>");
                     }
                     if (m.reply_to != null && m.reply_to.reply_to_msg_id > 0) {
@@ -549,7 +547,7 @@ public final class PixelGramChatExporter {
                         }
                         rowBuf.append("</div>");
                     }
-                    rowBuf.append("<div class=\"meta\">").append(m.edit_date > 0 ? (ru ? "изм. " : "edited ") : "")
+                    rowBuf.append("<div class=\"meta\">").append(m.edit_date > 0 ? (org.pixelgram.ui.PixelGramI18n.tr("изм. ", "edited ")) : "")
                             .append(esc(timeStr)).append("</div></div>\n");
                     bw.write(rowBuf.toString());
                 }
@@ -581,7 +579,7 @@ public final class PixelGramChatExporter {
 
             AndroidUtilities.runOnUIThread(() -> {
                 pb.setIndeterminate(true);
-                statusTv.setText(ru ? "Упаковка в ZIP..." : "Packing ZIP archive...");
+                statusTv.setText(org.pixelgram.ui.PixelGramI18n.tr("Упаковка в ZIP...", "Packing ZIP archive..."));
             });
 
             File zipFile = new File(rootBase, folderName + ".zip");
@@ -600,10 +598,10 @@ public final class PixelGramChatExporter {
                         : ("Messages: " + totalM + "\nPhotos: " + fPhotos + " · Voice: " + fVoices + " · Video: " + fVideos
                                 + "\n\nSaved to:\n" + downloadsPath);
                 new AlertDialog.Builder(act)
-                        .setTitle(ru ? "Экспорт готов!" : "Export Complete!")
+                        .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Экспорт готов!", "Export Complete!"))
                         .setMessage(summary)
-                        .setPositiveButton(ru ? "Открыть чат" : "Open Chat", (d, w) -> openWithProvider(act, htmlFile, "text/html", false))
-                        .setNeutralButton(ru ? "Поделиться ZIP" : "Share ZIP", (d, w) -> openWithProvider(act, zipFile, "application/zip", true))
+                        .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Открыть чат", "Open Chat"), (d, w) -> openWithProvider(act, htmlFile, "text/html", false))
+                        .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Поделиться ZIP", "Share ZIP"), (d, w) -> openWithProvider(act, zipFile, "application/zip", true))
                         .setNegativeButton("OK", null)
                         .show();
             });
@@ -680,7 +678,7 @@ public final class PixelGramChatExporter {
     }
 
     private static String resolveSender(int account, long senderId, Map<Long, String> cache, boolean out, boolean ru) {
-        if (out) return ru ? "Вы" : "You";
+        if (out) return org.pixelgram.ui.PixelGramI18n.tr("Вы", "You");
         String n = cache.get(senderId);
         if (!TextUtils.isEmpty(n)) return n;
         if (senderId > 0) {
@@ -734,7 +732,7 @@ public final class PixelGramChatExporter {
 
     private static String buildHtmlHeader(String title, int count, int photos, int voices, int videos, int files, boolean ru) {
         String exportedAt = new SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(new Date());
-        return "<!DOCTYPE html><html lang=\"" + (ru ? "ru" : "en") + "\"><head><meta charset=\"UTF-8\">"
+        return "<!DOCTYPE html><html lang=\"" + (org.pixelgram.ui.PixelGramI18n.tr("ru", "en")) + "\"><head><meta charset=\"UTF-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
                 + "<title>" + esc(title) + " — PixelGram Export</title><style>"
                 + ":root{--bg:#0e0c14;--surf:#181523;--in:#201c2d;--out:#5d3c7a;--txt:#f4f1f9;--mut:#a8a0b8;--acc:#c8b6ff;--bd:rgba(255,255,255,.09)}"
@@ -770,16 +768,16 @@ public final class PixelGramChatExporter {
                 + "#box img{max-width:95vw;max-height:92vh;border-radius:8px}"
                 + "</style></head><body>"
                 + "<header><div class=\"hrow\"><div><h1>" + esc(title) + "</h1><div class=\"sub\">"
-                + count + (ru ? " сообщ. · " : " msgs · ") + photos + (ru ? " фото · " : " photos · ")
-                + voices + (ru ? " ГС · " : " voice · ") + videos + (ru ? " видео · " : " video · ")
-                + files + (ru ? " файлов · " : " files · ") + esc(exportedAt)
+                + count + (org.pixelgram.ui.PixelGramI18n.tr(" сообщ. · ", " msgs · ")) + photos + (org.pixelgram.ui.PixelGramI18n.tr(" фото · ", " photos · "))
+                + voices + (org.pixelgram.ui.PixelGramI18n.tr(" ГС · ", " voice · ")) + videos + (org.pixelgram.ui.PixelGramI18n.tr(" видео · ", " video · "))
+                + files + (org.pixelgram.ui.PixelGramI18n.tr(" файлов · ", " files · ")) + esc(exportedAt)
                 + "</div></div><button class=\"btn\" onclick=\"document.body.classList.toggle('light')\">&#9728;/&#127769;</button></div>"
-                + "<div class=\"tools\"><input id=\"q\" placeholder=\"" + (ru ? "Поиск по чату..." : "Search messages...") + "\" oninput=\"flt()\">"
-                + "<button class=\"chip act\" onclick=\"setK('all',this)\">" + (ru ? "Все" : "All") + "</button>"
-                + "<button class=\"chip\" onclick=\"setK('photo',this)\">" + (ru ? "Фото" : "Photos") + "</button>"
-                + "<button class=\"chip\" onclick=\"setK('voice',this)\">" + (ru ? "ГС" : "Voice") + "</button>"
-                + "<button class=\"chip\" onclick=\"setK('video',this)\">" + (ru ? "Видео" : "Video") + "</button>"
-                + "<button class=\"chip\" onclick=\"setK('link',this)\">" + (ru ? "Ссылки" : "Links") + "</button>"
+                + "<div class=\"tools\"><input id=\"q\" placeholder=\"" + (org.pixelgram.ui.PixelGramI18n.tr("Поиск по чату...", "Search messages...")) + "\" oninput=\"flt()\">"
+                + "<button class=\"chip act\" onclick=\"setK('all',this)\">" + (org.pixelgram.ui.PixelGramI18n.tr("Все", "All")) + "</button>"
+                + "<button class=\"chip\" onclick=\"setK('photo',this)\">" + (org.pixelgram.ui.PixelGramI18n.tr("Фото", "Photos")) + "</button>"
+                + "<button class=\"chip\" onclick=\"setK('voice',this)\">" + (org.pixelgram.ui.PixelGramI18n.tr("ГС", "Voice")) + "</button>"
+                + "<button class=\"chip\" onclick=\"setK('video',this)\">" + (org.pixelgram.ui.PixelGramI18n.tr("Видео", "Video")) + "</button>"
+                + "<button class=\"chip\" onclick=\"setK('link',this)\">" + (org.pixelgram.ui.PixelGramI18n.tr("Ссылки", "Links")) + "</button>"
                 + "</div></header><main>";
     }
 

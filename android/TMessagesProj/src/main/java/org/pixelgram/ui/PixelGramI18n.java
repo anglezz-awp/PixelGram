@@ -1,7 +1,14 @@
 package org.pixelgram.ui;
 
+import org.json.JSONObject;
+import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Locale;
 
 /**
@@ -349,6 +356,54 @@ public final class PixelGramI18n {
             default:
                 return key;
         }
+    }
+
+    private static String cachedDictLang = null;
+    private static HashMap<String, String> cachedDict = null;
+
+    /**
+     * Translates a RU/EN pair into any of the 12 supported PixelGram languages
+     * (ru, en, uk, be, kk, uz, az, de, es, fr, pt, tr) using assets/pixelgram_i18n.json.
+     */
+    public static synchronized String tr(String ru, String en) {
+        String l = lang();
+        if ("ru".equals(l)) return ru;
+        if ("en".equals(l) || en == null || en.isEmpty()) return en;
+        if (!l.equals(cachedDictLang) || cachedDict == null) {
+            cachedDictLang = l;
+            cachedDict = loadAssetDict(l);
+        }
+        String hit = cachedDict != null ? cachedDict.get(en) : null;
+        return (hit != null && !hit.isEmpty()) ? hit : en;
+    }
+
+    private static HashMap<String, String> loadAssetDict(String langCode) {
+        HashMap<String, String> map = new HashMap<>();
+        try {
+            if (ApplicationLoader.applicationContext == null) return map;
+            try (InputStream is = ApplicationLoader.applicationContext.getAssets().open("pixelgram_i18n.json")) {
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = is.read(buf)) > 0) {
+                    bos.write(buf, 0, n);
+                }
+                JSONObject root = new JSONObject(new String(bos.toByteArray(), StandardCharsets.UTF_8));
+                JSONObject obj = root.optJSONObject(langCode);
+                if (obj != null) {
+                    Iterator<String> it = obj.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        String v = obj.optString(k, "");
+                        if (!v.isEmpty()) {
+                            map.put(k, v);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return map;
     }
 
     private static String pick(String l,

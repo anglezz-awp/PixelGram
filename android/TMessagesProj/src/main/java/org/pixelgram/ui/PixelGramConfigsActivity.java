@@ -91,7 +91,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Конфиги настроек" : "Settings Configs");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Конфиги настроек", "Settings Configs"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -125,20 +125,20 @@ public class PixelGramConfigsActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         String title = null, desc = null;
         if (pos == exportFileRow) {
-            title = ru ? "Экспорт в файл (.json)" : "Export to file (.json)";
-            desc = ru ? "Сохраняет все настройки PixelGram (темы, цвета, прокси, призрак, шпион) в JSON-файл на устройстве." : "Saves all PixelGram settings to a JSON file.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Экспорт в файл (.json)", "Export to file (.json)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сохраняет все настройки PixelGram (темы, цвета, прокси, призрак, шпион) в JSON-файл на устройстве.", "Saves all PixelGram settings to a JSON file.");
         } else if (pos == shareTextRow) {
-            title = ru ? "Поделиться конфигом (.json)" : "Share config (.json)";
-            desc = ru ? "Сохраняет настройки во временный файл pixelgram_config_ГГГГММДД_ЧЧмм.json и отправляет его как файл (не обрезается в Telegram)." : "Shares full settings as a timestamped .json file attachment.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Поделиться конфигом (.json)", "Share config (.json)");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сохраняет настройки во временный файл pixelgram_config_ГГГГММДД_ЧЧмм.json и отправляет его как файл (не обрезается в Telegram).", "Shares full settings as a timestamped .json file attachment.");
         } else if (pos == importFileRow) {
-            title = ru ? "Импорт из файла" : "Import from file";
-            desc = ru ? "Загружает и применяет настройки PixelGram из ранее сохранённого JSON-файла." : "Imports PixelGram settings from a JSON file.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Импорт из файла", "Import from file");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Загружает и применяет настройки PixelGram из ранее сохранённого JSON-файла.", "Imports PixelGram settings from a JSON file.");
         } else if (pos == importTextRow) {
-            title = ru ? "Импорт из буфера" : "Import from clipboard";
-            desc = ru ? "Читает JSON-конфиг из буфера обмена и сразу применяет настройки." : "Imports JSON config from clipboard.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Импорт из буфера", "Import from clipboard");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Читает JSON-конфиг из буфера обмена и сразу применяет настройки.", "Imports JSON config from clipboard.");
         } else if (pos == resetRow) {
-            title = ru ? "Сбросить настройки" : "Reset settings";
-            desc = ru ? "Возвращает все параметры PixelGram к заводским значениям по умолчанию." : "Resets all PixelGram settings to defaults.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сбросить настройки", "Reset settings");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Возвращает все параметры PixelGram к заводским значениям по умолчанию.", "Resets all PixelGram settings to defaults.");
         }
         if (title == null) return;
         PixelGramUiHelper.showCustomExplainDialog(act, title, desc, (c, after, l, t, rX, b, roles, p, tp, rect) -> {
@@ -150,15 +150,15 @@ public class PixelGramConfigsActivity extends BaseFragment {
             tp.setTextSize(AndroidUtilities.dp(10.5f));
             tp.setColor(after ? roles.onPrimaryContainer : roles.onSurfaceVariant);
             if (pos == exportFileRow) {
-                c.drawText(after ? "pixelgram.json ↑" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? "pixelgram.json ↑" : (org.pixelgram.ui.PixelGramI18n.tr("Настройки", "Settings")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (pos == shareTextRow) {
-                c.drawText(after ? "config.json ↗" : (ru ? "Настройки" : "Settings"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? "config.json ↗" : (org.pixelgram.ui.PixelGramI18n.tr("Настройки", "Settings")), midX, midY + AndroidUtilities.dp(4), tp);
             } else if (pos == importFileRow) {
-                c.drawText(after ? (ru ? "Применено ✓" : "Applied ✓") : "pixelgram.json ↓", midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Применено ✓", "Applied ✓")) : "pixelgram.json ↓", midX, midY + AndroidUtilities.dp(4), tp);
             } else if (pos == importTextRow) {
-                c.drawText(after ? (ru ? "Применено ✓" : "Applied ✓") : "📋 → { json }", midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Применено ✓", "Applied ✓")) : "📋 → { json }", midX, midY + AndroidUtilities.dp(4), tp);
             } else {
-                c.drawText(after ? (ru ? "↺ Заводские" : "↺ Defaults") : (ru ? "Кастомные" : "Custom"), midX, midY + AndroidUtilities.dp(4), tp);
+                c.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("↺ Заводские", "↺ Defaults")) : (org.pixelgram.ui.PixelGramI18n.tr("Кастомные", "Custom")), midX, midY + AndroidUtilities.dp(4), tp);
             }
         });
     }
@@ -177,7 +177,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
             } catch (Throwable e) {
                 AndroidUtilities.addToClipboard(PixelGramConfig.exportConfigJson());
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                        ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Конфиг скопирован в буфер", "Config copied to clipboard")).show();
             }
         } else if (position == shareTextRow) {
             Activity act = getParentActivity();
@@ -228,7 +228,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
                             share.putExtra(Intent.EXTRA_STREAM, uri);
                             share.setClipData(ClipData.newRawUri(fileName, uri));
                             share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            cur.startActivity(Intent.createChooser(share, ru ? "Поделиться конфигом PixelGram" : "Share PixelGram Config"));
+                            cur.startActivity(Intent.createChooser(share, org.pixelgram.ui.PixelGramI18n.tr("Поделиться конфигом PixelGram", "Share PixelGram Config")));
                             return;
                         }
                     } catch (Throwable e) {
@@ -236,7 +236,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
                     }
                     AndroidUtilities.addToClipboard(json);
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                            ru ? "Конфиг скопирован в буфер" : "Config copied to clipboard").show();
+                            org.pixelgram.ui.PixelGramI18n.tr("Конфиг скопирован в буфер", "Config copied to clipboard")).show();
                 });
             });
         } else if (position == importFileRow) {
@@ -247,7 +247,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
             startActivityForResult(intent, REQ_IMPORT);
         } else if (position == importTextRow) {
             PixelGramUiHelper.showInputDialog(getParentActivity(),
-                    ru ? "Импорт конфига из JSON" : "Import Config JSON",
+                    org.pixelgram.ui.PixelGramI18n.tr("Импорт конфига из JSON", "Import Config JSON"),
                     "{ \"format\": \"pixelgram-config\", ... }", "",
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE,
                     this::applyImportedConfig);
@@ -255,10 +255,9 @@ public class PixelGramConfigsActivity extends BaseFragment {
             if (getParentActivity() == null || getParentActivity().isFinishing()) return;
             PixelHaptics.warning();
             new AlertDialog.Builder(getParentActivity())
-                    .setTitle(ru ? "Сбросить настройки PixelGram?" : "Reset PixelGram Settings?")
-                    .setMessage(ru ? "Все визуальные, прокси и приватные параметры вернутся к стандартным."
-                            : "All visual, proxy, and privacy settings will be restored to defaults.")
-                    .setPositiveButton(ru ? "Сбросить" : "Reset", (d, w) -> {
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Сбросить настройки PixelGram?", "Reset PixelGram Settings?"))
+                    .setMessage(org.pixelgram.ui.PixelGramI18n.tr("Все визуальные, прокси и приватные параметры вернутся к стандартным.", "All visual, proxy, and privacy settings will be restored to defaults."))
+                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сбросить", "Reset"), (d, w) -> {
                         PixelGramConfig.resetToDefaults();
                         Utilities.globalQueue.postRunnable(() -> {
                             if (PixelGramConfig.wsProxyEnabled) WsProxyServer.restart();
@@ -270,9 +269,9 @@ public class PixelGramConfigsActivity extends BaseFragment {
                         PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
                         if (listAdapter != null) listAdapter.notifyDataSetChanged();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
-                                ru ? "Настройки сброшены" : "Settings reset to defaults").show();
+                                org.pixelgram.ui.PixelGramI18n.tr("Настройки сброшены", "Settings reset to defaults")).show();
                     })
-                    .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                    .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                     .show();
         }
     }
@@ -286,7 +285,7 @@ public class PixelGramConfigsActivity extends BaseFragment {
         if (json == null || json.trim().isEmpty()) {
             PixelHaptics.warning();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                    ru ? "Файл пуст или слишком большой (макс. 2 МБ)" : "File is empty or too large (max 2 MB)").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Файл пуст или слишком большой (макс. 2 МБ)", "File is empty or too large (max 2 MB)")).show();
             return;
         }
         java.util.List<String> riskyChanges = new java.util.ArrayList<>();
@@ -295,13 +294,13 @@ public class PixelGramConfigsActivity extends BaseFragment {
             if (!"pixelgram-config".equals(root.optString("format"))) {
                 PixelHaptics.warning();
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                        ru ? "Неверный формат конфига" : "Invalid config format").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Неверный формат конфига", "Invalid config format")).show();
                 return;
             }
             org.json.JSONObject proxy = root.optJSONObject("proxy");
             if (proxy != null) {
                 if (proxy.has("wsProxyDisableTls") && proxy.optBoolean("wsProxyDisableTls", PixelGramConfig.wsProxyDisableTls) && !PixelGramConfig.wsProxyDisableTls) {
-                    riskyChanges.add(ru ? "• Отключение TLS для WS-Proxy (ws://)" : "• Disable TLS for WS-Proxy (ws://)");
+                    riskyChanges.add(org.pixelgram.ui.PixelGramI18n.tr("• Отключение TLS для WS-Proxy (ws://)", "• Disable TLS for WS-Proxy (ws://)"));
                 }
                 if (proxy.has("wsProxyCustomDomain")) {
                     String dom = proxy.optString("wsProxyCustomDomain", "").trim();
@@ -313,22 +312,22 @@ public class PixelGramConfigsActivity extends BaseFragment {
             org.json.JSONObject spy = root.optJSONObject("spy");
             if (spy != null) {
                 if (spy.optBoolean("allowSecretScreenshots", PixelGramConfig.allowSecretScreenshots) && !PixelGramConfig.allowSecretScreenshots) {
-                    riskyChanges.add(ru ? "• Разрешить скриншоты в секретных чатах" : "• Allow screenshots in secret chats");
+                    riskyChanges.add(org.pixelgram.ui.PixelGramI18n.tr("• Разрешить скриншоты в секретных чатах", "• Allow screenshots in secret chats"));
                 }
                 if (spy.optBoolean("saveSecretMedia", PixelGramConfig.saveSecretMedia) && !PixelGramConfig.saveSecretMedia) {
-                    riskyChanges.add(ru ? "• Сохранять TTL/секретные медиа" : "• Save TTL/secret media");
+                    riskyChanges.add(org.pixelgram.ui.PixelGramI18n.tr("• Сохранять TTL/секретные медиа", "• Save TTL/secret media"));
                 }
                 if (spy.optBoolean("saveSecretChats", PixelGramConfig.saveSecretChats) && !PixelGramConfig.saveSecretChats) {
-                    riskyChanges.add(ru ? "• Сохранять секретные чаты" : "• Save secret chats");
+                    riskyChanges.add(org.pixelgram.ui.PixelGramI18n.tr("• Сохранять секретные чаты", "• Save secret chats"));
                 }
             }
             org.json.JSONObject lg = root.optJSONObject("linkGuard");
             if (lg != null) {
                 if (lg.has("enabled") && !lg.optBoolean("enabled", true) && PixelGramConfig.linkGuardEnabled) {
-                    riskyChanges.add(ru ? "• Отключение защиты LinkGuard" : "• Disable LinkGuard protection");
+                    riskyChanges.add(org.pixelgram.ui.PixelGramI18n.tr("• Отключение защиты LinkGuard", "• Disable LinkGuard protection"));
                 }
                 if (lg.has("browserBlockDangerousRedirects") && !lg.optBoolean("browserBlockDangerousRedirects", true) && PixelGramConfig.browserBlockDangerousRedirects) {
-                    riskyChanges.add(ru ? "• Отключение блокировки опасных редиректов" : "• Disable dangerous redirect blocking");
+                    riskyChanges.add(org.pixelgram.ui.PixelGramI18n.tr("• Отключение блокировки опасных редиректов", "• Disable dangerous redirect blocking"));
                 }
                 if (lg.has("whitelist") && lg.optJSONArray("whitelist") != null && lg.optJSONArray("whitelist").length() > 0) {
                     riskyChanges.add(ru
@@ -339,22 +338,20 @@ public class PixelGramConfigsActivity extends BaseFragment {
         } catch (Throwable e) {
             PixelHaptics.warning();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                    ru ? "Неверный формат конфига" : "Invalid config format").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Неверный формат конфига", "Invalid config format")).show();
             return;
         }
         if (!riskyChanges.isEmpty()) {
-            StringBuilder msg = new StringBuilder(ru
-                    ? "Конфиг меняет чувствительные параметры безопасности:\n\n"
-                    : "This config changes sensitive security settings:\n\n");
+            StringBuilder msg = new StringBuilder(org.pixelgram.ui.PixelGramI18n.tr("Конфиг меняет чувствительные параметры безопасности:\n\n", "This config changes sensitive security settings:\n\n"));
             for (String s : riskyChanges) {
                 msg.append(s).append('\n');
             }
-            msg.append(ru ? "\nПрименить эти изменения?" : "\nApply these changes?");
+            msg.append(org.pixelgram.ui.PixelGramI18n.tr("\nПрименить эти изменения?", "\nApply these changes?"));
             new AlertDialog.Builder(act)
-                    .setTitle(ru ? "Подтвердите импорт конфига" : "Confirm config import")
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Подтвердите импорт конфига", "Confirm config import"))
                     .setMessage(msg.toString())
-                    .setPositiveButton(ru ? "Применить" : "Apply", (d, w) -> doApplyImportedConfig(json))
-                    .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Применить", "Apply"), (d, w) -> doApplyImportedConfig(json))
+                    .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                     .show();
             return;
         }
@@ -379,11 +376,11 @@ public class PixelGramConfigsActivity extends BaseFragment {
             PixelGramUiHelper.applyActionBarAndCanvas(actionBar, fragmentView);
             if (listAdapter != null) listAdapter.notifyDataSetChanged();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.done,
-                    ru ? "Конфиг применён!" : "Config applied!").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Конфиг применён!", "Config applied!")).show();
         } else {
             PixelHaptics.warning();
             BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                    ru ? "Неверный формат конфига" : "Invalid config format").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Неверный формат конфига", "Invalid config format")).show();
         }
     }
 
@@ -416,11 +413,11 @@ public class PixelGramConfigsActivity extends BaseFragment {
                         PixelHaptics.success();
                         PixelSoundEngine.playSuccess();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.ic_download,
-                                ru ? "Конфиг сохранён" : "Config saved").show();
+                                org.pixelgram.ui.PixelGramI18n.tr("Конфиг сохранён", "Config saved")).show();
                     } else {
                         PixelHaptics.warning();
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                                ru ? "Не удалось сохранить конфиг" : "Failed to save config").show();
+                                org.pixelgram.ui.PixelGramI18n.tr("Не удалось сохранить конфиг", "Failed to save config")).show();
                     }
                 });
             });
@@ -502,18 +499,16 @@ public class PixelGramConfigsActivity extends BaseFragment {
                 PixelGramUiHelper.styleCardItem(holder.itemView, position == headerRow, position == resetRow);
             }
             if (t == TYPE_HEADER) {
-                ((HeaderCell) holder.itemView).setText(ru ? "Перенос и резервные копии" : "Backup & Portability");
+                ((HeaderCell) holder.itemView).setText(org.pixelgram.ui.PixelGramI18n.tr("Перенос и резервные копии", "Backup & Portability"));
             } else if (t == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
-                if (position == exportFileRow) sc.setTextAndValue(ru ? "Экспорт конфига в файл" : "Export Config to File", ".json", true);
-                else if (position == shareTextRow) sc.setTextAndValue(ru ? "Поделиться конфигом" : "Share Config", ".json", true);
-                else if (position == importFileRow) sc.setText(ru ? "Импорт конфига из файла" : "Import Config from File", true);
-                else if (position == importTextRow) sc.setText(ru ? "Вставить JSON конфига" : "Paste Config JSON", true);
-                else if (position == resetRow) sc.setText(ru ? "Сбросить настройки PixelGram" : "Reset PixelGram Settings", false);
+                if (position == exportFileRow) sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Экспорт конфига в файл", "Export Config to File"), ".json", true);
+                else if (position == shareTextRow) sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Поделиться конфигом", "Share Config"), ".json", true);
+                else if (position == importFileRow) sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Импорт конфига из файла", "Import Config from File"), true);
+                else if (position == importTextRow) sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Вставить JSON конфига", "Paste Config JSON"), true);
+                else if (position == resetRow) sc.setText(org.pixelgram.ui.PixelGramI18n.tr("Сбросить настройки PixelGram", "Reset PixelGram Settings"), false);
             } else if (t == TYPE_INFO) {
-                ((TextInfoPrivacyCell) holder.itemView).setText(ru
-                        ? "Конфиг включает палитру Material You, цвета кнопок и элементов, настройки прокси, призрака, шпиона и LinkGuard."
-                        : "Config exports Material You palette, per-element colors, proxy, ghost, spy, and LinkGuard preferences.");
+                ((TextInfoPrivacyCell) holder.itemView).setText(org.pixelgram.ui.PixelGramI18n.tr("Конфиг включает палитру Material You, цвета кнопок и элементов, настройки прокси, призрака, шпиона и LinkGuard.", "Config exports Material You palette, per-element colors, proxy, ghost, spy, and LinkGuard preferences."));
             }
         }
     }

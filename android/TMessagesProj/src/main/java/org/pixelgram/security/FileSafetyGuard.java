@@ -230,9 +230,7 @@ public final class FileSafetyGuard {
         boolean nonContact = isFromNonContact(account, msg);
         List<String> reasons = new ArrayList<>();
         if (bidi) {
-            reasons.add(ru
-                    ? "В имени файла скрыты символы переворота текста (RTL) — так часто маскируют вирус под фото или видео."
-                    : "Filename contains hidden RTL override characters often used to spoof extensions.");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("В имени файла скрыты символы переворота текста (RTL) — так часто маскируют вирус под фото или видео.", "Filename contains hidden RTL override characters often used to spoof extensions."));
         }
         if (decoy != null) {
             reasons.add(ru
@@ -240,43 +238,35 @@ public final class FileSafetyGuard {
                     : ("Double extension: disguised as ." + decoy + " while actually ." + ext + "."));
         }
         if (mimeMismatch) {
-            reasons.add(ru
-                    ? "Тип файла (MIME) не совпадает с его расширением."
-                    : "File MIME type does not match its extension.");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Тип файла (MIME) не совпадает с его расширением.", "File MIME type does not match its extension."));
         }
         if (isApkMime || "apk".equals(ext) || "xapk".equals(ext) || "apks".equals(ext) || "apkm".equals(ext)) {
-            reasons.add(ru
-                    ? "Установочный пакет Android — может получить доступ к SMS, кодам и данным."
-                    : "Android installer package — can request sensitive permissions.");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Установочный пакет Android — может получить доступ к SMS, кодам и данным.", "Android installer package — can request sensitive permissions."));
         } else if (dangerousExt) {
             reasons.add(ru
                     ? ("Исполняемый файл или скрипт («." + ext + "»).")
                     : ("Executable or script file (." + ext + ")."));
         }
         if (nonContact) {
-            reasons.add(ru
-                    ? "Отправителя нет в ваших контактах."
-                    : "Sender is not in your contacts.");
+            reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Отправителя нет в ваших контактах.", "Sender is not in your contacts."));
         }
 
         StringBuilder body = new StringBuilder();
-        body.append(ru ? "Файл: " : "File: ").append(sanitizeDisplayName(name)).append("\n");
+        body.append(org.pixelgram.ui.PixelGramI18n.tr("Файл: ", "File: ")).append(sanitizeDisplayName(name)).append("\n");
         if (msg.getSize() > 0) {
-            body.append(ru ? "Размер: " : "Size: ").append(AndroidUtilities.formatFileSize(msg.getSize())).append("\n");
+            body.append(org.pixelgram.ui.PixelGramI18n.tr("Размер: ", "Size: ")).append(AndroidUtilities.formatFileSize(msg.getSize())).append("\n");
         }
-        body.append("\n").append(ru ? "Причины предупреждения:" : "Reasons:");
+        body.append("\n").append(org.pixelgram.ui.PixelGramI18n.tr("Причины предупреждения:", "Reasons:"));
         for (String r : reasons) {
             body.append("\n• ").append(r);
         }
-        body.append("\n\n").append(ru
-                ? "💡 После скачивания файл дополнительно проверится перед открытием (формат, архив, разрешения APK и SHA-256).\nОтключить защиту можно в Настройки PixelGram → Браузер и защита."
-                : "💡 After download, PixelGram will also scan the file before opening.\nYou can disable this in PixelGram Settings → Browser & Security.");
+        body.append("\n\n").append(org.pixelgram.ui.PixelGramI18n.tr("💡 После скачивания файл дополнительно проверится перед открытием (формат, архив, разрешения APK и SHA-256).\nОтключить защиту можно в Настройки PixelGram → Браузер и защита.", "💡 After download, PixelGram will also scan the file before opening.\nYou can disable this in PixelGram Settings → Browser & Security."));
 
         new AlertDialog.Builder(activity)
-                .setTitle(ru ? "⚠ Подозрительный файл" : "⚠ Suspicious file")
+                .setTitle(org.pixelgram.ui.PixelGramI18n.tr("⚠ Подозрительный файл", "⚠ Suspicious file"))
                 .setMessage(body.toString())
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
-                .setPositiveButton(ru ? "Скачать всё равно" : "Download anyway", (d, w) -> proceed.run())
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Скачать всё равно", "Download anyway"), (d, w) -> proceed.run())
                 .show();
         return true;
     }
@@ -331,7 +321,7 @@ public final class FileSafetyGuard {
             try {
                 AlertDialog pd = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER);
                 pd.setCanCancel(false);
-                pd.setMessage(ru ? "Проверка файла..." : "Scanning file...");
+                pd.setMessage(org.pixelgram.ui.PixelGramI18n.tr("Проверка файла...", "Scanning file..."));
                 pd.show();
                 progressHolder[0] = pd;
             } catch (Throwable ignored) {
@@ -413,9 +403,7 @@ public final class FileSafetyGuard {
         if (bidi) {
             r.suspicious = true;
             r.critical = true;
-            r.reasons.add(ru
-                    ? "Скрытые RTL-символы в имени файла (подмена расширения)."
-                    : "Hidden RTL override characters in filename.");
+            r.reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Скрытые RTL-символы в имени файла (подмена расширения).", "Hidden RTL override characters in filename."));
         }
         if (decoy != null) {
             r.suspicious = true;
@@ -472,16 +460,12 @@ public final class FileSafetyGuard {
                 if (!"apk".equals(ext) && !"xapk".equals(ext) && !"apks".equals(ext) && !"apkm".equals(ext)) {
                     r.suspicious = true;
                     r.critical = true;
-                    r.reasons.add(ru
-                            ? "Внутри файла обнаружен скрытый APK-пакет (AndroidManifest.xml + classes.dex)!"
-                            : "Hidden APK package detected inside file!");
+                    r.reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Внутри файла обнаружен скрытый APK-пакет (AndroidManifest.xml + classes.dex)!", "Hidden APK package detected inside file!"));
                 }
             }
             if (!r.innerRisks.isEmpty()) {
                 r.suspicious = true;
-                r.reasons.add(ru
-                        ? "Внутри архива найдены исполняемые файлы или скрипты."
-                        : "Executable files or scripts found inside archive.");
+                r.reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Внутри архива найдены исполняемые файлы или скрипты.", "Executable files or scripts found inside archive."));
             }
         }
 
@@ -489,9 +473,7 @@ public final class FileSafetyGuard {
             r.suspicious = true;
             inspectApkPermissions(file, r, ru);
             if (r.reasons.isEmpty()) {
-                r.reasons.add(ru
-                        ? "Установочный файл Android (APK) — устанавливай только из доверенных источников."
-                        : "Android installer (APK) — only install from trusted sources.");
+                r.reasons.add(org.pixelgram.ui.PixelGramI18n.tr("Установочный файл Android (APK) — устанавливай только из доверенных источников.", "Android installer (APK) — only install from trusted sources."));
             }
         } else if (riskyExt) {
             r.suspicious = true;
@@ -519,39 +501,39 @@ public final class FileSafetyGuard {
                 switch (p) {
                     case "android.permission.READ_SMS":
                     case "android.permission.RECEIVE_SMS":
-                        addUnique(r.dangerousPerms, ru ? "Чтение SMS (коды входа и банков)" : "Read SMS (login/bank codes)");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Чтение SMS (коды входа и банков)", "Read SMS (login/bank codes)"));
                         r.critical = true;
                         break;
                     case "android.permission.SEND_SMS":
-                        addUnique(r.dangerousPerms, ru ? "Отправка платных SMS" : "Send SMS");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Отправка платных SMS", "Send SMS"));
                         r.critical = true;
                         break;
                     case "android.permission.BIND_ACCESSIBILITY_SERVICE":
-                        addUnique(r.dangerousPerms, ru ? "Спец. возможности (полный контроль экрана — частый признак трояна)" : "Accessibility Service (full screen control)");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Спец. возможности (полный контроль экрана — частый признак трояна)", "Accessibility Service (full screen control)"));
                         r.critical = true;
                         break;
                     case "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE":
-                        addUnique(r.dangerousPerms, ru ? "Чтение всех уведомлений и кодов" : "Read all notifications");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Чтение всех уведомлений и кодов", "Read all notifications"));
                         r.critical = true;
                         break;
                     case "android.permission.REQUEST_INSTALL_PACKAGES":
-                        addUnique(r.dangerousPerms, ru ? "Установка других приложений" : "Install other apps");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Установка других приложений", "Install other apps"));
                         break;
                     case "android.permission.SYSTEM_ALERT_WINDOW":
-                        addUnique(r.dangerousPerms, ru ? "Окна поверх других приложений (риск фишинга)" : "Draw overlays over other apps");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Окна поверх других приложений (риск фишинга)", "Draw overlays over other apps"));
                         break;
                     case "android.permission.READ_CALL_LOG":
                     case "android.permission.PROCESS_OUTGOING_CALLS":
-                        addUnique(r.dangerousPerms, ru ? "Доступ к журналу звонков" : "Access call log");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Доступ к журналу звонков", "Access call log"));
                         break;
                     case "android.permission.READ_CONTACTS":
-                        addUnique(r.dangerousPerms, ru ? "Чтение списка контактов" : "Read contacts");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Чтение списка контактов", "Read contacts"));
                         break;
                     case "android.permission.MANAGE_EXTERNAL_STORAGE":
-                        addUnique(r.dangerousPerms, ru ? "Полный доступ ко всем файлам устройства" : "Full storage access");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Полный доступ ко всем файлам устройства", "Full storage access"));
                         break;
                     case "android.permission.RECEIVE_BOOT_COMPLETED":
-                        addUnique(r.dangerousPerms, ru ? "Автозапуск при включении телефона" : "Auto-start on boot");
+                        addUnique(r.dangerousPerms, org.pixelgram.ui.PixelGramI18n.tr("Автозапуск при включении телефона", "Auto-start on boot"));
                         break;
                 }
             }
@@ -584,25 +566,25 @@ public final class FileSafetyGuard {
 
     private static void showScanWarningDialog(Activity activity, ScanReport r, boolean ru, Runnable openAction) {
         StringBuilder sb = new StringBuilder();
-        sb.append(ru ? "Файл: " : "File: ").append(r.displayName);
+        sb.append(org.pixelgram.ui.PixelGramI18n.tr("Файл: ", "File: ")).append(r.displayName);
         if (!TextUtils.isEmpty(r.apkPackage)) {
-            sb.append("\n").append(ru ? "Пакет: " : "Package: ").append(r.apkPackage);
+            sb.append("\n").append(org.pixelgram.ui.PixelGramI18n.tr("Пакет: ", "Package: ")).append(r.apkPackage);
             if (!TextUtils.isEmpty(r.apkVersion)) {
                 sb.append(" (v").append(r.apkVersion).append(")");
             }
         }
-        sb.append("\n\n").append(ru ? "Что обнаружено:" : "Findings:");
+        sb.append("\n\n").append(org.pixelgram.ui.PixelGramI18n.tr("Что обнаружено:", "Findings:"));
         for (String reason : r.reasons) {
             sb.append("\n• ").append(reason);
         }
         if (!r.innerRisks.isEmpty()) {
-            sb.append("\n\n").append(ru ? "Опасные файлы внутри архива:" : "Risky files inside archive:");
+            sb.append("\n\n").append(org.pixelgram.ui.PixelGramI18n.tr("Опасные файлы внутри архива:", "Risky files inside archive:"));
             for (String inner : r.innerRisks) {
                 sb.append("\n• ").append(sanitizeDisplayName(inner));
             }
         }
         if (!r.dangerousPerms.isEmpty()) {
-            sb.append("\n\n").append(ru ? "Опасные разрешения APK:" : "Sensitive APK permissions:");
+            sb.append("\n\n").append(org.pixelgram.ui.PixelGramI18n.tr("Опасные разрешения APK:", "Sensitive APK permissions:"));
             for (String perm : r.dangerousPerms) {
                 sb.append("\n• ").append(perm);
             }
@@ -610,21 +592,17 @@ public final class FileSafetyGuard {
         if (!TextUtils.isEmpty(r.sha256)) {
             sb.append("\n\nSHA-256: ").append(r.sha256.substring(0, 16)).append("…")
                     .append(r.sha256.substring(48));
-            sb.append("\n").append(ru
-                    ? "Кнопка «VirusTotal» проверит только хэш SHA-256 — сам файл никуда не загружается."
-                    : "\"VirusTotal\" opens a SHA-256 hash lookup — your file is never uploaded.");
+            sb.append("\n").append(org.pixelgram.ui.PixelGramI18n.tr("Кнопка «VirusTotal» проверит только хэш SHA-256 — сам файл никуда не загружается.", "\"VirusTotal\" opens a SHA-256 hash lookup — your file is never uploaded."));
         }
-        sb.append("\n\n").append(ru
-                ? "💡 Подсказка: локальная проверка не заменяет полноценный антивирус. Отключить её можно в Настройки PixelGram → Браузер и защита."
-                : "💡 Tip: you can disable this check in PixelGram Settings → Browser & Security.");
+        sb.append("\n\n").append(org.pixelgram.ui.PixelGramI18n.tr("💡 Подсказка: локальная проверка не заменяет полноценный антивирус. Отключить её можно в Настройки PixelGram → Браузер и защита.", "💡 Tip: you can disable this check in PixelGram Settings → Browser & Security."));
 
         AlertDialog.Builder b = new AlertDialog.Builder(activity)
                 .setTitle(r.critical
-                        ? (ru ? "🚨 Высокий риск: файл опасен" : "🚨 High risk file")
-                        : (ru ? "⚠ Проверка файла перед открытием" : "⚠ File safety check"))
+                        ? (org.pixelgram.ui.PixelGramI18n.tr("🚨 Высокий риск: файл опасен", "🚨 High risk file"))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("⚠ Проверка файла перед открытием", "⚠ File safety check")))
                 .setMessage(sb.toString())
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
-                .setPositiveButton(ru ? "Открыть всё равно" : "Open anyway", (d, w) -> runBypassingOnce(openAction));
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Открыть всё равно", "Open anyway"), (d, w) -> runBypassingOnce(openAction));
 
         if (!TextUtils.isEmpty(r.sha256)) {
             final String vtUrl = "https://www.virustotal.com/gui/file/" + r.sha256;

@@ -140,7 +140,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Прочие настройки" : "Other Settings");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Прочие настройки", "Other Settings"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -177,83 +177,81 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         String desc = "";
 
         if (position == doubleTapInRow) {
-            title = ru ? "Двойное нажатие на входящие" : "Double tap on incoming";
-            desc = ru ? "Выбирает действие (реакция, ответ, копирование, пересылка), которое сработает при двойном нажатии на чужое сообщение." : "Sets action on double tap for incoming messages.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие на входящие", "Double tap on incoming");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбирает действие (реакция, ответ, копирование, пересылка), которое сработает при двойном нажатии на чужое сообщение.", "Sets action on double tap for incoming messages.");
         } else if (position == doubleTapOutRow) {
-            title = ru ? "Двойное нажатие на исходящие" : "Double tap on outgoing";
-            desc = ru ? "Выбирает действие (реакция, ответ, копирование, пересылка, редактирование, удаление) при двойном нажатии на своё сообщение." : "Sets action on double tap for outgoing messages.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие на исходящие", "Double tap on outgoing");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбирает действие (реакция, ответ, копирование, пересылка, редактирование, удаление) при двойном нажатии на своё сообщение.", "Sets action on double tap for outgoing messages.");
         } else if (position == selBarLeftRow || position == selBarRightRow) {
             title = position == selBarLeftRow
-                    ? (ru ? "Нижняя кнопка выделения (слева)" : "Selection bar button (left)")
-                    : (ru ? "Нижняя кнопка выделения (справа)" : "Selection bar button (right)");
-            desc = ru ? "Заменяет стандартные кнопки «Ответить» / «Переслать» на нижней панели при выделении сообщений — например, на «Переслать без автора», «Копировать», «Удалить», «Закрепить» или скрывает кнопку."
-                    : "Replaces the bottom selection bar Reply / Forward buttons with Forward without author, Copy, Delete, Pin, or hides them.";
+                    ? (org.pixelgram.ui.PixelGramI18n.tr("Нижняя кнопка выделения (слева)", "Selection bar button (left)"))
+                    : (org.pixelgram.ui.PixelGramI18n.tr("Нижняя кнопка выделения (справа)", "Selection bar button (right)"));
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Заменяет стандартные кнопки «Ответить» / «Переслать» на нижней панели при выделении сообщений — например, на «Переслать без автора», «Копировать», «Удалить», «Закрепить» или скрывает кнопку.", "Replaces the bottom selection bar Reply / Forward buttons with Forward without author, Copy, Delete, Pin, or hides them.");
         } else if (position == ctxReplyRow || position == ctxForwardRow) {
             title = position == ctxReplyRow
-                    ? (ru ? "Меню сообщения: «Ответить»" : "Context menu: Reply")
-                    : (ru ? "Меню сообщения: «Переслать»" : "Context menu: Forward");
-            desc = ru ? "Позволяет заменить или скрыть пункт «Ответить» / «Переслать» в контекстном меню сообщения, например на «Переслать без автора»."
-                    : "Replaces or hides the Reply / Forward entry in the message context menu (e.g. with Forward without author).";
+                    ? (org.pixelgram.ui.PixelGramI18n.tr("Меню сообщения: «Ответить»", "Context menu: Reply"))
+                    : (org.pixelgram.ui.PixelGramI18n.tr("Меню сообщения: «Переслать»", "Context menu: Forward"));
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Позволяет заменить или скрыть пункт «Ответить» / «Переслать» в контекстном меню сообщения, например на «Переслать без автора».", "Replaces or hides the Reply / Forward entry in the message context menu (e.g. with Forward without author).");
         } else if (position == alwaysHdRow) {
-            title = ru ? "Отправлять фото всегда в HD" : "Always send photos in HD";
-            desc = ru ? "Автоматически включает высокое разрешение (HD) при отправке фотографий." : "Automatically enables HD quality for outgoing photos.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Отправлять фото всегда в HD", "Always send photos in HD");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически включает высокое разрешение (HD) при отправке фотографий.", "Automatically enables HD quality for outgoing photos.");
         } else if (position == autoRevealSpoilersRow) {
-            title = ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages";
-            desc = ru ? "Автоматически раскрывает скрытый текст (спойлеры) и скрытые фото/видео в чатах без нажатия." : "Automatically reveals spoiler text and hidden media in chats without tapping.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Автораскрытие скрытых сообщений", "Auto-reveal hidden messages");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически раскрывает скрытый текст (спойлеры) и скрытые фото/видео в чатах без нажатия.", "Automatically reveals spoiler text and hidden media in chats without tapping.");
         } else if (position == unlimitedPinsRow) {
-            title = ru ? "Бесконечные закрепы" : "Unlimited pinned chats";
-            desc = ru ? "Снимает лимит Telegram на количество закреплённых чатов. Закрепы сверх лимита сохраняются локально на устройстве." : "Removes Telegram's pinned chat limit. Pins beyond the server limit are stored locally on device.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Бесконечные закрепы", "Unlimited pinned chats");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Снимает лимит Telegram на количество закреплённых чатов. Закрепы сверх лимита сохраняются локально на устройстве.", "Removes Telegram's pinned chat limit. Pins beyond the server limit are stored locally on device.");
         } else if (position == dmStreaksRow) {
-            title = ru ? "Огоньки в ЛС (стрики)" : "DM Chat Streaks";
-            desc = ru ? "Как в TikTok: считает дни переписки подряд в личных чатах и показывает 🔥 рядом с временем (или ⏳, если сегодня ещё не писали). Работает полностью локально." : "Counts consecutive active days in DMs and displays 🔥 next to timestamps (or ⏳ if today has no message yet). 100% local.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Огоньки в ЛС (стрики)", "DM Chat Streaks");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Как в TikTok: считает дни переписки подряд в личных чатах и показывает 🔥 рядом с временем (или ⏳, если сегодня ещё не писали). Работает полностью локально.", "Counts consecutive active days in DMs and displays 🔥 next to timestamps (or ⏳ if today has no message yet). 100% local.");
         } else if (position == disableAdsRow) {
-            title = ru ? "Отключить рекламу" : "Disable ads";
-            desc = ru ? "Скрывает рекламные сообщения Telegram в каналах, поиске и каналы «Спонсор прокси»." : "Hides sponsored ads in channels, search, and Proxy Sponsor channels.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Отключить рекламу", "Disable ads");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Скрывает рекламные сообщения Telegram в каналах, поиске и каналы «Спонсор прокси».", "Hides sponsored ads in channels, search, and Proxy Sponsor channels.");
         } else if (position == localPremiumRow) {
-            title = ru ? "Локальный Premium" : "Local Premium";
-            desc = ru ? "Локально разблокирует клиентские функции интерфейса Telegram Premium (без серверной подписки)." : "Unlocks client-side Premium UI features locally.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Локальный Premium", "Local Premium");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Локально разблокирует клиентские функции интерфейса Telegram Premium (без серверной подписки).", "Unlocks client-side Premium UI features locally.");
         } else if (position == archivePullRow) {
-            title = ru ? "Открывать архив свайпом вниз" : "Open archive on pull down";
-            desc = ru ? "Отпустите список после появления скрытого архива, чтобы сразу открыть его." : "Pull down until the hidden archive appears and release to open it.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Открывать архив свайпом вниз", "Open archive on pull down");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Отпустите список после появления скрытого архива, чтобы сразу открыть его.", "Pull down until the hidden archive appears and release to open it.");
         } else if (position == camStockRoundRow) {
-            title = ru ? "Стоковая камера в кружках" : "Stock video circle camera";
-            desc = ru ? "Возвращает стандартную камеру Telegram при записи кружков вместо интерфейса GCam от PixelGram. По умолчанию выключено (активен GCam)." : "Uses Telegram's stock round-video UI instead of PixelGram's GCam deck. Off by default (GCam enabled).";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Стоковая камера в кружках", "Stock video circle camera");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Возвращает стандартную камеру Telegram при записи кружков вместо интерфейса GCam от PixelGram. По умолчанию выключено (активен GCam).", "Uses Telegram's stock round-video UI instead of PixelGram's GCam deck. Off by default (GCam enabled).");
         } else if (position == camAdvancedRow) {
-            title = ru ? "Расширенные настройки камеры" : "Advanced camera";
-            desc = ru ? "Настройки камеры для видеосообщений. Доступные режимы зависят от устройства." : "Video message camera controls depend on device support.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Расширенные настройки камеры", "Advanced camera");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Настройки камеры для видеосообщений. Доступные режимы зависят от устройства.", "Video message camera controls depend on device support.");
         } else if (position == camSeamlessRow) {
-            title = ru ? "Бесшовное переключение объективов" : "Seamless lens switching";
-            desc = ru ? "При записи кружков на Android 11 и новее разрешает системе выбирать объектив при зуме. При выключении используется цифровой зум от 1×." : "Allow Android 11+ to switch lenses while zooming in video messages. Turn off for digital zoom from 1×.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Бесшовное переключение объективов", "Seamless lens switching");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("При записи кружков на Android 11 и новее разрешает системе выбирать объектив при зуме. При выключении используется цифровой зум от 1×.", "Allow Android 11+ to switch lenses while zooming in video messages. Turn off for digital zoom from 1×.");
         } else if (position == camFpsRow) {
-            title = ru ? "Расширенный диапазон FPS" : "Extended FPS range";
-            desc = ru ? "Запрашивает до 60 кадров/с для кружков. Если камера не поддерживает режим, используется 30 кадров/с." : "Requests up to 60 fps for video messages, with a 30 fps fallback.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Расширенный диапазон FPS", "Extended FPS range");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Запрашивает до 60 кадров/с для кружков. Если камера не поддерживает режим, используется 30 кадров/с.", "Requests up to 60 fps for video messages, with a 30 fps fallback.");
         } else if (position == camStabRow) {
-            title = ru ? "Стабилизация камеры" : "Camera stabilization";
-            desc = ru ? "Запрашивает стабилизацию видео при записи кружков, если камера поддерживает её." : "Requests stabilization for video messages when supported.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Стабилизация камеры", "Camera stabilization");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Запрашивает стабилизацию видео при записи кружков, если камера поддерживает её.", "Requests stabilization for video messages when supported.");
         } else if (position == camRoundDefaultRow) {
-            title = ru ? "Камера в видеосообщениях" : "Video message camera";
-            desc = ru ? "Выбирает, какая камера открывается по умолчанию при записи кружка: фронтальная, задняя, последняя использованная или спрашивать при каждой записи." : "Selects which camera opens for video circles: front, rear, last used, or ask on record.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Камера в видеосообщениях", "Video message camera");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбирает, какая камера открывается по умолчанию при записи кружка: фронтальная, задняя, последняя использованная или спрашивать при каждой записи.", "Selects which camera opens for video circles: front, rear, last used, or ask on record.");
         } else if (position == camAttachRow) {
-            title = ru ? "Камера в нижней панели" : "Camera in attach bar";
-            desc = ru ? "Показывает живую кнопку камеры прямо на нижней панели вложений вместо сетки галереи." : "Shows live camera tile in the attachment panel.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Камера в нижней панели", "Camera in attach bar");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Показывает живую кнопку камеры прямо на нижней панели вложений вместо сетки галереи.", "Shows live camera tile in the attachment panel.");
         } else if (position == camRememberRow) {
-            title = ru ? "Запоминать последнюю камеру" : "Remember last camera";
-            desc = ru ? "Автоматически открывает последний использованный модуль камеры (фронтальную/заднюю) при следующей записи." : "Remembers the last used camera for video messages.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Запоминать последнюю камеру", "Remember last camera");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Автоматически открывает последний использованный модуль камеры (фронтальную/заднюю) при следующей записи.", "Remembers the last used camera for video messages.");
         } else if (position == camKeepZoomRow) {
-            title = ru ? "Фиксированный зум в кружках" : "Keep zoom in video circles";
-            desc = ru ? "Сохраняет выбранный уровень приближения после того, как вы отпустите палец от экрана во время записи кружка." : "Keeps zoom level after releasing finger in video messages.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Фиксированный зум в кружках", "Keep zoom in video circles");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сохраняет выбранный уровень приближения после того, как вы отпустите палец от экрана во время записи кружка.", "Keeps zoom level after releasing finger in video messages.");
         } else if (position == downloadPathRow) {
-            title = ru ? "Путь хранения загрузок" : "Download path";
-            desc = ru ? "Выбор папки, куда сохраняются скачанные файлы и медиа." : "Choose where downloaded files are saved.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Путь хранения загрузок", "Download path");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбор папки, куда сохраняются скачанные файлы и медиа.", "Choose where downloaded files are saved.");
         } else if (position == mapProviderRow) {
-            title = ru ? "Выбор карт" : "Map provider";
-            desc = ru ? "Выбор приложения карт для открытия геолокаций: система, Google Maps, Яндекс Карты или 2ГИС." : "Select map app for opening locations.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Выбор карт", "Map provider");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Выбор приложения карт для открытия геолокаций: система, Google Maps, Яндекс Карты или 2ГИС.", "Select map app for opening locations.");
         } else if (position == confirmCallsRow) {
-            title = ru ? "Подтверждение перед звонком" : "Confirm before call";
-            desc = ru ? "Перед исходящим звонком появится запрос. Отмена закроет его без вызова." : "Ask before placing a call. Cancel closes the prompt without calling.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Подтверждение перед звонком", "Confirm before call");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Перед исходящим звонком появится запрос. Отмена закроет его без вызова.", "Ask before placing a call. Cancel closes the prompt without calling.");
         } else if (position == boostSpeedRow) {
-            title = ru ? "Ускорение скачивания" : "Boost downloads";
-            desc = ru ? "Изменяет число параллельных запросов при скачивании. Итоговая скорость зависит от сети и сервера." : "Adjusts parallel download requests. Actual speed depends on the network and server.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Ускорение скачивания", "Boost downloads");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Изменяет число параллельных запросов при скачивании. Итоговая скорость зависит от сети и сервера.", "Adjusts parallel download requests. Actual speed depends on the network and server.");
         } else {
             return;
         }
@@ -339,7 +337,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
             textPaint.setTextSize(AndroidUtilities.dp(10));
             textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             textPaint.setColor(after ? roles.primary : roles.onSurfaceVariant);
-            canvas.drawText(after ? (ru ? "ПОСЛЕ" : "AFTER") : (ru ? "ДО" : "BEFORE"), l + AndroidUtilities.dp(12), t + AndroidUtilities.dp(20), textPaint);
+            canvas.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("ПОСЛЕ", "AFTER")) : (org.pixelgram.ui.PixelGramI18n.tr("ДО", "BEFORE")), l + AndroidUtilities.dp(12), t + AndroidUtilities.dp(20), textPaint);
 
             float bodyTop = t + AndroidUtilities.dp(34);
             float bodyBtm = btm - AndroidUtilities.dp(8);
@@ -355,7 +353,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 canvas.drawRoundRect(rect, AndroidUtilities.dp(12), AndroidUtilities.dp(12), paint);
                 textPaint.setColor(pos == doubleTapOutRow ? roles.onPrimary : roles.onSurface);
                 textPaint.setTextSize(AndroidUtilities.dp(10));
-                canvas.drawText(ru ? "2× тап" : "2× tap", rect.left + AndroidUtilities.dp(10), midY - AndroidUtilities.dp(1), textPaint);
+                canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("2× тап", "2× tap"), rect.left + AndroidUtilities.dp(10), midY - AndroidUtilities.dp(1), textPaint);
                 paint.setColor(roles.secondaryContainer);
                 rect.set(midX - AndroidUtilities.dp(26), midY + AndroidUtilities.dp(6), midX + AndroidUtilities.dp(26), midY + AndroidUtilities.dp(26));
                 canvas.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
@@ -381,16 +379,16 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 canvas.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
                 textPaint.setColor(roles.onSurface);
                 textPaint.setTextSize(AndroidUtilities.dp(10));
-                canvas.drawText(ru ? "Пост канала" : "Channel post", rect.left + AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(21), textPaint);
+                canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("Пост канала", "Channel post"), rect.left + AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(21), textPaint);
                 if (!after) {
                     paint.setColor(0x33FF5252);
                     rect.set(bodyL, bodyTop + AndroidUtilities.dp(46), bodyR, bodyBtm - AndroidUtilities.dp(4));
                     canvas.drawRoundRect(rect, AndroidUtilities.dp(10), AndroidUtilities.dp(10), paint);
                     textPaint.setColor(0xFFFF6B6B);
-                    canvas.drawText(ru ? "Реклама" : "Sponsored", rect.left + AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(22), textPaint);
+                    canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("Реклама", "Sponsored"), rect.left + AndroidUtilities.dp(8), rect.top + AndroidUtilities.dp(22), textPaint);
                 } else {
                     textPaint.setColor(roles.primary);
-                    canvas.drawText(ru ? "✓ Без рекламы" : "✓ Ad-free", bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(66), textPaint);
+                    canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("✓ Без рекламы", "✓ Ad-free"), bodyL + AndroidUtilities.dp(8), bodyTop + AndroidUtilities.dp(66), textPaint);
                 }
             } else if (pos == localPremiumRow) {
                 paint.setColor(roles.surfaceContainerLowest);
@@ -408,7 +406,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(roles.onPrimaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? (ru ? "↓ Сразу Архив" : "↓ Open Archive") : (ru ? "↓ Показать Архив" : "↓ Reveal Archive"), midX, rect.centerY() + AndroidUtilities.dp(3), textPaint);
+                canvas.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("↓ Сразу Архив", "↓ Open Archive")) : (org.pixelgram.ui.PixelGramI18n.tr("↓ Показать Архив", "↓ Reveal Archive")), midX, rect.centerY() + AndroidUtilities.dp(3), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camStockRoundRow) {
                 paint.setColor(0xFF1A1C22);
@@ -419,7 +417,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(9f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? (ru ? "Сток TG" : "Stock TG") : "GCam PixelGram", midX, bodyBtm - AndroidUtilities.dp(11), textPaint);
+                canvas.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Сток TG", "Stock TG")) : "GCam PixelGram", midX, bodyBtm - AndroidUtilities.dp(11), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camAdvancedRow) {
                 paint.setColor(0xFF1A1C22);
@@ -430,7 +428,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? "0.6x • 60fps • EIS" : (ru ? "Стандарт" : "Basic"), midX, bodyBtm - AndroidUtilities.dp(11), textPaint);
+                canvas.drawText(after ? "0.6x • 60fps • EIS" : (org.pixelgram.ui.PixelGramI18n.tr("Стандарт", "Basic")), midX, bodyBtm - AndroidUtilities.dp(11), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camSeamlessRow) {
                 paint.setColor(0xFF1A1C22);
@@ -442,7 +440,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(9f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? "0.6x  1x  3x" : (ru ? "1x (сброс)" : "1x (reset)"), midX, midY + AndroidUtilities.dp(3), textPaint);
+                canvas.drawText(after ? "0.6x  1x  3x" : (org.pixelgram.ui.PixelGramI18n.tr("1x (сброс)", "1x (reset)")), midX, midY + AndroidUtilities.dp(3), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camFpsRow) {
                 paint.setColor(0xFF1A1C22);
@@ -470,7 +468,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(9.5f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? "OIS / EIS ✓" : (ru ? "Тряска 〰" : "Shaky 〰"), midX, midY + AndroidUtilities.dp(3), textPaint);
+                canvas.drawText(after ? "OIS / EIS ✓" : (org.pixelgram.ui.PixelGramI18n.tr("Тряска 〰", "Shaky 〰")), midX, midY + AndroidUtilities.dp(3), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camRoundDefaultRow) {
                 paint.setColor(0xFF1A1C22);
@@ -487,10 +485,10 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                 canvas.drawText(after
-                        ? (PixelGramConfig.cameraRoundDefault == 3 ? (ru ? "Спрос." : "Ask")
-                        : (PixelGramConfig.cameraRoundDefault == 2 ? (ru ? "Посл." : "Last")
-                        : (ru ? "Задняя" : "Rear")))
-                        : (ru ? "Фронт." : "Front"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
+                        ? (PixelGramConfig.cameraRoundDefault == 3 ? (org.pixelgram.ui.PixelGramI18n.tr("Спрос.", "Ask"))
+                        : (PixelGramConfig.cameraRoundDefault == 2 ? (org.pixelgram.ui.PixelGramI18n.tr("Посл.", "Last"))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Задняя", "Rear"))))
+                        : (org.pixelgram.ui.PixelGramI18n.tr("Фронт.", "Front")), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camAttachRow) {
                 if (!after) {
@@ -517,7 +515,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     textPaint.setColor(roles.primary);
                     textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                     textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                    canvas.drawText(ru ? "📷  🖼  📄" : "📷  🖼  📄", midX, bodyBtm - AndroidUtilities.dp(13), textPaint);
+                    canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("📷  🖼  📄", "📷  🖼  📄"), midX, bodyBtm - AndroidUtilities.dp(13), textPaint);
                 }
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camRememberRow) {
@@ -529,7 +527,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(Color.WHITE);
                 textPaint.setTextSize(AndroidUtilities.dp(9f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                canvas.drawText(after ? (ru ? "Запомн. ✓" : "Saved ✓") : (ru ? "Всегда фронт." : "Always front"), midX, bodyBtm - AndroidUtilities.dp(10), textPaint);
+                canvas.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("Запомн. ✓", "Saved ✓")) : (org.pixelgram.ui.PixelGramI18n.tr("Всегда фронт.", "Always front")), midX, bodyBtm - AndroidUtilities.dp(10), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == camKeepZoomRow) {
                 paint.setColor(0xFF1A1C22);
@@ -553,7 +551,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setColor(roles.onPrimaryContainer);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
-                canvas.drawText(ru ? "✓ Выбрано 1" : "✓ Selected 1", rect.left + AndroidUtilities.dp(8), rect.centerY() + AndroidUtilities.dp(3), textPaint);
+                canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("✓ Выбрано 1", "✓ Selected 1"), rect.left + AndroidUtilities.dp(8), rect.centerY() + AndroidUtilities.dp(3), textPaint);
                 // Two bottom buttons
                 float btnTop = bodyBtm - AndroidUtilities.dp(28);
                 float btnBtm = bodyBtm - AndroidUtilities.dp(4);
@@ -567,9 +565,9 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setTextSize(AndroidUtilities.dp(7.8f));
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 textPaint.setColor((after && pos == selBarLeftRow) ? roles.onPrimary : roles.onSurface);
-                canvas.drawText(after && pos == selBarLeftRow ? (ru ? "Без авт." : "No auth.") : (ru ? "Ответить" : "Reply"), (bodyL + midX - midGap / 2f) / 2f, (btnTop + btnBtm) / 2f + AndroidUtilities.dp(2.8f), textPaint);
+                canvas.drawText(after && pos == selBarLeftRow ? (org.pixelgram.ui.PixelGramI18n.tr("Без авт.", "No auth.")) : (org.pixelgram.ui.PixelGramI18n.tr("Ответить", "Reply")), (bodyL + midX - midGap / 2f) / 2f, (btnTop + btnBtm) / 2f + AndroidUtilities.dp(2.8f), textPaint);
                 textPaint.setColor((after && pos == selBarRightRow) ? roles.onPrimary : roles.onSurface);
-                canvas.drawText(after && pos == selBarRightRow ? (ru ? "Без авт." : "No auth.") : (ru ? "Пересл." : "Forward"), (midX + midGap / 2f + bodyR) / 2f, (btnTop + btnBtm) / 2f + AndroidUtilities.dp(2.8f), textPaint);
+                canvas.drawText(after && pos == selBarRightRow ? (org.pixelgram.ui.PixelGramI18n.tr("Без авт.", "No auth.")) : (org.pixelgram.ui.PixelGramI18n.tr("Пересл.", "Forward")), (midX + midGap / 2f + bodyR) / 2f, (btnTop + btnBtm) / 2f + AndroidUtilities.dp(2.8f), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == ctxReplyRow || pos == ctxForwardRow) {
                 // Message context menu rows
@@ -611,7 +609,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     textPaint.setColor(Color.WHITE);
                     textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                     textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
-                    canvas.drawText(ru ? "Скрыто" : "Spoiler", media.centerX(), media.centerY() + AndroidUtilities.dp(3), textPaint);
+                    canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("Скрыто", "Spoiler"), media.centerX(), media.centerY() + AndroidUtilities.dp(3), textPaint);
                     paint.setColor(0xFF5A5663);
                     canvas.drawRoundRect(new android.graphics.RectF(bodyL + AndroidUtilities.dp(10), bodyTop + AndroidUtilities.dp(66), bodyR - AndroidUtilities.dp(18), bodyTop + AndroidUtilities.dp(84)), AndroidUtilities.dp(6), AndroidUtilities.dp(6), paint);
                 } else {
@@ -623,7 +621,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     canvas.drawText("🖼", media.centerX(), media.centerY() + AndroidUtilities.dp(4), textPaint);
                     textPaint.setColor(roles.onSurface);
                     textPaint.setTextSize(AndroidUtilities.dp(9f));
-                    canvas.drawText(ru ? "Секрет раскрыт ✓" : "Spoiler shown ✓", midX, bodyTop + AndroidUtilities.dp(79), textPaint);
+                    canvas.drawText(org.pixelgram.ui.PixelGramI18n.tr("Секрет раскрыт ✓", "Spoiler shown ✓"), midX, bodyTop + AndroidUtilities.dp(79), textPaint);
                 }
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == unlimitedPinsRow) {
@@ -643,7 +641,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                 textPaint.setTextAlign(android.graphics.Paint.Align.CENTER);
                 textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                 textPaint.setColor(after ? roles.primary : 0xFFFF6B6B);
-                canvas.drawText(after ? (ru ? "∞ локально" : "∞ local pins") : (ru ? "Лимит 5/5" : "Limit 5/5"), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
+                canvas.drawText(after ? (org.pixelgram.ui.PixelGramI18n.tr("∞ локально", "∞ local pins")) : (org.pixelgram.ui.PixelGramI18n.tr("Лимит 5/5", "Limit 5/5")), midX, bodyBtm - AndroidUtilities.dp(9), textPaint);
                 textPaint.setTextAlign(android.graphics.Paint.Align.LEFT);
             } else if (pos == dmStreaksRow) {
                 // DM chat list row: plain time vs 🔥 12 / ⏳ 12 streak badge
@@ -656,7 +654,7 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     canvas.drawCircle(bodyL + AndroidUtilities.dp(18), ry + AndroidUtilities.dp(4), AndroidUtilities.dp(11), paint);
                     textPaint.setColor(roles.onSurface);
                     textPaint.setTextSize(AndroidUtilities.dp(9.5f));
-                    canvas.drawText(i == 0 ? (ru ? "Аня" : "Anna") : (ru ? "Макс" : "Max"), bodyL + AndroidUtilities.dp(34), ry + AndroidUtilities.dp(2), textPaint);
+                    canvas.drawText(i == 0 ? (org.pixelgram.ui.PixelGramI18n.tr("Аня", "Anna")) : (org.pixelgram.ui.PixelGramI18n.tr("Макс", "Max")), bodyL + AndroidUtilities.dp(34), ry + AndroidUtilities.dp(2), textPaint);
                     textPaint.setTextAlign(android.graphics.Paint.Align.RIGHT);
                     textPaint.setTextSize(AndroidUtilities.dp(8.5f));
                     if (after) {
@@ -705,22 +703,22 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     ? new String[]{"Реакция", "Ответить", "Копировать", "Переслать", "Перевести", "Ничего"}
                     : new String[]{"Reaction", "Reply", "Copy", "Forward", "Translate", "None"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Двойное нажатие (входящие)" : "Double Tap (Incoming)", opts, PixelGramConfig.doubleTapInAction, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие (входящие)", "Double Tap (Incoming)"), opts, PixelGramConfig.doubleTapInAction, idx -> {
                         PixelGramConfig.doubleTapInAction = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, doubleTapInRow,
-                                ru ? "Двойное нажатие (входящие)" : "Double tap (incoming)", opts[idx], true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие (входящие)", "Double tap (incoming)"), opts[idx], true);
                     });
         } else if (position == doubleTapOutRow) {
             String[] opts = ru
                     ? new String[]{"Реакция", "Ответить", "Копировать", "Переслать", "Изменить", "Удалить", "Ничего"}
                     : new String[]{"Reaction", "Reply", "Copy", "Forward", "Edit", "Delete", "None"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Двойное нажатие (исходящие)" : "Double Tap (Outgoing)", opts, PixelGramConfig.doubleTapOutAction, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие (исходящие)", "Double Tap (Outgoing)"), opts, PixelGramConfig.doubleTapOutAction, idx -> {
                         PixelGramConfig.doubleTapOutAction = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, doubleTapOutRow,
-                                ru ? "Двойное нажатие (исходящие)" : "Double tap (outgoing)", opts[idx], true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие (исходящие)", "Double tap (outgoing)"), opts[idx], true);
                     });
         } else if (position == selBarLeftRow || position == selBarRightRow) {
             boolean isLeft = position == selBarLeftRow;
@@ -728,8 +726,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     ? new String[]{"Ответить", "Переслать", "Переслать без автора", "Копировать", "Удалить", "Закрепить", "Скрыть"}
                     : new String[]{"Reply", "Forward", "Forward without author", "Copy", "Delete", "Pin", "Hide"};
             String label = isLeft
-                    ? (ru ? "Нижняя кнопка (слева)" : "Selection bar (left)")
-                    : (ru ? "Нижняя кнопка (справа)" : "Selection bar (right)");
+                    ? (org.pixelgram.ui.PixelGramI18n.tr("Нижняя кнопка (слева)", "Selection bar (left)"))
+                    : (org.pixelgram.ui.PixelGramI18n.tr("Нижняя кнопка (справа)", "Selection bar (right)"));
             int cur = isLeft ? PixelGramConfig.selBarLeftAction : PixelGramConfig.selBarRightAction;
             PixelGramUiHelper.showChoiceDialog(getParentActivity(), label, opts, cur, idx -> {
                 if (isLeft) PixelGramConfig.selBarLeftAction = idx;
@@ -743,8 +741,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     ? new String[]{"Ответить", "Переслать", "Переслать без автора", "Скрыть"}
                     : new String[]{"Reply", "Forward", "Forward without author", "Hide"};
             String label = isReply
-                    ? (ru ? "Меню: «Ответить»" : "Context menu: Reply")
-                    : (ru ? "Меню: «Переслать»" : "Context menu: Forward");
+                    ? (org.pixelgram.ui.PixelGramI18n.tr("Меню: «Ответить»", "Context menu: Reply"))
+                    : (org.pixelgram.ui.PixelGramI18n.tr("Меню: «Переслать»", "Context menu: Forward"));
             int cur = isReply ? PixelGramConfig.ctxReplyAction : PixelGramConfig.ctxForwardAction;
             PixelGramUiHelper.showChoiceDialog(getParentActivity(), label, opts, cur, idx -> {
                 if (isReply) PixelGramConfig.ctxReplyAction = idx;
@@ -817,13 +815,13 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     : new String[]{"Front", "Back", "Last", "Ask"};
             int curIdx = PixelGramConfig.cameraRememberLast ? 2 : Math.max(0, Math.min(opts.length - 1, PixelGramConfig.cameraRoundDefault));
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Камера в видеосообщениях" : "Video Message Camera", opts, curIdx, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Камера в видеосообщениях", "Video Message Camera"), opts, curIdx, idx -> {
                         PixelGramConfig.cameraRoundDefault = idx;
                         PixelGramConfig.cameraRememberLast = idx == 2;
                         if (listAdapter != null) listAdapter.notifyItemChanged(camRememberRow);
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, camRoundDefaultRow,
-                                ru ? "Камера в видеосообщениях" : "Video circle camera", shortOpts[idx], true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Камера в видеосообщениях", "Video circle camera"), shortOpts[idx], true);
                     });
         } else if (position == camAttachRow) {
             PixelGramConfig.cameraInAttachBar = !PixelGramConfig.cameraInAttachBar;
@@ -848,22 +846,22 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                     ? new String[]{"Стандартный (Telegram)", "Загрузки (Downloads/PixelGram)", "Папка приложения"}
                     : new String[]{"Default (Telegram)", "Downloads/PixelGram", "App Internal"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Путь хранения загрузок" : "Download Path", opts, PixelGramConfig.downloadPathMode, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Путь хранения загрузок", "Download Path"), opts, PixelGramConfig.downloadPathMode, idx -> {
                         PixelGramConfig.downloadPathMode = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, downloadPathRow,
-                                ru ? "Путь хранения загрузок" : "Download path", opts[idx], true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Путь хранения загрузок", "Download path"), opts[idx], true);
                     });
         } else if (position == mapProviderRow) {
             String[] opts = ru
                     ? new String[]{"Спрашивать / Система", "Google Maps", "Яндекс Карты", "2ГИС"}
                     : new String[]{"Ask / System", "Google Maps", "Yandex Maps", "2GIS"};
             PixelGramUiHelper.showChoiceDialog(getParentActivity(),
-                    ru ? "Выбор карт" : "Map Provider", opts, PixelGramConfig.mapProvider, idx -> {
+                    org.pixelgram.ui.PixelGramI18n.tr("Выбор карт", "Map Provider"), opts, PixelGramConfig.mapProvider, idx -> {
                         PixelGramConfig.mapProvider = idx;
                         PixelGramConfig.save();
                         PixelGramUiHelper.updateSettingsValueAt(listView, mapProviderRow,
-                                ru ? "Выбор карт" : "Map provider", opts[idx], true);
+                                org.pixelgram.ui.PixelGramI18n.tr("Выбор карт", "Map provider"), opts[idx], true);
                     });
         } else if (position == confirmCallsRow) {
             PixelGramConfig.confirmCalls = !PixelGramConfig.confirmCalls;
@@ -893,8 +891,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
         new AlertDialog.Builder(act)
                 .setTitle(title)
                 .setView(box)
-                .setPositiveButton(ru ? "Сохранить" : "Save", (d, w) -> onSave.run())
-                .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Сохранить", "Save"), (d, w) -> onSave.run())
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                 .show();
     }
 
@@ -977,21 +975,21 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
 
             if (t == TYPE_HEADER) {
                 HeaderCell hc = (HeaderCell) holder.itemView;
-                if (position == chatsHeaderRow) hc.setText(ru ? "Чаты и сообщения" : "Chats & Messages");
-                else if (position == homeHeaderRow) hc.setText(ru ? "Главный экран и вкладки" : "Home & Tabs");
-                else if (position == camHeaderRow) hc.setText(ru ? "Камера" : "Camera");
-                else hc.setText(ru ? "Система, файлы и карты" : "System, Files & Maps");
+                if (position == chatsHeaderRow) hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Чаты и сообщения", "Chats & Messages"));
+                else if (position == homeHeaderRow) hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Главный экран и вкладки", "Home & Tabs"));
+                else if (position == camHeaderRow) hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Камера", "Camera"));
+                else hc.setText(org.pixelgram.ui.PixelGramI18n.tr("Система, файлы и карты", "System, Files & Maps"));
             } else if (t == TYPE_SETTINGS) {
                 TextSettingsCell sc = (TextSettingsCell) holder.itemView;
                 if (position == doubleTapInRow) {
                     String[] opts = ru ? new String[]{"Реакция", "Ответить", "Копировать", "Переслать", "Перевести", "Нет"}
                             : new String[]{"Reaction", "Reply", "Copy", "Forward", "Translate", "None"};
-                    sc.setTextAndValue(ru ? "Двойное нажатие (входящие)" : "Double tap (incoming)",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие (входящие)", "Double tap (incoming)"),
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.doubleTapInAction))], div);
                 } else if (position == doubleTapOutRow) {
                     String[] opts = ru ? new String[]{"Реакция", "Ответить", "Копировать", "Переслать", "Изменить", "Удалить", "Нет"}
                             : new String[]{"Reaction", "Reply", "Copy", "Forward", "Edit", "Delete", "None"};
-                    sc.setTextAndValue(ru ? "Двойное нажатие (исходящие)" : "Double tap (outgoing)",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Двойное нажатие (исходящие)", "Double tap (outgoing)"),
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.doubleTapOutAction))], div);
                 } else if (position == selBarLeftRow || position == selBarRightRow) {
                     boolean isLeft = position == selBarLeftRow;
@@ -999,8 +997,8 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                             ? new String[]{"Ответить", "Переслать", "Без автора", "Копировать", "Удалить", "Закрепить", "Скрыто"}
                             : new String[]{"Reply", "Forward", "No author", "Copy", "Delete", "Pin", "Hidden"};
                     int val = isLeft ? PixelGramConfig.selBarLeftAction : PixelGramConfig.selBarRightAction;
-                    sc.setTextAndValue(isLeft ? (ru ? "Нижняя кнопка (слева)" : "Selection bar (left)")
-                                    : (ru ? "Нижняя кнопка (справа)" : "Selection bar (right)"),
+                    sc.setTextAndValue(isLeft ? (org.pixelgram.ui.PixelGramI18n.tr("Нижняя кнопка (слева)", "Selection bar (left)"))
+                                    : (org.pixelgram.ui.PixelGramI18n.tr("Нижняя кнопка (справа)", "Selection bar (right)")),
                             opts[Math.max(0, Math.min(opts.length - 1, val))], div);
                 } else if (position == ctxReplyRow || position == ctxForwardRow) {
                     boolean isReply = position == ctxReplyRow;
@@ -1008,61 +1006,61 @@ public class PixelGramOtherSettingsActivity extends BaseFragment {
                             ? new String[]{"Ответить", "Переслать", "Без автора", "Скрыто"}
                             : new String[]{"Reply", "Forward", "No author", "Hidden"};
                     int val = isReply ? PixelGramConfig.ctxReplyAction : PixelGramConfig.ctxForwardAction;
-                    sc.setTextAndValue(isReply ? (ru ? "Меню: «Ответить»" : "Context menu: Reply")
-                                    : (ru ? "Меню: «Переслать»" : "Context menu: Forward"),
+                    sc.setTextAndValue(isReply ? (org.pixelgram.ui.PixelGramI18n.tr("Меню: «Ответить»", "Context menu: Reply"))
+                                    : (org.pixelgram.ui.PixelGramI18n.tr("Меню: «Переслать»", "Context menu: Forward")),
                             opts[Math.max(0, Math.min(opts.length - 1, val))], div);
                 } else if (position == camRoundDefaultRow) {
                     String[] opts = ru ? new String[]{"Фронтальная", "Основная", "Последняя", "Спрашивать"} : new String[]{"Front", "Back", "Last", "Ask"};
-                    sc.setTextAndValue(ru ? "Камера в видеосообщениях" : "Video circle camera",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Камера в видеосообщениях", "Video circle camera"),
                             opts[PixelGramConfig.cameraRememberLast ? 2 : Math.max(0, Math.min(opts.length - 1, PixelGramConfig.cameraRoundDefault))], div);
                 } else if (position == downloadPathRow) {
                     String[] opts = ru ? new String[]{"Telegram", "Downloads/PixelGram", "Папка приложения"}
                             : new String[]{"Telegram", "Downloads/PixelGram", "App Internal"};
-                    sc.setTextAndValue(ru ? "Путь хранения загрузок" : "Download path",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Путь хранения загрузок", "Download path"),
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.downloadPathMode))], div);
                 } else if (position == mapProviderRow) {
                     String[] opts = ru ? new String[]{"Спрашивать", "Google", "Яндекс", "2ГИС"}
                             : new String[]{"Ask", "Google", "Yandex", "2GIS"};
-                    sc.setTextAndValue(ru ? "Выбор карт" : "Map provider",
+                    sc.setTextAndValue(org.pixelgram.ui.PixelGramI18n.tr("Выбор карт", "Map provider"),
                             opts[Math.max(0, Math.min(opts.length - 1, PixelGramConfig.mapProvider))], div);
                 }
             } else {
                 TextCheckCell tc = (TextCheckCell) holder.itemView;
                 if (position == alwaysHdRow) {
-                    tc.setTextAndCheck(ru ? "Отправлять фото всегда в HD" : "Always send photos in HD", PixelGramConfig.alwaysSendHdPhotos, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Отправлять фото всегда в HD", "Always send photos in HD"), PixelGramConfig.alwaysSendHdPhotos, div);
                 } else if (position == autoRevealSpoilersRow) {
-                    tc.setTextAndCheck(ru ? "Автораскрытие скрытых сообщений" : "Auto-reveal hidden messages", PixelGramConfig.autoRevealSpoilers, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Автораскрытие скрытых сообщений", "Auto-reveal hidden messages"), PixelGramConfig.autoRevealSpoilers, div);
                 } else if (position == unlimitedPinsRow) {
-                    tc.setTextAndCheck(ru ? "Бесконечные закрепы" : "Unlimited pinned chats", PixelGramConfig.unlimitedPinnedChats, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Бесконечные закрепы", "Unlimited pinned chats"), PixelGramConfig.unlimitedPinnedChats, div);
                 } else if (position == dmStreaksRow) {
-                    tc.setTextAndCheck(ru ? "Огоньки в ЛС (стрики 🔥)" : "DM Chat Streaks (🔥)", PixelGramConfig.dmStreaksEnabled, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Огоньки в ЛС (стрики 🔥)", "DM Chat Streaks (🔥)"), PixelGramConfig.dmStreaksEnabled, div);
                 } else if (position == disableAdsRow) {
-                    tc.setTextAndCheck(ru ? "Отключить рекламу" : "Disable ads", PixelGramConfig.disableAds, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Отключить рекламу", "Disable ads"), PixelGramConfig.disableAds, div);
                 } else if (position == localPremiumRow) {
-                    tc.setTextAndCheck(ru ? "Локальный Premium" : "Local Premium", PixelGramConfig.localPremium, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Локальный Premium", "Local Premium"), PixelGramConfig.localPremium, div);
                 } else if (position == archivePullRow) {
-                    tc.setTextAndCheck(ru ? "Открывать архив свайпом вниз" : "Open archive on pull down", PixelGramConfig.openArchiveOnPullDown, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Открывать архив свайпом вниз", "Open archive on pull down"), PixelGramConfig.openArchiveOnPullDown, div);
                 } else if (position == camStockRoundRow) {
-                    tc.setTextAndCheck(ru ? "Стоковая камера в кружках" : "Stock video circle camera", !PixelGramConfig.customCameraEnabled, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Стоковая камера в кружках", "Stock video circle camera"), !PixelGramConfig.customCameraEnabled, div);
                 } else if (position == camAdvancedRow) {
                     int cnt = (PixelGramConfig.cameraSeamlessSwitch ? 1 : 0) + (PixelGramConfig.cameraExtendedFps ? 1 : 0) + (PixelGramConfig.cameraStabilization ? 1 : 0);
-                    tc.setTextAndCheck((ru ? "Расширенные настройки  " : "Advanced settings  ") + cnt + "/3", PixelGramConfig.cameraAdvanced, div);
+                    tc.setTextAndCheck((org.pixelgram.ui.PixelGramI18n.tr("Расширенные настройки  ", "Advanced settings  ")) + cnt + "/3", PixelGramConfig.cameraAdvanced, div);
                 } else if (position == camSeamlessRow) {
-                    tc.setTextAndCheck(ru ? "  • Бесшовное переключение" : "  • Seamless switching", PixelGramConfig.cameraSeamlessSwitch, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("  • Бесшовное переключение", "  • Seamless switching"), PixelGramConfig.cameraSeamlessSwitch, div);
                 } else if (position == camFpsRow) {
-                    tc.setTextAndCheck(ru ? "  • Расширенный диапазон FPS" : "  • Extended FPS range", PixelGramConfig.cameraExtendedFps, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("  • Расширенный диапазон FPS", "  • Extended FPS range"), PixelGramConfig.cameraExtendedFps, div);
                 } else if (position == camStabRow) {
-                    tc.setTextAndCheck(ru ? "  • Стабилизация" : "  • Stabilization", PixelGramConfig.cameraStabilization, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("  • Стабилизация", "  • Stabilization"), PixelGramConfig.cameraStabilization, div);
                 } else if (position == camAttachRow) {
-                    tc.setTextAndCheck(ru ? "Камера в нижней панели" : "Camera in attachment bar", PixelGramConfig.cameraInAttachBar, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Камера в нижней панели", "Camera in attachment bar"), PixelGramConfig.cameraInAttachBar, div);
                 } else if (position == camRememberRow) {
-                    tc.setTextAndCheck(ru ? "Запоминать последнюю камеру" : "Remember last camera", PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Запоминать последнюю камеру", "Remember last camera"), PixelGramConfig.cameraRememberLast || PixelGramConfig.cameraRoundDefault == 2, div);
                 } else if (position == camKeepZoomRow) {
-                    tc.setTextAndCheck(ru ? "Фиксированный зум" : "Fixed zoom", PixelGramConfig.roundKeepZoom, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Фиксированный зум", "Fixed zoom"), PixelGramConfig.roundKeepZoom, div);
                 } else if (position == confirmCallsRow) {
-                    tc.setTextAndCheck(ru ? "Подтверждение перед звонком" : "Confirm before call", PixelGramConfig.confirmCalls, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Подтверждение перед звонком", "Confirm before call"), PixelGramConfig.confirmCalls, div);
                 } else if (position == boostSpeedRow) {
-                    tc.setTextAndCheck(ru ? "Ускорение скачивания" : "Boost downloads", PixelGramConfig.boostNetworkSpeed, div);
+                    tc.setTextAndCheck(org.pixelgram.ui.PixelGramI18n.tr("Ускорение скачивания", "Boost downloads"), PixelGramConfig.boostNetworkSpeed, div);
                 }
             }
         }

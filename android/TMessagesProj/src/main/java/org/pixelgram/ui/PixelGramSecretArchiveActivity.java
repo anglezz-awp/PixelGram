@@ -98,7 +98,7 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Архив исчезающих медиа" : "Secret Media Archive");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Архив исчезающих медиа", "Secret Media Archive"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -119,9 +119,7 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         emptyView = new TextView(context);
-        emptyView.setText(ru
-                ? "Пока пусто.\nОткрытые и перехваченные фото/видео с таймером появятся здесь автоматически."
-                : "Archive is empty.\nCaptured self-destructing photos and videos will appear here automatically.");
+        emptyView.setText(org.pixelgram.ui.PixelGramI18n.tr("Пока пусто.\nОткрытые и перехваченные фото/видео с таймером появятся здесь автоматически.", "Archive is empty.\nCaptured self-destructing photos and videos will appear here automatically."));
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setTextSize(15);
         emptyView.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
@@ -146,7 +144,7 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         if (entry == null || android.text.TextUtils.isEmpty(entry.savedPath) || !new java.io.File(entry.savedPath).isFile()) {
             org.telegram.ui.Components.BulletinFactory.of(this).createSimpleBulletin(R.raw.error,
-                    ru ? "Файл не найден" : "File not found").show();
+                    org.pixelgram.ui.PixelGramI18n.tr("Файл не найден", "File not found")).show();
             return;
         }
         boolean isVideo = "video".equals(entry.mediaType) || "gif".equals(entry.mediaType);
@@ -178,14 +176,14 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         }
 
         String ttlStr = entry.ttlSeconds > 1000000
-                ? (ru ? "Однократное" : "View once")
+                ? (org.pixelgram.ui.PixelGramI18n.tr("Однократное", "View once"))
                 : (entry.ttlSeconds + (ru ? " сек." : "s"));
         TextView meta = new TextView(act);
         meta.setPadding(0, AndroidUtilities.dp(10), 0, 0);
         meta.setTextSize(13);
         meta.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2));
-        meta.setText((ru ? "Отправитель: " : "Sender: ") + entry.senderName +
-                "\n" + (ru ? "Таймер: " : "Timer: ") + ttlStr +
+        meta.setText((org.pixelgram.ui.PixelGramI18n.tr("Отправитель: ", "Sender: ")) + entry.senderName +
+                "\n" + (org.pixelgram.ui.PixelGramI18n.tr("Таймер: ", "Timer: ")) + ttlStr +
                 " • " + formatBytes(entry.fileSize));
         container.addView(meta);
 
@@ -193,25 +191,25 @@ public class PixelGramSecretArchiveActivity extends BaseFragment {
         AlertDialog dlg = new AlertDialog.Builder(act)
                 .setTitle(entry.senderName)
                 .setView(container)
-                .setPositiveButton(ru ? "В Галерею" : "Save to Gallery", (d, w) -> {
+                .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("В Галерею", "Save to Gallery"), (d, w) -> {
                     GhostStore.saveStoredFileToPublicGalleryAsync(act, entry.savedPath, isVideo);
                 })
-                .setNeutralButton(ru ? "Удалить" : "Delete", (d, w) -> {
+                .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Удалить", "Delete"), (d, w) -> {
                     Activity a = getParentActivity();
                     if (a == null || a.isFinishing()) return;
                     new AlertDialog.Builder(a)
-                            .setTitle(ru ? "Удалить из архива?" : "Delete from archive?")
-                            .setPositiveButton(ru ? "Удалить" : "Delete", (dd, ww) -> {
+                            .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Удалить из архива?", "Delete from archive?"))
+                            .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Удалить", "Delete"), (dd, ww) -> {
                                 PixelHaptics.warning();
                                 Utilities.globalQueue.postRunnable(() -> {
                                     GhostStore.deleteSecretMediaSync(entry.id);
                                     reloadData();
                                 });
                             })
-                            .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                            .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                             .show();
                 })
-                .setNegativeButton(ru ? "Закрыть" : "Close", null)
+                .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Закрыть", "Close"), null)
                 .setOnDismissListener(d -> {
                     if (stopRef != null) {
                         try { stopRef.stopPlayback(); } catch (Throwable ignored) {}

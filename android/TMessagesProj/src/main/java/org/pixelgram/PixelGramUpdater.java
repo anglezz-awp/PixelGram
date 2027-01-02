@@ -370,7 +370,7 @@ public final class PixelGramUpdater {
         }
         final Activity act = activity;
         final WeakReference<Activity> actRef = new WeakReference<>(act);
-        android.widget.Toast.makeText(act, ru ? "Проверка обновлений PixelGram..." : "Checking PixelGram updates...", android.widget.Toast.LENGTH_SHORT).show();
+        android.widget.Toast.makeText(act, org.pixelgram.ui.PixelGramI18n.tr("Проверка обновлений PixelGram...", "Checking PixelGram updates..."), android.widget.Toast.LENGTH_SHORT).show();
         UPDATER_EXEC.execute(() -> {
             ReleaseInfo found = null;
             boolean ok = false;
@@ -412,7 +412,7 @@ public final class PixelGramUpdater {
                             android.widget.Toast.LENGTH_SHORT).show();
                 } else {
                     android.widget.Toast.makeText(host,
-                            ru ? "Не удалось проверить обновления" : "Failed to check for updates",
+                            org.pixelgram.ui.PixelGramI18n.tr("Не удалось проверить обновления", "Failed to check for updates"),
                             android.widget.Toast.LENGTH_SHORT).show();
                 }
             });
@@ -698,12 +698,12 @@ public final class PixelGramUpdater {
                     + " is available.\nCurrent version: " + getCurrentVersion() + ".");
         try {
             new AlertDialog.Builder(activity)
-                    .setTitle(ru ? "Вышло обновление" : "Update available")
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Вышло обновление", "Update available"))
                     .setMessage(message)
-                    .setPositiveButton(ru ? "Скачать" : "Download", (d, w) -> downloadAndInstall(activity, info))
-                    .setNeutralButton(ru ? "Не сейчас" : "Not now", (d, w) ->
+                    .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Скачать", "Download"), (d, w) -> downloadAndInstall(activity, info))
+                    .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Не сейчас", "Not now"), (d, w) ->
                             prefs().edit().putInt(KEY_SNOOZE_REMAINING, 10).apply())
-                    .setNegativeButton(ru ? "Больше не показывать" : "Don't show again", (d, w) ->
+                    .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Больше не показывать", "Don't show again"), (d, w) ->
                             prefs().edit().putString(KEY_IGNORED_TAG, info.tagName).apply())
                     .show();
             launchDialogShownThisProcess = true;
@@ -760,11 +760,9 @@ public final class PixelGramUpdater {
                 final Activity targetAct = activity;
                 try {
                     new AlertDialog.Builder(targetAct)
-                            .setTitle(ru ? "Разрешение на установку" : "Install permission")
-                            .setMessage(ru
-                                    ? "Разрешите PixelGram установку неизвестных приложений, затем нажмите «Скачать» ещё раз."
-                                    : "Allow PixelGram to install unknown apps, then tap Download again.")
-                            .setPositiveButton(ru ? "Открыть настройки" : "Open settings", (d, w) -> {
+                            .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Разрешение на установку", "Install permission"))
+                            .setMessage(org.pixelgram.ui.PixelGramI18n.tr("Разрешите PixelGram установку неизвестных приложений, затем нажмите «Скачать» ещё раз.", "Allow PixelGram to install unknown apps, then tap Download again."))
+                            .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Открыть настройки", "Open settings"), (d, w) -> {
                                 try {
                                     Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                             Uri.parse("package:" + targetAct.getPackageName()));
@@ -1087,7 +1085,7 @@ public final class PixelGramUpdater {
             final File readyApk = apkFile;
             final String finalError = errorMsg;
             if (finalError != null || readyApk == null || !readyApk.isFile()) {
-                progressErrorMsg = finalError != null ? finalError : (ru ? "Не удалось скачать APK." : "Failed to download APK.");
+                progressErrorMsg = finalError != null ? finalError : (org.pixelgram.ui.PixelGramI18n.tr("Не удалось скачать APK.", "Failed to download APK."));
                 currentStage = STAGE_ERROR;
                 overlayHiddenByUser = false;
                 updateProgressNotification(true);
@@ -1144,11 +1142,11 @@ public final class PixelGramUpdater {
         if (total > 0L && pct >= 0) {
             float mbTotal = total / (1024f * 1024f);
             return String.format(Locale.US,
-                    ru ? "%.1f / %.1f МБ (%d%%)%s" : "%.1f / %.1f MB (%d%%)%s",
+                    org.pixelgram.ui.PixelGramI18n.tr("%.1f / %.1f МБ (%d%%)%s", "%.1f / %.1f MB (%d%%)%s"),
                     mbDone, mbTotal, pct, speed);
         }
         return String.format(Locale.US,
-                ru ? "%.1f МБ%s" : "%.1f MB%s", mbDone, speed);
+                org.pixelgram.ui.PixelGramI18n.tr("%.1f МБ%s", "%.1f MB%s"), mbDone, speed);
     }
 
     private static void attachOrUpdateOverlayOnUi(Activity activity) {
@@ -1294,7 +1292,7 @@ public final class PixelGramUpdater {
         closeBtn.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 19);
         closeBtn.setGravity(Gravity.CENTER);
         closeBtn.setTextColor(roles.onSurfaceVariant);
-        closeBtn.setContentDescription(ru ? "Скрыть" : "Hide");
+        closeBtn.setContentDescription(org.pixelgram.ui.PixelGramI18n.tr("Скрыть", "Hide"));
         GradientDrawable closeBg = new GradientDrawable();
         closeBg.setShape(GradientDrawable.OVAL);
         closeBg.setColor(ColorUtils.setAlphaComponent(roles.onSurface, 18));
@@ -1424,10 +1422,10 @@ public final class PixelGramUpdater {
 
         if (stage == STAGE_PREPARING) {
             refs.title.setText(ru ? ("Загрузка PixelGram " + ver) : ("Downloading PixelGram " + ver));
-            refs.subtitle.setText(ru ? "Подготовка к загрузке..." : "Preparing download...");
+            refs.subtitle.setText(org.pixelgram.ui.PixelGramI18n.tr("Подготовка к загрузке...", "Preparing download..."));
             refs.progressBar.setVisibility(View.VISIBLE);
             refs.progressBar.setIndeterminate(true);
-            styleActionButton(refs.actionBtn, ru ? "Отмена" : "Cancel",
+            styleActionButton(refs.actionBtn, org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"),
                     ColorUtils.setAlphaComponent(roles.onSurface, 20), roles.onSurface);
             refs.actionBtn.setVisibility(View.VISIBLE);
             refs.actionBtn.setOnClickListener(v -> {
@@ -1445,7 +1443,7 @@ public final class PixelGramUpdater {
             } else {
                 refs.progressBar.setIndeterminate(true);
             }
-            styleActionButton(refs.actionBtn, ru ? "Отмена" : "Cancel",
+            styleActionButton(refs.actionBtn, org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"),
                     ColorUtils.setAlphaComponent(roles.onSurface, 20), roles.onSurface);
             refs.actionBtn.setVisibility(View.VISIBLE);
             refs.actionBtn.setOnClickListener(v -> {
@@ -1454,15 +1452,15 @@ public final class PixelGramUpdater {
             });
         } else if (stage == STAGE_VERIFYING) {
             refs.title.setText(ru ? ("Проверка PixelGram " + ver) : ("Verifying PixelGram " + ver));
-            refs.subtitle.setText(ru ? "Проверка контрольной суммы SHA-256..." : "Verifying SHA-256 checksum...");
+            refs.subtitle.setText(org.pixelgram.ui.PixelGramI18n.tr("Проверка контрольной суммы SHA-256...", "Verifying SHA-256 checksum..."));
             refs.progressBar.setVisibility(View.VISIBLE);
             refs.progressBar.setIndeterminate(true);
             refs.actionBtn.setVisibility(View.GONE);
         } else if (stage == STAGE_READY) {
             refs.title.setText(ru ? ("PixelGram " + ver + " готов") : ("PixelGram " + ver + " ready"));
-            refs.subtitle.setText(ru ? "Можно установить обновление" : "Ready to install update");
+            refs.subtitle.setText(org.pixelgram.ui.PixelGramI18n.tr("Можно установить обновление", "Ready to install update"));
             refs.progressBar.setVisibility(View.GONE);
-            styleActionButton(refs.actionBtn, ru ? "Установить" : "Install", roles.primary, roles.onPrimary);
+            styleActionButton(refs.actionBtn, org.pixelgram.ui.PixelGramI18n.tr("Установить", "Install"), roles.primary, roles.onPrimary);
             refs.actionBtn.setVisibility(View.VISIBLE);
             refs.actionBtn.setOnClickListener(v -> {
                 Activity act = refs.activityRef.get();
@@ -1472,11 +1470,11 @@ public final class PixelGramUpdater {
                 }
             });
         } else if (stage == STAGE_ERROR) {
-            refs.title.setText(ru ? "Ошибка загрузки" : "Download failed");
+            refs.title.setText(org.pixelgram.ui.PixelGramI18n.tr("Ошибка загрузки", "Download failed"));
             String err = progressErrorMsg;
-            refs.subtitle.setText(!TextUtils.isEmpty(err) ? err : (ru ? "Не удалось скачать APK" : "Failed to download APK"));
+            refs.subtitle.setText(!TextUtils.isEmpty(err) ? err : (org.pixelgram.ui.PixelGramI18n.tr("Не удалось скачать APK", "Failed to download APK")));
             refs.progressBar.setVisibility(View.GONE);
-            styleActionButton(refs.actionBtn, ru ? "Повторить" : "Retry", roles.error, roles.onError);
+            styleActionButton(refs.actionBtn, org.pixelgram.ui.PixelGramI18n.tr("Повторить", "Retry"), roles.error, roles.onError);
             refs.actionBtn.setVisibility(View.VISIBLE);
             refs.actionBtn.setOnClickListener(v -> {
                 Activity act = refs.activityRef.get();
@@ -1505,11 +1503,9 @@ public final class PixelGramUpdater {
             boolean ru = PixelGramUiHelper.isRu();
             NotificationChannel ch = new NotificationChannel(
                     NOTIFICATION_CHANNEL_ID,
-                    ru ? "Обновления PixelGram" : "PixelGram updates",
+                    org.pixelgram.ui.PixelGramI18n.tr("Обновления PixelGram", "PixelGram updates"),
                     NotificationManager.IMPORTANCE_LOW);
-            ch.setDescription(ru
-                    ? "Прогресс фоновой загрузки обновлений"
-                    : "Background update download progress");
+            ch.setDescription(org.pixelgram.ui.PixelGramI18n.tr("Прогресс фоновой загрузки обновлений", "Background update download progress"));
             ch.setSound(null, null);
             ch.enableVibration(false);
             ch.setShowBadge(false);
@@ -1567,7 +1563,7 @@ public final class PixelGramUpdater {
 
                 if (stage == STAGE_PREPARING) {
                     b.setContentTitle(ru ? ("Загрузка PixelGram " + ver) : ("Downloading PixelGram " + ver))
-                            .setContentText(ru ? "Подготовка к загрузке..." : "Preparing download...")
+                            .setContentText(org.pixelgram.ui.PixelGramI18n.tr("Подготовка к загрузке...", "Preparing download..."))
                             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                             .setOngoing(true)
                             .setProgress(100, 0, true);
@@ -1580,7 +1576,7 @@ public final class PixelGramUpdater {
                             .setProgress(100, indet ? 0 : pct, indet);
                 } else if (stage == STAGE_VERIFYING) {
                     b.setContentTitle(ru ? ("Проверка PixelGram " + ver) : ("Verifying PixelGram " + ver))
-                            .setContentText(ru ? "Проверка контрольной суммы SHA-256..." : "Verifying SHA-256 checksum...")
+                            .setContentText(org.pixelgram.ui.PixelGramI18n.tr("Проверка контрольной суммы SHA-256...", "Verifying SHA-256 checksum..."))
                             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                             .setOngoing(true)
                             .setProgress(100, 0, true);
@@ -1599,14 +1595,14 @@ public final class PixelGramUpdater {
                         }
                     }
                     b.setContentTitle(ru ? ("PixelGram " + ver + " готов к установке") : ("PixelGram " + ver + " ready to install"))
-                            .setContentText(ru ? "Нажмите, чтобы установить обновление" : "Tap to install update")
+                            .setContentText(org.pixelgram.ui.PixelGramI18n.tr("Нажмите, чтобы установить обновление", "Tap to install update"))
                             .setOngoing(false)
                             .setAutoCancel(true)
                             .setProgress(0, 0, false);
                 } else if (stage == STAGE_ERROR) {
                     String err = progressErrorMsg;
-                    b.setContentTitle(ru ? "Ошибка загрузки PixelGram" : "PixelGram download failed")
-                            .setContentText(!TextUtils.isEmpty(err) ? err : (ru ? "Не удалось скачать APK" : "Failed to download APK"))
+                    b.setContentTitle(org.pixelgram.ui.PixelGramI18n.tr("Ошибка загрузки PixelGram", "PixelGram download failed"))
+                            .setContentText(!TextUtils.isEmpty(err) ? err : (org.pixelgram.ui.PixelGramI18n.tr("Не удалось скачать APK", "Failed to download APK")))
                             .setOngoing(false)
                             .setAutoCancel(true)
                             .setProgress(0, 0, false);
@@ -1645,7 +1641,7 @@ public final class PixelGramUpdater {
             FileLog.e("PixelGramUpdater install intent failed", e);
             boolean ru = PixelGramUiHelper.isRu();
             new AlertDialog.Builder(activity)
-                    .setTitle(ru ? "Не удалось открыть установщик" : "Cannot open installer")
+                    .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Не удалось открыть установщик", "Cannot open installer"))
                     .setMessage(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName())
                     .setPositiveButton("OK", null)
                     .show();
@@ -1783,9 +1779,9 @@ public final class PixelGramUpdater {
     private static String formatSpeed(float bps, boolean ru) {
         if (bps <= 1024f) return "";
         if (bps >= 1024f * 1024f) {
-            return String.format(Locale.US, ru ? " · %.1f МБ/с" : " · %.1f MB/s", bps / (1024f * 1024f));
+            return String.format(Locale.US, org.pixelgram.ui.PixelGramI18n.tr(" · %.1f МБ/с", " · %.1f MB/s"), bps / (1024f * 1024f));
         }
-        return String.format(Locale.US, ru ? " · %.0f КБ/с" : " · %.0f KB/s", bps / 1024f);
+        return String.format(Locale.US, org.pixelgram.ui.PixelGramI18n.tr(" · %.0f КБ/с", " · %.0f KB/s"), bps / 1024f);
     }
 
     private static String computeFileSha256(File file, AtomicBoolean cancelled) throws Exception {

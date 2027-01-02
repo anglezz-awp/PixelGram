@@ -76,7 +76,7 @@ public class PixelGramColorEditorActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Цвета по элементам" : "Per-Element Colors");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Цвета по элементам", "Per-Element Colors"));
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
             @Override
             public void onItemClick(int id) {
@@ -151,9 +151,8 @@ public class PixelGramColorEditorActivity extends BaseFragment {
             title = ru ? titlesRu[slot] : titlesEn[slot];
             desc = ru ? descRu[slot] : descEn[slot];
         } else if (position == SLOT_COUNT + 1) {
-            title = ru ? "Сбросить цвета элементов" : "Reset element colors";
-            desc = ru ? "Сбрасывает все ручные переопределения цветов элементов обратно к автоматической палитре Material You."
-                    : "Clears all per-element color overrides and restores automatic Material You colors.";
+            title = org.pixelgram.ui.PixelGramI18n.tr("Сбросить цвета элементов", "Reset element colors");
+            desc = org.pixelgram.ui.PixelGramI18n.tr("Сбрасывает все ручные переопределения цветов элементов обратно к автоматической палитре Material You.", "Clears all per-element color overrides and restores automatic Material You colors.");
         } else {
             return;
         }
@@ -240,16 +239,16 @@ public class PixelGramColorEditorActivity extends BaseFragment {
 
     private String getSlotTitle(int slot, boolean ru) {
         switch (slot) {
-            case 0: return ru ? "Кнопки, свитчи и акценты" : "Buttons, Switches & Accents";
-            case 1: return ru ? "Верхняя панель (фон)" : "Top ActionBar (Background)";
-            case 2: return ru ? "Кнопки и текст верхней панели" : "Top ActionBar (Icons & Title)";
-            case 3: return ru ? "Карточки и блоки настроек" : "Settings Cards & Containers";
-            case 4: return ru ? "Пузыри исходящих сообщений" : "Outgoing Chat Bubbles";
-            case 5: return ru ? "Текст исходящих сообщений" : "Outgoing Message Text";
-            case 6: return ru ? "Пузыри входящих сообщений" : "Incoming Chat Bubbles";
-            case 7: return ru ? "Панель ввода чата (фон)" : "Chat Input Bar (Background)";
-            case 8: return ru ? "Кнопки микрофона ГС и отправки" : "Voice Mic, Attach & Send Buttons";
-            case 9: return ru ? "Счётчики и бейджи уведомлений" : "Unread Counters & Badges";
+            case 0: return org.pixelgram.ui.PixelGramI18n.tr("Кнопки, свитчи и акценты", "Buttons, Switches & Accents");
+            case 1: return org.pixelgram.ui.PixelGramI18n.tr("Верхняя панель (фон)", "Top ActionBar (Background)");
+            case 2: return org.pixelgram.ui.PixelGramI18n.tr("Кнопки и текст верхней панели", "Top ActionBar (Icons & Title)");
+            case 3: return org.pixelgram.ui.PixelGramI18n.tr("Карточки и блоки настроек", "Settings Cards & Containers");
+            case 4: return org.pixelgram.ui.PixelGramI18n.tr("Пузыри исходящих сообщений", "Outgoing Chat Bubbles");
+            case 5: return org.pixelgram.ui.PixelGramI18n.tr("Текст исходящих сообщений", "Outgoing Message Text");
+            case 6: return org.pixelgram.ui.PixelGramI18n.tr("Пузыри входящих сообщений", "Incoming Chat Bubbles");
+            case 7: return org.pixelgram.ui.PixelGramI18n.tr("Панель ввода чата (фон)", "Chat Input Bar (Background)");
+            case 8: return org.pixelgram.ui.PixelGramI18n.tr("Кнопки микрофона ГС и отправки", "Voice Mic, Attach & Send Buttons");
+            case 9: return org.pixelgram.ui.PixelGramI18n.tr("Счётчики и бейджи уведомлений", "Unread Counters & Badges");
             default: return "";
         }
     }
@@ -301,7 +300,7 @@ public class PixelGramColorEditorActivity extends BaseFragment {
                     PixelSoundEngine.playSuccess();
                     setSlotColor(slot, parsed);
                 })
-                .setNeutralButton(ru ? "Авто (M3)" : "Auto (M3)", (d, w) -> setSlotColor(slot, 0))
+                .setNeutralButton(org.pixelgram.ui.PixelGramI18n.tr("Авто (M3)", "Auto (M3)"), (d, w) -> setSlotColor(slot, 0))
                 .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
                 .show();
         View apply = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
@@ -312,7 +311,7 @@ public class PixelGramColorEditorActivity extends BaseFragment {
                 boolean valid = s.toString().trim().matches("#?[0-9a-fA-F]{6}");
                 apply.setEnabled(valid);
                 apply.setAlpha(valid ? 1f : 0.38f);
-                edit.setError(valid ? null : (ru ? "Нужно 6 символов HEX" : "Enter six hex digits"));
+                edit.setError(valid ? null : (org.pixelgram.ui.PixelGramI18n.tr("Нужно 6 символов HEX", "Enter six hex digits")));
             }
         });
     }
@@ -468,7 +467,7 @@ public class PixelGramColorEditorActivity extends BaseFragment {
                     sub.setText(String.format("#%06X", c & 0xFFFFFF));
                     sub.setTextColor(roles.primary);
                 } else {
-                    sub.setText(ru ? "Авто (Material You)" : "Auto (Material You)");
+                    sub.setText(org.pixelgram.ui.PixelGramI18n.tr("Авто (Material You)", "Auto (Material You)"));
                     sub.setTextColor(roles.onSurfaceVariant);
                 }
                 GradientDrawable gd = new GradientDrawable();
@@ -478,9 +477,9 @@ public class PixelGramColorEditorActivity extends BaseFragment {
                 swatch.setVisibility(View.VISIBLE);
                 swatch.setBackground(gd);
             } else {
-                title.setText(ru ? "Сбросить все цвета элементов" : "Reset all per-element colors");
+                title.setText(org.pixelgram.ui.PixelGramI18n.tr("Сбросить все цвета элементов", "Reset all per-element colors"));
                 title.setTextColor(roles.error);
-                sub.setText(ru ? "Вернуть раскраску к общей теме M3" : "Revert all overrides back to Material You");
+                sub.setText(org.pixelgram.ui.PixelGramI18n.tr("Вернуть раскраску к общей теме M3", "Revert all overrides back to Material You"));
                 sub.setTextColor(roles.onSurfaceVariant);
                 swatch.setVisibility(View.GONE);
             }

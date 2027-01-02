@@ -411,7 +411,7 @@ public final class GhostHelper {
             boolean ru = isRu();
             switch (PixelGramConfig.antiDeleteMark) {
                 case 0: // Text
-                    prefix = ru ? "удалено  " : "deleted  ";
+                    prefix = org.pixelgram.ui.PixelGramI18n.tr("удалено  ", "deleted  ");
                     break;
                 case 1: // Emoji
                     prefix = "🗑 ";
@@ -444,7 +444,7 @@ public final class GhostHelper {
         boolean ru = isRu();
         switch (PixelGramConfig.antiDeleteMark) {
             case 0:
-                mark = ru ? "удалено" : "deleted";
+                mark = org.pixelgram.ui.PixelGramI18n.tr("удалено", "deleted");
                 break;
             case 1:
                 mark = "🗑";

@@ -77,7 +77,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
         boolean ru = PixelGramUiHelper.isRu();
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
-        actionBar.setTitle(ru ? "Журнал активности" : "Activity Log");
+        actionBar.setTitle(org.pixelgram.ui.PixelGramI18n.tr("Журнал активности", "Activity Log"));
         ActionBarMenu menu = actionBar.createMenu();
         menu.addItem(1, R.drawable.ic_ab_other);
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
@@ -102,9 +102,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
         ((FrameLayout) fragmentView).addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
         emptyView = new TextView(context);
-        emptyView.setText(ru
-                ? "Журнал пока пуст.\nЗдесь будут фиксироваться даты прочтения ваших сообщений и время последнего онлайна контактов."
-                : "Log is empty.\nRead timestamps and contact online/offline events will appear here.");
+        emptyView.setText(org.pixelgram.ui.PixelGramI18n.tr("Журнал пока пуст.\nЗдесь будут фиксироваться даты прочтения ваших сообщений и время последнего онлайна контактов.", "Log is empty.\nRead timestamps and contact online/offline events will appear here."));
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setTextSize(15);
         emptyView.setPadding(AndroidUtilities.dp(32), 0, AndroidUtilities.dp(32), 0);
@@ -141,13 +139,13 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                         String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
                         AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
                         BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                                ru ? "Профиль недоступен — запись скопирована" : "Profile unavailable — entry copied").show();
+                                org.pixelgram.ui.PixelGramI18n.tr("Профиль недоступен — запись скопирована", "Profile unavailable — entry copied")).show();
                     }
                 } else {
                     String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
                     AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
                     BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                            ru ? "Запись скопирована" : "Entry copied").show();
+                            org.pixelgram.ui.PixelGramI18n.tr("Запись скопирована", "Entry copied")).show();
                 }
             }
         });
@@ -158,7 +156,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                 String dt = new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.getDefault()).format(new Date(e.eventTimeSec * 1000L));
                 AndroidUtilities.addToClipboard(e.peerName + " • " + e.detail + " • " + dt);
                 BulletinFactory.of(this).createSimpleBulletin(R.raw.copy,
-                        ru ? "Запись скопирована" : "Entry copied").show();
+                        org.pixelgram.ui.PixelGramI18n.tr("Запись скопирована", "Entry copied")).show();
                 return true;
             }
             return false;
@@ -175,7 +173,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                 ? new String[]{"Показать всё", "Только прочтения сообщений", "Только онлайн / последний вход", "Очистить журнал"}
                 : new String[]{"Show all", "Only read timestamps", "Only online / last seen", "Clear log"};
         int selectedIdx = "read".equals(currentFilter) ? 1 : ("online".equals(currentFilter) ? 2 : 0);
-        PixelGramUiHelper.showChoiceDialog(act, ru ? "Фильтр журнала" : "Filter Log", opts, selectedIdx, idx -> {
+        PixelGramUiHelper.showChoiceDialog(act, org.pixelgram.ui.PixelGramI18n.tr("Фильтр журнала", "Filter Log"), opts, selectedIdx, idx -> {
             if (idx == 0) currentFilter = "all";
             else if (idx == 1) currentFilter = "read";
             else if (idx == 2) currentFilter = "online";
@@ -183,9 +181,9 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                 Activity a = getParentActivity();
                 if (a == null || a.isFinishing()) return;
                 new org.telegram.ui.ActionBar.AlertDialog.Builder(a)
-                        .setTitle(ru ? "Очистить журнал активности?" : "Clear activity log?")
-                        .setMessage(ru ? "Все записи онлайн/офлайн и прочтений будут удалены." : "All activity log entries will be deleted.")
-                        .setPositiveButton(ru ? "Очистить" : "Clear", (d, w) -> {
+                        .setTitle(org.pixelgram.ui.PixelGramI18n.tr("Очистить журнал активности?", "Clear activity log?"))
+                        .setMessage(org.pixelgram.ui.PixelGramI18n.tr("Все записи онлайн/офлайн и прочтений будут удалены.", "All activity log entries will be deleted."))
+                        .setPositiveButton(org.pixelgram.ui.PixelGramI18n.tr("Очистить", "Clear"), (d, w) -> {
                             PixelHaptics.warning();
                             loadGeneration.incrementAndGet();
                             GhostStore.clearActivityLogsAsync(currentAccount);
@@ -193,7 +191,7 @@ public class PixelGramSpyLogsActivity extends BaseFragment {
                             if (adapter != null) adapter.notifyDataSetChanged();
                             if (emptyView != null) emptyView.setVisibility(View.VISIBLE);
                         })
-                        .setNegativeButton(ru ? "Отмена" : "Cancel", null)
+                        .setNegativeButton(org.pixelgram.ui.PixelGramI18n.tr("Отмена", "Cancel"), null)
                         .show();
                 return;
             }
